@@ -148,3 +148,14 @@
 - New tests: `tests/test_artifact_ingestion.py` covers successful atomic persistence, audit rollback, revoked key, byte tampering, replay, and trust-root audit rollback.
 - CI Run `50512015659`: Linux 218 passed (15 Windows-only tests skipped); Windows 218 passed.
 - **Still not implemented:** filesystem quarantine/ACLs/extraction, owner review UI/API, Registry enable flow, production Windows secure file backend, real dispatcher or worker.
+
+## Immutable Skill Owner Review
+
+- Added migration `008_skill_owner_reviews.sql`: one immutable review decision per exact provenance record, bound to skill ID/version, Manifest digest, artifact digest and provenance evidence digest. Database triggers prohibit review update/delete.
+- Added `record_skill_owner_review`: under `BEGIN IMMEDIATE`, it re-reads verified provenance and Registry state, checks every digest and the exact reviewer/evidence audit target, then inserts the review and mandatory audit atomically.
+- Added `get_skill_owner_review` for reading the decision.
+- Both `approved` and `rejected` are terminal for that exact evidence. A second decision is rejected. A new release/evidence record is required for a new review.
+- Review approval does **not** change Registry lifecycle: it remains `staged`. No enable API, worker launch, or execution permission is added.
+- Tests cover approval without enable, terminal rejection, duplicate decision rejection, mismatched audit target and audit failure rollback.
+- CI Run `50512357134`: Linux 222 tests passed (15 Windows-only tests skipped); Windows 222 tests passed.
+- **Important remaining boundary:** `reviewer_id` is supplied by the Core caller. There is not yet a user-facing authenticated owner-review UI/API or an identity/role authorization subsystem. This repository method is not by itself proof that the caller is the owner.
