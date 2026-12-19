@@ -36,7 +36,7 @@ class CoreSupervisorTests(unittest.TestCase):
         self.assertEqual(result.snapshot.state, CoreState.DEGRADED)
         encoded = str(result.events)
         self.assertNotIn("must-not-appear", encoded)
-        self.assertEqual(result.events[0]["details"]["error_code"], "CHECK_EXCEPTION")
+        self.assertEqual(result.events[1]["details"]["error_code"], "CHECK_EXCEPTION")
 
     def test_non_boolean_check_result_fails_closed(self):
         result = CoreSupervisor({"database": lambda: 1}).start(correlation_id="startup_004")
