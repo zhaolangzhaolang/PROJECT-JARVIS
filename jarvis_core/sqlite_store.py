@@ -904,6 +904,7 @@ class SQLiteTaskRepository:
         if (not isinstance(receipt_id, str) or not receipt_id
                 or not isinstance(verification_status, str)
                  or not isinstance(verification_status, str)
+                or not isinstance(verification_status, str)
                 or verification_status not in {"verified", "rejected", "unknown"}
                 or not isinstance(verifier_ref, str) or not verifier_ref
                 or not isinstance(now, str) or not now):
@@ -960,7 +961,8 @@ class SQLiteTaskRepository:
         if (not ids or len(ids) > 2 or len(set(ids)) != len(ids)
                 or any(not isinstance(value, str) or not value for value in ids)
                 or verification_status not in {"verified", "rejected", "unknown"}
-                or not isinstance(verifier_ref, str) or not verifier_ref):
+                or not isinstance(verifier_ref, str) or not verifier_ref
+                or not isinstance(now, str) or not now):
             raise StorageError("WORKER_RECEIPT_VERIFICATION_INVALID",
                                "Unique receipt IDs, terminal status and verifier identity are required.")
         self.conn.execute("BEGIN IMMEDIATE")
