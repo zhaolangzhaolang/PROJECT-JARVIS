@@ -114,3 +114,9 @@ Implement the repository-level challenge issue/redeem transaction and mandatory 
 - This is design only. No enrollment service, UI, Credential Manager adapter or recovery flow has been implemented.
 - Hardened `AuthenticatedPrincipal` with an in-process seal: ordinary caller-constructed dataclass instances do not pass `require_active_owner`. This is a defense against accidental construction, not an OS/process security boundary; untrusted code must not run inside the Core trust boundary.
 - The owner principal/review changes and documentation CI runs `50513981540` and adjacent runs succeeded. Principal-seal change is newer and its CI must be checked before claiming it passes.
+
+## 12. Key-vault abstraction foundation
+
+- Added `jarvis_core/key_vault.py`: Core-only `KeyVault` protocol and explicitly non-production `InMemoryKeyVault` test double.
+- CI Run `50514716885`: Linux 245 passed (15 Windows-only skips); Windows 245 passed.
+- This does not store production keys. Windows Credential Manager integration and local enrollment remain outstanding.
