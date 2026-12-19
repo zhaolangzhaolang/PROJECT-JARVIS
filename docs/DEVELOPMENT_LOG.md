@@ -1,5 +1,12 @@
 # 开发日志
 
+## 2026-12-19 — 已打开目录句柄身份查询
+- 在 NtCreateFile 实验探针中新增 `inspect_directory_handle`，通过 GetFileInformationByHandleEx 查询 FileAttributeTagInfo、FileStandardInfo、FileIdInfo。
+- 对句柄本身检查 reparse 属性/tag、目录类型和 DeletePending，并返回 volume serial、128-bit file ID、link count 等证据。
+- Windows CI 增加根/子目录 volume 相同、file ID 不同、目录属性与 reparse tag 检查。
+- 首轮 CI 暴露缺失的 FileInformationClass 常量，已补齐并重新触发 CI；结果待确认。
+- 该身份查询仍未接入 Core Policy/授权根验证，不能单独证明授权 containment。
+
 ## 2026-12-19 — NtCreateFile 相对句柄原语实验
 - 新增 `jarvis_core/windows_nt_relative_probe.py`：以既有父目录句柄作为 OBJECT_ATTRIBUTES.RootDirectory，ObjectName 限制为单个目录组件，Attributes 使用 OBJ_CASE_INSENSITIVE | OBJ_DONT_REPARSE，CreateDisposition=FILE_OPEN，CreateOptions=FILE_DIRECTORY_FILE | FILE_SYNCHRONOUS_IO_NONALERT。
 - 新增 `tests/test_windows_nt_relative_probe.py`：Windows CI 验证普通子目录相对打开，以及最终 symlink/junction 组件以 STATUS_REPARSE_POINT_ENCOUNTERED 拒绝。
