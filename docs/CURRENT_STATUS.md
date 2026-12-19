@@ -466,3 +466,11 @@
 - No production process creation, launcher, IPC server, owner enrollment, desktop startup, or skill/model execution was enabled.
 
 - Latest docs-triggered Actions run 50525948268 (run 705) also completed all five jobs as failure with null steps/logs. The workflow itself is confirmed active and its push/pull_request/workflow_dispatch triggers are present; fetching the test-job log again returned 404 BlobNotFound. This narrows the issue to Actions run/job provisioning or log availability, but does not identify a root cause.
+
+
+## Wait-failure cleanup diagnostics refinement — CI pending
+- A final error-path review found that automatic CloseHandle failure during wait/exit-query error cleanup was silently swallowed. The monitor correctly retained HANDLE ownership, but the primary API error did not reveal that explicit cleanup retry was still required.
+- The primary wait/query exception remains the causal exception. When best-effort cleanup also fails, a stable, non-sensitive exception note now records `PROCESS_HANDLE_CLOSE_FAILED` and that HANDLE ownership remains retained for explicit retry.
+- Added a regression test that verifies the primary API failure remains the cause, cleanup failure is visible through the stable note, state remains failed/owned, and a later explicit close releases the HANDLE.
+- Code commit: `e6729b7623e2c17fd8c6eb387bbfc77231e0246a`; test commit: `86932fad75fa002af3aea11a5b1fcdcd2f00fc50`.
+- CI run `50526133703` was still initializing at the latest poll: three jobs had failed with null steps/logs and two remained queued. No test execution or pass is claimed. Prior runs repeatedly show the same pre-step failure pattern and log download 404 `BlobNotFound`.
