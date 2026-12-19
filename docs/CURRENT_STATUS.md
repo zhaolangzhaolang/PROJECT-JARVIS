@@ -346,3 +346,13 @@
 - Added setuptools `pyproject.toml` metadata, explicit runtime dependencies, a `jarvis-core` console entry point, and package-data inclusion for SQL migrations.
 - Added a wheel-content validator and a dedicated CI job to build a wheel and prove that all nine packaged SQL files are present and byte-identical to the source-tree copies.
 - The wheel/Windows/Linux validation is pending; do not treat this phase as complete until the latest workflow run is inspected and green.
+
+
+## 2026-12-20 — Installed-wheel smoke test and complete runtime resources
+
+- The first installed-wheel smoke test exposed a genuine packaging omission: the runtime imports protocol and provenance schemas from the top-level schemas/ directory. Merely packaging SQL migrations was insufficient.
+- Added package copies of both canonical JSON schemas under jarvis_core/schemas/; validation.py, provenance.py and artifact_inspection.py now load these through importlib.resources.
+- Expanded package-data and wheel integrity validation to cover all nine SQL migrations and both JSON schemas, comparing each packaged resource byte-for-byte with their canonical source-tree copies.
+- Added an isolated installed-wheel smoke test. It runs outside the checkout with Python isolated mode, imports runtime and schema consumers, explicitly initializes a temporary SQLite database, then checks it read-only.
+- CI run 50522019855: Linux tests, Windows-native tests, MSIX structural gate, wheel build, resource parity, isolated install and installed-wheel runtime smoke test all passed.
+- Package metadata now identifies the development version as 0.1.0.dev0, matching the runtime's 0.1.0-dev display version.
