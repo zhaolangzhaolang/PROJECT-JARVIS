@@ -68,9 +68,20 @@ class ModuleLifecycleManager:
         if not isinstance(adapters, Mapping):
             raise ModuleLifecycleError("MODULE_ADAPTERS_INVALID")
         specs = plan.ordered_modules
-        names = tuple(spec.name for spec in specs)
-        if not names or len(set(names)) != len(names):
+        if not isinstance(specs, tuple) or not specs:
             raise ModuleLifecycleError("MODULE_PLAN_INVALID")
+        if any(not isinstance(spec.name, str) for spec in specs):
+            raise ModuleLifecycleError("MODULE_PLAN_INVALID")
+        names = tuple(spec.name for spec in specs)
+        if len(set(names)) != len(names):
+            raise ModuleLifecycleError("MODULE_PLAN_INVALID")
+        seen: set[str] = set()
+        for spec in specs:
+            if not isinstance(spec.dependencies, tuple) or not set(spec.dependencies).issubset(names):
+                raise ModuleLifecycleError("MODULE_PLAN_DEPENDENCY_INVALID")
+            if not set(spec.dependencies).issubset(seen):
+                raise ModuleLifecycleError("MODULE_PLAN_ORDER_INVALID")
+            seen.add(spec.name)
         if set(adapters) != set(names):
             raise ModuleLifecycleError("MODULE_ADAPTER_SET_MISMATCH")
         for name, adapter in adapters.items():
