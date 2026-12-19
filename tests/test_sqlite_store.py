@@ -537,6 +537,12 @@ class SQLiteStoreTests(unittest.TestCase):
             approval_id=approval_id,invocation=invocation,outbox_id="outbox_claim_gate",
             now=NOW,consume_audit=consume_audit,capability_id="cap_claim_gate",
             capability_audit=issue_audit)
+        self.assertEqual(self.conn.execute(
+            "SELECT status,cancel_requested FROM tasks WHERE task_id='task_0001'"
+        ).fetchone(), ("running", 0))
+        self.assertEqual(self.conn.execute(
+            "SELECT status FROM execution_outbox WHERE outbox_id='outbox_claim_gate'"
+        ).fetchone()[0], "pending")
         with self.assertRaisesRegex(StorageError, "CAPABILITY_REQUIRED"):
             self.repo.claim_next_outbox(claim_token="claim_without_cap",now=NOW)
         claimed = self.repo.claim_next_outbox(
