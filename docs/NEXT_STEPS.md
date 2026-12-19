@@ -667,3 +667,5 @@
 - Latest Actions Run `50529754964` (Run 860), after replacing fabricated test claims with actual TaskCoordinator-issued claims, again failed all five jobs before any steps/logs were provisioned. One retry was requested and produced the same no-step failures. This leaves the Dispatcher tests unexecuted in CI; code remains committed but not CI-verified.
 
 - Additional binding hardening: CoreDispatcher now verifies that its SQLiteTaskRepository is the exact repository object already owned by TaskCoordinator; a second wrapper over the same connection is rejected. Added regression test.
+
+- CI Run `50529832555` (Run 864), including repository-identity tests, again failed all five jobs with no provisioned steps or logs. The repeated pre-step failure means the test suite has not executed; no CI pass is claimed.
