@@ -17,12 +17,12 @@
 - 新增资源与 Policy 边界测试；最新 CI run 50502253974：118/118 项通过。
 - 重要限制：尚未解析 Windows symlink/junction/reparse point、mount point 或 TOCTOU；真实执行器必须在打开时做基于句柄的物理路径验证。URL 连接层仍需 DNS/私网地址/重定向防护。
 
-### 2. 下一项：Windows 物理路径与 reparse-point 安全设计
-1. 设计以授权根目录句柄为锚点的逐级打开流程。
-2. 检查并拒绝未授权 symlink/junction/reparse point 跳转。
-3. 处理大小写敏感目录、卷映射和 UNC 边界。
-4. 用临时目录和模拟执行器测试 TOCTOU 与路径替换；不触碰用户真实文件。
-5. 任何物理身份无法确认时 fail closed。
+### 2. Windows 物理路径安全（威胁模型与接口契约已完成）
+- 新增 `docs/WINDOWS_SECURE_FILE_ACCESS_DESIGN.md`：授权根句柄、逐级相对打开、Reparse Point、TOCTOU、卷身份、大小写敏感目录、硬链接与 Windows CI 验收矩阵。
+- 新增 `jarvis_core/secure_file_access.py`：原生后端 Protocol、能力探测要求、Root/Target handle identity 证据与 fail-closed 验证函数。
+- 新增 `tests/test_secure_file_access.py`：后端能力缺失、根目录 reparse/network/case-sensitive、越卷、越根、写入、硬链接等拒绝测试。
+- 当前模块不打开文件；它只定义可信 Windows 原生后端必须满足的契约。不能将模拟测试当作 Windows 内核安全验证。
+- 下一步：实现经审查的 Windows native backend，并在 Windows CI 临时目录中验证中间路径 symlink/junction 与并发替换。若 API 能力不足，真实文件技能继续关闭。
 
 ### 2. Skill Manifest 信任验证
 1. 对内置技能采用固定信任根与构建制品哈希校验。
