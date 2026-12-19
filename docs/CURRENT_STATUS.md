@@ -2,7 +2,7 @@
 
 最后更新：2026-12-19  
 阶段：P0 — 核心引擎实现与技术验证  
-整体状态：架构、协议、首版校验层和纯函数任务状态机已实现；最新代码测试 run 50499545893 通过 42 项自动测试。尚未接入 SQLite 运行时、真实模型、真实技能或用户 Windows 主机。
+整体状态：架构、协议、首版校验层、纯函数任务状态机及事件/审计校验已实现；最新代码测试 run 50499737026 通过 53 项自动测试。尚未接入 SQLite 运行时、真实模型、真实技能或用户 Windows 主机。
 
 ## 产品与架构已确认
 - JARVIS 是用户的统一 AI 工作入口，语音优先、文字并行。
@@ -23,9 +23,11 @@
 - `database/001_initial_schema.sql`：SQLite 初始结构草案；生产 migration runner 尚未实现。
 - `docs/CORE_VALIDATION_RULES.md`：Core 跨字段、权限、审批和状态校验规则。
 - `docs/TASK_STATE_MACHINE.md`：任务状态迁移、并发版本、取消和重启恢复规则。
+- `docs/EVENT_AUDIT_RULES.md`：任务事件与安全审计的职责、校验和 fail-closed 规则。
+- `jarvis_core/event_log.py`：TaskEvent/Audit Record 纯函数校验及审计提交 fail-closed 检查。
 - `jarvis_core/validation.py`：首版纯函数请求/计划/技能/审批/结果校验。
 - `jarvis_core/task_state.py`：纯函数任务状态机。
-- `tests/test_protocol_schema.py`、`tests/test_database_schema.py`、`tests/test_core_validation.py`、`tests/test_task_state.py`：自动测试。
+- `tests/test_protocol_schema.py`、`tests/test_database_schema.py`、`tests/test_core_validation.py`、`tests/test_task_state.py`、`tests/test_event_log.py`：自动测试。
 - `.github/workflows/tests.yml`：GitHub Actions 自动测试工作流。
 
 ## Core Validation Engine 当前能力
@@ -46,9 +48,9 @@
 - 当前模块只返回决策，不持久化状态、不发事件、不写审计。
 
 ## 自动验证状态
-- 最新代码测试 CI run：50499545893；提交：72e55d6b91f33d4b82cd2a1feeaeaaf218f122e2。
-- GitHub Actions job 成功；日志显示 42 项测试全部通过。
-- 测试组成：Core validation 11 项、SQLite schema 5 项、协议 Schema 8 项、Task State Machine 15 项。
+- 最新代码测试 CI run：50499737026；提交：d26278f87ba3c294523990f381cde140f0331c21。
+- GitHub Actions job 成功；日志显示 53 项测试全部通过。
+- 测试组成：Core validation 11 项、SQLite schema 5 项、协议 Schema 8 项、Task State Machine 18 项、Event/Audit 11 项。
 - 状态机测试覆盖：正常生命周期、审批门、非法转换、终态保护、版本冲突、暂停恢复、重启隔离、取消确认和副作用核对。
 - CI 只证明已覆盖案例在 GitHub 隔离环境通过，不代表系统整体安全或已具备实际执行能力。
 
@@ -58,7 +60,7 @@
 - Skill Manifest 正式注册表、签名验证和供应链审查尚未实现。
 - Capability 安全 token 的签发、存储、撤销和一次性消费尚未实现。
 - Approval 持久化原子消费、并发竞争保护、审批与 audit 同事务提交尚未实现。
-- Task Event 序号、Audit fail-closed、备份恢复尚未实现。
+- Task Event/Audit 的纯函数校验已实现；SQLite 追加式持久化、状态/事件/审计同事务提交、唯一约束并发验证和真实 fail-closed 尚未实现。
 - SQL migration runner、数据库加密策略尚未实现。
 - 尚无真实模型适配器、任务服务、技能执行器、语音入口或桌面壳。
 - Python/通信方式/Windows 安全存储、资源基线、开源候选审查仍待完成。
