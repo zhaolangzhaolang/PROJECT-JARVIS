@@ -271,7 +271,7 @@ class SQLiteTaskRepository:
 
     def claim_next_outbox(
         self, *, claim_token: str, now: str, capability_token: str | None = None,
-        allow_legacy_test_only: bool = False,
+        outbox_id: str | None = None, allow_legacy_test_only: bool = False,
     ) -> dict[str, Any] | None:
         """Atomically claim and redeem a one-time capability before dispatch.
 
@@ -280,6 +280,12 @@ class SQLiteTaskRepository:
         """
         if not claim_token:
             raise StorageError("OUTBOX_CLAIM_INVALID", "A non-empty claim token is required.")
+        if capability_token is None and not allow_legacy_test_only:
+            raise StorageError("CAPABILITY_REQUIRED",
+                               "Production outbox claims require a one-time execution capability.")
+        if capability_token is not None and not outbox_id:
+            raise StorageError("OUTBOX_ID_REQUIRED",
+                               "Capability redemption must target one exact outbox item.")
         self.conn.execute("BEGIN IMMEDIATE")
         try:
             row = self.conn.execute(
@@ -289,16 +295,14 @@ class SQLiteTaskRepository:
                    JOIN skill_invocations i ON i.invocation_id=o.invocation_id
                    JOIN tasks t ON t.task_id=i.task_id
                    WHERE o.status='pending' AND t.status='running' AND t.cancel_requested=0
-                   ORDER BY o.created_at, o.outbox_id LIMIT 1"""
+                     AND (? IS NULL OR o.outbox_id=?)
+                   ORDER BY o.created_at, o.outbox_id LIMIT 1""",
+                (outbox_id, outbox_id),
             ).fetchone()
             if row is None:
                 self.conn.commit()
                 return None
-            if capability_token is None:
-                if not allow_legacy_test_only:
-                    raise StorageError("CAPABILITY_REQUIRED",
-                                       "Production outbox claims require a one-time execution capability.")
-            else:
+            if capability_token is not None:
                 token_hash = hashlib.sha256(capability_token.encode("utf-8")).hexdigest()
                 capability = self.conn.execute(
                     """SELECT c.*, i.status AS invocation_status, i.skill_id AS invocation_skill_id,
