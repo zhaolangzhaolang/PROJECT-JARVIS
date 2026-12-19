@@ -1,5 +1,13 @@
 # 开发日志
 
+## 2026-12-19 — 自动测试准备与协议测试修复
+- 重新读取 GitHub 上的协议 schema、SQL、测试脚本和项目状态文件。
+- 发现协议测试中把实例错误地包装成包含 $ref 的 JSON 对象，导致负例测试并非针对预期对象；修复为直接校验请求实例。
+- 将过宽的异常断言改为 jsonschema.ValidationError；增加非法枚举和非法时间格式测试。
+- 新增 .github/workflows/tests.yml：Python 3.12、安装 jsonschema、运行 unittest discover。
+- 查询 GitHub Actions runs 返回 0 条记录；尚未获得 CI 运行结果，不能声称测试通过。
+- 数据库测试脚手架与 SQL 尚未在 SQLite 引擎执行。
+
 ## 2026-12-19 — 第一轮协议与数据库一致性审查
 - 重新读取 GitHub 中的 JSON Schema、SQL 和项目状态文档。
 - 发现 Request.user_goal 与 SQL 仅有 user_goal_ref 的存储缺口；新增 user_goal 正文列，保留可选引用字段。
@@ -37,9 +45,3 @@
 - 创建 GitHub 私有仓库 zhaolangzhaolang/PROJECT-JARVIS。
 - 创建 README 与首版项目文档，记录产品定位、硬件基线和安全要求。
 - 明确目前处于 P0；没有安装软件，没有修改用户 Windows 设备。
-
-## 2026-12-19 — 一致性审查与测试脚手架
-- 修正 SQL 请求正文列、审批 target_ref、SHA-256 摘要格式、批准人/批准时间及迁移事务边界。
-- 收紧摘要字段，要求 sha256: 前缀后恰好 64 个十六进制字符。
-- 新增 JSON Schema 与隔离 SQLite 测试脚手架，覆盖有效/无效请求、迁移记录、外键和审批最多一次消费。
-- 测试脚手架尚未执行；本轮不报告测试通过。
