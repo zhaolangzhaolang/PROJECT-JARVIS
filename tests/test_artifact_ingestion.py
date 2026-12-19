@@ -11,6 +11,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from jarvis_core.provenance import canonical_json, sha256_digest, signed_statement_bytes
+from jarvis_core.owner_auth import AuthenticatedPrincipal, OwnerAuthorizationError
 from jarvis_core.sqlite_store import (
     Migration, SQLiteTaskRepository, StorageError, apply_migrations,
 )
@@ -179,6 +180,55 @@ class ArtifactIngestionTests(unittest.TestCase):
             decision=decision,reason=reason,now=NOW,
             audit=self.audit("skill.owner_review",target,"audit_review_"+decision),
         )
+
+
+    def test_privileged_owner_review_requires_live_authenticated_principal(self):
+        self.ingest()
+        principal=AuthenticatedPrincipal(
+            owner_id="owner",session_id="in_memory_session",
+            authenticated_at=NOW,expires_at="2026-12-20T13:00:00Z",
+        )
+        evidence=self.conn.execute(
+            "SELECT skill_id,skill_version,manifest_digest,artifact_digest,evidence_digest "
+            "FROM skill_provenance_records WHERE provenance_id='provenance-001'"
+        ).fetchone()
+        target=(f"skill:{evidence['skill_id']}@{evidence['skill_version']}"
+                f"#manifest:{evidence['manifest_digest']}"
+                f"#artifact:{evidence['artifact_digest']}"
+                f"#provenance:provenance-001"
+                f"#evidence:{evidence['evidence_digest']}")
+        audit=self.audit("skill.owner_review",target,"audit_owner_gate")
+        audit["actor_type"]="user"
+        audit["actor_id"]="owner"
+        result=self.repo.record_skill_owner_review_as_owner(
+            principal=principal,provenance_id="provenance-001",
+            decision="approved",reason="Owner verified release",
+            now=NOW,audit=audit,
+        )
+        self.assertEqual(result["reviewer_id"],"owner")
+        with self.assertRaisesRegex(OwnerAuthorizationError,"OWNER_PRINCIPAL_EXPIRED"):
+            self.repo.record_skill_owner_review_as_owner(
+                principal=principal,provenance_id="provenance-002",
+                decision="approved",reason="Expired principal",
+                now="2026-12-21T14:00:00Z",audit=audit,
+            )
+        self.assertIsNone(self.repo.get_skill_owner_review(provenance_id="provenance-002"))
+
+    def test_privileged_owner_review_rejects_forged_actor_label(self):
+        self.ingest()
+        principal=AuthenticatedPrincipal(
+            owner_id="owner",session_id="in_memory_session",
+            authenticated_at=NOW,expires_at="2026-12-20T13:00:00Z",
+        )
+        audit=self.audit("skill.owner_review","not-the-bound-target","audit_forged_actor")
+        audit["actor_type"]="user"
+        audit["actor_id"]="someone-else"
+        with self.assertRaisesRegex(StorageError,"OWNER_REVIEW_PRINCIPAL_AUDIT_MISMATCH"):
+            self.repo.record_skill_owner_review_as_owner(
+                principal=principal,provenance_id="provenance-001",
+                decision="approved",reason="Forged actor",
+                now=NOW,audit=audit,
+            )
 
     def test_owner_approval_is_immutable_and_does_not_enable_skill(self):
         self.ingest()
