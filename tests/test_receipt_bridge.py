@@ -223,7 +223,7 @@ def test_recovery_retries_verification_commit_without_replaying_worker():
         repository, FakeWorkerResultVerifier(clock=lambda: NOW),
         clock=lambda: NOW,
     )
-    with pytest.raises(ReceiptBridgeError, match="RECOVERY_READ_FAILED"):
+    with pytest.raises(ReceiptBridgeError, match="RECOVERY_DURABLE_OPERATION_FAILED"):
         bridge.resume_verification(invocation_id=envelope.invocation_id)
     verified = bridge.resume_verification(invocation_id=envelope.invocation_id)
     assert verified.status == "dry_run_verified_not_executed"
