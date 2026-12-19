@@ -3,7 +3,7 @@
 ## 2026-12-19 — 预先持有 DELETE 句柄的 fail-closed 验证
 - 新增 Windows 测试：攻击者先用 CreateFileW 打开子目录并持有 DELETE access 句柄；Core 探针随后从父目录 RootDirectory 相对打开该子目录。
 - 预期观察到 STATUS_SHARING_VIOLATION，探针拒绝打开；关闭攻击者句柄后，相对打开恢复成功。
-- Windows CI run 50504699794：Linux 与 Windows job 均成功；Windows 151 项测试全部通过。
+- Windows CI run 50504803524：Linux 与 Windows job 均成功；Windows 151 项测试全部通过。
 - 这覆盖了“攻击者在授权执行器打开前已持有 DELETE 句柄”的一个本地 NTFS 场景；其他句柄权限组合、文件系统和过滤驱动仍需审查。
 
 ## 2026-12-19 — 基于句柄的 NTFS 卷身份与能力门禁
