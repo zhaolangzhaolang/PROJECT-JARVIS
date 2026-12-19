@@ -1,0 +1,122 @@
+"""Explicit dependency composition for the JARVIS Core prototype.
+
+This is the in-process composition root for readiness and trusted-session
+orchestration. It performs no implicit path discovery and starts no operating
+system services, processes, IPC listeners, skills, models, or desktop UI.
+Native trust and process creation remain responsibilities of a future
+platform-specific composition boundary.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Mapping
+
+from jarvis_core.lifecycle import CoreState, LifecycleSnapshot
+from jarvis_core.readiness import (
+    ReadinessCheck, database_readiness_check, load_policy_configuration,
+    policy_readiness_check,
+)
+from jarvis_core.supervisor import CoreSupervisor, SupervisorResult
+from jarvis_core.supervisor_session import CoreSessionSupervisor
+from jarvis_core.trusted_launch import LaunchState, TrustedLaunchCoordinator
+from jarvis_core.trusted_process_session import TrustedProcessSession
+
+
+class RuntimeCompositionError(RuntimeError):
+    """Stable, non-sensitive composition-root contract failure."""
+
+
+@dataclass(frozen=True)
+class RuntimeCompositionSnapshot:
+    core: LifecycleSnapshot
+    launch_state: LaunchState
+    process_session_created: bool
+
+
+class CoreRuntimeComposition:
+    """Own the fixed Core dependency graph for one in-process runtime instance.
+
+    The readiness supervisor is constructed from explicit, trusted checks.
+    The launch coordinator is kept separate: a healthy Core does not imply a
+    trusted executable or a running desktop process.
+    """
+
+    def __init__(
+        self,
+        checks: Mapping[str, ReadinessCheck],
+        *,
+        launch_coordinator: TrustedLaunchCoordinator | None = None,
+    ) -> None:
+        self._readiness = CoreSupervisor(checks)
+        self._launch = launch_coordinator or TrustedLaunchCoordinator()
+        self._session_supervisor: CoreSessionSupervisor | None = None
+
+    @classmethod
+    def from_explicit_paths(
+        cls, *, database_path: str | Path, policy_path: str | Path
+    ) -> "CoreRuntimeComposition":
+        """Build readiness adapters bound to two caller-supplied paths."""
+        if not isinstance(database_path, (str, Path)) or not str(database_path).strip():
+            raise RuntimeCompositionError("RUNTIME_DATABASE_PATH_REQUIRED")
+        if not isinstance(policy_path, (str, Path)) or not str(policy_path).strip():
+            raise RuntimeCompositionError("RUNTIME_POLICY_PATH_REQUIRED")
+        try:
+            policy = load_policy_configuration(policy_path)
+            checks = {
+                "database": database_readiness_check(database_path),
+                "policy": policy_readiness_check(policy),
+            }
+        except Exception as exc:
+            raise RuntimeCompositionError("RUNTIME_CONFIGURATION_INVALID") from exc
+        return cls(checks)
+
+    @property
+    def snapshot(self) -> RuntimeCompositionSnapshot:
+        return RuntimeCompositionSnapshot(
+            core=self._readiness.snapshot,
+            launch_state=self._launch.snapshot.state,
+            process_session_created=self._session_supervisor is not None,
+        )
+
+    @property
+    def launch_coordinator(self) -> TrustedLaunchCoordinator:
+        """Core-internal coordinator for trusted adapters; not a trust proof API."""
+        return self._launch
+
+    def start(self, *, correlation_id: str) -> SupervisorResult:
+        if self._readiness.snapshot.state is not CoreState.STOPPED:
+            raise RuntimeCompositionError("RUNTIME_START_STATE_INVALID")
+        return self._readiness.start(correlation_id=correlation_id)
+
+    def stop(self) -> LifecycleSnapshot:
+        if self._session_supervisor is not None:
+            session_state = self._session_supervisor.snapshot.session.state
+            if session_state not in (ProcessSessionState.CLOSED, ProcessSessionState.EMPTY):
+                raise RuntimeCompositionError("RUNTIME_PROCESS_SESSION_NOT_CLOSED")
+        try:
+            return self._readiness.stop()
+        except Exception as exc:
+            raise RuntimeCompositionError("RUNTIME_STOP_STATE_INVALID") from exc
+
+    def create_process_session_supervisor(self) -> CoreSessionSupervisor:
+        """Create one session orchestrator only after Core and executable trust are ready.
+
+        The caller must already have completed native installation and
+        executable verification and advanced the coordinator accordingly.
+        This method itself verifies no files and creates no process or pipe.
+        """
+        if self._readiness.snapshot.state is not CoreState.READY:
+            raise RuntimeCompositionError("RUNTIME_CORE_NOT_READY")
+        if self._launch.snapshot.state is not LaunchState.EXECUTABLE_TRUSTED:
+            raise RuntimeCompositionError("RUNTIME_EXECUTABLE_NOT_TRUSTED")
+        if self._session_supervisor is not None:
+            raise RuntimeCompositionError("RUNTIME_SESSION_ALREADY_CREATED")
+        self._session_supervisor = CoreSessionSupervisor(
+            self._launch, TrustedProcessSession()
+        )
+        return self._session_supervisor
+
+
+# Imported late to keep the public state model explicit and avoid circular imports.
+from jarvis_core.trusted_process_session import ProcessSessionState
