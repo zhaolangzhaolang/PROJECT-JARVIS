@@ -998,7 +998,8 @@ class SQLiteTaskRepository:
         try:
             row = self.conn.execute(
                 """SELECT c.*, i.status AS invocation_status, o.status AS outbox_status,
-                          i.task_id, i.step_id, i.correlation_id
+                          i.task_id, i.step_id,
+                          json_extract(i.request_json,'$.correlation_id') AS correlation_id
                    FROM execution_capabilities c
                    JOIN skill_invocations i ON i.invocation_id=c.invocation_id
                    JOIN execution_outbox o ON o.invocation_id=i.invocation_id
@@ -1009,10 +1010,6 @@ class SQLiteTaskRepository:
                 raise StorageError("CAPABILITY_NOT_REDEEMABLE",
                                    "Capability is unknown, revoked, expired or already consumed.")
             if row["expires_at"] <= now:
-                self.conn.execute(
-                    "UPDATE execution_capabilities SET status='expired' WHERE capability_id=? AND status='issued'",
-                    (row["capability_id"],),
-                )
                 raise StorageError("CAPABILITY_EXPIRED", "Capability has expired.")
             if row["invocation_status"] != "prepared" or row["outbox_status"] != "pending":
                 raise StorageError("CAPABILITY_INVOCATION_NOT_READY",
