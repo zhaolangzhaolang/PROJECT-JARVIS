@@ -2,7 +2,7 @@
 
 最后更新：2026-12-19  
 阶段：P0 — 核心引擎实现与技术验证  
-整体状态：架构、协议、首版校验层、纯函数任务状态机及事件/审计校验已实现；SQLite migration runner、事务型 Task Repository 与重启隔离恢复已实现首版。基础持久化 CI run 50500195951 通过；新增恢复/双连接并发测试正在验证（run 50500336529）。尚未接入真实模型、真实技能或用户 Windows 主机。
+整体状态：架构、协议、首版校验层、纯函数任务状态机及事件/审计校验已实现；SQLite migration runner、事务型 Task Repository 与重启隔离恢复已实现首版。基础持久化 CI run 50500195951 通过；恢复、双连接并发及强制审计绑定测试已通过（run 50500491727，69/69）。尚未接入真实模型、真实技能或用户 Windows 主机。
 
 ## 产品与架构已确认
 - JARVIS 是用户的统一 AI 工作入口，语音优先、文字并行。
@@ -45,7 +45,7 @@
 ## Task State Machine 当前能力
 - 明确合法状态迁移；阻止跳过审批/验证阶段的非法转换。
 - completed、failed、cancelled 是不可重新打开的终态。
-- 每次状态迁移使用 expected_version/current_version 乐观锁检查，防止过期写入。
+- 每次状态迁移使用 expected_version/current_version 乐观锁检查，防止过期写入。\n- SQLite Repository 对每次任务状态转换强制要求同 task/step/correlation 的 Audit Record，不允许调用方关闭审计；审批审计绑定精确 approval/task/step。
 - 执行中的取消只记录取消请求，必须等待执行器确认停止，并核对可能副作用后才能最终取消。
 - 重启时 running/verifying 转入 paused 并要求外部状态核对；不自动重放不确定步骤。
 - 恢复后的 paused 任务在未核对副作用前也不能直接取消完成或恢复执行。
@@ -63,7 +63,7 @@
 - `recover_interrupted_tasks` 已在单事务中将 running/verifying task 转 paused、step 标记 interrupted，并写入 TaskEvent + Audit；外部状态核对、执行器 outbox/心跳和幂等恢复仍未实现。
 - Skill Manifest 正式注册表、签名验证和供应链审查尚未实现。
 - Capability 安全 token 的签发、存储、撤销和一次性消费尚未实现。
-- Approval 持久化原子消费与 audit 同事务提交已实现首版；双连接同时消费同一审批的 race test 已加入，等待 CI 结果。
+- Approval 持久化原子消费与 audit 同事务提交已实现首版；双连接同时消费同一审批的 race test 已通过 CI。
 - Task Event/Audit 已有 SQLite 持久化；状态/事件/审计同事务回滚已覆盖故障测试。多连接竞争与数据库层 append-only trigger 尚未实现；fail-closed 仍依赖 Core Policy 正确传入 audit_required。
 - Migration runner 已实现逐条执行、事务内 checksum 记录、重复迁移与 checksum 漂移拒绝；目录自动发现、备份编排、数据库加密策略尚未实现。
 - 尚无真实模型适配器、任务服务、技能执行器、语音入口或桌面壳。
@@ -78,4 +78,4 @@
 - 新增 `jarvis_core/task_state.py` 和 `tests/test_task_state.py`。
 - 新增 `docs/TASK_STATE_MACHINE.md`。
 - CI run 50499545893：42/42 测试通过。
-\n## 2026-12-19 本轮补充 — SQLite 持久化首版\n- 新增 `jarvis_core/sqlite_store.py` 与 `tests/test_sqlite_store.py`。\n- Migration runner 使用 `BEGIN IMMEDIATE`，逐条执行 SQL，DDL 与 SHA-256 migration 记录同事务提交；失败回滚。\n- Repository 首版实现任务状态乐观锁更新、Task Event 追加、Audit Record 同事务提交和审批票据原子消费。\n- 首轮 CI 63 项测试中 62 项通过；剩余 1 项是测试把 Core validation 的重复 ID 拒绝误期待为 SQLite IntegrityError，已修正断言并触发新 CI（run 50500080766 已成功，63/63）。\n- 当前实现未在用户 Windows 电脑运行；没有真实技能执行能力。\n\n## 2026-12-19 本轮补充 — 恢复与并发保护\n- 新增 `SQLiteTaskRepository.recover_interrupted_tasks`：running/verifying 任务隔离为 paused，执行中步骤标记 interrupted，任务状态、步骤、恢复事件和审计同事务提交。\n- 新增恢复审计失败回滚测试，run 50500311801 已通过。\n- 新增双 SQLite 连接并发消费同一审批的 race test，run 50500336529 正在执行。\n- 新增 `docs/RECOVERY_AND_RECONCILIATION.md`，明确未知副作用不能自动重放。\n
+\n## 2026-12-19 本轮补充 — SQLite 持久化首版\n- 新增 `jarvis_core/sqlite_store.py` 与 `tests/test_sqlite_store.py`。\n- Migration runner 使用 `BEGIN IMMEDIATE`，逐条执行 SQL，DDL 与 SHA-256 migration 记录同事务提交；失败回滚。\n- Repository 首版实现任务状态乐观锁更新、Task Event 追加、Audit Record 同事务提交和审批票据原子消费。\n- 首轮 CI 63 项测试中 62 项通过；剩余 1 项是测试把 Core validation 的重复 ID 拒绝误期待为 SQLite IntegrityError，已修正断言并触发新 CI（run 50500080766 已成功，63/63）。\n- 当前实现未在用户 Windows 电脑运行；没有真实技能执行能力。\n\n## 2026-12-19 本轮补充 — 恢复与并发保护\n- 新增 `SQLiteTaskRepository.recover_interrupted_tasks`：running/verifying 任务隔离为 paused，执行中步骤标记 interrupted，任务状态、步骤、恢复事件和审计同事务提交。\n- 新增恢复审计失败回滚测试，run 50500311801 已通过；\n- 新增双 SQLite 连接并发消费同一审批的 race test，run 50500336529 正在执行。\n- 新增 `docs/RECOVERY_AND_RECONCILIATION.md`，明确未知副作用不能自动重放。\n\n## 2026-12-19 本轮补充 — 强制审计绑定\n- 移除 transition 的可选 `audit_required` 开关；所有持久化状态转换必须携带审计记录。\n- 审计记录必须与任务、步骤、correlation_id 对齐；审批消费审计必须绑定确切 approval/task/step。\n- 新增错误绑定测试；CI run 50500491727：69/69 测试通过。\n
