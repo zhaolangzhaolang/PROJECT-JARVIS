@@ -717,6 +717,81 @@ class SQLiteTaskRepository:
                 self.conn.rollback()
             raise
 
+    def persist_worker_receipt(
+        self, *, invocation_id: str, claim_token: str, receipt_kind: str,
+        payload: Mapping[str, Any], request_digest: str, now: str,
+    ) -> str:
+        """Persist one immutable worker ACK/result receipt and mandatory audit atomically.
+
+        Receipt persistence is not task completion. A result must still pass the
+        Core ResultVerifier; this method never advances task or step state.
+        """
+        if (receipt_kind not in {"ack", "result"} or not invocation_id
+                or not claim_token or not isinstance(payload, Mapping)):
+            raise StorageError("WORKER_RECEIPT_INVALID", "Receipt identity, kind and payload are required.")
+        try:
+            payload_json = json.dumps(
+                dict(payload), sort_keys=True, separators=(",", ":"),
+                ensure_ascii=False, allow_nan=False,
+            )
+            payload_digest = hashlib.sha256(payload_json.encode("utf-8")).hexdigest()
+        except (TypeError, ValueError) as exc:
+            raise StorageError("WORKER_RECEIPT_INVALID", "Receipt payload must be canonical JSON data.") from exc
+        if len(request_digest) != 64 or any(c not in "0123456789abcdef" for c in request_digest):
+            raise StorageError("WORKER_RECEIPT_DIGEST_INVALID", "Request digest must be lowercase SHA-256 hex.")
+        receipt_id = str(uuid.uuid4())
+        self.conn.execute("BEGIN IMMEDIATE")
+        try:
+            row = self.conn.execute(
+                """SELECT i.task_id, i.step_id, i.request_json, i.status,
+                          o.status AS outbox_status, o.claim_token
+                   FROM skill_invocations i
+                   JOIN execution_outbox o ON o.invocation_id=i.invocation_id
+                   WHERE i.invocation_id=?""", (invocation_id,)
+            ).fetchone()
+            if (row is None or row["claim_token"] != claim_token
+                    or row["outbox_status"] not in {"claimed", "delivered"}
+                    or row["status"] not in {"dispatching", "accepted"}):
+                raise StorageError("WORKER_RECEIPT_CLAIM_MISMATCH",
+                                   "Receipt does not match a current Core dispatch claim.")
+            stored_request = json.loads(row["request_json"])
+            expected_digest = sha256_digest(stored_request)
+            if request_digest != expected_digest:
+                raise StorageError("WORKER_RECEIPT_REQUEST_MISMATCH",
+                                   "Receipt request digest differs from the persisted invocation.")
+            if payload.get("invocation_id") != invocation_id:
+                raise StorageError("WORKER_RECEIPT_INVOCATION_MISMATCH",
+                                   "Receipt payload must bind to the claimed invocation.")
+            self.conn.execute(
+                """INSERT INTO execution_receipts
+                   (receipt_id, invocation_id, receipt_kind, request_digest,
+                    payload_digest, payload_json, received_at, verification_status)
+                   VALUES(?,?,?,?,?,?,?,'received')""",
+                (receipt_id, invocation_id, receipt_kind, request_digest,
+                 payload_digest, payload_json, now),
+            )
+            correlation_id = stored_request.get("correlation_id")
+            self._insert_audit({
+                "audit_id": str(uuid.uuid4()), "task_id": row["task_id"],
+                "step_id": row["step_id"], "actor_type": "core",
+                "actor_id": "jarvis-core", "action": f"worker.receipt.{receipt_kind}",
+                "target_ref": f"invocation:{invocation_id}",
+                "policy_decision": "not_applicable", "approval_ref": None,
+                "result": "received", "error_code": None, "timestamp": now,
+                "correlation_id": correlation_id,
+            })
+            self.conn.commit()
+            return receipt_id
+        except sqlite3.IntegrityError as exc:
+            if self.conn.in_transaction:
+                self.conn.rollback()
+            raise StorageError("WORKER_RECEIPT_DUPLICATE",
+                               "A receipt of this kind already exists for the invocation.") from exc
+        except Exception:
+            if self.conn.in_transaction:
+                self.conn.rollback()
+            raise
+
     def acknowledge_dispatch(
         self, *, invocation_id: str, claim_token: str, executor_ref: str, now: str
     ) -> None:
