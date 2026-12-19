@@ -748,3 +748,13 @@
 - 已增加完整 SQLite→Receipt Bridge 恢复集成测试，以及 request/index 绑定篡改测试；测试尚未获得有效 CI 执行结果。
 - 仍然不实现 Worker 重启/重派、真实执行、Exactly-once、task/step 完成或资源释放。下一步应先解决 GitHub Actions Job 在 runner steps 产生前统一失败的问题，再根据有效测试结果修正剩余问题。
 - 恢复时间边界进一步收紧：恢复模式不仅验证 Worker 声称的 ACK/Result 时间早于 deadline，还验证 SQLite 中 Core 实际持久化的 ack_received_at/result_received_at 也早于 deadline。迟到后才落库的回执不会因 Worker 回填较早时间而通过。
+
+
+## Core Recovery Coordinator V0.1（显式恢复协调器已实现）
+- 新增 `jarvis_core/recovery_coordinator.py`：提供 Core-owned、显式调用、限量扫描的恢复入口，单次读取 digest-checked reconciliation snapshot。
+- 只有 ACK 与 Result 同时存在且状态均为 `received` 时才调用 Receipt Bridge；双 `verified` 仅报告，不重复写入。
+- 缺失回执、状态不一致、`rejected`、`unknown` 均隔离并保持原样；单条恢复失败记为 deferred，继续处理其他独立 Invocation；扫描失败则整批 fail-closed。
+- 批次 limit 严格限制为 1..1024；要求 Coordinator 与 Bridge 持有同一个 Repository 对象。
+- 新增 `tests/test_recovery_coordinator.py`，覆盖正常恢复、已验证跳过、缺失/部分/unknown/rejected 隔离、单条失败继续、扫描失败及 limit 校验。
+- 新增 `docs/CORE_RECOVERY_COORDINATOR_DESIGN.md`。
+- 此版本尚未接入 Runtime 自动启动，不启动线程、不启动 Worker、不重派、不重放、不更改 Task/Step/Invocation/Outbox 状态、不释放资源，也不提供 exactly-once。CI 仍需有效执行后才能确认测试结果。
