@@ -763,6 +763,10 @@ class SQLiteTaskRepository:
                 raise StorageError("WORKER_RECEIPT_REQUEST_MISMATCH",
                                    "Receipt request digest differs from the persisted invocation.")
             stored_request_digest = expected_digest_hex
+            if (payload.get("request_digest") is not None
+                    and payload.get("request_digest") != expected_digest):
+                raise StorageError("WORKER_RECEIPT_REQUEST_MISMATCH",
+                                   "Receipt payload digest binding differs from the persisted invocation.")
             if payload.get("invocation_id") != invocation_id:
                 raise StorageError("WORKER_RECEIPT_INVOCATION_MISMATCH",
                                    "Receipt payload must bind to the claimed invocation.")
