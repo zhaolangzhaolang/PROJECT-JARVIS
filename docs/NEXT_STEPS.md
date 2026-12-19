@@ -1,18 +1,18 @@
 # 下一步工作
 
-## 当前优先级：P0 技术验证与核心设计
-1. 扩展七类非 Request 协议对象的代表性正反例，并验证 Core 层跨字段约束。
-2. 为 Plan、PlanStep、SkillManifest、SkillInvocation、SkillResult、ApprovalTicket、TaskEvent 增加代表性正反例，不能只验证定义存在。
-3. 扩展数据库测试：审批过期、审批参数/目标摘要绑定、并发重复消费、审批消费与审计事件同事务提交。
-4. 实现生产级 SQLite migration runner：逐条执行 SQL、同一事务写入 migration checksum 元数据；禁止用会隐式提交的 executescript 代替事务控制。
-5. 编写 Core 层跨字段校验：依赖图无环、ID 关联、任务状态迁移、预算限制、授权范围和审批摘要匹配。
-6. 编写技能超时 unknown、取消、崩溃恢复、审计故障 fail-closed、备份恢复和 migration 中断测试。
-7. 继续核实 Personal Jarvis 与 OpenClaw 的规范上游、当前版本、许可证、Windows 路径和真实安全边界；只作为可替换能力来源。
-8. 对比 Python 单体核心与其他轻量运行时；在隔离环境测量冷启动、空闲 RAM、峰值 RAM 和进程回收，不先锁定桌面壳。
-9. P1 dry-run 原型范围：文字请求、单模型适配器、模拟技能、策略检查、任务持久化、取消、审计和重启恢复。
-10. 任何在用户 Windows 主机上的安装、运行、启动项或系统改动都须先说明并取得明确同意。
+## 当前优先级：P0 — 把纯校验层推进为可测试的 Core 基础设施
+1. 补充 Invocation 与 Result 正向样例、任务 deadline、技能 timeout、错误状态一致性和跨任务/步骤绑定测试。
+2. 为 Core Validation 增加 Approval 参数摘要和数据范围摘要的 Core 侧计算接口；明确规范化 JSON 编码，不能信任调用方传入的 digest。
+3. 设计并实现纯函数 Task State Machine：合法状态转换、终态保护、暂停/恢复/unknown 规则和版本并发控制。
+4. 设计追加式 Task Event 与 Audit Event API；关键安全动作必须在审计失败时 fail closed。
+5. 实现生产级 SQLite migration runner：逐条执行 SQL、单一事务写入 migration checksum，验证中断回滚和重复迁移。
+6. 实现审批持久化原子消费：状态条件更新、过期检查、并发重复消费拒绝、审批消费与 audit event 同事务提交。
+7. 将 Core 纯函数接入本地 SQLite repository 和 dry-run task service；暂不调用真实技能。
+8. 加入可重复的资源基线测试，记录隔离环境冷启动、峰值内存和 CPU；不要将云端 runner 数据误当作用户电脑性能。
+9. 完成后再选择一个纯模拟技能，演示 Request → Plan → Validate → Approval → Dry-run → Verify → Audit 的完整链路。
+10. 任何用户 Windows 主机安装、运行、启动项或系统改动都须事先说明并取得明确同意。
 
-## P1 原型暂不包含
+## P1 dry-run 原型暂不包含
 - 真实高影响 Windows 自动化。
 - 多 Agent 并行自主执行。
 - 常驻大型本地模型。
@@ -27,4 +27,4 @@
 - 不把 API Key、令牌或私人资料提交到仓库。
 
 ## 交接说明
-新会话开始时，先读取 README.md、docs/CURRENT_STATUS.md、docs/NEXT_STEPS.md，以及当前阶段相关设计文档。若聊天上下文与仓库记录冲突，先指出冲突并核实；不得默默覆盖已确认决定。
+新会话开始时，先读取 README.md、docs/CURRENT_STATUS.md、docs/NEXT_STEPS.md 和当前阶段设计文档。若聊天上下文与仓库记录冲突，先指出冲突并核实；不得默默覆盖已确认决定。
