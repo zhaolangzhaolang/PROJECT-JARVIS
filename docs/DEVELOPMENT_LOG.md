@@ -367,3 +367,11 @@
 - CI run 50520847810 found a Windows-only failure: the explicit policy file loader followed a symlink because Windows did not expose the expected no-follow behavior through the original checks.
 - Hardened the loader to reject Windows symlink/reparse-point metadata and compare file identity across open. Final code commit: 0a026a87da5e4ff8fdff45f2f13718fed961536d.
 - Final validation run 50520961278: all three jobs completed successfully (Linux isolated tests, Windows-native suite, MSIX structural gate). Diagnostics CLI phase is green.
+
+
+## 2026-12-20 — Versioned diagnostic report
+
+- Reviewed existing runtime, operational event and policy contracts. There is no separate persisted configuration subsystem in the current tree, so no speculative config manager or defaults were introduced.
+- Added a versioned diagnostic report envelope and integrated it into the explicit diagnose CLI. Report serialization is bounded, validates exact fields, status/check consistency, stable reason codes, event correlation, event schema, and fixed read-only/no-service-activation assertions.
+- Reports are emitted to stdout only. No file sink, background worker or audit substitution was introduced.
+- Tests cover report construction, version rejection, malformed/mismatched events, correlation binding, size bounds and lifecycle state consistency. CI pending for final report test commit d86fcd33451bd9adce9b373667e441c6d25d8be1.
