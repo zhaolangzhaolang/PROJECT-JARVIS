@@ -275,6 +275,37 @@ class WindowsProcessMonitorTests(unittest.TestCase):
         self.assertEqual(monitor.state, "exited")
         self.assertTrue(monitor.process_exited)
 
+    def test_explicit_close_retry_failure_preserves_exited_ownership_state(self):
+        class CloseFailsTwice(FakeProcessApi):
+            def __init__(self):
+                super().__init__([WAIT_OBJECT_0], code=5)
+                self.close_attempts = 0
+
+            def close(self, handle):
+                self.close_attempts += 1
+                if self.close_attempts <= 2:
+                    raise OSError("close failed")
+                self.closed.append(handle)
+
+        api = CloseFailsTwice()
+        monitor = WindowsProcessHandleMonitor(18, api=api)
+        with self.assertRaisesRegex(WindowsProcessMonitorError, "PROCESS_HANDLE_CLOSE_FAILED"):
+            monitor.wait(10)
+        self.assertEqual(monitor.state, "exited_handle_owned")
+        self.assertTrue(monitor.process_exited)
+
+        with self.assertRaisesRegex(WindowsProcessMonitorError, "PROCESS_HANDLE_CLOSE_FAILED"):
+            monitor.close()
+        self.assertEqual(monitor.state, "exited_handle_owned")
+        self.assertTrue(monitor.process_exited)
+        self.assertEqual(api.close_attempts, 2)
+
+        monitor.close()
+        self.assertEqual(api.close_attempts, 3)
+        self.assertEqual(api.closed, [18])
+        self.assertEqual(monitor.state, "exited")
+        self.assertTrue(monitor.process_exited)
+
     def test_exit_query_and_cleanup_close_failure_retains_unexited_handle(self):
         class CleanupCloseFailsOnce(FakeProcessApi):
             def __init__(self):
