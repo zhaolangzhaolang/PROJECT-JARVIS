@@ -869,7 +869,22 @@ class SQLiteTaskRepository:
                 if actual != payload_digest:
                     raise StorageError("WORKER_RECEIPT_DIGEST_MISMATCH",
                                        "Stored receipt payload digest does not match.")
+                if (not isinstance(payload, Mapping)
+                        or payload.get("invocation_id") != item["invocation_id"]):
+                    raise StorageError("WORKER_RECEIPT_INVOCATION_MISMATCH",
+                                       "Stored receipt payload is not bound to its invocation.")
+                payload_request_digest = payload.get("request_digest")
+                stored_request_digest = item.get(prefix + "_request_digest")
+                if (payload_request_digest is not None
+                        and payload_request_digest != "sha256:" + stored_request_digest):
+                    raise StorageError("WORKER_RECEIPT_REQUEST_MISMATCH",
+                                       "Stored receipt request digest binding is inconsistent.")
                 item[prefix + "_payload"] = payload
+            if (item.get("ack_request_digest") is not None
+                    and item.get("result_request_digest") is not None
+                    and item["ack_request_digest"] != item["result_request_digest"]):
+                raise StorageError("WORKER_RECEIPT_REQUEST_MISMATCH",
+                                   "ACK and Result receipts refer to different requests.")
             snapshots.append(item)
         return snapshots
 
