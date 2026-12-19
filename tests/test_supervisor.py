@@ -27,7 +27,7 @@ class CoreSupervisorTests(unittest.TestCase):
         result = supervisor.start(correlation_id="startup_002")
         self.assertEqual(calls, ["database", "policy"])
         self.assertEqual(result.snapshot.state, CoreState.DEGRADED)
-        self.assertEqual(result.events[0]["details"]["error_code"], "CHECK_FAILED")
+        self.assertEqual(result.events[1]["details"]["error_code"], "CHECK_FAILED")
 
     def test_exception_is_sanitized_and_fails_closed(self):
         def broken():
