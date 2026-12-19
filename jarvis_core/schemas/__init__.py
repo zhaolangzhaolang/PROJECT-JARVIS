@@ -1,0 +1,1 @@
+"""JSON schema package resources."""
