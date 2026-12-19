@@ -14,10 +14,11 @@
 迁移 SQL 是可信的仓库代码，不得接受模型或用户提供的 SQL。目录自动发现、备份编排和 schema downgrade 尚未实现。
 
 ## 2. SQLiteTaskRepository
-- `transition` 在一个短事务内读取当前状态/version，调用纯函数状态机，使用 status + version 条件更新，并追加 TaskEvent；提供的 Audit Record 与二者同事务提交。
-- 当 `audit_required=True` 时，缺少审计记录会拒绝；审计写入失败时状态和事件回滚。
+- `transition` 在一个短事务内读取当前状态/version，调用纯函数状态机，使用 status + version 条件更新，并追加 TaskEvent 与必需 Audit Record；三者同事务提交。
+- 每次持久化任务状态转换都必须带审计记录，API 不再提供可由调用方关闭的 `audit_required` 开关。
+- Transition Audit 必须绑定同一 task、step、correlation_id，且 action 为 `task.transition`；审计写入失败时状态和事件回滚。
 - 事件序号在 `BEGIN IMMEDIATE` 事务内计算，并通过 `UNIQUE(task_id, sequence)`、event_id 主键和写锁保护。
-- 审批消费采用条件 UPDATE：仅 approved 且未过期的票据可转为 consumed；审计写入失败会回滚票据消费。
+- 审批消费采用条件 UPDATE：仅 approved 且未过期的票据可转为 consumed；Audit 必须绑定同一 approval、task、step，且 action 为 `approval.consume`；审计写入失败会回滚票据消费。
 - 新增双连接并发测试：两个独立 SQLite 连接同时消费同一审批，预期恰好一个成功、另一个被拒绝。
 
 ## 3. Restart recovery
