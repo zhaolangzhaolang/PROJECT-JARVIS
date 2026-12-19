@@ -396,6 +396,81 @@ class SQLiteStoreTests(unittest.TestCase):
             "SELECT status FROM approvals WHERE approval_id='approval_snap_1'"
         ).fetchone()[0],"consumed")
 
+    def _approved_snapshot_for_atomic_dispatch(self, suffix="atomic"):
+        self.conn.execute("UPDATE tasks SET status='running' WHERE task_id='task_0001'")
+        snapshot = self.snapshot_fixture()
+        snapshot_id = f"snapshot_{suffix}"
+        approval_id = f"approval_{suffix}"
+        snap_audit = self.audit(f"audit_snapshot_{suffix}")
+        snap_audit.update({"step_id":"step_snap_1","action":"action_snapshot.persist",
+                           "target_ref":f"action-snapshot:{snapshot_id}"})
+        self.repo.persist_action_snapshot(snapshot=snapshot,snapshot_id=snapshot_id,audit=snap_audit)
+        create_audit = self.audit(f"audit_create_{suffix}")
+        create_audit.update({"step_id":"step_snap_1","action":"approval.create",
+                             "approval_ref":approval_id,"target_ref":f"action-snapshot:{snapshot_id}"})
+        self.repo.create_bound_approval(approval_id=approval_id,snapshot_id=snapshot_id,
+            expires_at="2099-01-01T00:00:00Z",now=NOW,audit=create_audit)
+        decision_audit = self.audit(f"audit_decide_{suffix}")
+        decision_audit.update({"step_id":"step_snap_1","action":"approval.decide",
+            "approval_ref":approval_id,"target_ref":f"action-snapshot:{snapshot_id}",
+            "actor_type":"user","actor_id":"user","policy_decision":"approval_required","result":"approved"})
+        self.repo.decide_approval(approval_id=approval_id,decision="approved",
+            actor_id="user",now=NOW,audit=decision_audit)
+        return approval_id
+
+    def test_approval_consumption_and_outbox_preparation_are_atomic(self):
+        approval_id = self._approved_snapshot_for_atomic_dispatch()
+        invocation = {
+            "invocation_id":"inv_atomic_1","task_id":"task_0001","step_id":"step_snap_1",
+            "skill_id":"jarvis.files.read","skill_version":"0.1",
+            "idempotency_key":"idem_snap_1","input":{"limit":1024},
+            "deadline":"2098-12-31T00:00:00Z","correlation_id":"trace_0001",
+        }
+        audit = self.audit("audit_atomic_consume")
+        audit.update({"step_id":"step_snap_1","action":"approval.consume",
+                      "approval_ref":approval_id,"target_ref":f"action-snapshot:snapshot_atomic",
+                      "policy_decision":"approval_required"})
+        digest = self.repo.consume_approval_and_prepare_invocation(
+            approval_id=approval_id,invocation=invocation,outbox_id="outbox_atomic_1",
+            now=NOW,consume_audit=audit)
+        self.assertEqual(digest, "sha256:" + __import__("hashlib").sha256(
+            b'{"limit":1024}').hexdigest())
+        self.assertEqual(self.conn.execute(
+            "SELECT status FROM approvals WHERE approval_id=?", (approval_id,)
+        ).fetchone()[0], "consumed")
+        self.assertEqual(self.conn.execute(
+            "SELECT status FROM skill_invocations WHERE invocation_id='inv_atomic_1'"
+        ).fetchone()[0], "prepared")
+        self.assertEqual(self.conn.execute(
+            "SELECT status FROM execution_outbox WHERE outbox_id='outbox_atomic_1'"
+        ).fetchone()[0], "pending")
+
+    def test_atomic_dispatch_mismatch_does_not_consume_approval(self):
+        approval_id = self._approved_snapshot_for_atomic_dispatch("mismatch")
+        invocation = {
+            "invocation_id":"inv_atomic_bad","task_id":"task_0001","step_id":"step_snap_1",
+            "skill_id":"jarvis.files.read","skill_version":"0.1",
+            "idempotency_key":"idem_snap_1","input":{"limit":2048},
+            "deadline":"2098-12-31T00:00:00Z","correlation_id":"trace_0001",
+        }
+        audit = self.audit("audit_atomic_bad")
+        audit.update({"step_id":"step_snap_1","action":"approval.consume",
+                      "approval_ref":approval_id,"target_ref":"action-snapshot:snapshot_mismatch",
+                      "policy_decision":"approval_required"})
+        with self.assertRaisesRegex(StorageError, "INVOCATION_APPROVAL_MISMATCH"):
+            self.repo.consume_approval_and_prepare_invocation(
+                approval_id=approval_id,invocation=invocation,outbox_id="outbox_atomic_bad",
+                now=NOW,consume_audit=audit)
+        self.assertEqual(self.conn.execute(
+            "SELECT status FROM approvals WHERE approval_id=?", (approval_id,)
+        ).fetchone()[0], "approved")
+        self.assertEqual(self.conn.execute(
+            "SELECT COUNT(*) FROM skill_invocations"
+        ).fetchone()[0], 0)
+        self.assertEqual(self.conn.execute(
+            "SELECT COUNT(*) FROM execution_outbox"
+        ).fetchone()[0], 0)
+
     def test_bound_approval_rejection_is_audited_and_terminal(self):
         snapshot = self.snapshot_fixture()
         snap_audit = self.audit("audit_snapshot_reject")
