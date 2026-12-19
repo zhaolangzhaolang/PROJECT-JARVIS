@@ -710,3 +710,5 @@
 - Added tests for successful one-way verification, duplicate/state-regression rejection, audit-failure rollback, and payload tampering detection.
 - This is persistence only, not semantic verification. It does not mutate task/step/invocation/outbox state or release resources. The API must be called only by trusted Core verifier code.
 - CI validation is pending; no test pass is claimed until Actions provisions actual steps and reports results.
+
+- Receipt protocol hardening: result receipts now require a prior durable ACK for the same invocation/request digest with `accepted: true`; added regression coverage for out-of-order result rejection and valid ACK→result persistence. The latest test commit has not yet produced a discoverable Actions run; no CI pass is claimed.
