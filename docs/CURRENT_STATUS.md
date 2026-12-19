@@ -2,7 +2,7 @@
 
 最后更新：2026-12-19
 阶段：P0 — Core 安全执行边界
-最新代码 CI：run 50501778058 成功，97/97 项测试通过。
+最新代码 CI：run 50502253974 成功，118/118 项测试通过。
 
 ## 产品方向
 - 自研 JARVIS Core 管理任务、记忆、权限、审批、审计和模型路由；外部模型与工具是可替换能力。
@@ -28,6 +28,11 @@
 - `jarvis_core/sqlite_store.py`：新增 Core-owned skill manifest staging、会话权限授予/撤销/读取 API；登记与授权变更必须和审计同事务提交。
 - 技能注册 API 只能写入 staged/pending_review，尚无验证/启用接口；会话权限只读取未撤销 grant。
 - `docs/CORE_REGISTRY_AND_SESSION_PERMISSIONS.md`：记录注册中心、权限账本和信任验证边界。
+- `jarvis_core/resource_scope.py`：文件系统/URL 资源规范化与 fail-closed scope containment。
+  - 支持 workspace URI、POSIX、Windows drive、UNC 和 HTTP(S) URL。
+  - 拒绝路径穿越、ADS、设备名、相对路径、URL 凭据、fragment 和编码后的 `..`。
+  - Windows 路径按组件比较；Policy 要求目标位于技能声明 scope 内，Session grant 覆盖完整声明 scope。
+  - URL query 只保存排序后的 SHA-256 身份摘要，不在审批/审计中保存原始 query 值。
 - `jarvis_core/policy.py`：纯函数 Core Policy 评估器。
   - Canonical JSON + SHA-256 参数/数据范围摘要。
   - 精确权限 type/scope 检查，通配符默认拒绝。
@@ -43,14 +48,17 @@
 - Policy 首版基础测试通过（run 50501056910）。
 - 修复 Outbox 查询：只有 task.status=running 且 cancel_requested=0 才能领取；暂停/取消任务不能派发新动作（run 50501156315 成功）。
 - 增加审批风险等级防降级校验；审批票据的 risk_level/reversibility 必须与 Core 重新计算结果一致。
-- 最新 CI run 50501778058：97/97 项测试通过，包含 Migration 003、技能 staged 登记、授权/撤销审计和审计失败回滚测试。
+- Registry 基础测试 run 50501778058：97/97 项通过。
+- 资源规范化初次测试发现 Windows 保留设备名检测缺陷及 URL traversal 测试预期不一致，均已修复。
+- 最新 CI run 50502253974：118/118 项测试通过，覆盖资源规范化、路径 containment、URL query 脱敏和策略集成。
 - 不会把失败的 CI 隐去；以最新完整测试结果为准。
 
 ## 尚未实现 / 不可误认为已完成
-- Policy 目前是纯函数模块，尚未接入 prepare/claim 的权威执行路径。
+- Policy 与资源规范化目前仍是纯函数模块，尚未接入 prepare/claim 的权威执行路径。
 - Registry/Session Store 基础持久化已完成；尚无签名 manifest 校验、制品哈希信任链和启用工作流。
 - 尚未把审批 action snapshot 与 invocation 在数据库事务中绑定。
 - 尚无 Capability token 的签发、撤销、单次消费。
+- 文件系统检查目前仅为词法身份判断；真实执行器尚未实现基于句柄的 symlink/junction/reparse point 防护及 TOCTOU 安全打开。
 - 尚无真实 Dispatcher、技能执行器、沙箱、结果回传、取消/心跳协议或外部核验。
 - 没有真实模型适配器、语音入口、桌面壳或手机端。
 - 没有在用户 Windows 主机安装或运行代码。
