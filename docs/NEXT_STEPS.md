@@ -36,4 +36,4 @@
 
 ## 交接说明
 新会话开始时，先读取 README.md、docs/CURRENT_STATUS.md、docs/NEXT_STEPS.md 和当前阶段设计文档。若聊天上下文与仓库记录冲突，先指出冲突并核实；不得默默覆盖已确认决定。
-\n## 新增恢复设计\n- 见 `docs/RECOVERY_AND_RECONCILIATION.md`。\n- 下阶段优先做 Core Policy 强制审计、执行器 invocation/outbox 与恢复核验；不自动重放未知副作用。\n\n## 下一项安全强化\n- 为技能执行建立持久化 invocation/outbox 记录；写入派发意图后再调用执行器，崩溃后将未确认派发标为 unknown，不自动重放。\n- 在执行器具备幂等确认与只读核验接口前，不接入真实副作用技能。\n
+\n## 新增恢复设计\n- 见 `docs/RECOVERY_AND_RECONCILIATION.md`。\n- 下阶段优先做 Core Policy 强制审计、执行器 invocation/outbox 与恢复核验；不自动重放未知副作用。\n\n## 下一项安全强化\n- 为技能执行建立持久化 invocation/outbox 记录；写入派发意图后再调用执行器，崩溃后将未确认派发标为 unknown，不自动重放。\n- 在执行器具备幂等确认与只读核验接口前，不接入真实副作用技能。\n\n## 下一阶段：执行授权与安全派发（仍然 dry-run 优先）\n1. 将 Skill Manifest 与 invocation schema 绑定，Core Policy 在 prepare/claim 两个阶段独立核验权限。\n2. 把审批票据与 invocation 精确绑定，派发前重新检查有效期、参数摘要、目标摘要和数据范围摘要。\n3. 实现短期、单次、最小权限 Capability token；技能不能直接访问 SQLite 或自行扩权。\n4. 实现执行器隔离协议与 ACK/结果/取消状态回传；网络或进程中断统一进入 unknown 并触发 reconciliation。\n5. 先做纯模拟技能端到端测试，不连接真实 Windows 自动化。\n
