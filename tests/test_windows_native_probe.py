@@ -66,7 +66,7 @@ class WindowsNativeProbeTests(unittest.TestCase):
                 self.skipTest(f"Directory symlink creation unavailable: {exc}")
             with self.assertRaises(WindowsNativeError) as raised:
                 open_existing_no_redirect(str(link_dir / "secret.txt"))
-            self.assertIn(raised.exception.winerror, REDIRECT_REJECTION_ERRORS)
+            self.assertEqual(raised.exception.winerror, ERROR_REPARSE_POINT_ENCOUNTERED)
 
 
 if __name__ == "__main__":
