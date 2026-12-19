@@ -29,3 +29,14 @@ The repository now exposes a read path that parses the stored JSON and recompute
 
 
 A result receipt is accepted only after a durable ACK receipt exists for the same invocation and request digest, and that ACK explicitly records `accepted: true`. This enforces protocol ordering without treating transport acceptance as semantic result verification.
+
+
+## Digest encoding alignment
+
+The worker protocol uses the Core canonical digest form with the sha256: prefix,
+while the ledger schema stores exactly 64 lowercase hexadecimal characters.
+Receipt persistence now verifies either canonical protocol form against the
+persisted request and stores only the normalized hexadecimal portion. When a
+typed receipt includes its request_digest field, that field is checked against
+the same canonical request digest before insertion. ACK and Result rows therefore
+compare consistently without changing the existing migration checksum.
