@@ -739,8 +739,8 @@ class SQLiteTaskRepository:
             payload_digest = hashlib.sha256(payload_json.encode("utf-8")).hexdigest()
         except (TypeError, ValueError) as exc:
             raise StorageError("WORKER_RECEIPT_INVALID", "Receipt payload must be canonical JSON data.") from exc
-        if len(request_digest) != 64 or any(c not in "0123456789abcdef" for c in request_digest):
-            raise StorageError("WORKER_RECEIPT_DIGEST_INVALID", "Request digest must be lowercase SHA-256 hex.")
+        if not isinstance(request_digest, str):
+            raise StorageError("WORKER_RECEIPT_DIGEST_INVALID", "Request digest must be SHA-256 text.")
         receipt_id = str(uuid.uuid4())
         self.conn.execute("BEGIN IMMEDIATE")
         try:
@@ -758,9 +758,11 @@ class SQLiteTaskRepository:
                                    "Receipt does not match a current Core dispatch claim.")
             stored_request = json.loads(row["request_json"])
             expected_digest = sha256_digest(stored_request)
-            if request_digest != expected_digest:
+            expected_digest_hex = expected_digest.removeprefix("sha256:")
+            if request_digest not in {expected_digest, expected_digest_hex}:
                 raise StorageError("WORKER_RECEIPT_REQUEST_MISMATCH",
                                    "Receipt request digest differs from the persisted invocation.")
+            stored_request_digest = expected_digest_hex
             if payload.get("invocation_id") != invocation_id:
                 raise StorageError("WORKER_RECEIPT_INVOCATION_MISMATCH",
                                    "Receipt payload must bind to the claimed invocation.")
@@ -778,7 +780,7 @@ class SQLiteTaskRepository:
                 except (TypeError, ValueError) as exc:
                     raise StorageError("WORKER_RECEIPT_ACK_CORRUPT",
                                        "Stored ACK payload is not valid JSON.") from exc
-                if (ack_row["request_digest"] != request_digest
+                if (ack_row["request_digest"] != stored_request_digest
                         or ack_payload.get("invocation_id") != invocation_id
                         or ack_payload.get("accepted") is not True):
                     raise StorageError("WORKER_RECEIPT_ACK_MISMATCH",
@@ -788,7 +790,7 @@ class SQLiteTaskRepository:
                    (receipt_id, invocation_id, receipt_kind, request_digest,
                     payload_digest, payload_json, received_at, verification_status)
                    VALUES(?,?,?,?,?,?,?,'received')""",
-                (receipt_id, invocation_id, receipt_kind, request_digest,
+                (receipt_id, invocation_id, receipt_kind, stored_request_digest,
                  payload_digest, payload_json, now),
             )
             correlation_id = stored_request.get("correlation_id")
