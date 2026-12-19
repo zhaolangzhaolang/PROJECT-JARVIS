@@ -723,7 +723,7 @@ class SQLiteStoreTests(unittest.TestCase):
     def test_core_dispatcher_rejects_coordinator_version_drift_before_consuming_approval(self):
         approval_id, invocation, consume_audit, issue_audit, claim, coordinator = self._dispatcher_fixture("version_drift")
         self.conn.execute("UPDATE tasks SET version=version+1 WHERE task_id='task_0001'")
-        dispatcher = CoreDispatcher(self.repo, clock=lambda: NOW)
+        dispatcher = CoreDispatcher(self.repo, coordinator, clock=lambda: NOW)
         with self.assertRaisesRegex(CoreDispatcherError, "DISPATCHER_DURABLE_GATE_REJECTED"):
             dispatcher.prepare_and_claim(
                 coordinator_claim=claim, approval_id=approval_id, invocation=invocation,
