@@ -444,3 +444,11 @@
 - A code review identified and fixed a subtle double-close risk: final CloseHandle failure after a signaled wait is no longer caught by the wait/exit-query cleanup handler, so the monitor will not immediately retry CloseHandle implicitly.
 - The new regression test in commit `8d77ab5d96d79eb79577b6d10cf87cf2de729a7d` asserts exactly one initial close attempt, retained ownership, and one explicit successful retry.
 - Validate the CI workflow for the implementation/test commits before proceeding. Then continue auditing wait/exit/close state transitions and decide whether a bounded test-owned Windows child integration test is justified. Production launch, arbitrary executable paths, IPC server, enrollment, and desktop startup remain disabled.
+
+
+
+## Next: validate process-monitor exit/handle state refinement
+- Commits `46b25a1b78be916a5f241b20e265734f587647de`, `1a77fbe994037b8e97a1cf8444703f4e22ea876b`, and `67b6672d30149f82051ac5a07ee9a0873a03506e` add regression coverage for exit-query cleanup failure, reject waiting after the monitor leaves the owned-waitable state, and preserve `exited_handle_owned` across repeated explicit close failures.
+- CI run `50524990372` (run 676) is queued. Inspect all five jobs and their steps/logs before treating the change as validated.
+- If CI initializes normally, review test results and address concrete failures only. If all jobs again fail before steps appear, collect run/job metadata and treat it as an infrastructure-level blocker rather than changing application code without evidence.
+- Next audit the complete state transition table and resource ownership contract. Keep real process creation, arbitrary executable launch, IPC server, owner enrollment, desktop startup, and skill/model execution disabled.
