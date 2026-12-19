@@ -5,7 +5,8 @@ import threading
 import unittest
 from pathlib import Path
 
-from jarvis_core.action_snapshot import create_action_snapshot\nfrom jarvis_core.sqlite_store import (
+from jarvis_core.action_snapshot import create_action_snapshot
+from jarvis_core.sqlite_store import (
     Migration, SQLiteTaskRepository, StorageError, apply_migrations, connect_database,
 )
 
