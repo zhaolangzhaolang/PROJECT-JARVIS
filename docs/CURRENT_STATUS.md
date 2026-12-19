@@ -88,3 +88,6 @@
 - `SQLiteTaskRepository.persist_action_snapshot`：验证快照摘要、task/step/session 归属后，与审计同事务持久化。
 - `create_bound_approval`：从持久化快照生成 pending 审批，绑定 snapshot ID/digest 与参数/数据范围摘要；审计同事务提交。
 - `consume_approval`：对绑定快照的审批额外核验快照记录与摘要一致性；旧版未绑定快照票据兼容。
+
+- `SQLiteTaskRepository.decide_approval`：新增明确批准/拒绝/过期处理；决策人、决策结果、精确审批和快照均写入 Audit，同一事务更新审批状态；拒绝/过期审批不可再次决策。
+- 消费审批时重新计算快照 JSON 的 SHA-256，并核对审批行的 task/step/skill/operation/target/参数/数据范围字段，阻止数据库记录与快照脱节。
