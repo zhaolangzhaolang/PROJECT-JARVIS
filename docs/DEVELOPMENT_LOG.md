@@ -292,3 +292,11 @@
 - Selected MSIX packaged Win32 desktop app at full-trust/medium-integrity as the preferred first production target; kept the design per-user and standard-integrity with no Windows service or hidden startup persistence.
 - Defined process layout (Core startup task + supervised Desktop child), immutable package files, mutable LocalAppData state, Credential Manager private key storage, dev/CI/release signing separation, publisher pinning, SBOM and artifact digest gates, upgrade/repair/uninstall acceptance tests.
 - Explicitly no certificate purchase, no signing secret, no MSIX manifest, no installer, no desktop executable and no installation performed.
+
+
+## 2026-12-20 — MSIX manifest prototype and CI gate
+
+- Added a non-installing MSIX manifest skeleton for future Core/Desktop executables. Package identity and publisher remain explicit placeholders; Core startup is disabled by default; no optional capabilities are declared.
+- Added a fail-closed structural validator and a Windows CI job that runs it and checks Windows SDK MakeAppx availability.
+- Added packaging documentation clarifying that executable/assets are absent and no package is installable.
+- CI verification is pending. No package was built, signed, installed, or trusted; no changes were made to the user's Windows machine.
