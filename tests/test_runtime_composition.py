@@ -6,6 +6,7 @@ from pathlib import Path
 
 from jarvis_core.configuration import CoreConfiguration
 from jarvis_core.lifecycle import CoreState
+from jarvis_core.module_lifecycle import ModuleLifecycleAdapter, ModuleRuntimeState
 from jarvis_core.runtime_composition import (
     CoreRuntimeComposition, RuntimeCompositionError,
 )
@@ -147,6 +148,43 @@ class RuntimeCompositionTests(unittest.TestCase):
             self.assertNotIn("skill_runtime", names)
             self.assertEqual(runtime.snapshot.core.state, CoreState.STOPPED)
             self.assertEqual(runtime.start(correlation_id="runtime_config_001").snapshot.state, CoreState.READY)
+
+    def test_module_lifecycle_health_and_resource_governor_are_explicit(self):
+        runtime = CoreRuntimeComposition({"database": lambda: True})
+        with self.assertRaisesRegex(RuntimeCompositionError, "RUNTIME_CORE_NOT_READY"):
+            runtime.create_module_lifecycle_manager({})
+        runtime.start(correlation_id="runtime_modules_001")
+        plan = runtime.module_startup_plan(("model_router",))
+        adapters = {
+            spec.name: ModuleLifecycleAdapter(
+                start=lambda: True, stop=lambda: True, health_check=lambda: True
+            )
+            for spec in plan.ordered_modules
+        }
+        manager = runtime.create_module_lifecycle_manager(
+            adapters, ("model_router",)
+        )
+        self.assertEqual(manager.start().state, ModuleRuntimeState.RUNNING)
+        health = runtime.module_health_monitor().check_once()
+        self.assertTrue(all(item.healthy for item in health.results))
+        governor = runtime.resource_governor
+        lease = governor.reserve("model_router", memory_mb=256)
+        self.assertEqual(governor.snapshot.active_workers, 1)
+        governor.release(lease)
+        self.assertEqual(governor.snapshot.active_workers, 0)
+        with self.assertRaisesRegex(RuntimeCompositionError, "RUNTIME_MODULE_MANAGER_ALREADY_CREATED"):
+            runtime.create_module_lifecycle_manager(adapters, ("model_router",))
+
+    def test_configured_resource_budget_is_used_without_starting_workers(self):
+        config = CoreConfiguration.from_mapping({
+            "database_path": "db.sqlite", "policy_path": "policy.json",
+            "max_background_workers": 0, "max_memory_mb": 768,
+        })
+        runtime = CoreRuntimeComposition({"database": lambda: True}, configuration=config)
+        governor = runtime.resource_governor
+        self.assertEqual(governor.snapshot.max_workers, 0)
+        self.assertEqual(governor.snapshot.max_memory_mb, 768)
+        self.assertEqual(governor.snapshot.active_workers, 0)
 
     def test_rejects_implicit_or_empty_paths(self):
         with self.assertRaisesRegex(RuntimeCompositionError, "RUNTIME_DATABASE_PATH_REQUIRED"):
