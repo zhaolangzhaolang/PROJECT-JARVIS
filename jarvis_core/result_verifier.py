@@ -46,6 +46,7 @@ class FakeWorkerResultVerifier:
     def verify(
         self, *, envelope: DispatchEnvelope, ack: WorkerAck, result: DryRunResult,
         allow_expired_deadline: bool = False,
+        recovery_received_at: tuple[str, str] | None = None,
     ) -> VerifiedDryRunReceipt:
         if not isinstance(envelope, DispatchEnvelope):
             raise ResultVerificationError("RESULT_ENVELOPE_INVALID")
@@ -58,10 +59,29 @@ class FakeWorkerResultVerifier:
             deadline = self._parse_time(request["deadline"])
             ack_time = self._parse_time(ack.acknowledged_at)
             result_time = self._parse_time(result.completed_at)
+            if type(allow_expired_deadline) is not bool:
+                raise ResultVerificationError("RESULT_RECOVERY_MODE_INVALID")
+            if allow_expired_deadline:
+                if (not isinstance(recovery_received_at, tuple)
+                        or len(recovery_received_at) != 2):
+                    raise ResultVerificationError("RESULT_RECOVERY_RECEIPT_TIME_REQUIRED")
+                ack_received_time = self._parse_time(recovery_received_at[0])
+                result_received_time = self._parse_time(recovery_received_at[1])
+            elif recovery_received_at is not None:
+                raise ResultVerificationError("RESULT_RECOVERY_MODE_INVALID")
+            else:
+                ack_received_time = result_received_time = None
             if ((now >= deadline and not allow_expired_deadline)
-                    or ack_time >= deadline or result_time >= deadline):
+                    or ack_time >= deadline or result_time >= deadline
+                    or (allow_expired_deadline and (
+                        ack_received_time >= deadline or result_received_time >= deadline
+                    ))):
                 raise ResultVerificationError("RESULT_DEADLINE_EXPIRED")
-            if ack_time > now or result_time > now or result_time < ack_time:
+            if (ack_time > now or result_time > now or result_time < ack_time
+                    or (allow_expired_deadline and (
+                        ack_received_time > now or result_received_time > now
+                        or result_received_time < ack_received_time
+                    ))):
                 raise ResultVerificationError("RESULT_TIMESTAMP_ORDER_INVALID")
             expected_request_digest = sha256_digest(dict(request))
             expected_input_digest = sha256_digest(request["input"])
