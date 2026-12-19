@@ -1304,14 +1304,15 @@ class SQLiteTaskRepository:
         """Verify bounded package bytes and atomically persist staged registry + provenance + audit.
 
         No extraction, package execution, network access, or skill activation occurs.
-        Trust-root lookup, signature revalidation, registry binding, evidence insert,
-        and audit commit are serialized in one BEGIN IMMEDIATE transaction.
+        ZIP inspection runs before the write lock. The trust root is re-read and
+        the signature revalidated inside BEGIN IMMEDIATE to prevent revocation races.
         """
-        from jarvis_core.artifact_inspection import verify_and_inspect_skill_archive
-        from jarvis_core.provenance import (
-            ProvenanceValidationError, canonical_json, sha256_digest,
+        from jarvis_core.artifact_inspection import (
+            ArtifactInspectionError, verify_and_inspect_skill_archive,
         )
-        from jarvis_core.artifact_inspection import ArtifactInspectionError
+        from jarvis_core.provenance import (
+            ProvenanceValidationError, canonical_json, sha256_digest, verify_release_signature,
+        )
 
         if not isinstance(package, bytes) or not package:
             raise StorageError("ARTIFACT_INPUT_INVALID", "Artifact package must be non-empty immutable bytes.")
