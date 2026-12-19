@@ -194,7 +194,7 @@ class CoreReceiptVerificationBridge:
     @classmethod
     def _restore_ack(cls, row: Mapping[str, Any]) -> WorkerAck:
         if (row.get("receipt_kind") != "ack"
-                or row.get("verification_status") != "received"
+                or row.get("verification_status") not in {"received", "verified"}
                 or not isinstance(row.get("payload"), Mapping)
                 or set(row["payload"]) != cls._ACK_FIELDS):
             raise ReceiptBridgeError("RECEIPT_BRIDGE_ACK_SCHEMA_INVALID")
