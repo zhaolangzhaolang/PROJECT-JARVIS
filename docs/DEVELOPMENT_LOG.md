@@ -234,5 +234,7 @@
 - Added Core owner authentication service and five-minute in-memory principal, created only after successful challenge proof.
 - Added privileged owner review entry point deriving reviewer ID from the principal and matching audit actor. The current owner key is rechecked inside the review transaction so revocation invalidates existing principals immediately.
 - Made raw owner review persistence private; added tests for failed authentication, principal expiry, forged audit actor and owner key revocation.
-- CI Run 50513755078: Linux 241 passed (15 Windows-only skips); Windows result pending final confirmation.
+- CI Run 50513755078: Linux 241 passed (15 Windows-only skips); Windows 241 tests passed.
 - Next: local-only owner enrollment/bootstrap, Windows OS-backed private-key storage and recovery/rotation.
+
+- Additional hardening: reject and consume attempts made before challenge `issued_at`; regression test added, CI pending.
