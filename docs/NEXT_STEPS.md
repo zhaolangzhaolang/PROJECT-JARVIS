@@ -180,3 +180,11 @@
 - Then create a short-lived Core-authenticated principal/session and integrate an owner-role gate into the owner-review API. Caller-supplied `reviewer_id` must never authorize an operation.
 - Before exposing first-run enrollment, implement local-only bootstrap with one-time high-entropy secret stored as a hash, explicit local confirmation, expiry and audit. Add Windows Credential Manager/DPAPI key storage and recovery/rotation design.
 - Do not enable skills or run workers yet. Filesystem extraction remains blocked until the Windows handle-relative secure backend is production-ready; dispatch-time Registry, trust-root, Manifest and session-grant revalidation is still required.
+
+## Owner authentication repository layer complete
+
+- Challenge issue and redemption are now atomic SQLite repository operations with mandatory audit. Invalid signatures and expired challenges are consumed once; replays fail closed; audit failure rolls back the transaction.
+- CI Run `50513288569`: Linux 236 passed (15 Windows-only skips); Windows 236 passed.
+- Next: implement an in-memory, short-lived Core-authenticated principal created only after successful repository redemption, with strict expiry and no bearer token persisted to SQLite. Then integrate an explicit owner-role authorization gate into privileged Core APIs, starting with skill owner review. Do not accept caller-supplied `reviewer_id` as authority.
+- Continue to defer bootstrap/enrollment and private-key storage until a local-only first-run design and Windows Credential Manager/DPAPI adapter can be tested safely.
+- Skills remain staged; no activation or dispatch is permitted by owner authentication alone.
