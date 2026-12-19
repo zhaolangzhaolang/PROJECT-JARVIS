@@ -691,3 +691,13 @@
 - Added `docs/RESULT_VERIFIER_DESIGN.md`.
 - Commits: `93c0fc430d18c90745788e1c69b4d32bd95628b6` (verifier), `bd8b6f1535dec3f509add51545ac8eea8c43faab` (tests), `d7b1cdccf851adc05f6a33824c9c1bf1b7dff6da` (design).
 - Remaining: durable authenticated ACK/result receipt, timeout supervision, crash/unknown-outcome reconciliation and idempotent persistence. No automatic retry or real worker activation.
+
+
+## Durable Execution Receipt Ledger V0.1 added
+- Added migration 011 in both trusted package migrations and the database source tree: `execution_receipts` stores one ACK and one result per invocation, canonical payload JSON, payload/request digests, receive timestamp and explicit verification status.
+- Added `SQLiteTaskRepository.persist_worker_receipt`: checks the live dispatch claim token, invocation identity and digest of the exact persisted request; inserts receipt and mandatory audit atomically.
+- Duplicate receipt kind, stale claim, mismatched request digest and mismatched invocation are rejected. New receipts remain `received`, never implicitly verified.
+- Added tests in `tests/test_sqlite_store.py` for durable insert, uniqueness/idempotency and audit-failure rollback; migration 011 is included in its migration fixture.
+- Added `docs/DURABLE_EXECUTION_RECEIPTS.md`.
+- Commits: `860f3d2c4c25a10bf53557a4560941d76412e825` (database migration), `e6981376365b57b771a34319fe82bd59252211ca` (packaged migration), `701605835506a10ca87aaec8f620155f950aa97f` (repository API), `52c68782cc7c99485a8231c712bc3d27f3d23b57` (tests), `DURABLE_EXECUTION_RECEIPTS_DOC_COMMIT` (design).
+- This persists receipts only; it does not mark tasks/steps successful, mutate invocation/outbox states, authenticate a remote worker transport, or release resources. Explicit Core verification/status transition remains next.
