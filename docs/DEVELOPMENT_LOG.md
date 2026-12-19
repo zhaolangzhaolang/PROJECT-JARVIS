@@ -1,5 +1,12 @@
 # 开发日志
 
+## 2026-12-19 — 只读文件句柄原语与硬链接拒绝
+- 新增 `open_file_component_no_reparse`：相对于已打开父目录句柄，使用 NtCreateFile + OBJ_DONT_REPARSE + FILE_NON_DIRECTORY_FILE，只申请 FILE_READ_DATA / FILE_READ_ATTRIBUTES / SYNCHRONIZE。
+- 新增 `inspect_file_handle`：从句柄读取属性、reparse tag、file ID、volume serial、link count 和 DeletePending；拒绝目录、reparse point、delete-pending 与 link count != 1 的硬链接文件。
+- 新增 `read_file_handle`：只从同一已打开句柄读取，限制最大 1 MiB，不重新按路径打开。
+- Windows CI run 50503738111：Linux 与 Windows job 均成功；Windows 144 项测试全部通过，包含正常读取、大小限制、文件 symlink 拒绝和硬链接拒绝。
+- 仍未验证根目录 admission、并发目录替换/重命名、文件系统过滤驱动边界，也未接入 Core Policy/Approval/Capability；不构成生产文件技能。
+
 ## 2026-12-19 — 已打开目录句柄身份查询
 - 在 NtCreateFile 实验探针中新增 `inspect_directory_handle`，通过 GetFileInformationByHandleEx 查询 FileAttributeTagInfo、FileStandardInfo、FileIdInfo。
 - 对句柄本身检查 reparse 属性/tag、目录类型和 DeletePending，并返回 volume serial、128-bit file ID、link count 等证据。
