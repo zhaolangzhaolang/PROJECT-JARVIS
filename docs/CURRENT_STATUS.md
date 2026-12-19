@@ -234,3 +234,12 @@
 - CI Run `50516950599`: Linux 268 tests (18 Windows-only skipped), Windows 268 tests; both jobs passed.
 - Added `docs/TRUSTED_DESKTOP_LAUNCHER_DESIGN.md`: launcher must only start a signed binary from a protected installation, use CreateProcessW with exact application path/no shell/no inherited handles, retain PROCESS_INFORMATION.hProcess, and never re-adopt a process by PID after losing the handle.
 - No trusted launcher, signed package, desktop binary, process supervisor, or UI exists yet. The named-pipe server remains transport primitives only and must not expose owner enrollment.
+
+
+## Windows packaging architecture decision
+
+- Added docs/WINDOWS_PACKAGING_SIGNING_UPDATE_DESIGN.md. Preferred first production target: per-user MSIX packaged Win32 desktop app, full-trust/medium-integrity, no Windows service and no elevated Core.
+- Proposed package contains Jarvis.Core.exe and Jarvis.Desktop.exe. Packaged startup task starts Core only when user enables it; Core owns secrets/database/policy and launches UI as a supervised child.
+- Immutable binaries remain in the protected package install location. Mutable state uses a dedicated per-user LocalAppData\JARVIS directory; owner private key remains in Windows Credential Manager.
+- Defined dev vs CI vs release signing, package integrity verification, SBOM/digests, publisher pinning, update and migration gates. No release signing credential or certificate is selected or purchased.
+- This is design only: no MSIX manifest, desktop binary, package build, signature or installer exists.
