@@ -196,3 +196,9 @@
 - Added `docs/OWNER_ENROLLMENT_AND_KEY_STORAGE_DESIGN.md`: local-only first-run enrollment state machine, named-pipe/loopback boundary, Windows Credential Manager primary storage, DPAPI fallback constraints, failure compensation, recovery/rotation requirements and security tests.
 - No enrollment service, desktop setup UI, Windows vault adapter, or recovery workflow exists yet. Existing owner identity still requires an already-enrolled public key.
 - Sealed in-memory owner principals against ordinary direct construction; this is not a substitute for process isolation. New CI verification is pending.
+
+## Owner key-vault interface foundation
+
+- Added `jarvis_core/key_vault.py` with a minimal Core-only OS vault protocol and an explicitly non-production in-memory test double.
+- CI Run `50514716885`: Linux 245 passed (15 Windows-only skips); Windows 245 passed.
+- Windows Credential Manager/DPAPI adapter, local first-run coordinator/UI, and recovery/rotation are not implemented.
