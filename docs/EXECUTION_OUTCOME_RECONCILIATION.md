@@ -46,3 +46,8 @@ recovery checks that the worker's ACK/result timestamps were before the original
 deadline, so a Core restart after that deadline does not invalidate a previously
 completed and persisted response. This is verification recovery, not execution
 recovery or an exactly-once guarantee.
+
+Recovery additionally checks both durable receipt received_at timestamps. The
+worker's ACK/result timestamps and Core's persisted receipt-arrival timestamps
+must all precede the original deadline. A delayed receipt first persisted after
+the deadline is rejected, even if its worker-reported completion time is earlier.
