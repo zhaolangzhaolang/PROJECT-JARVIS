@@ -111,6 +111,17 @@ class RuntimeCompositionTests(unittest.TestCase):
             CoreState.READY,
         )
 
+    def test_composition_exposes_plan_without_activating_optional_modules(self):
+        runtime = CoreRuntimeComposition({"database": lambda: True})
+        plan = runtime.module_startup_plan(("model_router",))
+        names = tuple(item.name for item in plan.ordered_modules)
+        self.assertIn("model_router", names)
+        self.assertIn("policy", names)
+        self.assertNotIn("skill_runtime", names)
+        self.assertNotIn("desktop_shell", names)
+        self.assertEqual(runtime.snapshot.core.state, CoreState.STOPPED)
+        self.assertFalse(runtime.snapshot.process_session_created)
+
     def test_rejects_implicit_or_empty_paths(self):
         with self.assertRaisesRegex(RuntimeCompositionError, "RUNTIME_DATABASE_PATH_REQUIRED"):
             CoreRuntimeComposition.from_explicit_paths(database_path="", policy_path="policy.json")
