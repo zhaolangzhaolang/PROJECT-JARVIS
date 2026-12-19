@@ -37,7 +37,10 @@ class ModuleHealthMonitor:
     def check_once(self) -> ModuleHealthSnapshot:
         results: list[ModuleHealthResult] = []
         for module in self._lifecycle.snapshot.modules:
-            if module.state is not ModuleRuntimeState.RUNNING:
+            current = {
+                item.name: item.state for item in self._lifecycle.snapshot.modules
+            }
+            if current.get(module.name) is not ModuleRuntimeState.RUNNING:
                 continue
             try:
                 healthy = self._lifecycle.probe_health(module.name)
