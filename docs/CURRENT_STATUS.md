@@ -243,3 +243,13 @@
 - Immutable binaries remain in the protected package install location. Mutable state uses a dedicated per-user LocalAppData\JARVIS directory; owner private key remains in Windows Credential Manager.
 - Defined dev vs CI vs release signing, package integrity verification, SBOM/digests, publisher pinning, update and migration gates. No release signing credential or certificate is selected or purchased.
 - This is design only: no MSIX manifest, desktop binary, package build, signature or installer exists.
+
+
+## 2026-12-20 — MSIX manifest prototype
+
+- Added `packaging/msix/AppxManifest.xml` with placeholder package/publisher identity, Core and Desktop application declarations, and a Core startup task disabled by default.
+- The prototype requests no optional capabilities. Referenced executables/assets are intentionally absent; no package can be installed from this skeleton.
+- Added `scripts/validate_msix_manifest.py` to fail closed on unexpected identity, application declarations, startup-task state, and capability additions.
+- Added a Windows CI job to run structural validation and confirm the Windows SDK MakeAppx tool is available.
+- Added packaging README documenting non-installing status and signing boundaries.
+- CI result is pending. No executable, package, certificate, installation, startup registration, or Windows-device change was created.
