@@ -7,12 +7,13 @@ from __future__ import annotations
 
 import hashlib
 import sqlite3
+import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Iterable, Mapping, Any
 
 from jarvis_core.event_log import validate_audit_record, validate_task_event
-from jarvis_core.task_state import transition_task
+from jarvis_core.task_state import recover_after_restart, transition_task
 
 
 class StorageError(RuntimeError):
@@ -166,6 +167,102 @@ class SQLiteTaskRepository:
                 self._insert_audit(audit)
             self.conn.commit()
             return decision.new_version
+        except Exception:
+            if self.conn.in_transaction:
+                self.conn.rollback()
+            raise
+
+    def recover_interrupted_tasks(self, *, now: str | None = None) -> list[dict[str, Any]]:
+        """Quarantine in-flight tasks after process restart; never replay their steps.
+
+        Running/verifying tasks are moved to paused, their in-flight steps become
+        interrupted, and a TaskEvent plus mandatory Audit Record commit atomically.
+        External side effects remain unknown until a separate reconciliation phase.
+        """
+        recovery_time = now or utc_now()
+        recovered: list[dict[str, Any]] = []
+        self.conn.execute("BEGIN IMMEDIATE")
+        try:
+            rows = self.conn.execute(
+                """SELECT task_id, status, version FROM tasks
+                   WHERE status IN ('running','verifying') ORDER BY created_at, task_id"""
+            ).fetchall()
+            for row in rows:
+                decision = recover_after_restart(row["status"], current_version=row["version"])
+                task_id = row["task_id"]
+                changed = self.conn.execute(
+                    """UPDATE tasks SET status='paused', version=?, updated_at=?
+                       WHERE task_id=? AND status=? AND version=?""",
+                    (decision.version, recovery_time, task_id, row["status"], row["version"]),
+                )
+                if changed.rowcount != 1:
+                    raise StorageError("TASK_VERSION_CONFLICT",
+                                       "Task changed while restart recovery was running.")
+
+                step_rows = self.conn.execute(
+                    """SELECT step_id FROM task_steps
+                       WHERE task_id=? AND status IN ('running','verifying')
+                       ORDER BY ordinal""",
+                    (task_id,),
+                ).fetchall()
+                step_ids = [item["step_id"] for item in step_rows]
+                if step_ids:
+                    self.conn.execute(
+                        """UPDATE task_steps SET status='interrupted', updated_at=?
+                           WHERE task_id=? AND status IN ('running','verifying')""",
+                        (recovery_time, task_id),
+                    )
+
+                correlation_id = str(uuid.uuid4())
+                event = {
+                    "schema_version": "0.1",
+                    "event_id": str(uuid.uuid4()),
+                    "task_id": task_id,
+                    "step_id": None,
+                    "sequence": self.conn.execute(
+                        "SELECT COALESCE(MAX(sequence),0)+1 FROM task_events WHERE task_id=?",
+                        (task_id,),
+                    ).fetchone()[0],
+                    "event_type": "task.recovered_after_restart",
+                    "actor": {"type": "system", "id": "jarvis-recovery"},
+                    "timestamp": recovery_time,
+                    "payload": {
+                        "from_state": row["status"],
+                        "to_state": "paused",
+                        "recovery_required": True,
+                        "reason": decision.reason,
+                        "interrupted_step_ids": step_ids,
+                        "side_effects_reconciled": False,
+                    },
+                    "correlation_id": correlation_id,
+                }
+                self._insert_task_event(event, task_id)
+                audit = {
+                    "audit_id": str(uuid.uuid4()),
+                    "task_id": task_id,
+                    "step_id": None,
+                    "actor_type": "system",
+                    "actor_id": "jarvis-recovery",
+                    "action": "task.recovery",
+                    "target_ref": f"task:{task_id}",
+                    "policy_decision": "not_applicable",
+                    "approval_ref": None,
+                    "result": "success",
+                    "error_code": None,
+                    "timestamp": recovery_time,
+                    "correlation_id": correlation_id,
+                }
+                self._insert_audit(audit)
+                recovered.append({
+                    "task_id": task_id,
+                    "from_state": row["status"],
+                    "state": "paused",
+                    "version": decision.version,
+                    "interrupted_step_ids": step_ids,
+                    "recovery_required": True,
+                })
+            self.conn.commit()
+            return recovered
         except Exception:
             if self.conn.in_transaction:
                 self.conn.rollback()
