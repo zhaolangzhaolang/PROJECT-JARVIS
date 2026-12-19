@@ -26,8 +26,17 @@ def apply_migration(conn, sql_text):
                 pending = ""
                 if statement:
                     conn.execute(statement)
-        if pending.strip():
+
+        # SQLite's complete_statement() intentionally returns False for
+        # trailing comments without a terminating SQL statement. Ignore those,
+        # but fail if any non-comment SQL remains.
+        trailing_sql = [
+            line for line in pending.splitlines()
+            if line.strip() and not line.lstrip().startswith("--")
+        ]
+        if trailing_sql:
             raise RuntimeError("Incomplete SQL statement at end of migration")
+
         conn.execute(
             "INSERT INTO schema_migrations(version,name,checksum,applied_at) VALUES(?,?,?,?)",
             (1, "001_initial_schema.sql", digest,
