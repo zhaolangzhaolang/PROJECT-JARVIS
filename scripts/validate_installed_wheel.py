@@ -20,6 +20,11 @@ import sys
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 from jarvis_core.runtime import VERSION, check_database, expected_migrations, initialize_database
+from jarvis_core.validation import _SCHEMA as protocol_schema
+from jarvis_core.provenance import SCHEMA as provenance_schema
+import jarvis_core.artifact_inspection
+assert "Request" in protocol_schema["$defs"]
+assert "TrustRoot" in provenance_schema["$defs"]
 migrations = expected_migrations()
 assert len(migrations) == 9, f"expected 9 migrations, got {len(migrations)}"
 assert VERSION == "0.1.0-dev", VERSION
