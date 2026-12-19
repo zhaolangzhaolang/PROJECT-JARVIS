@@ -117,7 +117,7 @@
 - `jarvis_core/provenance.py`：规范化 JSON、SHA-256、严格 Base64 长度/编码、公钥指纹和证据摘要校验。
 - `tests/test_provenance.py`：信任根指纹、证据篡改、签名编码长度等测试。
 - CI Run `50510373354`：Linux 188 项通过（15 项 Windows 专项跳过），Windows 188 项通过。
-- **关键限制**：当前没有执行 Ed25519 密码学验签、制品下载/安全解包、来源验证或可信激活流程。结构验证通过不等于签名有效，更不等于技能可信；Registry 仍不应开放 verified/enabled 写入 API。
+- 当时的限制说明已由下方后续实现更新：Ed25519 验签已实现；但制品隔离接收、证据持久化、来源验证与可信激活仍未完成。
 
 - Ed25519 验签现已通过成熟 `cryptography` 库执行：验证 canonical statement 签名、publisher/key fingerprint 绑定、trust root status 和有效期；无 crypto 依赖时 fail-closed。
 - Migration 007 让信任根撤销不可逆，替换密钥必须登记为新 key identity；并限制公钥/签名 Base64 编码长度。
@@ -125,3 +125,14 @@
 - **仍未实现**：隔离区制品接收/哈希/安全解包、Manifest 与制品内容比对、可信来源验证工作流、provenance record 原子写入与审计、用户审核和技能 enable API。当前没有生产技能可启用。
 
 - 新增 `docs/ARTIFACT_QUARANTINE_DESIGN.md`：定义 `.jskill` ZIP + detached signature、严格路径/压缩格式白名单、32 MiB 包/64 MiB 展开总量等初始限制，以及只读检查和 Windows 隔离区要求。
+
+## Read-only Skill Artifact Inspector
+
+- 新增 `jarvis_core/artifact_inspection.py`：对内存中的 .jskill ZIP 包执行只读检查，不解压、不导入、不运行技能代码。
+- 检查包大小、条目数、单文件/总展开量、压缩比、路径深度和文件名长度；拒绝加密、data descriptor、ZIP64、多磁盘、非白名单压缩、特殊文件、路径穿越、Windows 保留名称、重复/case-fold/Unicode NFC 冲突、嵌套 ZIP 和异常布局。
+- 比较 ZIP local/central header 的 flags、compression、CRC、大小；实际流式读取每个条目，校验展开大小与 CRC。
+- Manifest 使用严格 UTF-8、重复 JSON key/NaN/Infinity 拒绝、固定 SkillManifest schema 校验和 canonical SHA-256。
+- `verify_and_inspect_skill_archive` 先验证 Ed25519 签名，再校验精确包摘要和 Manifest 摘要，并绑定 skill_id、skill_version、publisher identity。
+- 测试 `tests/test_artifact_inspection.py` 覆盖路径穿越、Windows backslash、Unicode collision、symlink、local-header tamper、嵌套包、压缩比、扩展量、Manifest 篡改和签名身份错配。
+- CI Run `50511550343`：Linux 212 项通过（15 项 Windows 专项跳过），Windows 212 项通过。
+- **仍未实现**：上传接收器、Core-owned 文件隔离区、Windows ACL/安全文件落盘、持久化 provenance record + audit 原子事务、Registry verified/enable 工作流。当前 Inspector 只处理最大 32 MiB 的内存 bytes，不能视为安装或启用功能。
