@@ -129,3 +129,12 @@ The command composes only the Core-owned database and policy readiness adapters 
 The diagnostic CLI now emits schema version 1 through `jarvis_core.diagnostic_report`. The report has an exact field set: schema version, UTC generation timestamp, correlation ID, readiness status, boolean check map, stable reason code, bounded operational events, and fixed `read_only=true` / `services_started=false` assertions.
 
 The serializer revalidates exact fields, schema version, timestamp, correlation binding between report and events, status/check consistency, event envelopes and the 16 KiB total size cap. It rejects free-form failure text, unknown fields, unsupported versions, inconsistent readiness claims and any claim that services were started. Reports remain stdout-only; no persistent diagnostic file or logging sink is created.
+
+
+## 15. Packaged migration resources (implemented; wheel gate pending)
+
+Trusted SQL migrations are now duplicated into `jarvis_core/migrations/` as package resources. Runtime discovery uses `importlib.resources.files("jarvis_core")`, not a repository-root path, so the lookup contract works from a normal installed wheel as well as a source checkout. The existing top-level `database/` directory remains the canonical source-tree copy for repository tooling and tests; a parity test requires the package copy to match every source migration byte-for-byte.
+
+The initial setuptools `pyproject.toml` declares the runtime dependencies, console entry point, and `jarvis_core/migrations/*.sql` package data. CI builds a wheel and runs `scripts/validate_wheel_resources.py` to confirm that all nine packaged migrations are present and byte-identical to the source-tree migrations. This validates wheel contents, not MSIX installation or a production desktop application.
+
+The runtime migration reader uses the Traversable resource API (`iterdir`, `joinpath`, `read_text`) and does not assume that package resources are ordinary filesystem paths. Database health remains read-only; initialization remains explicit and continues to use only the trusted packaged SQL resources by default.
