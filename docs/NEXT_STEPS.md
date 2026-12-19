@@ -669,3 +669,14 @@
 - Additional binding hardening: CoreDispatcher now verifies that its SQLiteTaskRepository is the exact repository object already owned by TaskCoordinator; a second wrapper over the same connection is rejected. Added regression test.
 
 - CI Run `50529832555` (Run 864), including repository-identity tests, again failed all five jobs with no provisioned steps or logs. The repeated pre-step failure means the test suite has not executed; no CI pass is claimed.
+
+
+## Fake Dry-run Worker V0.1 added
+- Added `jarvis_core/fake_worker.py`: accepts only the immutable Core `DispatchEnvelope`, validates the exact invocation request schema, invocation binding, timezone-aware deadline and canonical input digest.
+- Emits separate transport ACK and dry-run result records bound to invocation ID and request digest. The result is explicitly `dry_run_not_executed`; input is never interpreted and no skill is invoked.
+- Rejects duplicate invocation IDs within the worker instance. This in-memory guard is test-only, not durable idempotency.
+- The worker has no SQLite, Capability token, filesystem, network, subprocess, shell, model or Skill Runtime dependency.
+- Added `tests/test_fake_worker.py` for normal ACK/result binding, duplicate delivery, input digest tampering, expired deadline and invalid envelope.
+- Added `docs/FAKE_WORKER_DESIGN.md` describing the boundary and limitations.
+- Commits: `f358ed79e9c9697e34a93b9d8ed334e9fada98ff` (worker), `fa602df78d2ecaa7b6d3f06db8155f17776c8ffd` (tests), `a88d0ab231dbb2f7114827135c0edf43ec025734` (design).
+- Not yet connected to Core Dispatcher automatically; no result is persisted and no task/step is marked successful. A crash after dispatch claim remains unknown and must not be replayed.
