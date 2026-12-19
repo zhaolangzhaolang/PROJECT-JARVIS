@@ -517,3 +517,5 @@
 - Added a stable exception note to the primary exception when cleanup fails. The primary API failure remains the causal exception; no raw native cleanup detail is exposed in the stable note. The monitor remains in failed state with ownership retained for explicit retry.
 - Added regression coverage for the primary-cause relationship, stable cleanup note, retained ownership and successful explicit retry.
 - Commits: `e6729b7623e2c17fd8c6eb387bbfc77231e0246a`, `86932fad75fa002af3aea11a5b1fcdcd2f00fc50`. CI run `50526133703` had three jobs fail before steps and two queued at the latest poll; validation is pending.
+
+- Final poll of run `50526133703` showed all five jobs completed as failure, each with `steps: null` and `logs_url: null`. The result remains an Actions pre-step/provisioning failure, not a demonstrated test assertion failure.
