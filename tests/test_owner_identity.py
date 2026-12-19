@@ -163,7 +163,7 @@ class OwnerIdentitySchemaTests(unittest.TestCase):
                (challenge_id,owner_id,nonce_sha256,challenge_json,issued_at,expires_at)
                VALUES(?,?,?,?,?,?)""",
             (challenge["challenge_id"], "owner-1", challenge["nonce_sha256"],
-             challenge["payload_b64"], challenge["issued_at"], challenge["expires_at"]),
+             challenge["challenge_json"], challenge["issued_at"], challenge["expires_at"]),
         )
         self.conn.execute(
             """UPDATE owner_auth_challenges SET consumed_at=?,outcome='authenticated'
