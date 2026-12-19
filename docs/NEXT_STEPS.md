@@ -222,3 +222,10 @@
 - Next: implement a Core-only enrollment coordinator that generates Ed25519 keys, writes the private key to the OS vault, reads it back and verifies the public-key fingerprint, then atomically registers only the public identity plus mandatory audit. If DB registration fails, perform compensating vault deletion and explicitly handle cleanup failure.
 - Keep the coordinator inaccessible to plugins/models/workers and do not expose it until a trusted local desktop/IPC boundary and explicit confirmation exist.
 - Then add first-run UI, recovery/rotation and authenticated app startup integration.
+
+## Owner enrollment coordinator foundation complete
+
+- Added atomic first-owner public identity + mandatory audit registration and a Core-internal coordinator that stores the private key in KeyVault, verifies read-back/public-key derivation, requires an injected local confirmation gate, and compensates by deleting the credential if enrollment fails.
+- CI Run `50515382163`: Linux and Windows jobs succeeded; 258 tests on each platform.
+- Next: implement the actual trusted local desktop boundary. Prefer a Windows named pipe with a restrictive current-user DACL and process/session checks; only the trusted desktop first-run screen may invoke the confirmation gate. Do not add a public or browser-callable enrollment endpoint.
+- Then integrate the coordinator into first-run UI/startup and add a startup credential health check. Recovery and key rotation remain separate security-reviewed work.
