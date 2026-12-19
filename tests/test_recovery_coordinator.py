@@ -90,6 +90,17 @@ def test_one_bridge_failure_is_deferred_and_later_invocation_continues():
     assert report.verified_invocation_ids == ("good",)
 
 
+def test_claimed_dispatch_without_receipts_is_classified_as_unknown():
+    _, bridge, recovery = coordinator([{
+        "invocation_id": "in-flight", "ack_receipt_id": None,
+        "result_receipt_id": None, "ack_verification_status": None,
+        "result_verification_status": None, "outbox_status": "claimed",
+    }])
+    report = recovery.recover_pending_verifications()
+    assert bridge.calls == []
+    assert report.quarantined_invocations[0].reason == "DISPATCH_OUTCOME_UNKNOWN"
+
+
 def test_repository_scan_failure_fails_closed():
     repository, bridge, recovery = coordinator([row("one")])
     repository.fail = True
