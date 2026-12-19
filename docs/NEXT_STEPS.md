@@ -746,3 +746,4 @@
 - Verifier 对完全相同的 ACK/Result 对支持进程内幂等重复验证；同一 invocation 的不同回执对仍拒绝。跨重启的持久化状态以 SQLite 为准。
 - 新增桥接测试覆盖恢复、已 verified 幂等读取、部分状态拒绝及 deadline 后恢复；新增 verifier 测试覆盖相同回执幂等与冲突回执拒绝。
 - 仍然不实现 Worker 重启/重派、真实执行、Exactly-once、task/step 完成或资源释放。后续应补充完整 SQLite→Bridge 恢复集成测试与 CI 验证。
+- 恢复时间边界进一步收紧：恢复模式不仅验证 Worker 声称的 ACK/Result 时间早于 deadline，还验证 SQLite 中 Core 实际持久化的 ack_received_at/result_received_at 也早于 deadline。迟到后才落库的回执不会因 Worker 回填较早时间而通过。
