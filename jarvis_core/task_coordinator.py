@@ -8,6 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Callable
 import uuid
+import threading
 
 from jarvis_core.sqlite_store import SQLiteTaskRepository, StorageError, utc_now
 from jarvis_core.task_scheduler import (
@@ -58,6 +59,8 @@ class TaskCoordinator:
         self._scheduler = scheduler
         self._clock = clock
         self._max_hydrate = max_hydrate
+        self._active_claims: dict[str, CoordinatedTaskClaim] = {}
+        self._lock = threading.RLock()
 
     def refresh(self) -> TaskCoordinatorRefresh:
         """Hydrate/refresh durable candidates without changing durable task state."""
@@ -127,12 +130,15 @@ class TaskCoordinator:
                     task_id=lease.task_id, claim=lease, stopped=True
                 )
                 raise
-            return CoordinatedTaskClaim(
+            coordinated_claim = CoordinatedTaskClaim(
                 task_id=durable["task_id"],
                 step_id=durable["step_id"],
                 running_version=durable["version"],
                 scheduler_lease=lease,
             )
+            with self._lock:
+                self._active_claims[coordinated_claim.task_id] = coordinated_claim
+            return coordinated_claim
         return None
 
     def pause(
@@ -192,13 +198,16 @@ class TaskCoordinator:
 
     def validate_active_claim(self, claim: CoordinatedTaskClaim) -> bool:
         """Return true only for the exact active lease issued by this coordinator."""
-        return bool(
-            isinstance(claim, CoordinatedTaskClaim)
-            and self._scheduler.owns_active_claim(
-                task_id=claim.task_id, claim=claim.scheduler_lease
+        if not isinstance(claim, CoordinatedTaskClaim):
+            return False
+        with self._lock:
+            return bool(
+                self._active_claims.get(claim.task_id) is claim
+                and self._scheduler.owns_active_claim(
+                    task_id=claim.task_id, claim=claim.scheduler_lease
+                )
+                and claim.running_version == claim.scheduler_lease.task_version + 1
             )
-            and claim.scheduler_lease.task_version < claim.running_version
-        )
 
     def acknowledge_stopped(
         self, *, claim: CoordinatedTaskClaim, stopped: bool
@@ -212,5 +221,9 @@ class TaskCoordinator:
                 claim=claim.scheduler_lease,
                 stopped=stopped,
             )
+            if stopped:
+                with self._lock:
+                    if self._active_claims.get(claim.task_id) is claim:
+                        del self._active_claims[claim.task_id]
         except TaskSchedulerError as exc:
             raise TaskCoordinatorError("TASK_COORDINATOR_STOP_ACK_FAILED") from exc
