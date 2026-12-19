@@ -229,8 +229,14 @@ def inspect_skill_archive(
 
             _check_local_header(archive, info)
             if is_directory:
-                if info.file_size != 0 or info.compress_size != 0:
-                    _fail("ARCHIVE_DIRECTORY_NOT_EMPTY", "Directory entries must have zero content and no compressed payload.")
+                if info.file_size != 0:
+                    _fail("ARCHIVE_DIRECTORY_NOT_EMPTY", "Directory entries must have zero expanded content.")
+                try:
+                    with archive.open(info, "r") as directory_stream:
+                        if directory_stream.read(1):
+                            _fail("ARCHIVE_DIRECTORY_NOT_EMPTY", "Directory entry contains expanded content.")
+                except (zipfile.BadZipFile, RuntimeError, EOFError, OSError) as exc:
+                    _fail("ARCHIVE_ENTRY_CORRUPT", str(exc))
                 continue
 
             file_count += 1
