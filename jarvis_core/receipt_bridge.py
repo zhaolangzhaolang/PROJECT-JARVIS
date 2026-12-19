@@ -46,6 +46,7 @@ class CoreReceiptVerificationBridge:
         if not all(callable(getattr(repository, name, None)) for name in (
             "persist_worker_receipt", "get_execution_receipt",
             "set_execution_receipt_verification", "set_execution_receipts_verification",
+            "list_execution_reconciliation",
         )):
             raise ReceiptBridgeError("RECEIPT_BRIDGE_REPOSITORY_INVALID")
         if not isinstance(verifier, FakeWorkerResultVerifier):
@@ -106,6 +107,68 @@ class CoreReceiptVerificationBridge:
             raise
         except StorageError as exc:
             raise ReceiptBridgeError("RECEIPT_BRIDGE_DURABLE_OPERATION_FAILED") from exc
+
+    def resume_verification(self, *, invocation_id: str) -> VerifiedDryRunReceipt:
+        """Resume verification from durable receipts without redispatching a worker.
+
+        Only a complete ACK+Result pair in received or verified state is eligible.
+        Missing, partial, rejected, or unknown evidence is left untouched.
+        """
+        if not isinstance(invocation_id, str) or not invocation_id:
+            raise ReceiptBridgeError("RECEIPT_BRIDGE_RECOVERY_INVOCATION_INVALID")
+        try:
+            snapshots = self._repository.list_execution_reconciliation(
+                limit=2, invocation_id=invocation_id,
+            )
+            if not isinstance(snapshots, list) or len(snapshots) != 1:
+                raise ReceiptBridgeError("RECEIPT_BRIDGE_RECOVERY_INVOCATION_NOT_FOUND")
+            row = snapshots[0]
+            ack_id = row.get("ack_receipt_id")
+            result_id = row.get("result_receipt_id")
+            ack_status = row.get("ack_verification_status")
+            result_status = row.get("result_verification_status")
+            if not ack_id or not result_id:
+                raise ReceiptBridgeError("RECEIPT_BRIDGE_RECOVERY_INCOMPLETE")
+            if ack_status != result_status or ack_status not in {"received", "verified"}:
+                raise ReceiptBridgeError("RECEIPT_BRIDGE_RECOVERY_NOT_RESUMABLE")
+            request = row.get("invocation_request")
+            outbox_id = row.get("outbox_id")
+            if not isinstance(request, Mapping) or not isinstance(outbox_id, str) or not outbox_id:
+                raise ReceiptBridgeError("RECEIPT_BRIDGE_RECOVERY_REQUEST_INVALID")
+
+            envelope = DispatchEnvelope(
+                outbox_id=outbox_id,
+                invocation_id=invocation_id,
+                claim_token="",
+                request=dict(request),
+            )
+            ack = self._restore_ack({
+                "receipt_kind": "ack",
+                "verification_status": ack_status,
+                "payload": row.get("ack_payload"),
+            })
+            result = self._restore_result({
+                "receipt_kind": "result",
+                "verification_status": result_status,
+                "payload": row.get("result_payload"),
+            })
+            verified = self._verifier.verify(
+                envelope=envelope, ack=ack, result=result,
+            )
+            if ack_status == "received":
+                self._repository.set_execution_receipts_verification(
+                    receipt_ids=(ack_id, result_id),
+                    verification_status="verified",
+                    verifier_ref="fake-worker-result-verifier-v0.1",
+                    now=self._clock(),
+                )
+            return verified
+        except ResultVerificationError as exc:
+            if "ack_id" in locals() and "result_id" in locals():
+                self._reject_if_pending(ack_id, result_id)
+            raise ReceiptBridgeError("RECEIPT_BRIDGE_RECOVERY_SEMANTIC_REJECTED") from exc
+        except StorageError as exc:
+            raise ReceiptBridgeError("RECEIPT_BRIDGE_RECOVERY_READ_FAILED") from exc
 
     def _reject_if_pending(self, ack_id: str | None, result_id: str | None) -> None:
         pending: list[str] = []
