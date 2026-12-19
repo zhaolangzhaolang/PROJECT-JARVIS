@@ -190,6 +190,16 @@ class TaskCoordinator:
         except TaskSchedulerError as exc:
             raise TaskCoordinatorError("TASK_COORDINATOR_PRIORITY_REFRESH_FAILED") from exc
 
+    def validate_active_claim(self, claim: CoordinatedTaskClaim) -> bool:
+        """Return true only for the exact active lease issued by this coordinator."""
+        return bool(
+            isinstance(claim, CoordinatedTaskClaim)
+            and self._scheduler.owns_active_claim(
+                task_id=claim.task_id, claim=claim.scheduler_lease
+            )
+            and claim.scheduler_lease.task_version < claim.running_version
+        )
+
     def acknowledge_stopped(
         self, *, claim: CoordinatedTaskClaim, stopped: bool
     ) -> None:
