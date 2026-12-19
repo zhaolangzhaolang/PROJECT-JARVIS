@@ -1,8 +1,9 @@
 """Fake-adapter contract tests for owning Windows process-handle monitoring."""
 import unittest
+from unittest.mock import patch
 
 from jarvis_core.windows_process_monitor import (
-    MAX_WAIT_MS, STILL_ACTIVE, WAIT_OBJECT_0, WAIT_TIMEOUT,
+    MAX_WAIT_MS, STILL_ACTIVE, WAIT_FAILED, WAIT_OBJECT_0, WAIT_TIMEOUT,
     ProcessWaitStatus, WindowsProcessHandleMonitor, WindowsProcessMonitorError,
     _WindowsProcessApi,
 )
@@ -81,6 +82,33 @@ class WindowsProcessMonitorTests(unittest.TestCase):
         self.assertIsNotNone(kernel.WaitForSingleObject.argtypes)
         self.assertIsNotNone(kernel.GetExitCodeProcess.argtypes)
         self.assertIsNotNone(kernel.CloseHandle.argtypes)
+
+    def test_win32_adapter_reports_wait_failed_with_last_error(self):
+        kernel = FakeKernel32()
+        kernel.WaitForSingleObject = FakeWin32Function(lambda handle, timeout: WAIT_FAILED)
+        adapter = _WindowsProcessApi(kernel=kernel)
+        with patch("jarvis_core.windows_process_monitor.ctypes.get_last_error", return_value=6):
+            with self.assertRaises(OSError) as raised:
+                adapter.wait(0x1234, 10)
+        self.assertEqual(raised.exception.errno, 6)
+
+    def test_win32_adapter_reports_exit_code_failure(self):
+        kernel = FakeKernel32()
+        kernel.GetExitCodeProcess = FakeWin32Function(lambda handle, output: 0)
+        adapter = _WindowsProcessApi(kernel=kernel)
+        with patch("jarvis_core.windows_process_monitor.ctypes.get_last_error", return_value=87):
+            with self.assertRaises(OSError) as raised:
+                adapter.exit_code(0x1234)
+        self.assertEqual(raised.exception.errno, 87)
+
+    def test_win32_adapter_reports_close_failure(self):
+        kernel = FakeKernel32()
+        kernel.CloseHandle = FakeWin32Function(lambda handle: 0)
+        adapter = _WindowsProcessApi(kernel=kernel)
+        with patch("jarvis_core.windows_process_monitor.ctypes.get_last_error", return_value=6):
+            with self.assertRaises(OSError) as raised:
+                adapter.close(0x1234)
+        self.assertEqual(raised.exception.errno, 6)
 
     def test_rejects_invalid_handles(self):
         for handle in (0, -1, True, False, "42", None):
