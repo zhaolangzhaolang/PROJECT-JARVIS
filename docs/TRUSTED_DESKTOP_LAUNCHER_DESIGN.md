@@ -96,3 +96,10 @@ No IPC enrollment operation may be enabled before the session reaches SESSION_AC
 - GetTokenInformation: https://learn.microsoft.com/en-us/windows/win32/api/securitybaseapi/nf-securitybaseapi-gettokeninformation
 - TOKEN_GROUPS / SE_GROUP_LOGON_ID: https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-token_groups
 - Process security and access rights: https://learn.microsoft.com/en-us/windows/win32/procthread/process-security-and-access-rights
+
+
+## Packaging trust prerequisite update
+
+- Preferred first delivery target is MSIX packaged Win32 desktop app at full-trust/medium-integrity; the Core startup task launches Jarvis.Core.exe, which launches and supervises Jarvis.Desktop.exe from the protected package location.
+- No elevated service, hidden persistence or arbitrary executable path. The package identity, Windows package integrity and protected install location form part of executable trust; Core still retains the UI process handle and binds IPC to that exact child.
+- See docs/WINDOWS_PACKAGING_SIGNING_UPDATE_DESIGN.md for signing, data location, startup, update, release gates and acceptance tests.
