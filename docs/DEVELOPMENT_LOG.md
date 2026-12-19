@@ -1,5 +1,12 @@
 # 开发日志
 
+## 2026-12-19 — NtCreateFile 相对句柄原语实验
+- 新增 `jarvis_core/windows_nt_relative_probe.py`：以既有父目录句柄作为 OBJECT_ATTRIBUTES.RootDirectory，ObjectName 限制为单个目录组件，Attributes 使用 OBJ_CASE_INSENSITIVE | OBJ_DONT_REPARSE，CreateDisposition=FILE_OPEN，CreateOptions=FILE_DIRECTORY_FILE | FILE_SYNCHRONOUS_IO_NONALERT。
+- 新增 `tests/test_windows_nt_relative_probe.py`：Windows CI 验证普通子目录相对打开，以及最终 symlink/junction 组件以 STATUS_REPARSE_POINT_ENCOUNTERED 拒绝。
+- Microsoft Windows SDK 10.0.26100.0 的用户态 winternl.h 将 OBJ_DONT_REPARSE 列为 OBJ_VALID_ATTRIBUTES；Microsoft Q&A 实测 Windows 11 build 26200 + 本地 NTFS 的用户态 NtCreateFile + RootDirectory 相对路径有效。NtCreateFile 页面参数说明仍较窄，需将结果限定为已测试配置。
+- 此探针不核验返回句柄身份、不读取文件、不处理根目录授权 admission、目录替换竞态或硬链接；不是完整后端，真实文件技能保持关闭。
+- 修正 Windows CreateFile3 测试中一处过期的中间 symlink 错误码断言。
+
 ## Windows CI 反馈 — CreateFile3 重定向拒绝码
 - Windows 2025 runner 已成功加载并调用 CreateFile3；普通文件路径测试通过，最终 symlink 和中间 symlink 均被拒绝。
 - 实际 GetLastError 返回 4395（ERROR_REPARSE_POINT_ENCOUNTERED），而 Microsoft CreateFile3 页面描述的错误名称为 ERROR_PATH_REDIRECTED。测试已调整为接受文档描述码或 Windows runner 实测码，同时保留原始错误值。
