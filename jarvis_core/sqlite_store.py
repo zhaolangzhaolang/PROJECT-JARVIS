@@ -253,6 +253,31 @@ class SQLiteTaskRepository:
                    VALUES(?,?,'pending',0,?)""",
                 (outbox_id, invocation["invocation_id"], now),
             )
+            if capability_id is not None:
+                if (capability_audit.get("task_id") != approval["task_id"]
+                        or capability_audit.get("step_id") != approval["step_id"]
+                        or capability_audit.get("action") != "capability.issue"
+                        or capability_audit.get("approval_ref") != approval_id
+                        or capability_audit.get("target_ref") != f"capability:{capability_id}"
+                        or capability_audit.get("correlation_id") != invocation["correlation_id"]):
+                    raise StorageError("CAPABILITY_AUDIT_MISMATCH",
+                                       "Capability issue audit must bind to this approval, invocation and token.")
+                expires_at = min(
+                    deadline_dt,
+                    datetime.fromisoformat(approval["expires_at"].replace("Z", "+00:00"))
+                ).isoformat().replace("+00:00", "Z")
+                self.conn.execute(
+                    """INSERT INTO execution_capabilities
+                       (capability_id,invocation_id,approval_id,token_hash,snapshot_digest,
+                        skill_id,skill_version,operation,target_ref,parameters_digest,
+                        data_scope_digest,expires_at,status,issued_at)
+                       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'issued',?)""",
+                    (capability_id, invocation["invocation_id"], approval_id, token_hash,
+                     approval["snapshot_digest"], snap["skill_id"], snap["skill_version"],
+                     snap["operation"], snap["target_ref"], snap["parameters_digest"],
+                     snap["data_scope_digest"], expires_at, now),
+                )
+                self._insert_audit(capability_audit)
             self._insert_audit({
                 "audit_id": str(uuid.uuid4()), "task_id": invocation["task_id"],
                 "step_id": invocation["step_id"], "actor_type": "core",
@@ -740,11 +765,13 @@ class SQLiteTaskRepository:
     def consume_approval_and_prepare_invocation(
         self, *, approval_id: str, invocation: Mapping[str, Any],
         outbox_id: str, now: str, consume_audit: Mapping[str, Any],
-    ) -> str:
-        """Atomically consume one approved snapshot and create its durable invocation/outbox.
+        capability_id: str | None = None,
+        capability_audit: Mapping[str, Any] | None = None,
+    ) -> str | Mapping[str, str]:
+        """Atomically consume approval, create invocation/outbox and optionally issue capability.
 
-        No executor call occurs here. Any validation, uniqueness, or audit failure rolls
-        back the approval consumption and both execution records together.
+        With capability_id set, the bearer token is returned once and only its hash is
+        persisted. Every database write and audit record shares this transaction.
         """
         required = ("invocation_id", "task_id", "step_id", "skill_id", "skill_version",
                     "idempotency_key", "input", "deadline", "correlation_id")
@@ -762,6 +789,10 @@ class SQLiteTaskRepository:
             raise StorageError("INVOCATION_INVALID", "Input must be finite JSON and timestamps valid ISO-8601.") from exc
         if now_dt.tzinfo is None or deadline_dt.tzinfo is None or deadline_dt <= now_dt:
             raise StorageError("INVOCATION_INVALID", "Invocation deadline must be timezone-aware and in the future.")
+        if capability_id is not None and (not capability_id or capability_audit is None):
+            raise StorageError("CAPABILITY_INVALID", "Capability ID and issue audit are required together.")
+        bearer_token = secrets.token_urlsafe(32) if capability_id is not None else None
+        token_hash = hashlib.sha256(bearer_token.encode("utf-8")).hexdigest() if bearer_token else None
         input_digest = sha256_digest(invocation["input"])
         request = {
             "schema_version": "0.1",
@@ -862,6 +893,8 @@ class SQLiteTaskRepository:
                 "correlation_id": invocation["correlation_id"],
             })
             self.conn.commit()
+            if capability_id is not None:
+                return {"input_digest": input_digest, "capability_token": bearer_token}
             return input_digest
         except Exception:
             if self.conn.in_transaction:
