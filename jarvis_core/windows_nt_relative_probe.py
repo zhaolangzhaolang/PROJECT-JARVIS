@@ -33,6 +33,8 @@ FILE_ATTRIBUTE_REPARSE_POINT = 0x00000400
 FILE_INFO_CLASS_STANDARD = 1
 FILE_INFO_CLASS_ATTRIBUTE_TAG = 9
 FILE_INFO_CLASS_ID = 18
+FILE_INFO_CLASS_CASE_SENSITIVE = 23
+FILE_CS_FLAG_CASE_SENSITIVE_DIR = 0x00000001
 
 
 class NtStatusError(OSError):
@@ -83,6 +85,10 @@ class _FILE_STANDARD_INFO(ctypes.Structure):
     ]
 
 
+class _FILE_CASE_SENSITIVE_INFO(ctypes.Structure):
+    _fields_ = [("Flags", ctypes.c_uint32)]
+
+
 class _FILE_ID_128(ctypes.Structure):
     _fields_ = [("Identifier", ctypes.c_ubyte * 16)]
 
@@ -126,6 +132,13 @@ def inspect_directory_handle(handle: CreateFile3Handle) -> HandleIdentity:
         raise NtStatusError("Handle is a reparse point", STATUS_REPARSE_POINT_ENCOUNTERED)
     if not (tag_info.FileAttributes & FILE_ATTRIBUTE_DIRECTORY) or not standard_info.Directory:
         raise NtStatusError("Handle is not a directory", 0xC0000103)
+    # FileCaseSensitiveInfo is queried on the already-open handle. If the
+    # filesystem/driver cannot answer, fail closed rather than assume the
+    # directory uses Windows' default case-insensitive semantics.
+    case_info = _FILE_CASE_SENSITIVE_INFO()
+    if not query(handle.value, FILE_INFO_CLASS_CASE_SENSITIVE, ctypes.byref(case_info), ctypes.sizeof(case_info)):
+        raise WindowsNativeError("GetFileInformationByHandleEx(FileCaseSensitiveInfo)", ctypes.get_last_error())
+    validate_case_sensitive_directory_flags(int(case_info.Flags))
     if standard_info.DeletePending:
         raise NtStatusError("Directory handle is delete-pending", 0xC0000056)
 
@@ -413,3 +426,14 @@ def read_file_handle(handle: CreateFile3Handle, *, max_bytes: int) -> bytes:
         chunks.append(buffer.raw[:received.value])
         remaining -= received.value
     return b"".join(chunks)
+
+
+def validate_case_sensitive_directory_flags(flags: int) -> None:
+    """Reject directories whose name lookup semantics differ from our canonicalizer."""
+    if not isinstance(flags, int) or isinstance(flags, bool) or flags < 0:
+        raise ValueError("case-sensitivity flags must be a non-negative integer")
+    if flags & FILE_CS_FLAG_CASE_SENSITIVE_DIR:
+        raise NtStatusError("Case-sensitive directories are not supported", STATUS_NOT_SUPPORTED)
+    # Unknown future bits are not silently accepted.
+    if flags & ~FILE_CS_FLAG_CASE_SENSITIVE_DIR:
+        raise NtStatusError("Unknown case-sensitivity flags", STATUS_NOT_SUPPORTED)
