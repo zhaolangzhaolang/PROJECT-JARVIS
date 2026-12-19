@@ -21,7 +21,8 @@
         "algorithm",
         "public_key_b64",
         "key_fingerprint",
-        "valid_from"
+        "valid_from",
+        "status"
       ],
       "properties": {
         "schema_version": {
@@ -58,6 +59,12 @@
             {
               "type": "null"
             }
+          ]
+        },
+        "status": {
+          "enum": [
+            "trusted",
+            "revoked"
           ]
         }
       }
