@@ -40,6 +40,11 @@ class ModuleLifecycleManagerTests(unittest.TestCase):
         self.assertEqual(states["model_router"], ModuleRuntimeState.FAILED)
         self.assertEqual(states["task_engine"], ModuleRuntimeState.RUNNING)
 
+    def test_required_module_failure_fails_the_module_runtime(self):
+        manager, _, _ = self._manager(fail_start={"database"})
+        snapshot = manager.start()
+        self.assertEqual(snapshot.state, ModuleRuntimeState.FAILED)
+
     def test_failed_dependency_blocks_dependents(self):
         manager, _, _ = self._manager(fail_start={"database"})
         snapshot = manager.start()
