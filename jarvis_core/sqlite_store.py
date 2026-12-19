@@ -792,6 +792,87 @@ class SQLiteTaskRepository:
                 self.conn.rollback()
             raise
 
+    def get_execution_receipt(self, *, receipt_id: str) -> dict[str, Any]:
+        """Read one receipt and verify its stored canonical payload digest."""
+        if not isinstance(receipt_id, str) or not receipt_id:
+            raise StorageError("WORKER_RECEIPT_ID_INVALID", "receipt_id is required.")
+        row = self.conn.execute(
+            """SELECT receipt_id, invocation_id, receipt_kind, request_digest,
+                      payload_digest, payload_json, received_at, verification_status
+               FROM execution_receipts WHERE receipt_id=?""",
+            (receipt_id,),
+        ).fetchone()
+        if row is None:
+            raise StorageError("WORKER_RECEIPT_NOT_FOUND", "Execution receipt does not exist.")
+        try:
+            payload = json.loads(row["payload_json"])
+            canonical = json.dumps(
+                payload, sort_keys=True, separators=(",", ":"),
+                ensure_ascii=False, allow_nan=False,
+            )
+            actual_digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+        except (TypeError, ValueError) as exc:
+            raise StorageError("WORKER_RECEIPT_CORRUPT", "Stored receipt payload is not valid canonical JSON.") from exc
+        if actual_digest != row["payload_digest"]:
+            raise StorageError("WORKER_RECEIPT_DIGEST_MISMATCH", "Stored receipt payload digest does not match.")
+        return {**dict(row), "payload": payload}
+
+    def set_execution_receipt_verification(
+        self, *, receipt_id: str, verification_status: str,
+        verifier_ref: str, now: str,
+    ) -> None:
+        """Perform a one-way, audited receipt decision from received to a terminal state.
+
+        This records a Core verifier's decision only. It never changes task,
+        step, invocation, outbox or resource state.
+        """
+        if (not isinstance(receipt_id, str) or not receipt_id
+                or verification_status not in {"verified", "rejected", "unknown"}
+                or not isinstance(verifier_ref, str) or not verifier_ref):
+            raise StorageError("WORKER_RECEIPT_VERIFICATION_INVALID",
+                               "Receipt, terminal status and verifier identity are required.")
+        self.conn.execute("BEGIN IMMEDIATE")
+        try:
+            row = self.conn.execute(
+                """SELECT r.verification_status, r.invocation_id,
+                          i.task_id, i.step_id, i.request_json
+                   FROM execution_receipts r
+                   JOIN skill_invocations i ON i.invocation_id=r.invocation_id
+                   WHERE r.receipt_id=?""",
+                (receipt_id,),
+            ).fetchone()
+            if row is None:
+                raise StorageError("WORKER_RECEIPT_NOT_FOUND", "Execution receipt does not exist.")
+            if row["verification_status"] != "received":
+                raise StorageError("WORKER_RECEIPT_STATE_CONFLICT",
+                                   "Receipt verification is one-way and may occur only once.")
+            try:
+                correlation_id = json.loads(row["request_json"]).get("correlation_id")
+            except (TypeError, ValueError):
+                correlation_id = None
+            changed = self.conn.execute(
+                """UPDATE execution_receipts SET verification_status=?
+                   WHERE receipt_id=? AND verification_status='received'""",
+                (verification_status, receipt_id),
+            )
+            if changed.rowcount != 1:
+                raise StorageError("WORKER_RECEIPT_STATE_CONFLICT",
+                                   "Receipt verification state changed concurrently.")
+            self._insert_audit({
+                "audit_id": str(uuid.uuid4()), "task_id": row["task_id"],
+                "step_id": row["step_id"], "actor_type": "core",
+                "actor_id": verifier_ref, "action": "worker.receipt.verification",
+                "target_ref": f"receipt:{receipt_id}",
+                "policy_decision": "not_applicable", "approval_ref": None,
+                "result": verification_status, "error_code": None,
+                "timestamp": now, "correlation_id": correlation_id,
+            })
+            self.conn.commit()
+        except Exception:
+            if self.conn.in_transaction:
+                self.conn.rollback()
+            raise
+
     def acknowledge_dispatch(
         self, *, invocation_id: str, claim_token: str, executor_ref: str, now: str
     ) -> None:
