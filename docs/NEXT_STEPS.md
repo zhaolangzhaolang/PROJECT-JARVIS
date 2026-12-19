@@ -389,3 +389,10 @@
 
 - Sdist 的首轮失败已定位：setuptools 默认未把根 `database/` 和 `schemas/` 纳入源代码分发包。新增 `MANIFEST.in` 显式包含 canonical SQL/JSON 资源及 scripts/tests/docs；后续 run `50522452873` 的 sdist resource gate 和直接 wheel smoke 均通过。
 - 已增加从 sdist 解包重建 wheel、校验资源字节一致性、隔离安装并执行 runtime smoke 的自动化步骤。当前最新提交 `070a1a675a8807d8882782d878f4536221463dc8` 的 CI 结果需要检查；不要把先前只覆盖 manifest 的 run 当成最终重建验证。
+
+
+## Next: cross-platform source-distribution rebuild validation
+
+- CI run `50522530683` is fully green across all five jobs. The Linux packaging job successfully validated sdist resource completeness, rebuilt a wheel from the extracted sdist, verified all nine SQL migrations and two JSON schemas byte-for-byte, installed the rebuilt wheel into an isolated target, and exercised runtime/database health.
+- Extended the Windows package job to build both sdist and wheel and run the same sdist rebuild + isolated install smoke. Validate commit `76661f9ecbe451ffdf41f25a0d49dc90e4e38cc8` before claiming cross-platform sdist reproducibility.
+- After this gate passes, review dependency metadata and build provenance, then define the smallest safe native process-supervision primitive. Do not launch arbitrary executables, create certificates, install packages on user devices, activate IPC, register startup tasks, or enable model/skill execution.
