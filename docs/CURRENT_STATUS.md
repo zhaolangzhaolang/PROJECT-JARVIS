@@ -447,3 +447,11 @@
 - Commit `657427648acc1e5c7a167752b6f3e1d26052079b` triggered run `50525407239` (run 687). All five jobs initially completed as failure with `steps: null` and no downloadable logs.
 - A failed-job rerun was requested successfully. The rerun again showed immediate failures for `msix-manifest`, `windows-native`, and `windows-package-smoke`; `package-wheel` and `test` remained queued at the latest poll. No job exposed execution steps.
 - This remains an Actions execution/initialization blocker; it is not evidence of a test assertion failure. The code changes remain unvalidated.
+
+
+## Ownership-transfer and context-manager exception semantics — CI pending
+- Fixed a constructor ownership ambiguity: the native API adapter and synchronization lock are now initialized before the monitor records the supplied HANDLE as owned. If default adapter initialization fails, construction does not take ownership and does not attempt to close the caller's HANDLE.
+- Context-manager cleanup now preserves a body exception as the primary exception when CloseHandle also fails, while chaining the cleanup error as its explicit cause. The HANDLE remains recorded as owned for a later explicit retry.
+- Added regression tests for adapter-construction failure, body-exception/cleanup-failure chaining, and retained ownership in the failed state.
+- Commits: 5aeea4fab7a0fb0169724f3cc13ce92924038760, b4e7c8f7fea73e9c47b5e170e5d55abd7c571860.
+- Latest known run 50525506522 again initially failed all five jobs before steps/logs. A failed-job rerun was accepted; all five jobs were queued at the latest poll. Validation is pending.
