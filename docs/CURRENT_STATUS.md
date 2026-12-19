@@ -2,7 +2,7 @@
 
 最后更新：2026-12-20
 阶段：P0 — Core 安全执行边界
-最新完整 CI：run 50524152038 的五个 jobs 全部成功（Linux tests、Windows native、MSIX manifest、Linux wheel/sdist smoke、Windows wheel/sdist smoke）。
+最新完整 CI：run 50524275293 的五个 jobs 全部成功（Linux tests、Windows native、MSIX manifest、Linux wheel/sdist smoke、Windows wheel/sdist smoke）。
 
 ## 产品方向
 - 自研 JARVIS Core 管理任务、记忆、权限、审批、审计和模型路由；外部模型与工具是可替换能力。
@@ -410,3 +410,9 @@
 - Added a further test in commit `419483c06d6e9d967c0b57b71c176c07c46b24e4`: when wait fails and best-effort CloseHandle also fails, the monitor retains HANDLE ownership; a later explicit close retry releases it exactly once.
 - CI run `50524275293` (run 663) is queued for this latest cleanup-retry test; do not treat it as validated until all jobs complete.
 - No process creation, PID reopening, arbitrary executable launch, IPC activation, or user-device changes are introduced.
+
+
+## Process-handle cleanup retry CI passed; avoid implicit CloseHandle retry
+- CI run `50524275293` completed successfully across all five jobs. The new wait-failure + cleanup-close-failure test passed, verifying the HANDLE remains owned for an explicit retry.
+- Review identified a subtle edge: if the final CloseHandle itself fails after a signaled wait, the generic wait error handler could call CloseHandle a second time immediately. The implementation now handles wait/exit-query failures separately from CloseHandle failure; a failed final close is reported as `PROCESS_HANDLE_CLOSE_FAILED` without an implicit second close attempt, and ownership remains recorded for an explicit retry.
+- Added test commit `8d77ab5d96d79eb79577b6d10cf87cf2de729a7d` to verify this behavior. CI for this change is pending.
