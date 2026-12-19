@@ -152,3 +152,12 @@
 - Next: implement a Core-only in-memory ingestion orchestration API that takes immutable package bytes plus signed envelope and a trust-root lookup callback/repository result; revalidate current trust-root status/expiry, call verify+inspect, then atomically persist immutable inspection evidence and audit. Registry must remain disabled/unverified.
 - The persistence method must derive all identity/digest fields from the verified inspection result and signed statement, not caller-supplied summaries. Audit failure rolls back evidence. Duplicate release IDs/digests must be idempotent or explicitly rejected.
 - Do not implement disk extraction or filesystem quarantine until a production-ready Windows handle-relative/reparse-safe backend exists. Do not expose enable API or launch workers from inspection results alone.
+
+## Core-owned artifact ingestion complete
+- Trust roots can now be added and looked up through Core repository methods; key insertion, append-only trust event and audit are atomic.
+- Verified artifact ingestion now stores immutable provenance evidence and binds it to a staged Registry entry in one transaction with mandatory audit.
+- ZIP parsing is outside the SQLite write lock; the exact trust root is re-read and the signature revalidated inside the transaction to close revocation races.
+- Successful ingestion means cryptographically verified + structurally inspected, not owner-approved or enabled. Registry lifecycle remains `staged`.
+- CI Run `50512015659`: Linux 218 passed (15 Windows-only skips); Windows 218 passed.
+- Next: design and implement an explicit owner-review record/state transition. It must bind reviewer, exact skill/version, manifest digest, artifact digest and provenance evidence digest; review and audit must commit atomically. Rejection must be terminal for that evidence and require a new release to retry. Approval must not itself enable or dispatch the skill.
+- Do not build filesystem extraction or enable/dispatch until the Windows handle-safe storage backend and dispatch-time Registry/Manifest/Session-grant revalidation are production-ready.
