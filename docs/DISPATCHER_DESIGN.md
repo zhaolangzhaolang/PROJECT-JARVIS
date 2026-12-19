@@ -99,3 +99,8 @@ Cancellation prevents new claims immediately. A running worker must acknowledge 
 - Third-party skills without provenance verification and review.
 - Multi-agent parallel execution.
 - Treating the experimental Windows native file probes as a production sandbox.
+## Current repository implementation status
+
+`SQLiteTaskRepository.claim_next_outbox` now supports a capability-gated production path. When given the one-time bearer token, it verifies the consumed approval and immutable Snapshot binding, then consumes the capability, claims the outbox, transitions the invocation and step, and writes audit records in one transaction. A missing token is rejected by default. The uncredentialed compatibility path is explicitly gated by `allow_legacy_test_only=True` and is intended only for existing repository tests; production code must never use it.
+
+Still missing from this gate: live revalidation of Registry verification/enabled status and Manifest digest, and active Session Permission grants. Until those checks are integrated and tested, no real worker may be launched.
