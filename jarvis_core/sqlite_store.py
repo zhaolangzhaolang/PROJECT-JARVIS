@@ -736,6 +736,137 @@ class SQLiteTaskRepository:
                 self.conn.rollback()
             raise
 
+    def consume_approval_and_prepare_invocation(
+        self, *, approval_id: str, invocation: Mapping[str, Any],
+        outbox_id: str, now: str, consume_audit: Mapping[str, Any],
+    ) -> str:
+        """Atomically consume one approved snapshot and create its durable invocation/outbox.
+
+        No executor call occurs here. Any validation, uniqueness, or audit failure rolls
+        back the approval consumption and both execution records together.
+        """
+        required = ("invocation_id", "task_id", "step_id", "skill_id", "skill_version",
+                    "idempotency_key", "input", "deadline", "correlation_id")
+        if (any(key not in invocation for key in required)
+                or not isinstance(outbox_id, str) or not outbox_id
+                or any(not isinstance(invocation[k], str) or not invocation[k]
+                       for k in required if k != "input")):
+            raise StorageError("INVOCATION_INVALID", "Invocation fields and outbox_id are required.")
+        try:
+            input_json = json.dumps(invocation["input"], sort_keys=True, separators=(",", ":"),
+                                    ensure_ascii=False, allow_nan=False)
+            now_dt = datetime.fromisoformat(now.replace("Z", "+00:00"))
+            deadline_dt = datetime.fromisoformat(invocation["deadline"].replace("Z", "+00:00"))
+        except (TypeError, ValueError) as exc:
+            raise StorageError("INVOCATION_INVALID", "Input must be finite JSON and timestamps valid ISO-8601.") from exc
+        if now_dt.tzinfo is None or deadline_dt.tzinfo is None or deadline_dt <= now_dt:
+            raise StorageError("INVOCATION_INVALID", "Invocation deadline must be timezone-aware and in the future.")
+        input_digest = sha256_digest(invocation["input"])
+        request = {
+            "schema_version": "0.1",
+            "invocation_id": invocation["invocation_id"],
+            "task_id": invocation["task_id"],
+            "step_id": invocation["step_id"],
+            "skill_id": invocation["skill_id"],
+            "skill_version": invocation["skill_version"],
+            "idempotency_key": invocation["idempotency_key"],
+            "input": invocation["input"],
+            "input_digest": input_digest,
+            "deadline": invocation["deadline"],
+            "correlation_id": invocation["correlation_id"],
+        }
+        request_json = json.dumps(request, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        self.conn.execute("BEGIN IMMEDIATE")
+        try:
+            approval = self.conn.execute(
+                "SELECT * FROM approvals WHERE approval_id=?", (approval_id,)
+            ).fetchone()
+            if approval is None or approval["status"] != "approved" or approval["expires_at"] <= now:
+                raise StorageError("APPROVAL_NOT_CONSUMABLE",
+                                   "Approval must be approved, unexpired and not previously consumed.")
+            self._verify_bound_approval_snapshot(approval)
+            if approval["snapshot_id"] is None:
+                raise StorageError("APPROVAL_SNAPSHOT_REQUIRED",
+                                   "Execution requires an approval bound to an immutable action snapshot.")
+            snap_row = self.conn.execute(
+                "SELECT snapshot_json FROM action_snapshots WHERE snapshot_id=?",
+                (approval["snapshot_id"],),
+            ).fetchone()
+            snap = json.loads(snap_row["snapshot_json"])
+            if (invocation["task_id"] != approval["task_id"]
+                    or invocation["step_id"] != approval["step_id"]
+                    or invocation["skill_id"] != snap["skill_id"]
+                    or invocation["skill_version"] != snap["skill_version"]
+                    or input_digest != snap["parameters_digest"]):
+                raise StorageError("INVOCATION_APPROVAL_MISMATCH",
+                                   "Invocation identity or input does not match the approved snapshot.")
+            if deadline_dt > datetime.fromisoformat(approval["expires_at"].replace("Z", "+00:00")):
+                raise StorageError("INVOCATION_DEADLINE_EXCEEDS_APPROVAL",
+                                   "Invocation deadline cannot outlive its approval ticket.")
+            if (consume_audit.get("approval_ref") != approval_id
+                    or consume_audit.get("task_id") != approval["task_id"]
+                    or consume_audit.get("step_id") != approval["step_id"]
+                    or consume_audit.get("action") != "approval.consume"
+                    or consume_audit.get("correlation_id") != invocation["correlation_id"]):
+                raise StorageError("APPROVAL_AUDIT_MISMATCH",
+                                   "Consume audit must bind to the exact approval and invocation trace.")
+            task = self.conn.execute(
+                "SELECT status, cancel_requested FROM tasks WHERE task_id=?",
+                (invocation["task_id"],),
+            ).fetchone()
+            step = self.conn.execute(
+                """SELECT status, skill_id, skill_version, idempotency_key
+                   FROM task_steps WHERE step_id=? AND task_id=?""",
+                (invocation["step_id"], invocation["task_id"]),
+            ).fetchone()
+            if task is None or task["status"] != "running" or task["cancel_requested"]:
+                raise StorageError("INVOCATION_TASK_NOT_RUNNING",
+                                   "Task must be running and not cancelling before invocation preparation.")
+            if (step is None or step["status"] != "ready"
+                    or step["skill_id"] != invocation["skill_id"]
+                    or step["skill_version"] != invocation["skill_version"]
+                    or step["idempotency_key"] != invocation["idempotency_key"]):
+                raise StorageError("INVOCATION_STEP_MISMATCH",
+                                   "Invocation must match the ready step and its idempotency key.")
+            changed = self.conn.execute(
+                """UPDATE approvals SET status='consumed', consumed_at=?
+                   WHERE approval_id=? AND status='approved' AND expires_at>?""",
+                (now, approval_id, now),
+            )
+            if changed.rowcount != 1:
+                raise StorageError("APPROVAL_NOT_CONSUMABLE", "Approval changed concurrently.")
+            self.conn.execute(
+                """INSERT INTO skill_invocations
+                   (invocation_id,task_id,step_id,skill_id,skill_version,idempotency_key,
+                    request_json,input_digest,status,deadline,created_at,updated_at)
+                   VALUES(?,?,?,?,?,?,json(?),?,'prepared',?,?,?)""",
+                (invocation["invocation_id"], invocation["task_id"], invocation["step_id"],
+                 invocation["skill_id"], invocation["skill_version"], invocation["idempotency_key"],
+                 request_json, input_digest, invocation["deadline"], now, now),
+            )
+            self.conn.execute(
+                """INSERT INTO execution_outbox
+                   (outbox_id,invocation_id,status,attempts,created_at)
+                   VALUES(?,?,'pending',0,?)""",
+                (outbox_id, invocation["invocation_id"], now),
+            )
+            self._insert_audit(consume_audit)
+            self._insert_audit({
+                "audit_id": str(uuid.uuid4()), "task_id": invocation["task_id"],
+                "step_id": invocation["step_id"], "actor_type": "core",
+                "actor_id": "jarvis-core", "action": "skill.invocation_prepared",
+                "target_ref": f"invocation:{invocation['invocation_id']}",
+                "policy_decision": "allowed", "approval_ref": approval_id,
+                "result": "success", "error_code": None, "timestamp": now,
+                "correlation_id": invocation["correlation_id"],
+            })
+            self.conn.commit()
+            return input_digest
+        except Exception:
+            if self.conn.in_transaction:
+                self.conn.rollback()
+            raise
+
     def consume_approval(
         self,
         *,
