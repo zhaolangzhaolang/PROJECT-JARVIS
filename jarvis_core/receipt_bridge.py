@@ -171,7 +171,7 @@ class CoreReceiptVerificationBridge:
                 self._reject_if_pending(ack_id, result_id)
             raise ReceiptBridgeError("RECEIPT_BRIDGE_RECOVERY_SEMANTIC_REJECTED") from exc
         except StorageError as exc:
-            raise ReceiptBridgeError("RECEIPT_BRIDGE_RECOVERY_READ_FAILED") from exc
+            raise ReceiptBridgeError("RECEIPT_BRIDGE_RECOVERY_DURABLE_OPERATION_FAILED") from exc
 
     def _reject_if_pending(self, ack_id: str | None, result_id: str | None) -> None:
         pending: list[str] = []
