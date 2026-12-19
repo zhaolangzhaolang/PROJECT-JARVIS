@@ -115,11 +115,7 @@ class TaskScheduler:
         with self._lock:
             if request.task_id in self._entries:
                 raise TaskSchedulerError("TASK_SCHEDULE_DUPLICATE")
-            pending_count = sum(
-                item.state is ScheduledTaskState.QUEUED
-                for item in self._entries.values()
-            )
-            if pending_count >= self._max_pending:
+            if len(self._entries) >= self._max_pending:
                 raise TaskSchedulerError("TASK_SCHEDULE_QUEUE_FULL")
             self._sequence += 1
             self._entries[request.task_id] = _Entry(
