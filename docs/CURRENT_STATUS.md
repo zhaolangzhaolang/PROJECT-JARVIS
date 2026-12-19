@@ -2,7 +2,7 @@
 
 最后更新：2026-12-19
 阶段：P0 — Core 安全执行边界
-最新完整 CI：run 50507995014 成功；Linux 180 项通过（15 项 Windows 专项跳过），Windows 180 项通过。该轮验证 Capability-gated Outbox claim、Registry Manifest digest 与 Session Permission 实时重验。
+最新完整 CI：run 50508150442 成功；Linux 181 项通过（15 项 Windows 专项跳过），Windows 181 项通过。新增审批后 Manifest digest 漂移拒绝测试。
 
 ## 产品方向
 - 自研 JARVIS Core 管理任务、记忆、权限、审批、审计和模型路由；外部模型与工具是可替换能力。
@@ -108,3 +108,5 @@
 - Capability-gated Outbox claim 已增加 Registry 与 Session Grant 的实时重验：必须找到当前 `verified + enabled` 的精确 skill/version；重新计算 Manifest JSON digest 并与 Action Snapshot 的 manifest_digest 比较；读取 Snapshot 所属 session 的活动 grants，逐项确认 grants 覆盖 Manifest 完整权限 scope，且目标位于声明 scope 内。任一检查失败，Capability 保持 issued、Outbox 保持 pending、Invocation 保持 prepared（事务回滚）。
 - CI Run `50507995014` 双平台成功：Linux 180 项通过（15 项 Windows 专项跳过），Windows 180 项通过。
 - 当前仍没有可信的 Registry verifier/enable 工作流；Registry 行必须由可信审核流程进入 verified/enabled。当前没有生产技能可因此自动启用，也没有真实 Dispatcher/Worker。
+
+- CI Run `50508150442`：Linux 181 项通过（15 项 Windows 专项跳过），Windows 181 项通过；验证 Manifest 在审批后被篡改时 Dispatcher 拒绝领取，Capability/Outbox 保持未消费状态。
