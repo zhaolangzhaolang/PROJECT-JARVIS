@@ -499,3 +499,5 @@
 - Added tests covering adapter initialization failure, context-body exception plus failed cleanup, and failed-state ownership reporting.
 - Commits: 5aeea4fab7a0fb0169724f3cc13ce92924038760, b4e7c8f7fea73e9c47b5e170e5d55abd7c571860.
 - Run 50525506522 again showed all five jobs failing without steps or logs. The retry was accepted and all five jobs were queued at the latest poll; no test pass is claimed.
+
+- Follow-up poll confirmed all five rerun jobs completed as failure with no steps. The test-job log endpoint returned 404 BlobNotFound, so the retry yielded no actionable runner/test output.
