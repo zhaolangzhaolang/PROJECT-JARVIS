@@ -123,22 +123,34 @@ class WindowsProcessHandleMonitor:
         with self._lock:
             return self._handle is not None
 
-    def wait(self, timeout_ms: int) -> ProcessWaitResult:
+    def wait(
+        self, timeout_ms: int, *, release_on_exit: bool = True,
+        release_on_error: bool = True,
+    ) -> ProcessWaitResult:
+        """Wait for exit; optionally retain HANDLE for ordered external teardown.
+
+        The defaults preserve the original auto-release behavior. A session
+        supervisor must set both release flags false so it can close IPC before
+        releasing the process HANDLE, including when observation itself fails.
+        """
         if (isinstance(timeout_ms, bool) or not isinstance(timeout_ms, int)
                 or not 0 <= timeout_ms <= MAX_WAIT_MS):
             raise WindowsProcessMonitorError("PROCESS_WAIT_TIMEOUT_INVALID")
+        if not isinstance(release_on_exit, bool) or not isinstance(release_on_error, bool):
+            raise WindowsProcessMonitorError("PROCESS_WAIT_POLICY_INVALID")
         with self._lock:
             if self._result is not None:
                 return self._result
-            # A prior signaled wait may have observed the exit code but failed
-            # to close the HANDLE. Once explicit cleanup succeeds, expose the
-            # completed result without attempting another OS wait.
-            if self._process_exited and self._handle is None:
+            if self._process_exited:
                 assert self._exit_code is not None
-                self._result = ProcessWaitResult(
-                    ProcessWaitStatus.EXITED, self._exit_code
-                )
-                return self._result
+                result = ProcessWaitResult(ProcessWaitStatus.EXITED, self._exit_code)
+                if self._handle is None:
+                    self._result = result
+                    return result
+                if not release_on_exit:
+                    return result
+                self.close()
+                return self._result or result
             if self._handle is None or self._state != "owned":
                 raise WindowsProcessMonitorError("PROCESS_HANDLE_NOT_OWNED")
             handle = self._handle
@@ -155,24 +167,22 @@ class WindowsProcessHandleMonitor:
                 self._exit_code = code
             except Exception as exc:
                 self._state = "failed"
-                # Best-effort teardown for wait/exit-query failures. Keep ownership
-                # recorded if cleanup fails so the caller can explicitly retry.
-                try:
-                    self._api.close(handle)
-                    self._handle = None
-                except Exception:
-                    # Keep the primary wait/query failure as the cause, but do
-                    # not hide that cleanup failed and ownership was retained.
-                    exc.add_note(
-                        "PROCESS_HANDLE_CLOSE_FAILED: HANDLE ownership retained for explicit retry"
-                    )
+                if release_on_error:
+                    try:
+                        self._api.close(handle)
+                        self._handle = None
+                    except Exception:
+                        exc.add_note(
+                            "PROCESS_HANDLE_CLOSE_FAILED: HANDLE ownership retained for explicit retry"
+                        )
                 if isinstance(exc, WindowsProcessMonitorError):
                     raise
                 raise WindowsProcessMonitorError("PROCESS_MONITOR_API_FAILED") from exc
 
-            # CloseHandle failure is handled separately: do not immediately call
-            # CloseHandle a second time, because the failure itself may indicate an
-            # invalid/stale handle. Retain ownership state for an explicit retry.
+            result = ProcessWaitResult(ProcessWaitStatus.EXITED, code)
+            if not release_on_exit:
+                self._state = "exited_handle_owned"
+                return result
             try:
                 self._api.close(handle)
             except Exception as exc:
@@ -180,8 +190,8 @@ class WindowsProcessHandleMonitor:
                 raise WindowsProcessMonitorError("PROCESS_HANDLE_CLOSE_FAILED") from exc
             self._handle = None
             self._state = "exited"
-            self._result = ProcessWaitResult(ProcessWaitStatus.EXITED, code)
-            return self._result
+            self._result = result
+            return result
 
     def close(self) -> None:
         with self._lock:
