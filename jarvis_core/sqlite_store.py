@@ -628,6 +628,79 @@ class SQLiteTaskRepository:
                 self.conn.rollback()
             raise
 
+    def decide_approval(self, *, approval_id: str, decision: str,
+                        actor_id: str, now: str,
+                        audit: Mapping[str, Any]) -> str:
+        """Record an explicit user decision for one pending, snapshot-bound approval."""
+        if decision not in {"approved", "rejected"} or not actor_id:
+            raise StorageError("APPROVAL_DECISION_INVALID",
+                               "Decision must be approved/rejected and actor_id is required.")
+        self.conn.execute("BEGIN IMMEDIATE")
+        try:
+            row = self.conn.execute(
+                """SELECT approval_id, task_id, step_id, snapshot_id, snapshot_digest,
+                          expires_at, status
+                   FROM approvals WHERE approval_id=?""",
+                (approval_id,),
+            ).fetchone()
+            if row is None or row["status"] != "pending":
+                raise StorageError("APPROVAL_NOT_DECIDABLE",
+                                   "Only an existing pending approval can be decided.")
+            expected_target = f"action-snapshot:{row['snapshot_id']}" if row["snapshot_id"] else f"approval:{approval_id}"
+            if (audit.get("approval_ref") != approval_id
+                    or audit.get("task_id") != row["task_id"]
+                    or audit.get("step_id") != row["step_id"]
+                    or audit.get("action") != "approval.decide"
+                    or audit.get("target_ref") != expected_target
+                    or audit.get("actor_id") != actor_id
+                    or audit.get("result") != decision):
+                raise StorageError("APPROVAL_AUDIT_MISMATCH",
+                                   "Decision audit must bind to the exact approval, actor and decision.")
+            if row["snapshot_id"] is not None:
+                snap = self.conn.execute(
+                    "SELECT snapshot_digest, snapshot_json FROM action_snapshots WHERE snapshot_id=?",
+                    (row["snapshot_id"],),
+                ).fetchone()
+                if (snap is None or snap["snapshot_digest"] != row["snapshot_digest"]
+                        or json.loads(snap["snapshot_json"]).get("snapshot_digest") != row["snapshot_digest"]):
+                    raise StorageError("APPROVAL_SNAPSHOT_MISMATCH",
+                                       "Approval snapshot binding is missing or inconsistent.")
+            if row["expires_at"] <= now:
+                changed = self.conn.execute(
+                    "UPDATE approvals SET status='expired' WHERE approval_id=? AND status='pending'",
+                    (approval_id,),
+                )
+                if changed.rowcount != 1:
+                    raise StorageError("APPROVAL_NOT_DECIDABLE", "Approval state changed concurrently.")
+                expired_audit = dict(audit)
+                expired_audit.update({"action":"approval.expire","result":"expired",
+                                      "policy_decision":"not_applicable"})
+                self._insert_audit(expired_audit)
+                self.conn.commit()
+                return "expired"
+            if decision == "approved":
+                changed = self.conn.execute(
+                    """UPDATE approvals SET status='approved', approved_by=?, approved_at=?
+                       WHERE approval_id=? AND status='pending' AND expires_at>?""",
+                    (actor_id, now, approval_id, now),
+                )
+            else:
+                changed = self.conn.execute(
+                    """UPDATE approvals SET status='rejected'
+                       WHERE approval_id=? AND status='pending' AND expires_at>?""",
+                    (approval_id, now),
+                )
+            if changed.rowcount != 1:
+                raise StorageError("APPROVAL_NOT_DECIDABLE",
+                                   "Approval expired or changed while recording the decision.")
+            self._insert_audit(audit)
+            self.conn.commit()
+            return decision
+        except Exception:
+            if self.conn.in_transaction:
+                self.conn.rollback()
+            raise
+
     def consume_approval(
         self,
         *,
