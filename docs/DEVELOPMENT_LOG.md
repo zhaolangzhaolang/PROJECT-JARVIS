@@ -330,4 +330,4 @@
 - Serialized envelope is capped at 2048 UTF-8 bytes. Serializer revalidates caller-supplied/mutated records.
 - Added eight focused tests for serialization, field privacy, limits, timestamp/severity/correlation validation and sink absence.
 - Deliberately no logging handler or file/network sink is installed. Operational telemetry remains separate from append-only security audit records.
-- CI runs 50519915415 (module commit) and 50519919384 (test commit) were queued when this log entry was written.
+- CI runs 50519915415 (module commit) and 50519919384 (test commit) both completed successfully across Linux isolated tests, Windows-native tests, and the MSIX structural gate.
