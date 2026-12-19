@@ -85,6 +85,32 @@ class PolicyTests(unittest.TestCase):
             policy={"allow_wildcard_scopes":True}))
         self.assertEqual(decision.decision,"allowed")
 
+    def test_filesystem_scope_allows_descendant_target(self):
+        decision=evaluate_action(**self.context(
+            target_ref="workspace:/reports/2026/q4.csv"))
+        self.assertEqual(decision.decision,"allowed")
+        self.assertEqual(decision.action["target_ref"],"workspace:/reports/2026/q4.csv")
+
+    def test_filesystem_scope_rejects_sibling_prefix_target(self):
+        decision=evaluate_action(**self.context(
+            target_ref="workspace:/reports-private/secrets.csv"))
+        self.assertEqual(decision.decision,"denied")
+        self.assertIn("permission_missing",decision.reasons[0])
+
+    def test_session_grant_must_cover_entire_declared_skill_scope(self):
+        decision=evaluate_action(**self.context(
+            granted_permissions=[{"type":"filesystem.read","scope":"workspace:/reports/2026"}]))
+        self.assertEqual(decision.decision,"denied")
+
+    def test_broader_session_grant_can_cover_declared_skill_scope(self):
+        decision=evaluate_action(**self.context(
+            granted_permissions=[{"type":"filesystem.read","scope":"workspace:/"}]))
+        self.assertEqual(decision.decision,"allowed")
+
+    def test_traversal_target_fails_closed(self):
+        decision=evaluate_action(**self.context(target_ref="workspace:/reports/../private"))
+        self.assertEqual(decision.decision,"denied")
+
     def test_local_only_denies_network(self):
         decision=evaluate_action(**self.context(
             manifest=manifest(network=True),privacy="local_only"))
