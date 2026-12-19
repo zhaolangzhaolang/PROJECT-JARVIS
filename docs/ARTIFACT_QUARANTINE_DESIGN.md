@@ -85,3 +85,22 @@ Invalid signature; unknown/revoked/expired key; wrong publisher/fingerprint; cha
 Stages remain separate: received → signature_valid → artifact_inspected → provenance_verified → owner_reviewed → enabled.
 
 A successful inspection is not skill approval. Any mismatch, missing evidence, parser uncertainty, resource-limit breach or audit failure is fail-closed. Do not expose production activation or launch a Worker until the bounded parser, quarantine filesystem boundary and negative tests pass on Windows and Linux.
+
+## 11. Read-only inspector implementation
+
+Implemented in `jarvis_core/artifact_inspection.py`:
+
+- Enforces the compressed package, entry count, per-file, aggregate expansion, compression-ratio, Manifest, path-depth and filename-byte limits.
+- Rejects encrypted/data-descriptor/unsupported-compression/ZIP64/multi-disk entries, malformed extra fields, special files, duplicate/case-fold/Unicode-NFC paths, unsafe Windows names, traversal, unexpected layout and nested archive markers/extensions.
+- Compares local and central ZIP header flags, compression method, CRC and sizes; streams every entry through bounded reads and checks actual expanded sizes/CRC.
+- Parses Manifest with strict UTF-8, duplicate-key rejection and non-finite-number rejection, validates the pinned SkillManifest schema and recomputes its canonical digest.
+- `verify_and_inspect_skill_archive` verifies the Ed25519 release statement first, checks exact artifact bytes and Manifest digest, then binds skill ID, version and publisher identity to the signed statement.
+- It does not extract files, import package modules, execute code, access the network, or persist evidence.
+
+CI Run `50511550343`: Linux 212 tests passed (15 Windows-only tests skipped); Windows 212 tests passed.
+
+## 12. Explicit remaining quarantine gaps
+
+This implementation is a pure in-memory inspection boundary, not the full quarantine service. It does not receive an untrusted network upload, create a Core-owned quarantine file, enforce Windows ACLs, persist an immutable provenance record, write audit events, or transition Registry state. The ZIP parser uses Python's standard-library `zipfile` reader with additional metadata checks; it is not a separately sandboxed parser process. The package is bounded to 32 MiB and should be inspected one at a time.
+
+Do not treat a passing inspection as installation or activation. The next step is a Core-owned, size-bounded local ingestion API that accepts bytes only, binds the result to a verified signed statement, and atomically persists inspection evidence plus audit while leaving the Registry disabled/unverified. Filesystem-backed quarantine and production activation remain blocked until the Windows handle-safe storage backend is production-ready.
