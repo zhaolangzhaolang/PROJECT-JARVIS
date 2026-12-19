@@ -103,8 +103,13 @@ def initialize_database(path: str | Path, *, migrations_dir: Path = MIGRATIONS_D
         if hasattr(os, "O_NOFOLLOW"):
             flags |= os.O_NOFOLLOW
         fd = os.open(str(db_path), flags, 0o600)
-        os.close(fd)
-        created_stat = db_path.stat()
+        try:
+            created_stat = os.fstat(fd)
+            current_stat = db_path.stat()
+            if (created_stat.st_dev, created_stat.st_ino) != (current_stat.st_dev, current_stat.st_ino):
+                raise HealthError("database destination changed during creation")
+        finally:
+            os.close(fd)
     except HealthError:
         raise
     except (OSError, ValueError) as exc:
