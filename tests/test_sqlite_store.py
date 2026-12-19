@@ -1411,7 +1411,7 @@ class SQLiteStoreTests(unittest.TestCase):
                 request_json,input_digest,status,deadline,created_at,updated_at)
                VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
             ("inv_pair","task_0001","step_pair","demo","1.0","idem_pair",
-             request_json,"sha256:"+"a"*64,"dispatching",request["deadline"],NOW,NOW))
+             request_json,request["input_digest"],"dispatching",request["deadline"],NOW,NOW))
         self.conn.execute(
             """INSERT INTO execution_outbox
                (outbox_id,invocation_id,status,attempts,claim_token,created_at,claimed_at)
@@ -1469,6 +1469,7 @@ class SQLiteStoreTests(unittest.TestCase):
         self.assertEqual(snapshot[0]["invocation_id"], "inv_pair")
         self.assertEqual(snapshot[0]["ack_payload"]["accepted"], True)
         self.assertEqual(snapshot[0]["result_payload"]["status"], "dry_run_not_executed")
+        self.assertEqual(snapshot[0]["invocation_request"]["invocation_id"], "inv_pair")
         self.assertEqual(self.conn.total_changes, before)
 
     def test_execution_reconciliation_snapshot_rejects_tampered_receipt(self):
