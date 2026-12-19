@@ -82,9 +82,9 @@ def serialize_diagnostic_report(report: Mapping[str, Any]) -> str:
         raise DiagnosticReportError("report fields do not match schema version 1")
     if report["schema_version"] != _SCHEMA_VERSION or type(report["schema_version"]) is not int:
         raise DiagnosticReportError("unsupported diagnostic report schema version")
-    if report["status"] not in {"ready", "degraded"}:
+    if not isinstance(report["status"], str) or report["status"] not in {"ready", "degraded"}:
         raise DiagnosticReportError("diagnostic report status is invalid")
-    if report["reason_code"] not in {None, "READINESS_FAILED"}:
+    if report["reason_code"] is not None and report["reason_code"] != "READINESS_FAILED":
         raise DiagnosticReportError("diagnostic report reason code is invalid")
     if type(report["read_only"]) is not bool or report["read_only"] is not True:
         raise DiagnosticReportError("diagnostic reports must be read-only")
@@ -95,10 +95,21 @@ def serialize_diagnostic_report(report: Mapping[str, Any]) -> str:
         for name, value in report["checks"].items()
     ):
         raise DiagnosticReportError("diagnostic report checks are invalid")
+    all_passed = all(report["checks"].values())
+    if report["status"] == "ready" and (
+        not all_passed or report["reason_code"] is not None
+    ):
+        raise DiagnosticReportError("ready report contains failed checks or a failure reason")
+    if report["status"] == "degraded" and (
+        all_passed or report["reason_code"] != "READINESS_FAILED"
+    ):
+        raise DiagnosticReportError("degraded report must identify at least one failed check")
     if not isinstance(report["events"], list) or len(report["events"]) > _MAX_EVENTS:
         raise DiagnosticReportError("diagnostic report events are invalid")
     if not isinstance(report["correlation_id"], str) or not _CORRELATION_RE.fullmatch(report["correlation_id"]):
         raise DiagnosticReportError("diagnostic report correlation identifier is invalid")
+    if not isinstance(report["generated_at"], str) or len(report["generated_at"]) > 40:
+        raise DiagnosticReportError("diagnostic report timestamp is invalid")
     try:
         parsed = datetime.fromisoformat(report["generated_at"].replace("Z", "+00:00"))
         if parsed.tzinfo is None or parsed.utcoffset() is None:
@@ -107,7 +118,11 @@ def serialize_diagnostic_report(report: Mapping[str, Any]) -> str:
         raise DiagnosticReportError("diagnostic report timestamp is invalid") from exc
     for event in report["events"]:
         try:
-            serialize_operational_event(event)
+            normalized_event = json.loads(serialize_operational_event(event))
+            if normalized_event["correlation_id"] != report["correlation_id"]:
+                raise DiagnosticReportError("event correlation identifier differs from report")
+        except DiagnosticReportError:
+            raise
         except Exception as exc:
             raise DiagnosticReportError("diagnostic report contains an invalid event") from exc
     encoded = json.dumps(report, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
