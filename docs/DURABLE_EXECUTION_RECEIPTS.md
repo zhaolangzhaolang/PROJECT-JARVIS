@@ -21,3 +21,8 @@ result per invocation. It does not authenticate a remote transport by itself:
 claim-token binding is an internal Core correlation check, not cryptographic
 worker identity. Unknown outcomes remain unknown and are never automatically
 retried.
+
+
+## Receipt Verification Persistence V0.1
+
+The repository now exposes a read path that parses the stored JSON and recomputes its canonical SHA-256 digest before returning a receipt. A mismatch fails closed. A separate Core-only status API permits exactly one transition from `received` to `verified`, `rejected`, or `unknown`; repeat decisions and state regression are rejected. The transition and mandatory audit event share one SQLite transaction. This records a verifier decision only: it does not advance task, step, invocation or outbox state and does not release resources. The caller must be trusted Core code; this persistence API does not itself perform semantic verification.
