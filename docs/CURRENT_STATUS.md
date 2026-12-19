@@ -280,3 +280,11 @@
 
 - CI run `50519660007` completed successfully for the lifecycle implementation commit: Linux tests, Windows-native tests, and MSIX structural validation all passed. The subsequent lifecycle test commit also passed its Linux test job in run `50519671995`.
 - The latest full three-job run for the lifecycle module is `50519660007`; lifecycle tests are included in the later successful test commit as well.
+
+
+## 2026-12-20 — Operational event serialization foundation
+
+- Added `jarvis_core/operational_log.py` with a pure JSON event builder/serializer: bounded envelope, severity, event/component identifiers, correlation ID, timezone-aware timestamp, strict detail-field allowlist and 2048-byte serialized cap.
+- Sensitive/free-form fields (including password/token/credential/private-key-like names, prompt/body/content/path) are rejected; detail values are constrained identifiers or bounded duration integers.
+- Added eight tests for JSON round-trip, privacy-field rejection, free-form/oversized values, invalid identifiers/severity/time, duration bounds, mutation revalidation and absence of an output sink.
+- This module creates no handler, file, network sink or worker. It is operational telemetry, not immutable security audit. The code/test CI runs are pending: 50519915415 and 50519919384.
