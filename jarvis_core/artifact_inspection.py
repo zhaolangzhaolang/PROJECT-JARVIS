@@ -18,12 +18,12 @@ from typing import Any, Mapping
 from jsonschema import Draft202012Validator
 
 from jarvis_core.provenance import canonical_json, sha256_digest, verify_release_signature
+from importlib.resources import files as package_files
 from pathlib import Path
 
 
-ROOT = Path(__file__).resolve().parents[1]
 PROTOCOL_SCHEMA = json.loads(
-    (ROOT / "schemas" / "protocol-v0.1.schema.json").read_text(encoding="utf-8")
+    package_files("jarvis_core").joinpath("schemas", "protocol-v0.1.schema.json").read_text(encoding="utf-8")
 )
 MANIFEST_SCHEMA = {
     "$schema": PROTOCOL_SCHEMA["$schema"],
