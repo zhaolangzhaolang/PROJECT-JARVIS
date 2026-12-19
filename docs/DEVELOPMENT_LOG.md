@@ -1,5 +1,12 @@
 # 开发日志
 
+## 2026-12-19 — 基于句柄的 NTFS 卷身份与能力门禁
+- 新增 `inspect_volume(handle)`：调用 GetVolumeInformationByHandleW，从已打开对象句柄读取卷名、文件系统名、32-bit volume serial、最大组件长度和文件系统 flags。
+- 初版 native reader 仅接受 NTFS，且必须报告 FILE_SUPPORTS_REPARSE_POINTS；查询失败、非 NTFS、卷序列号缺失或组件长度无效均 fail closed。SMB/网络共享不在本版支持范围。
+- 新增纯函数测试拒绝 ReFS 和不报告 reparse 支持的 NTFS 能力对象；Windows CI 验证临时目录确实为 NTFS，根/子目录卷序列号一致。
+- Microsoft Learn 文档确认 GetVolumeInformationByHandleW 可从指定文件句柄获取文件系统/卷信息。
+- Windows CI run 50504556087：Linux 与 Windows job 均成功；Windows 150 项测试全部通过。
+
 ## 2026-12-19 — NTFS Junction 与并发目录项替换验证
 - 新增 `mklink /J` 原生 NTFS Junction 测试；NtCreateFile + OBJ_DONT_REPARSE 返回 STATUS_REPARSE_POINT_ENCOUNTERED，未跟随 Junction。
 - 并发压力测试显示：持有根目录句柄并不能冻结根目录中的子目录项；攻击线程仍可尝试 rename/symlink swap。成功打开的子目录句柄不共享 DELETE，可阻止打开后的重命名；打开竞争期间的 STATUS_SHARING_VIOLATION、STATUS_OBJECT_NAME_NOT_FOUND、STATUS_REPARSE_POINT_ENCOUNTERED 均按 fail-closed 处理。
