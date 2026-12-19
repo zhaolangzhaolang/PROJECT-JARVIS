@@ -137,3 +137,14 @@ Until these steps are implemented, the current owner identity system supports au
 - Tests cover round-trip, invalid key length, duplicate credential, deletion and missing credential.
 - CI Run `50514716885`: Linux 245 tests passed (15 Windows-only skips); Windows 245 tests passed.
 - Still not implemented: Windows Credential Manager adapter, key generation/enrollment coordinator, local UI/IPC boundary, DB/vault compensation, recovery or rotation.
+
+## 12. Windows Credential Manager adapter implemented
+
+- Added `jarvis_core/windows_credential_vault.py` using the Windows `CredWriteW`, `CredReadW`, `CredDeleteW` and `CredFree` APIs via ctypes; no third-party Windows package is required.
+- Uses Generic Credentials with a target derived from the validated SHA-256 public-key fingerprint. Credential persistence is `CRED_PERSIST_LOCAL_MACHINE`, scoped by Windows Credential Manager to the current Windows user profile.
+- Stores only the 32-byte Ed25519 private key blob; SQLite and audit continue to receive public key/fingerprint only. There is no plaintext file, environment-variable or registry fallback.
+- Existing same-key credential writes are idempotent; a different blob at the same fingerprint target is rejected. Missing/corrupt credentials and Win32 API failures fail closed.
+- Cross-platform fake-API contract tests and a real Windows-runner current-user write/read/delete integration test were added.
+- CI Run `50515058601`: Linux and Windows jobs both succeeded; 251 tests ran on each platform (Windows-only tests are skipped on Linux). The Windows integration test executed on the Windows runner.
+- Scope limitation: the CI integration test verifies read-after-write and cleanup in the runner's current user context. It does not simulate a second Windows account to prove cross-user denial; OS credential profile isolation is provided by Windows Credential Manager.
+- Still not implemented: first-run enrollment coordinator, key generation service, trusted local desktop/IPC boundary, DB/vault compensating transaction, UI, recovery or rotation. The adapter is not yet wired into application startup.
