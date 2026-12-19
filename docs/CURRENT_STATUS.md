@@ -296,3 +296,6 @@
 - Startup events use the bounded operational event serializer and correlation ID. Exception messages and tracebacks are not recorded. Invalid correlation metadata is rejected before lifecycle mutation.
 - Added explicit in-memory `stop()` transition and ten supervisor tests for ready/degraded outcomes, sanitized exceptions, invalid results/metadata, restart and snapshot behavior.
 - Supervisor does not discover or execute untrusted callbacks and starts no external services. The corrected test commit is `57874c16c660396d062105d7c7e0fbadb6094c08`; its CI run is `50520154027` and was still running when this status was written. An earlier test revision failed due to an event-index assertion and was corrected; do not treat that earlier run as green.
+
+
+- Follow-up CI review found a supervisor implementation defect: the lifecycle snapshot method was referenced without calling it. Corrected in commit `7feb838b320ce39455ee019029fd410dd125d7ff`; CI run `50520233103` is the authoritative validation run and was still in progress at this update. Earlier supervisor CI runs failed and are not counted as successful.
