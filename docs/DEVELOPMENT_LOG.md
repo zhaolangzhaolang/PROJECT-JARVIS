@@ -343,3 +343,6 @@
 
 
 - CI review caught a method-call defect in the readiness completion check (`snapshot` was referenced rather than invoked). Fixed in `7feb838b320ce39455ee019029fd410dd125d7ff`; authoritative CI run `50520233103` was still running at this entry. Earlier supervisor runs failed and are not treated as green.
+
+
+- Follow-up run `50520233103` caught one remaining assertion indexing the startup event rather than the per-check event. Corrected in `44e3cca525c9d5df4cd58d7dd03dd43778bfce7d`; new CI run `50520294269` is pending. Do not mark supervisor phase complete until all jobs pass.
