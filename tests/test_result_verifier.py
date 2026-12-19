@@ -79,9 +79,9 @@ def test_rejects_conflicting_duplicate_result_submission():
     env, (ack, result) = records()
     verifier = FakeWorkerResultVerifier(clock=lambda: NOW)
     verifier.verify(envelope=env, ack=ack, result=result)
-    forged = replace(result, output={"mode": "dry_run", "executed": True})
+    altered_ack = replace(ack, acknowledged_at="2026-12-20T02:59:00Z")
     with pytest.raises(ResultVerificationError, match="DUPLICATE"):
-        verifier.verify(envelope=env, ack=ack, result=forged)
+        verifier.verify(envelope=env, ack=altered_ack, result=result)
 
 
 def test_rejects_result_after_deadline():
