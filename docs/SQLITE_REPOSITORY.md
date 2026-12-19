@@ -1,6 +1,6 @@
-# SQLite Migration Runner 与 Task Repository V0.2
+# SQLite Migration Runner 与 Task Repository V0.3
 
-状态：已实现首版持久化、事务审计和重启隔离恢复；CI 正在验证新增并发/恢复测试。未在用户 Windows 主机运行。
+状态：SQLite 持久化、强制事务审计、重启隔离恢复和持久化 invocation/outbox 首版已实现。自动测试已覆盖迁移、事务、并发审批和崩溃隔离；当前 outbox 不连接真实执行器。
 
 ## 1. Migration runner
 实现位于 `jarvis_core/sqlite_store.py`：
@@ -8,33 +8,36 @@
 - SHA-256 基于 SQL UTF-8 原文计算，已应用迁移的名称或 checksum 变化会拒绝启动。
 - 每个 migration 使用 `BEGIN IMMEDIATE`，逐条使用 `sqlite3.complete_statement` 分割并执行；DDL 与 migration 元数据在同一事务提交。
 - 执行失败回滚 DDL 和版本记录；重复运行相同 migration 是幂等的。
-- 不允许在已有事务中启动迁移。
 - 连接工厂开启并验证外键、设置有限 busy timeout，并检查 JSON 函数可用。
+- 新增 `database/002_execution_outbox.sql`，保存技能 invocation 和执行 outbox。
 
-迁移 SQL 是可信的仓库代码，不得接受模型或用户提供的 SQL。目录自动发现、备份编排和 schema downgrade 尚未实现。
+## 2. SQLiteTaskRepository 与审计
+- `transition` 每次状态变更必须携带同 task/step/correlation 的 Audit Record；不允许调用方关闭审计。
+- 审批消费仅允许 approved 且未过期的票据，Audit 必须绑定确切 approval/task/step。
+- 状态、TaskEvent 和 Audit Record 在同一事务提交；审计失败整笔回滚。
+- 双连接同时消费同一审批的测试验证恰好一个成功。
+- 事件序号在 `BEGIN IMMEDIATE` 事务内计算，并通过唯一约束和写锁保护。
 
-## 2. SQLiteTaskRepository
-- `transition` 在一个短事务内读取当前状态/version，调用纯函数状态机，使用 status + version 条件更新，并追加 TaskEvent 与必需 Audit Record；三者同事务提交。
-- 每次持久化任务状态转换都必须带审计记录，API 不再提供可由调用方关闭的 `audit_required` 开关。
-- Transition Audit 必须绑定同一 task、step、correlation_id，且 action 为 `task.transition`；审计写入失败时状态和事件回滚。
-- 事件序号在 `BEGIN IMMEDIATE` 事务内计算，并通过 `UNIQUE(task_id, sequence)`、event_id 主键和写锁保护。
-- 审批消费采用条件 UPDATE：仅 approved 且未过期的票据可转为 consumed；Audit 必须绑定同一 approval、task、step，且 action 为 `approval.consume`；审计写入失败会回滚票据消费。
-- 新增双连接并发测试：两个独立 SQLite 连接同时消费同一审批，预期恰好一个成功、另一个被拒绝。
+## 3. Invocation 与 Outbox（首版持久化）
+- `prepare_invocation` 验证任务正在运行、步骤 ready、skill ID/version 与步骤登记一致、幂等键一致；规范化 input JSON 并计算 SHA-256。
+- Invocation 与 pending outbox、审计记录在同一事务写入；在持久化成功前不允许任何执行器派发。
+- `claim_next_outbox` 只领取 pending 项，且任务必须仍为 running、未请求取消；领取时将 invocation 标为 dispatching、step 标为 running，并写审计。
+- `acknowledge_dispatch` 只记录执行器已接收，不代表动作已完成；状态为 accepted，结果仍为空。
+- Outbox claim 有唯一 claim token，不能重复领取；当前没有真实 dispatcher，也没有技能代码被调用。
 
-## 3. Restart recovery
+## 4. Restart recovery
 `recover_interrupted_tasks` 在单一事务中：
-1. 查找状态为 running/verifying 的任务。
-2. 将任务转为 paused，并递增乐观锁版本。
-3. 将其 running/verifying 步骤标记为 interrupted。
-4. 写入恢复 TaskEvent 和必需的 Audit Record。
+1. running/verifying task 转 paused，version + 1。
+2. 正在 dispatching/accepted/running 的 invocation 转 unknown；claimed outbox 转 unknown；关联 step 转 unknown。
+3. 没有活动 invocation 的 running/verifying step 转 interrupted。
+4. 写入恢复 TaskEvent 和 Audit Record。
 5. 任一更新或审计失败，整批事务回滚。
 
-恢复只负责隔离不确定任务，不推断外部副作用成功或失败，也不自动重放。后续必须由独立 reconciliation 流程检查执行器记录和外部系统状态，之后才允许继续或取消。
+未知 invocation 永不自动重新入队。外部状态核对完成前，不得继续执行。尚未领取的 pending outbox 在任务 paused 时不会被 claim；恢复任务前仍须重新验证权限与审批有效性。
 
-## 4. 当前限制
-- 此版不包含执行器 invocation/outbox、执行器心跳、恢复扫描的进程启动集成或外部状态核对。
-- Audit fail-closed 仍依赖 Core 内部调用方正确设置 `audit_required`；下一步必须由不可由模型修改的 Policy 自动决定受保护操作是否强制审计。
-- append-only 目前由 Repository API 和主键/唯一约束支持，尚未加 UPDATE/DELETE trigger；需先定义保留、脱敏和删除策略。
-- 审批参数/目标/数据范围摘要仍需由 Core 规范化计算；当前接口不把数据库中的 digest 当成充分授权证明。
-- 多连接审批消费 race test 已加入；还需覆盖任务版本竞争、事件序号竞争和 busy timeout。
-- 不代表具备真实技能执行能力，也未在用户电脑安装或运行。
+## 5. 当前限制
+- 没有真实 dispatcher、执行器心跳、技能结果回传、取消信号、外部状态核验或完成状态提交。
+- `claim_next_outbox` 只是数据库领取记录，不代表已调用外部执行器；真实派发必须先接入 Core Policy、审批重验、Capability token 和执行器隔离。
+- 当前 Core 尚未实现技能 Manifest 注册表、执行权限凭据和审批摘要规范化，因此不得把 outbox 接到真实副作用技能。
+- 目录自动发现、备份编排、数据库加密、审计保留/脱敏策略仍未完成。
+- 未在用户 Windows 主机运行或安装。
