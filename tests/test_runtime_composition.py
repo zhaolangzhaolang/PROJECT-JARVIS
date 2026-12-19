@@ -274,6 +274,71 @@ class RuntimeCompositionTests(unittest.TestCase):
         self.assertEqual(governor.snapshot.max_memory_mb, 768)
         self.assertEqual(governor.snapshot.active_workers, 0)
 
+
+    def test_startup_recovery_gate_runs_before_core_becomes_ready(self):
+        from unittest.mock import Mock
+        from jarvis_core.recovery_coordinator import CoreRecoveryCoordinator, RecoveryBatchReport
+        repository = Mock()
+        bridge = Mock()
+        bridge._repository = repository
+        coordinator = CoreRecoveryCoordinator(repository, bridge)
+        coordinator.recover_pending_verifications = Mock(return_value=RecoveryBatchReport(
+            scanned_count=1, verified_invocation_ids=("inv-1",),
+            already_verified_invocation_ids=(), quarantined_invocations=(),
+            deferred_invocations=(),
+        ))
+        runtime = CoreRuntimeComposition({"database": lambda: True})
+        runtime.configure_startup_recovery(coordinator)
+        result = runtime.start(correlation_id="runtime_recovery_001")
+        self.assertEqual(result.snapshot.state, CoreState.READY)
+        self.assertEqual(coordinator.recover_pending_verifications.call_count, 1)
+        self.assertEqual(runtime.startup_recovery_report.verified_invocation_ids, ("inv-1",))
+
+    def test_startup_recovery_gate_blocks_ready_on_quarantined_evidence(self):
+        from unittest.mock import Mock
+        from jarvis_core.recovery_coordinator import CoreRecoveryCoordinator, RecoveryBatchReport, QuarantinedInvocation
+        repository = Mock()
+        bridge = Mock()
+        bridge._repository = repository
+        coordinator = CoreRecoveryCoordinator(repository, bridge)
+        coordinator.recover_pending_verifications = Mock(return_value=RecoveryBatchReport(
+            scanned_count=1, verified_invocation_ids=(), already_verified_invocation_ids=(),
+            quarantined_invocations=(QuarantinedInvocation("inv-unknown", "unknown", "unknown", "UNKNOWN_EVIDENCE"),),
+            deferred_invocations=(),
+        ))
+        runtime = CoreRuntimeComposition({"database": lambda: True})
+        runtime.configure_startup_recovery(coordinator)
+        result = runtime.start(correlation_id="runtime_recovery_002")
+        self.assertEqual(result.snapshot.state, CoreState.DEGRADED)
+        with self.assertRaisesRegex(RuntimeCompositionError, "RUNTIME_CORE_NOT_READY"):
+            _ = runtime.task_scheduler
+
+    def test_startup_recovery_gate_fails_closed_on_scan_exception(self):
+        from unittest.mock import Mock
+        from jarvis_core.recovery_coordinator import CoreRecoveryCoordinator
+        repository = Mock()
+        bridge = Mock()
+        bridge._repository = repository
+        coordinator = CoreRecoveryCoordinator(repository, bridge)
+        coordinator.recover_pending_verifications = Mock(side_effect=RuntimeError("private detail"))
+        runtime = CoreRuntimeComposition({"database": lambda: True})
+        runtime.configure_startup_recovery(coordinator)
+        result = runtime.start(correlation_id="runtime_recovery_003")
+        self.assertEqual(result.snapshot.state, CoreState.DEGRADED)
+        self.assertEqual(runtime.startup_recovery_error, "STARTUP_RECOVERY_FAILED")
+
+    def test_startup_recovery_must_be_configured_before_start_and_only_once(self):
+        from unittest.mock import Mock
+        from jarvis_core.recovery_coordinator import CoreRecoveryCoordinator
+        repository = Mock()
+        bridge = Mock()
+        bridge._repository = repository
+        coordinator = CoreRecoveryCoordinator(repository, bridge)
+        runtime = CoreRuntimeComposition({"database": lambda: True})
+        runtime.start(correlation_id="runtime_recovery_004")
+        with self.assertRaisesRegex(RuntimeCompositionError, "MUST_BE_CONFIGURED_BEFORE_START"):
+            runtime.configure_startup_recovery(coordinator)
+
     def test_rejects_implicit_or_empty_paths(self):
         with self.assertRaisesRegex(RuntimeCompositionError, "RUNTIME_DATABASE_PATH_REQUIRED"):
             CoreRuntimeComposition.from_explicit_paths(database_path="", policy_path="policy.json")
