@@ -397,3 +397,9 @@
 - Added an injectable Kernel32 function-table seam to `_WindowsProcessApi`; production construction still loads `Kernel32.dll` only on Windows.
 - Added fake-kernel tests for ctypes signatures, HANDLE/timeout marshaling, exit-code output pointer handling, and `CloseHandle` dispatch. These tests exercise the adapter binding contract without loading Kernel32 or creating a process.
 - Code/test commits: `c07d1beed40d0217c85f77b26e8a7ea8ae6589b1`, `8361c235e9255105c36804c9895646e575335abb`. CI run `50523548481` is queued; validation is pending.
+
+
+## Win32 adapter binding tests — CI passed; error-path tests pending
+- CI run `50523548481` completed with all five jobs successful: Linux tests, Linux sdist/wheel rebuild and installed runtime smoke, Windows-native full suite, Windows sdist/wheel rebuild and installed runtime smoke, and MSIX manifest structural gate.
+- The fake-Kernel32 binding test passed on Linux and Windows, validating ctypes signatures and wait/exit-code/close marshaling without launching a process.
+- Added follow-up tests for `WAIT_FAILED`, `GetExitCodeProcess` failure, and `CloseHandle` failure, including last-error propagation. These are in commits `9c303f9` and `e196e04`; their CI validation is pending.
