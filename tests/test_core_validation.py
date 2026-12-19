@@ -134,5 +134,49 @@ class CoreValidationTests(unittest.TestCase):
                             manifest=manifest())
 
 
+    def test_plan_accepts_valid_registered_skill(self):
+        plan = {"schema_version": "0.1", "plan_id": "plan_0001",
+                "request_id": "request_0001", "summary": "read",
+                "steps": [step()]}
+        validate_plan(plan, request=request(),
+            skills={"files.read@0.1": manifest()}, policy={"max_steps": 5})
+
+    def test_approval_rejects_changed_target(self):
+        ticket = {
+            "schema_version": "0.1", "approval_id": "approval_0001",
+            "task_id": "task_0001", "step_id": "step_0001",
+            "action": {"skill_id": "files.write", "operation": "write",
+                       "target_ref": "file:approved.txt",
+                       "parameters_digest": "sha256:" + "a" * 64,
+                       "data_scope_digest": "sha256:" + "b" * 64},
+            "risk_assessment": {"level": "L2", "reasons": ["file write"],
+                                "reversibility": "reversible"},
+            "display": {"title": "Write file", "summary": "Write approved file",
+                        "target_label": "approved.txt"},
+            "expires_at": "2026-12-19T12:05:00Z", "status": "approved"}
+        changed = dict(ticket["action"])
+        changed["target_ref"] = "file:other.txt"
+        with self.assertRaisesRegex(CoreValidationError, "APPROVAL_BINDING_MISMATCH"):
+            validate_approval(ticket, task_id="task_0001", step_id="step_0001",
+                              expected_action=changed, now=NOW)
+
+    def test_approval_rejects_expired_ticket(self):
+        ticket = {
+            "schema_version": "0.1", "approval_id": "approval_0001",
+            "task_id": "task_0001", "step_id": "step_0001",
+            "action": {"skill_id": "files.write", "operation": "write",
+                       "target_ref": "file:approved.txt",
+                       "parameters_digest": "sha256:" + "a" * 64,
+                       "data_scope_digest": "sha256:" + "b" * 64},
+            "risk_assessment": {"level": "L2", "reasons": ["file write"],
+                                "reversibility": "reversible"},
+            "display": {"title": "Write file", "summary": "Write approved file",
+                        "target_label": "approved.txt"},
+            "expires_at": "2026-12-19T11:59:00Z", "status": "approved"}
+        with self.assertRaisesRegex(CoreValidationError, "APPROVAL_EXPIRED"):
+            validate_approval(ticket, task_id="task_0001", step_id="step_0001",
+                              expected_action=ticket["action"], now=NOW)
+
+
 if __name__ == "__main__":
     unittest.main()
