@@ -139,3 +139,7 @@
 - 下一步应先审查并固定签名消息的 canonicalization 与 trust-root lifecycle API，再引入成熟的 Ed25519 库并加入真实密钥对测试（有效签名、错误签名、错误 key、key revoked/expired、签名 statement digest/版本错配）。
 - 然后实现隔离区 artifact ingestion 与安全归档检查；只有完整证据通过 Core verifier 后，才可在单事务内写入不可变 provenance record、审核事件，并把精确 skill version 置为 verified/disabled。显式 owner enable 是独立操作。
 - 在这些步骤完成前，不实现生产 enable API、不把任意 Registry 行标为可信、不启动真实 Worker。
+
+- Ed25519 cryptographic verification is now implemented with `cryptography`; canonical statement signature, publisher/key fingerprint, root status and validity interval are checked. Migration 007 prevents reactivation of revoked keys. CI Run `50510727459`: Linux 192 tests passed (15 Windows-only skips), Windows 192 tests passed.
+- Next implementation boundary: quarantined artifact ingestion. First specify a strict package format and limits; hash exact bytes before parsing; reject archive traversal, duplicate paths, symlinks/reparse points, excessive file counts and expanded sizes; never import or execute package code during inspection. Compare extracted Manifest digest to the signed statement.
+- After artifact verification is complete, add a Core-only provenance repository method that atomically writes immutable evidence + audit and changes the exact registry version to verified/disabled. Add explicit owner enable/revoke flows separately. No activation API before those checks and tests exist.
