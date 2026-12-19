@@ -1129,6 +1129,7 @@ class SQLiteTaskRepository:
         outbox_id: str, now: str, consume_audit: Mapping[str, Any],
         capability_id: str | None = None,
         capability_audit: Mapping[str, Any] | None = None,
+        expected_task_version: int | None = None,
     ) -> str | Mapping[str, str]:
         """Atomically consume approval, create invocation/outbox and optionally issue capability.
 
@@ -1205,7 +1206,7 @@ class SQLiteTaskRepository:
                 raise StorageError("APPROVAL_AUDIT_MISMATCH",
                                    "Consume audit must bind to the exact approval and invocation trace.")
             task = self.conn.execute(
-                "SELECT status, cancel_requested FROM tasks WHERE task_id=?",
+                "SELECT status, cancel_requested, version FROM tasks WHERE task_id=?",
                 (invocation["task_id"],),
             ).fetchone()
             step = self.conn.execute(
@@ -1216,6 +1217,11 @@ class SQLiteTaskRepository:
             if task is None or task["status"] != "running" or task["cancel_requested"]:
                 raise StorageError("INVOCATION_TASK_NOT_RUNNING",
                                    "Task must be running and not cancelling before invocation preparation.")
+            if (expected_task_version is not None
+                    and (type(expected_task_version) is not int
+                         or task["version"] != expected_task_version)):
+                raise StorageError("TASK_VERSION_CONFLICT",
+                                   "Task version no longer matches the coordinator claim.")
             if (step is None or step["status"] != "ready"
                     or step["skill_id"] != invocation["skill_id"]
                     or step["skill_version"] != invocation["skill_version"]
