@@ -378,3 +378,12 @@
 
 
 - Final report-schema validation run 50521155991 completed successfully across Linux isolated tests, Windows-native tests and MSIX structural gate. Diagnostic report schema v1 and CLI integration are CI-green.
+
+
+## 2026-12-20 — Migration resources and Python wheel foundation
+
+- Confirmed the repository had no existing `pyproject.toml`, `setup.cfg`, `setup.py` or `MANIFEST.in`; the current workflow runs tests directly from the checkout.
+- Added package copies of the nine versioned SQL migrations and switched runtime migration discovery to the `importlib.resources` Traversable API. The default runtime path no longer depends on a Git checkout root.
+- Added source/package inventory parity coverage, setuptools project metadata, explicit dependency declarations, a `jarvis-core` entry point and wheel package-data configuration.
+- Added a CI wheel build and a validator that compares packaged SQL bytes against the repository's canonical `database/` files. This is a wheel-content gate only; MSIX, installer and desktop runtime remain out of scope.
+- Final CI validation is pending.
