@@ -700,6 +700,12 @@ class SQLiteStoreTests(unittest.TestCase):
             "SELECT status FROM execution_outbox WHERE outbox_id='outbox_dispatcher'"
         ).fetchone()[0], "claimed")
 
+    def test_core_dispatcher_requires_same_repository_instance_as_coordinator(self):
+        _, _, _, _, _, coordinator = self._dispatcher_fixture("repo_mismatch")
+        other_repository = SQLiteTaskRepository(self.conn)
+        with self.assertRaisesRegex(CoreDispatcherError, "DISPATCHER_REPOSITORY_COORDINATOR_MISMATCH"):
+            CoreDispatcher(other_repository, coordinator, clock=lambda: NOW)
+
     def test_core_dispatcher_rejects_forged_scheduler_lease(self):
         approval_id, invocation, consume_audit, issue_audit, claim, coordinator = self._dispatcher_fixture("forged")
         dispatcher = CoreDispatcher(self.repo, coordinator, clock=lambda: NOW)
