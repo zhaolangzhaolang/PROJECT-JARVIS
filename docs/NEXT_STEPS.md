@@ -482,3 +482,10 @@
 - Once CI initializes, validate the process monitor suite on Linux and Windows. Then review the remaining API contract (including initialization failure, exception chaining, state/ownership invariants) before considering any process-launch integration. Keep production launch, IPC server, enrollment and desktop startup disabled.
 
 - Follow-up poll for run 50525506522: all five jobs completed as failure with null steps; fetching the test job log returned 404 BlobNotFound. Continue to treat this as an Actions/log-initialization blocker, not a proven application test failure.
+
+
+## Next: validate the completed process-monitor transition matrix
+- Transition audit and final unexited cleanup tests are committed as 41622949fa954b05855b636e793bc7c7a51795b0. The test explicitly covers close-after-timeout and repeated explicit cleanup failure before confirmed process exit.
+- Workflow lookup for this commit returned no push or pull_request run. The prior known run 50525506522 completed all five jobs as failure before steps; logs were unavailable (404 BlobNotFound).
+- Next obtain a real CI execution result for the latest test commit. Do not claim tests passed based on code inspection. If CI remains unavailable, inspect workflow configuration/repository Actions state through available GitHub metadata before changing YAML.
+- Once validated, continue with the next narrow process-supervision boundary review. Do not introduce production process creation, arbitrary executable launch, IPC activation, owner enrollment, desktop startup or skill/model execution.
