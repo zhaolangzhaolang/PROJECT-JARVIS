@@ -81,7 +81,8 @@ class CoreSessionSupervisor:
     def attach_process_monitor(
         self, monitor: WindowsProcessHandleMonitor
     ) -> CoreSessionSnapshot:
-        if self._session.snapshot.state is not ProcessSessionState.PROCESS_CREATED:
+        if (self._session.snapshot.state is not ProcessSessionState.PROCESS_CREATED
+                or self._coordinator.snapshot.state is not LaunchState.PROCESS_CREATED):
             raise CoreSessionSupervisorError("SESSION_MONITOR_ATTACH_ORDER_INVALID")
         if not isinstance(monitor, WindowsProcessHandleMonitor) or not monitor.handle_owned:
             raise CoreSessionSupervisorError("SESSION_MONITOR_HANDLE_NOT_OWNED")
@@ -96,7 +97,8 @@ class CoreSessionSupervisor:
     def attach_pipe(self, pipe: _ClosablePipe, client_pid: int) -> CoreSessionSnapshot:
         if not callable(getattr(pipe, "close", None)):
             raise CoreSessionSupervisorError("SESSION_PIPE_ADAPTER_INVALID")
-        if self._session.snapshot.state is not ProcessSessionState.HANDLE_RETAINED:
+        if (self._session.snapshot.state is not ProcessSessionState.HANDLE_RETAINED
+                or self._coordinator.snapshot.state is not LaunchState.PROCESS_HANDLE_RETAINED):
             raise CoreSessionSupervisorError("SESSION_PIPE_ATTACH_ORDER_INVALID")
         try:
             self._session.record_pipe_bound(client_pid)
@@ -107,7 +109,8 @@ class CoreSessionSupervisor:
         return self.snapshot
 
     def record_client_connected(self, client_pid: int) -> CoreSessionSnapshot:
-        if self._session.snapshot.state is not ProcessSessionState.PIPE_BOUND:
+        if (self._session.snapshot.state is not ProcessSessionState.PIPE_BOUND
+                or self._coordinator.snapshot.state is not LaunchState.IPC_BOUND):
             raise CoreSessionSupervisorError("SESSION_CLIENT_CONNECT_ORDER_INVALID")
         try:
             self._session.record_client_connected(client_pid)
