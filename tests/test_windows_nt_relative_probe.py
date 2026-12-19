@@ -9,6 +9,7 @@ from jarvis_core.windows_nt_relative_probe import (
     STATUS_REPARSE_POINT_ENCOUNTERED,
     NtStatusError,
     open_directory_component_no_reparse,
+    inspect_directory_handle,
     probe_ntcreatefile_relative,
 )
 
@@ -29,8 +30,17 @@ class NtCreateFileRelativeProbeTests(unittest.TestCase):
             with open_existing_no_redirect(str(root), directory=True) as root_handle:
                 with open_directory_component_no_reparse(root_handle, "child") as child_handle:
                     self.assertGreater(child_handle.value, 0)
+                    root_identity = inspect_directory_handle(root_handle)
+                    child_identity = inspect_directory_handle(child_handle)
+                    self.assertTrue(root_identity.is_directory)
+                    self.assertTrue(child_identity.is_directory)
+                    self.assertEqual(root_identity.volume_serial, child_identity.volume_serial)
+                    self.assertNotEqual(root_identity.file_id, child_identity.file_id)
+                    self.assertEqual(child_identity.reparse_tag, 0)
                     with open_directory_component_no_reparse(child_handle, "grandchild") as grandchild_handle:
                         self.assertGreater(grandchild_handle.value, 0)
+                        grandchild_identity = inspect_directory_handle(grandchild_handle)
+                        self.assertEqual(child_identity.volume_serial, grandchild_identity.volume_serial)
 
     @unittest.skipUnless(os.name == "nt", "Windows-only NtCreateFile integration test")
     def test_rejects_final_directory_symlink_component(self):
