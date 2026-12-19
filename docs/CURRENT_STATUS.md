@@ -2,7 +2,7 @@
 
 最后更新：2026-12-19
 阶段：P0 — Core 安全执行边界
-最新代码 CI：run 50502253974 成功，118/118 项测试通过。
+最新代码代码测试 CI：run 50502535460 成功，133/133 项测试通过。
 
 ## 产品方向
 - 自研 JARVIS Core 管理任务、记忆、权限、审批、审计和模型路由；外部模型与工具是可替换能力。
@@ -28,6 +28,8 @@
 - `jarvis_core/sqlite_store.py`：新增 Core-owned skill manifest staging、会话权限授予/撤销/读取 API；登记与授权变更必须和审计同事务提交。
 - 技能注册 API 只能写入 staged/pending_review，尚无验证/启用接口；会话权限只读取未撤销 grant。
 - `docs/CORE_REGISTRY_AND_SESSION_PERMISSIONS.md`：记录注册中心、权限账本和信任验证边界。
+- `jarvis_core/secure_file_access.py`：Windows 安全文件后端 Protocol、能力探测与句柄身份 fail-closed 校验；当前不执行文件打开。
+- `docs/WINDOWS_SECURE_FILE_ACCESS_DESIGN.md`：Windows 句柄锚定、Reparse Point、TOCTOU、卷/文件身份、硬链接与 Windows CI 验收矩阵。
 - `jarvis_core/resource_scope.py`：文件系统/URL 资源规范化与 fail-closed scope containment。
   - 支持 workspace URI、POSIX、Windows drive、UNC 和 HTTP(S) URL。
   - 拒绝路径穿越、ADS、设备名、相对路径、URL 凭据、fragment 和编码后的 `..`。
@@ -50,7 +52,8 @@
 - 增加审批风险等级防降级校验；审批票据的 risk_level/reversibility 必须与 Core 重新计算结果一致。
 - Registry 基础测试 run 50501778058：97/97 项通过。
 - 资源规范化初次测试发现 Windows 保留设备名检测缺陷及 URL traversal 测试预期不一致，均已修复。
-- 最新 CI run 50502253974：118/118 项测试通过，覆盖资源规范化、路径 containment、URL query 脱敏和策略集成。
+- 资源规范化 CI run 50502253974：118/118 项测试通过。
+- Windows Secure File Access 契约 CI run 50502535460：133/133 项测试通过；包含能力缺失、reparse/network/case-sensitive 根目录、越卷、越根、写入和硬链接拒绝测试。
 - 不会把失败的 CI 隐去；以最新完整测试结果为准。
 
 ## 尚未实现 / 不可误认为已完成
@@ -58,6 +61,7 @@
 - Registry/Session Store 基础持久化已完成；尚无签名 manifest 校验、制品哈希信任链和启用工作流。
 - 尚未把审批 action snapshot 与 invocation 在数据库事务中绑定。
 - 尚无 Capability token 的签发、撤销、单次消费。
+- Windows Secure File Access 目前只有设计与接口契约，没有真实 native backend；模拟/契约测试不等于 Windows 内核安全验证。
 - 文件系统检查目前仅为词法身份判断；真实执行器尚未实现基于句柄的 symlink/junction/reparse point 防护及 TOCTOU 安全打开。
 - 尚无真实 Dispatcher、技能执行器、沙箱、结果回传、取消/心跳协议或外部核验。
 - 没有真实模型适配器、语音入口、桌面壳或手机端。
