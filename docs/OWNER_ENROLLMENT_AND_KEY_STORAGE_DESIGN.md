@@ -167,3 +167,10 @@ Until these steps are implemented, the current owner identity system supports au
 - Windows-native CI smoke test creates the pipe and verifies first-instance exclusion; CI Run `50515989175` succeeded on Linux and Windows, 267 tests on each platform.
 - The transport is not connected to Core, a desktop launcher or UI. It has no dispatcher, no trusted PID source, no overlapped I/O/deadlines, and no process-handle lifetime monitor. It must not yet be used to expose enrollment.
 - See `docs/WINDOWS_NAMED_PIPE_IPC_DESIGN.md` for the complete threat boundary and remaining work.
+
+## Named-pipe logon-session isolation
+
+- The pipe DACL now uses the current token's unique logon-session SID (`SE_GROUP_LOGON_ID`) rather than the account-wide user SID, plus LocalSystem.
+- Native TokenGroups parsing is pointer-aligned and length-checked; failure to identify exactly one logon SID is fail-closed.
+- CI Run `50516950599`: Linux and Windows succeeded; 268 tests each.
+- This only narrows the Windows object ACL. It does not replace signed desktop binary trust, process-handle pinning or the trusted launcher.
