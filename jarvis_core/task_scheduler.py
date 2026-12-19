@@ -182,6 +182,17 @@ class TaskScheduler:
                 memory_mb=entry.request.memory_mb, task_version=task_version,
             )
 
+    def remove_pending(self, task_id: str) -> bool:
+        """Drop a transient queued/paused entry after its durable state changed."""
+        with self._lock:
+            entry = self._entries.get(task_id)
+            if entry is None:
+                return False
+            if entry.state not in {ScheduledTaskState.QUEUED, ScheduledTaskState.PAUSED}:
+                raise TaskSchedulerError("TASK_SCHEDULER_REMOVE_STATE_INVALID")
+            del self._entries[task_id]
+            return True
+
     def pause(self, task_id: str) -> None:
         with self._lock:
             entry = self._entries.get(task_id)
