@@ -28,6 +28,7 @@ PROVENANCE = (ROOT / "database" / "006_skill_provenance.sql").read_text(encoding
 REVOCATION = (ROOT / "database" / "007_trust_root_revocation.sql").read_text(encoding="utf-8")
 OWNER_IDENTITY = (ROOT / "database" / "009_owner_identity.sql").read_text(encoding="utf-8")
 SCHEDULING = (ROOT / "database" / "010_task_scheduling.sql").read_text(encoding="utf-8")
+RECEIPTS = (ROOT / "database" / "011_execution_receipts.sql").read_text(encoding="utf-8")
 OWNER_REVIEWS = (ROOT / "database" / "008_skill_owner_reviews.sql").read_text(encoding="utf-8")
 NOW = "2026-12-19T12:00:00Z"
 
@@ -49,6 +50,7 @@ class SQLiteStoreTests(unittest.TestCase):
             Migration(8, "008_skill_owner_reviews.sql", OWNER_REVIEWS),
             Migration(9, "009_owner_identity.sql", OWNER_IDENTITY),
             Migration(10, "010_task_scheduling.sql", SCHEDULING),
+            Migration(11, "011_execution_receipts.sql", RECEIPTS),
         ])
         self.seed()
         self.repo = SQLiteTaskRepository(self.conn)
@@ -1145,6 +1147,89 @@ class SQLiteStoreTests(unittest.TestCase):
             self.repo.consume_approval(approval_id="approval_0001",now=NOW,audit=bad)
         self.assertEqual(self.conn.execute("SELECT status FROM approvals").fetchone()[0],"approved")
         self.assertEqual(self.conn.execute("SELECT count(*) FROM audit_events").fetchone()[0],0)
+
+
+    def test_worker_receipts_are_durable_unique_and_audited_atomically(self):
+        self.conn.execute(
+            """INSERT INTO task_steps
+               (step_id,task_id,ordinal,skill_id,skill_version,status,input_json,
+                idempotency_key,created_at,updated_at)
+               VALUES(?,?,?,?,?,?,?,?,?,?)""",
+            ("step_receipt","task_0001",0,"demo","1.0","running","{}",
+             "idem_receipt",NOW,NOW))
+        request = {
+            "schema_version":"0.1", "invocation_id":"inv_receipt",
+            "task_id":"task_0001", "step_id":"step_receipt",
+            "skill_id":"demo", "skill_version":"1.0",
+            "idempotency_key":"idem_receipt", "input":{},
+            "input_digest":sha256_digest({}), "deadline":"2099-01-01T00:00:00Z",
+            "correlation_id":"receipt_trace",
+        }
+        request_json=json.dumps(request,sort_keys=True,separators=(",",":"))
+        self.conn.execute(
+            """INSERT INTO skill_invocations
+               (invocation_id,task_id,step_id,skill_id,skill_version,idempotency_key,
+                request_json,input_digest,status,deadline,created_at,updated_at)
+               VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
+            ("inv_receipt","task_0001","step_receipt","demo","1.0",
+             "idem_receipt",request_json,"sha256:"+"a"*64,"dispatching",
+             request["deadline"],NOW,NOW))
+        self.conn.execute(
+            """INSERT INTO execution_outbox
+               (outbox_id,invocation_id,status,attempts,claim_token,created_at,claimed_at)
+               VALUES(?,?,?,?,?,?,?)""",
+            ("out_receipt","inv_receipt","claimed",1,"claim_receipt",NOW,NOW))
+        payload={"invocation_id":"inv_receipt","accepted":True}
+        digest=sha256_digest(request)
+        receipt_id=self.repo.persist_worker_receipt(
+            invocation_id="inv_receipt",claim_token="claim_receipt",
+            receipt_kind="ack",payload=payload,request_digest=digest,now=NOW)
+        row=self.conn.execute(
+            "SELECT verification_status,payload_json FROM execution_receipts WHERE receipt_id=?",
+            (receipt_id,)).fetchone()
+        self.assertEqual(row["verification_status"],"received")
+        self.assertEqual(json.loads(row["payload_json"]),payload)
+        self.assertEqual(self.conn.execute(
+            "SELECT count(*) FROM audit_events WHERE action='worker.receipt.ack'"
+        ).fetchone()[0],1)
+        with self.assertRaisesRegex(StorageError,"DUPLICATE"):
+            self.repo.persist_worker_receipt(
+                invocation_id="inv_receipt",claim_token="claim_receipt",
+                receipt_kind="ack",payload=payload,request_digest=digest,now=NOW)
+        self.assertEqual(self.conn.execute("SELECT count(*) FROM execution_receipts").fetchone()[0],1)
+
+    def test_worker_receipt_audit_failure_rolls_back_receipt(self):
+        self.conn.execute(
+            """INSERT INTO task_steps
+               (step_id,task_id,ordinal,skill_id,skill_version,status,input_json,
+                idempotency_key,created_at,updated_at)
+               VALUES(?,?,?,?,?,?,?,?,?,?)""",
+            ("step_receipt","task_0001",0,"demo","1.0","running","{}",
+             "idem_receipt",NOW,NOW))
+        request={"invocation_id":"inv_receipt","correlation_id":"receipt_trace"}
+        self.conn.execute(
+            """INSERT INTO skill_invocations
+               (invocation_id,task_id,step_id,skill_id,skill_version,idempotency_key,
+                request_json,input_digest,status,deadline,created_at,updated_at)
+               VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
+            ("inv_receipt","task_0001","step_receipt","demo","1.0",
+             "idem_receipt",json.dumps(request),"sha256:"+"a"*64,"dispatching",
+             "2099-01-01T00:00:00Z",NOW,NOW))
+        self.conn.execute(
+            """INSERT INTO execution_outbox
+               (outbox_id,invocation_id,status,attempts,claim_token,created_at,claimed_at)
+               VALUES(?,?,?,?,?,?,?)""",
+            ("out_receipt","inv_receipt","claimed",1,"claim_receipt",NOW,NOW))
+        self.conn.execute("""CREATE TRIGGER reject_receipt_audit BEFORE INSERT ON audit_events
+            WHEN NEW.action='worker.receipt.ack'
+            BEGIN SELECT RAISE(ABORT,'audit unavailable'); END""")
+        with self.assertRaises(Exception):
+            self.repo.persist_worker_receipt(
+                invocation_id="inv_receipt",claim_token="claim_receipt",
+                receipt_kind="ack",payload={"invocation_id":"inv_receipt"},
+                request_digest=sha256_digest(request),now=NOW)
+        self.assertEqual(self.conn.execute("SELECT count(*) FROM execution_receipts").fetchone()[0],0)
+
 
 
 if __name__ == "__main__":
