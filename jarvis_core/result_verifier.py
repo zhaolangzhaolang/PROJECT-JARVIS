@@ -4,7 +4,7 @@ This verifier never marks a task successful and never writes durable state.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from threading import Lock
 from typing import Callable
@@ -30,7 +30,9 @@ class VerifiedDryRunReceipt:
 class FakeWorkerResultVerifier:
     """Verify ACK/result binding without treating a dry-run as execution success.
 
-    The verifier is deliberately in-memory and test-only. It has no repository,
+    The verifier is deliberately in-memory and test-only. Identical receipt pairs are
+    idempotent within one process; conflicting pairs for the same invocation fail.
+    It has no repository,
     capability, worker-control, or task-state transition API.
     """
 
@@ -39,7 +41,7 @@ class FakeWorkerResultVerifier:
             raise ResultVerificationError("RESULT_VERIFIER_CLOCK_INVALID")
         self._clock = clock
         self._lock = Lock()
-        self._verified: set[str] = set()
+        self._verified: dict[str, tuple[str, VerifiedDryRunReceipt]] = {}
 
     def verify(
         self, *, envelope: DispatchEnvelope, ack: WorkerAck, result: DryRunResult
@@ -84,16 +86,24 @@ class FakeWorkerResultVerifier:
                 or dict(result.output) != {"mode": "dry_run", "executed": False}):
             raise ResultVerificationError("RESULT_EXECUTION_CLAIM_REJECTED")
 
+        fingerprint = sha256_digest({
+            "ack": asdict(ack),
+            "result": asdict(result),
+        })
         with self._lock:
-            if envelope.invocation_id in self._verified:
-                raise ResultVerificationError("RESULT_DUPLICATE_SUBMISSION")
-            self._verified.add(envelope.invocation_id)
-        return VerifiedDryRunReceipt(
-            invocation_id=envelope.invocation_id,
-            request_digest=expected_request_digest,
-            input_digest=expected_input_digest,
-            verified_at=now_text,
-        )
+            previous = self._verified.get(envelope.invocation_id)
+            if previous is not None:
+                if previous[0] != fingerprint:
+                    raise ResultVerificationError("RESULT_DUPLICATE_SUBMISSION")
+                return previous[1]
+            verified = VerifiedDryRunReceipt(
+                invocation_id=envelope.invocation_id,
+                request_digest=expected_request_digest,
+                input_digest=expected_input_digest,
+                verified_at=now_text,
+            )
+            self._verified[envelope.invocation_id] = (fingerprint, verified)
+            return verified
 
     @staticmethod
     def _parse_time(value: str) -> datetime:
