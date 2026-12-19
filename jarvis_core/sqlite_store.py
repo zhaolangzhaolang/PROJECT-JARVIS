@@ -269,8 +269,15 @@ class SQLiteTaskRepository:
                 self.conn.rollback()
             raise
 
-    def claim_next_outbox(self, *, claim_token: str, now: str) -> dict[str, Any] | None:
-        """Claim one pending dispatch exactly once; caller must dispatch outside the DB transaction."""
+    def claim_next_outbox(
+        self, *, claim_token: str, now: str, capability_token: str | None = None,
+        allow_legacy_test_only: bool = False,
+    ) -> dict[str, Any] | None:
+        """Atomically claim and redeem a one-time capability before dispatch.
+
+        The uncredentialed branch exists only for isolated legacy repository tests;
+        production callers must never set allow_legacy_test_only.
+        """
         if not claim_token:
             raise StorageError("OUTBOX_CLAIM_INVALID", "A non-empty claim token is required.")
         self.conn.execute("BEGIN IMMEDIATE")
@@ -287,6 +294,71 @@ class SQLiteTaskRepository:
             if row is None:
                 self.conn.commit()
                 return None
+            if capability_token is None:
+                if not allow_legacy_test_only:
+                    raise StorageError("CAPABILITY_REQUIRED",
+                                       "Production outbox claims require a one-time execution capability.")
+            else:
+                token_hash = hashlib.sha256(capability_token.encode("utf-8")).hexdigest()
+                capability = self.conn.execute(
+                    """SELECT c.*, i.status AS invocation_status, i.skill_id AS invocation_skill_id,
+                              i.skill_version AS invocation_skill_version, i.input_digest,
+                              i.request_json, a.status AS approval_status,
+                              a.snapshot_id AS approval_snapshot_id,
+                              a.snapshot_digest AS approval_snapshot_digest,
+                              s.snapshot_json, s.snapshot_digest AS stored_snapshot_digest
+                       FROM execution_capabilities c
+                       JOIN skill_invocations i ON i.invocation_id=c.invocation_id
+                       JOIN approvals a ON a.approval_id=c.approval_id
+                       JOIN action_snapshots s ON s.snapshot_id=a.snapshot_id
+                       WHERE c.token_hash=? AND c.invocation_id=?""",
+                    (token_hash, row["invocation_id"]),
+                ).fetchone()
+                if (capability is None or capability["status"] != "issued"
+                        or capability["expires_at"] <= now
+                        or capability["invocation_status"] != "prepared"
+                        or capability["approval_status"] != "consumed"
+                        or capability["approval_snapshot_digest"] != capability["stored_snapshot_digest"]
+                        or capability["snapshot_digest"] != capability["stored_snapshot_digest"]):
+                    raise StorageError("CAPABILITY_NOT_REDEEMABLE",
+                                       "Outbox claim requires a live capability bound to a consumed approval.")
+                approval = self.conn.execute(
+                    "SELECT * FROM approvals WHERE approval_id=?", (capability["approval_id"],)
+                ).fetchone()
+                self._verify_bound_approval_snapshot(approval)
+                snapshot_payload = json.loads(capability["snapshot_json"])
+                stored_snapshot_digest = snapshot_payload.pop("snapshot_digest", None)
+                request_payload = json.loads(capability["request_json"])
+                if (stored_snapshot_digest != capability["stored_snapshot_digest"]
+                        or sha256_digest(snapshot_payload) != capability["stored_snapshot_digest"]
+                        or capability["skill_id"] != snapshot_payload["skill_id"]
+                        or capability["skill_version"] != snapshot_payload["skill_version"]
+                        or capability["operation"] != snapshot_payload["operation"]
+                        or capability["target_ref"] != snapshot_payload["target_ref"]
+                        or capability["parameters_digest"] != snapshot_payload["parameters_digest"]
+                        or capability["data_scope_digest"] != snapshot_payload["data_scope_digest"]
+                        or capability["invocation_skill_id"] != snapshot_payload["skill_id"]
+                        or capability["invocation_skill_version"] != snapshot_payload["skill_version"]
+                        or capability["input_digest"] != snapshot_payload["parameters_digest"]
+                        or request_payload["input_digest"] != capability["input_digest"]):
+                    raise StorageError("CAPABILITY_SNAPSHOT_MISMATCH",
+                                       "Capability, invocation and approved snapshot do not match.")
+                changed = self.conn.execute(
+                    """UPDATE execution_capabilities SET status='consumed', consumed_at=?
+                       WHERE capability_id=? AND status='issued' AND expires_at>?""",
+                    (now, capability["capability_id"], now),
+                )
+                if changed.rowcount != 1:
+                    raise StorageError("CAPABILITY_NOT_REDEEMABLE", "Capability was already consumed or expired.")
+                self._insert_audit({
+                    "audit_id": str(uuid.uuid4()), "task_id": row["task_id"],
+                    "step_id": row["step_id"], "actor_type": "core",
+                    "actor_id": "jarvis-core", "action": "capability.consume",
+                    "target_ref": f"capability:{capability['capability_id']}",
+                    "policy_decision": "allowed", "approval_ref": capability["approval_id"],
+                    "result": "success", "error_code": None, "timestamp": now,
+                    "correlation_id": row["correlation_id"],
+                })
             changed = self.conn.execute(
                 """UPDATE execution_outbox SET status='claimed', attempts=attempts+1,
                    claim_token=?, claimed_at=? WHERE outbox_id=? AND status='pending'""",
