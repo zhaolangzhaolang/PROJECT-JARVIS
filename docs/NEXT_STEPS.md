@@ -255,3 +255,12 @@
 - Do not create or trust a self-signed certificate on the user's computer. Development signing should occur only in an isolated CI/VM test environment with a dedicated disposable certificate.
 - Before any installable package, create a minimal Core and Desktop executable prototype and test package identity, package paths, Credential Manager, startup task, process creation and named-pipe IPC on a clean Windows VM.
 - No production signing vendor/certificate should be selected until distribution route and eligibility are confirmed. No signing secret may enter the repository or pull-request workflow.
+
+
+## Current next step: verify the MSIX manifest CI gate
+
+- Confirm the new `msix-manifest` Windows job passes and review the existing Linux/Windows test jobs.
+- If CI fails, inspect logs and fix the validator/workflow before expanding packaging scope.
+- Next, add a pinned manifest-schema validation mechanism and a package inventory contract. Only after real reviewed Core/Desktop binaries and logo assets exist should MakeAppx packaging be enabled.
+- Keep identity/publisher placeholders, no capabilities, startup disabled, no signing secrets, and no installation on the user's machine.
+- In parallel, define a minimal Core/Desktop executable prototype contract; do not create fake executable placeholders or claim an installable app exists.
