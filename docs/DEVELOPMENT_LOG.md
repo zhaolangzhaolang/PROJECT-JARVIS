@@ -519,3 +519,10 @@
 - Commits: `e6729b7623e2c17fd8c6eb387bbfc77231e0246a`, `86932fad75fa002af3aea11a5b1fcdcd2f00fc50`. CI run `50526133703` had three jobs fail before steps and two queued at the latest poll; validation is pending.
 
 - Final poll of run `50526133703` showed all five jobs completed as failure, each with `steps: null` and `logs_url: null`. The result remains an Actions pre-step/provisioning failure, not a demonstrated test assertion failure.
+
+
+## 2026-12-20 — Make HANDLE ownership transfer the final constructor operation
+- Tightened the constructor's ownership-transfer contract. API adapter creation, lock creation and all monitor state initialization now complete before `_handle` is assigned. This avoids a partially initialized monitor claiming ownership if a late initialization operation raises.
+- Added a fault-injection regression test that fails during result-field initialization and proves the instance has no `_handle` at that point and does not close the caller-owned handle.
+- Commits: `6a1654091d038a82ee0c49a51a737fb2d0d2703e` (code), `11c23c05c53adeb57b8e418b396a3ae6ddc823de` (test).
+- Latest CI observations: run `50526291745` all five jobs failed with null steps/log URLs; run `50526302252` had three such failures and two jobs queued at last poll. This remains infrastructure-level evidence only; tests were not shown to execute.
