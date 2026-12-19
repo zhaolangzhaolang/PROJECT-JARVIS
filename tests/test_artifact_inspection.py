@@ -121,7 +121,7 @@ class ArtifactInspectionTests(unittest.TestCase):
     def test_local_header_crc_mismatch_is_rejected(self):
         package=bytearray(self.valid_package())
         # Local header CRC-32 starts at byte offset 14.
-        package[14:18]=b"\\x00\\x00\\x00\\x00"
+        package[14:18]=bytes(4)
         package=bytes(package)
         with self.assertRaisesRegex(ArtifactInspectionError,"ARCHIVE_HEADER_MISMATCH"):
             self.inspect(package)
@@ -130,7 +130,7 @@ class ArtifactInspectionTests(unittest.TestCase):
         nested=make_zip([("inside.txt",b"not extracted")])
         package=make_zip([
             ("manifest.json",json.dumps(MANIFEST).encode()),
-            ("payload/nested.bin",nested),
+            ("payload/nested.zip",nested),
         ],compression=zipfile.ZIP_STORED)
         with self.assertRaisesRegex(ArtifactInspectionError,"ARCHIVE_NESTED_ARCHIVE"):
             self.inspect(package)
