@@ -66,15 +66,6 @@ class _WindowsPipeApi:
 
         self._kernel.GetCurrentProcess.argtypes = []
         self._kernel.GetCurrentProcess.restype = wintypes.HANDLE
-        self._kernel.OpenProcessToken.argtypes = [
-            wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)
-        ]
-        self._kernel.OpenProcessToken.restype = wintypes.BOOL
-        self._kernel.GetTokenInformation.argtypes = [
-            wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD,
-            ctypes.POINTER(wintypes.DWORD)
-        ]
-        self._kernel.GetTokenInformation.restype = wintypes.BOOL
         self._kernel.CloseHandle.argtypes = [wintypes.HANDLE]
         self._kernel.CloseHandle.restype = wintypes.BOOL
         self._kernel.LocalFree.argtypes = [ctypes.c_void_p]
@@ -104,6 +95,15 @@ class _WindowsPipeApi:
         self._kernel.DisconnectNamedPipe.argtypes = [wintypes.HANDLE]
         self._kernel.DisconnectNamedPipe.restype = wintypes.BOOL
 
+        self._advapi.OpenProcessToken.argtypes = [
+            wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)
+        ]
+        self._advapi.OpenProcessToken.restype = wintypes.BOOL
+        self._advapi.GetTokenInformation.argtypes = [
+            wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD,
+            ctypes.POINTER(wintypes.DWORD)
+        ]
+        self._advapi.GetTokenInformation.restype = wintypes.BOOL
         self._advapi.ConvertSidToStringSidW.argtypes = [
             ctypes.c_void_p, ctypes.POINTER(wintypes.LPWSTR)
         ]
@@ -124,14 +124,14 @@ class _WindowsPipeApi:
 
     def _current_user_sid(self) -> str:
         token = wintypes.HANDLE()
-        if not self._kernel.OpenProcessToken(
+        if not self._advapi.OpenProcessToken(
             self._kernel.GetCurrentProcess(), 0x0008, ctypes.byref(token)
         ):
             self._fail("open_process_token")
         sid_text = wintypes.LPWSTR()
         try:
             needed = wintypes.DWORD()
-            self._kernel.GetTokenInformation(token, 1, None, 0, ctypes.byref(needed))
+            self._advapi.GetTokenInformation(token, 1, None, 0, ctypes.byref(needed))
             if not needed.value:
                 self._fail("token_user_size")
             buffer = ctypes.create_string_buffer(needed.value)
