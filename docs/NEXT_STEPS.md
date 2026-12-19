@@ -570,3 +570,14 @@
 - Follow-up lifecycle hardening: Core shutdown now requires any created process-session supervisor to reach CLOSED, even if that session has not yet created a process. This prevents silently abandoning a reserved session object and leaving the launch coordinator in an intermediate trusted state. Commits: `bcef09d4e2784bdb2f8d9ccbd2b1cc004defacf4` / `25844f7478ab62eaa66e1a4b6ed97b12a0f51c7e`.
 
 - Integration completed: the existing `jarvis-core diagnose` CLI now constructs and runs `CoreRuntimeComposition` instead of assembling readiness checks independently. It explicitly stops the in-memory readiness lifecycle after producing the report; no OS services are started. Commit: `39352fecdaf8330e4cb99453a5df535a0b022e08`.
+
+
+## Static Core Module Dependency Registry added
+- Added `jarvis_core/module_registry.py`: immutable trusted built-in module metadata, validated phases, deterministic topological ordering, and dependency-closed startup plans.
+- Added `tests/test_module_registry.py` for ordering, dependency closure, phase inversion, missing/duplicate/self/cyclic dependencies, malformed metadata, unknown requests, and no dynamic registration.
+- Initial built-in catalog separates required Core foundations (configuration, policy, owner identity, database, audit, lifecycle, task engine) from optional adapters (model router, skill runtime, desktop shell, voice interface). Optional modules are not activated by the registry.
+- Integrated plan inspection into `CoreRuntimeComposition.module_startup_plan()`. This returns metadata only: it imports no module, executes no factory, starts no service, and does not change lifecycle state.
+- This Core Module Dependency Registry is deliberately distinct from the persistent Skill Registry / Session Permission Store in `CORE_REGISTRY_AND_SESSION_PERMISSIONS.md`. No plugin/skill registration or activation API was added.
+- Design details: `docs/CORE_MODULE_DEPENDENCY_REGISTRY.md`.
+- Commits: `410963f66fb93cc953ef364179c2a44c89e48e89` (registry), `8f0e1dcef110f520a17e3de914fce6fd6976167f` (registry tests), `1d1c7d630c859330bd578aa91f555a6aaa3f927a` (runtime integration), `1617156e56c1f363522c14c28d85b6ff741cb295` (integration test), `979120e4836f0bc3797e5f363e97423a185445ab` (design document).
+- GitHub Actions validation must be inspected independently; source commits are not test evidence.
