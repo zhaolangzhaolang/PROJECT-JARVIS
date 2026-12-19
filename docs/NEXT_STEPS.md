@@ -508,3 +508,5 @@
 - Commits: `6a1654091d038a82ee0c49a51a737fb2d0d2703e` (code), `11c23c05c53adeb57b8e418b396a3ae6ddc823de` (test).
 - Runs `50526291745` and `50526302252` continue to fail before exposing steps/logs. At last poll, the first run's five jobs were completed/failure with null steps/log URLs; the second had three such failures and two queued. No test execution or pass is established.
 - Continue investigating Actions provisioning/runner availability through GitHub-visible metadata; do not change workflow YAML speculatively. Keep all production launch, IPC, enrollment, desktop startup and skill/model execution disabled.
+
+- Final poll of run `50526302252`: all five jobs completed/failure with null steps/log URLs. Keep test validation pending; do not classify this as a code-level test failure.
