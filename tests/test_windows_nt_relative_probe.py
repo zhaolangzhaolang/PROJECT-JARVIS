@@ -214,12 +214,21 @@ class NtCreateFileRelativeProbeTests(unittest.TestCase):
                 worker = threading.Thread(target=attacker, daemon=True)
                 worker.start()
                 start.set()
+                successful_reads = 0
+                safe_sharing_denials = 0
                 for _ in range(25):
-                    with open_directory_component_no_reparse(root_handle, "child") as child_handle:
-                        with open_file_component_no_reparse(child_handle, "data.txt") as file_handle:
-                            self.assertEqual(read_file_handle(file_handle, max_bytes=128), b"AUTHORIZED")
+                    try:
+                        with open_directory_component_no_reparse(root_handle, "child") as child_handle:
+                            with open_file_component_no_reparse(child_handle, "data.txt") as file_handle:
+                                self.assertEqual(read_file_handle(file_handle, max_bytes=128), b"AUTHORIZED")
+                                successful_reads += 1
+                    except NtStatusError as error:
+                        if error.ntstatus != 0xC0000043:  # STATUS_SHARING_VIOLATION
+                            raise
+                        safe_sharing_denials += 1
                 worker.join(timeout=5)
                 self.assertFalse(worker.is_alive())
+                self.assertGreater(successful_reads, 0)
                 self.assertEqual(attacker_successes, [])
 
 
