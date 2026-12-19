@@ -122,6 +122,7 @@ class WindowsProcessMonitorTests(unittest.TestCase):
         result = monitor.wait(100)
         self.assertEqual(result.status, ProcessWaitStatus.TIMEOUT)
         self.assertEqual(monitor.state, "owned")
+        self.assertTrue(monitor.handle_owned)
         self.assertEqual(api.exit_calls, [])
         self.assertEqual(api.closed, [])
         exited = monitor.wait(200)
@@ -129,6 +130,7 @@ class WindowsProcessMonitorTests(unittest.TestCase):
         self.assertEqual(exited.exit_code, 17)
         self.assertEqual(api.closed, [42])
         self.assertEqual(monitor.state, "exited")
+        self.assertFalse(monitor.handle_owned)
         self.assertEqual(monitor.wait(0), exited)
         monitor.close()
         self.assertEqual(api.closed, [42])
@@ -197,6 +199,7 @@ class WindowsProcessMonitorTests(unittest.TestCase):
         monitor.close()
         self.assertEqual(api.closed, [8])
         self.assertEqual(monitor.state, "closed")
+        self.assertFalse(monitor.handle_owned)
         with self.assertRaisesRegex(WindowsProcessMonitorError, "PROCESS_HANDLE_NOT_OWNED"):
             monitor.wait(1)
 
@@ -225,6 +228,7 @@ class WindowsProcessMonitorTests(unittest.TestCase):
             monitor.wait(10)
         self.assertEqual(api.closed, [11])
         self.assertEqual(monitor.state, "failed")
+        self.assertFalse(monitor.handle_owned)
 
     def test_exit_code_api_failure_attempts_cleanup(self):
         api = FakeProcessApi([WAIT_OBJECT_0], code=OSError("private detail"))
@@ -262,6 +266,7 @@ class WindowsProcessMonitorTests(unittest.TestCase):
         self.assertEqual(api.closed, [])
         self.assertEqual(monitor.state, "exited_handle_owned")
         self.assertTrue(monitor.process_exited)
+        self.assertTrue(monitor.handle_owned)
         # Once exit is confirmed, another wait is invalid while the handle is retained.
         with self.assertRaisesRegex(WindowsProcessMonitorError, "PROCESS_HANDLE_NOT_OWNED"):
             monitor.wait(10)
@@ -305,6 +310,7 @@ class WindowsProcessMonitorTests(unittest.TestCase):
         self.assertEqual(api.closed, [18])
         self.assertEqual(monitor.state, "exited")
         self.assertTrue(monitor.process_exited)
+        self.assertFalse(monitor.handle_owned)
         # Once explicit cleanup succeeds, the previously observed result is cached.
         result = monitor.wait(0)
         self.assertEqual(result.status, ProcessWaitStatus.EXITED)
@@ -331,6 +337,7 @@ class WindowsProcessMonitorTests(unittest.TestCase):
 
         self.assertFalse(monitor.process_exited)
         self.assertEqual(monitor.state, "failed")
+        self.assertTrue(monitor.handle_owned)
         self.assertEqual(api.close_attempts, 1)
         self.assertEqual(api.closed, [])
         with self.assertRaisesRegex(WindowsProcessMonitorError, "PROCESS_HANDLE_NOT_OWNED"):
@@ -341,7 +348,17 @@ class WindowsProcessMonitorTests(unittest.TestCase):
         self.assertEqual(api.close_attempts, 2)
         self.assertEqual(api.closed, [17])
         self.assertEqual(monitor.state, "closed")
+        self.assertFalse(monitor.handle_owned)
         self.assertFalse(monitor.process_exited)
+
+    def test_context_manager_releases_handle_on_normal_exit(self):
+        api = FakeProcessApi()
+        with WindowsProcessHandleMonitor(19, api=api) as monitor:
+            self.assertTrue(monitor.handle_owned)
+            self.assertEqual(monitor.state, "owned")
+        self.assertFalse(monitor.handle_owned)
+        self.assertEqual(monitor.state, "closed")
+        self.assertEqual(api.closed, [19])
 
     def test_close_failure_retains_ownership_for_retry(self):
         class FlakyClose(FakeProcessApi):
