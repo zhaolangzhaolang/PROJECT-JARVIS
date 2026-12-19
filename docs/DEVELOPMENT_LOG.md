@@ -268,3 +268,12 @@
 - Added tests for success, audit rollback, vault errors, declined confirmation, revoked prior owner and cleanup failure.
 - CI Run 50515382163: Linux and Windows jobs succeeded; 258 tests on each platform.
 - No actual desktop gate, IPC, UI or startup integration exists yet; coordinator remains internal only.
+
+## 2026-12-20 — Windows named-pipe IPC transport foundation
+
+- Added Windows named-pipe transport using explicit current-user + LocalSystem DACL, remote-client rejection, first-instance anti-squatting, single message-mode instance, 64 KiB limit and expected client PID verification.
+- Added strict JSON decoding and disconnect-on-protocol-failure behavior.
+- Added Windows native pipe creation/first-instance smoke test plus cross-platform fake API tests.
+- Fixed native API binding after Windows CI exposed that token APIs were bound to the wrong DLL; also corrected the test fake to enforce the same size contract as the native implementation.
+- CI Run 50515989175: Linux and Windows succeeded; 267 tests on each platform (17 Windows-only skips on Linux).
+- This is not a live IPC service: no trusted launcher, process-handle monitor, logon SID isolation, overlapped I/O/deadlines, dispatcher, desktop UI or enrollment integration exists.
