@@ -673,9 +673,7 @@ class SQLiteTaskRepository:
         self.conn.execute("BEGIN IMMEDIATE")
         try:
             row = self.conn.execute(
-                """SELECT approval_id, task_id, step_id, snapshot_id, snapshot_digest,
-                          expires_at, status
-                   FROM approvals WHERE approval_id=?""",
+                "SELECT * FROM approvals WHERE approval_id=?,"
                 (approval_id,),
             ).fetchone()
             if row is None or row["status"] != "pending":
@@ -739,7 +737,7 @@ class SQLiteTaskRepository:
         self.conn.execute("BEGIN IMMEDIATE")
         try:
             approval = self.conn.execute(
-                "SELECT task_id, step_id, snapshot_id, snapshot_digest FROM approvals WHERE approval_id=?",
+                "SELECT * FROM approvals WHERE approval_id=?",
                 (approval_id,),
             ).fetchone()
             if approval is None:
