@@ -35,6 +35,14 @@ class CoreSupervisor:
             raise ValueError("every readiness check must be callable")
         self._checks = dict(checks)
         self._lifecycle = CoreLifecycle(required_checks=names)
+        # Validate names against the operational-event schema at construction time.
+        for name in names:
+            build_operational_event(
+                "core.readiness.check", component="supervisor",
+                correlation_id="schema_validation",
+                details={"operation": "readiness_check", "outcome": "passed",
+                         "check_name": name, "state": "starting"},
+            )
 
     @property
     def snapshot(self) -> LifecycleSnapshot:
@@ -43,8 +51,16 @@ class CoreSupervisor:
 
     def start(self, *, correlation_id: str) -> SupervisorResult:
         """Run all injected checks once; failures degrade readiness, never bypass it."""
+        # Validate caller-supplied correlation metadata before mutating lifecycle state.
+        started_event = build_operational_event(
+            "core.readiness.started",
+            component="supervisor",
+            level="info",
+            correlation_id=correlation_id,
+            details={"operation": "startup", "outcome": "started", "state": "starting"},
+        )
         self._lifecycle.begin_start()
-        events: list[dict[str, object]] = []
+        events: list[dict[str, object]] = [started_event]
         for name, check in self._checks.items():
             try:
                 outcome = check()
