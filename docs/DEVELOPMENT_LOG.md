@@ -346,3 +346,11 @@
 
 
 - Follow-up run `50520233103` caught one remaining assertion indexing the startup event rather than the per-check event. Corrected in `44e3cca525c9d5df4cd58d7dd03dd43778bfce7d`; new CI run `50520294269` is pending. Do not mark supervisor phase complete until all jobs pass.
+
+
+## 2026-12-20 — Explicit read-only readiness adapters
+
+- Added Core-owned database and local policy readiness adapters. Database check binds to an explicit path and reuses the read-only runtime health function; policy check validates a detached JSON snapshot with a closed schema and rejects ambiguous allow/block operation settings.
+- No implicit config discovery, database initialization, file writes, network calls, remote policy, logging sink or service activation.
+- Added regression tests for read-only database invariance, missing-path fail-closed behavior, explicit path binding, policy validation/snapshot isolation and side-effect absence.
+- Commits: implementation `b66cfc33af6ce0ab6d0c99501d83477fc8aeaf90`; tests `4963f7ebf6d15e43ecacacad1e4a19caefd9c13b`. CI run association is not yet visible through commit-run lookup; validation remains pending.
