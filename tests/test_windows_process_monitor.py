@@ -395,6 +395,39 @@ class WindowsProcessMonitorTests(unittest.TestCase):
         self.assertFalse(monitor.handle_owned)
         self.assertFalse(monitor.process_exited)
 
+    def test_wait_error_reports_failed_cleanup_without_losing_primary_cause(self):
+        class CleanupCloseFailsOnce(FakeProcessApi):
+            def __init__(self):
+                super().__init__([OSError("wait failed")])
+                self.close_attempts = 0
+
+            def close(self, handle):
+                self.close_attempts += 1
+                if self.close_attempts == 1:
+                    raise OSError("cleanup close failed")
+                self.closed.append(handle)
+
+        api = CleanupCloseFailsOnce()
+        monitor = WindowsProcessHandleMonitor(95, api=api)
+        with self.assertRaisesRegex(WindowsProcessMonitorError, "PROCESS_MONITOR_API_FAILED") as raised:
+            monitor.wait(10)
+
+        self.assertIsInstance(raised.exception.__cause__, OSError)
+        self.assertTrue(any(
+            "PROCESS_HANDLE_CLOSE_FAILED" in note
+            for note in raised.exception.__cause__.__notes__
+        ))
+        self.assertEqual(monitor.state, "failed")
+        self.assertFalse(monitor.process_exited)
+        self.assertTrue(monitor.handle_owned)
+        self.assertEqual(api.close_attempts, 1)
+
+        monitor.close()
+        self.assertEqual(api.close_attempts, 2)
+        self.assertEqual(api.closed, [95])
+        self.assertFalse(monitor.handle_owned)
+        self.assertEqual(monitor.state, "closed")
+
     def test_context_manager_releases_handle_on_normal_exit(self):
         api = FakeProcessApi()
         with WindowsProcessHandleMonitor(19, api=api) as monitor:
