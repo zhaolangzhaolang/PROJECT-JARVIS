@@ -430,3 +430,10 @@
 - CI run `50523548481` is fully green across all five jobs, including the fake-Kernel32 binding test on Linux and Windows.
 - Additional fake-kernel tests now cover `WAIT_FAILED`, `GetExitCodeProcess` failure, `CloseHandle` failure, and last-error propagation. Validate the workflow triggered by commit `e196e04e6232b610b051b905b548fd978d071a8b` before any native child-process integration.
 - If these pass, review concurrency/close semantics and only then decide whether a bounded, test-owned Windows child integration test adds value. Production process creation remains blocked on signed package trust and protected installation.
+
+
+## Next: validate retained HANDLE ownership after failed cleanup
+- CI run `50524152038` is fully green across all five jobs, including the concurrent wait/close ownership test.
+- New commit `419483c06d6e9d967c0b57b71c176c07c46b24e4` adds coverage for wait API failure followed by cleanup CloseHandle failure; the test verifies ownership is retained and explicit close retry releases the HANDLE once.
+- Validate CI run `50524275293` before making any launcher or process-creation changes.
+- If green, continue auditing exit-code failure cleanup, unexpected wait status, STILL_ACTIVE inconsistency, idempotent close, and state transitions. Keep production launch disabled; no arbitrary executable path, IPC server, enrollment, or desktop startup.
