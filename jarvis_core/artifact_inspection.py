@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import io
 import json
+from datetime import datetime
 import stat
 import struct
 import unicodedata
@@ -318,13 +319,14 @@ def verify_and_inspect_skill_archive(
     signed_statement: Mapping[str, Any],
     signature_b64: str,
     limits: ArchiveLimits | None = None,
+    now: datetime | None = None,
 ) -> ArtifactInspection:
     """Verify publisher signature, inspect exact package bytes, and bind Manifest identity.
 
     The caller must obtain trust_root from the Core-owned trust store. This
     function does not persist provenance, review policy, or enable the skill.
     """
-    verify_release_signature(trust_root, signed_statement, signature_b64)
+    verify_release_signature(trust_root, signed_statement, signature_b64, now=now)
     result = inspect_skill_archive(
         package,
         expected_artifact_digest=signed_statement["artifact_digest"],
