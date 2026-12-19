@@ -1,12 +1,13 @@
 """Windows-only integration tests for the experimental NtCreateFile relative probe."""
 import os
+import ctypes
 import subprocess
 import tempfile
 import threading
 import unittest
 from pathlib import Path
 
-from jarvis_core.windows_native_probe import open_existing_no_redirect, WindowsNativeError, ERROR_REPARSE_POINT_ENCOUNTERED
+from jarvis_core.windows_native_probe import open_existing_no_redirect, WindowsNativeError, ERROR_REPARSE_POINT_ENCOUNTERED, CreateFile3Handle
 from jarvis_core.windows_nt_relative_probe import (
     STATUS_REPARSE_POINT_ENCOUNTERED,
     NtStatusError,
@@ -279,6 +280,30 @@ class NtCreateFileRelativeProbeTests(unittest.TestCase):
         no_reparse = VolumeIdentity("test-volume", "NTFS", 1234, 255, 0)
         with self.assertRaises(NtStatusError):
             validate_supported_volume(no_reparse)
+
+
+    @unittest.skipUnless(os.name == "nt", "Windows-only pre-existing DELETE handle test")
+    def test_preexisting_delete_handle_causes_relative_open_to_fail_closed(self):
+        if not probe_ntcreatefile_relative():
+            self.skipTest("CreateFile3 prerequisite unavailable")
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            child = root / "child"
+            child.mkdir()
+            with open_existing_no_redirect(str(root), directory=True) as root_handle:
+                kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+                create_file = kernel32.CreateFileW
+                create_file.argtypes = [ctypes.c_wchar_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p]
+                create_file.restype = ctypes.c_void_p
+                raw = create_file(str(child), 0x00010000, 0x00000007, None, 3, 0x02000000, None)
+                if raw == ctypes.c_void_p(-1).value or raw is None:
+                    self.skipTest(f"Could not obtain pre-existing DELETE handle: {ctypes.get_last_error()}")
+                with CreateFile3Handle(int(raw)):
+                    with self.assertRaises(NtStatusError) as raised:
+                        open_directory_component_no_reparse(root_handle, "child")
+                    self.assertEqual(raised.exception.ntstatus, 0xC0000043)
+                with open_directory_component_no_reparse(root_handle, "child") as child_handle:
+                    self.assertGreater(child_handle.value, 0)
 
 if __name__ == "__main__":
     unittest.main()
