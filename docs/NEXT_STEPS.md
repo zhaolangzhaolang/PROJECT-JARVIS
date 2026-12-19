@@ -288,3 +288,11 @@
 - The explicit `init --database PATH` implementation and safety tests are now committed; wait for and inspect the CI run for the latest commit before proceeding.
 - If CI passes, inspect initialization behavior on Windows paths (including spaces and drive-letter paths) and consider tightening all-migrations atomicity; the current migration runner commits each version independently, while initializer cleanup removes the newly created DB on failure when its file identity still matches.
 - Next design Core lifecycle/readiness and structured security logging as separate, test-first components. Do not wire owner enrollment, skill execution, IPC, model calls, Desktop launch, startup tasks, or MSIX installation.
+
+
+## Current next step: validate lifecycle foundation
+
+- Explicit database initialization and its safety regression suite passed all three jobs in CI run `50519519293` (Linux, Windows-native, MSIX structural gate).
+- Side-effect-free lifecycle model and eight tests are committed; inspect CI for the latest lifecycle commit before further changes.
+- After CI passes, design structured security/event logging with redaction and bounded fields, then define a Core supervisor contract that composes health checks without starting privileged subsystems.
+- Keep lifecycle model disconnected from owner enrollment, skill dispatch, IPC listeners, model calls, Desktop launch, startup tasks, and MSIX installation.
