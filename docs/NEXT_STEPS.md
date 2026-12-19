@@ -468,3 +468,9 @@
 - Tests assert this property for successful close, timeout, process exit, failed automatic cleanup, explicit retry and context-manager normal exit. Relevant commits: `50e8631b3409a4a065c3bec14251a1ff952a3f5f`, `e2376f023892fc7ff49933cada04ca52bda41518`, `657427648acc1e5c7a167752b6f3e1d26052079b`.
 - Check for a workflow run on the latest test commit. If Actions again fails before steps/logs, retain the infrastructure blocker and do not change workflow or application code without evidence.
 - Complete a transition-table review, then consider a Windows-CI-only bounded test-owned child integration only if no-shell/no-inheritance/reliable cleanup can be demonstrated. Production launch and IPC remain disabled.
+
+
+## Next: resolve CI initialization blocker before validation claims
+- Latest run `50525407239` has no exposed job steps or logs. Its failed-job rerun again failed for several jobs before steps; remaining jobs were still queued at the latest poll.
+- Check the rerun to completion and inspect job metadata/log availability. Do not change application code or workflow configuration without concrete diagnostic evidence.
+- After CI becomes operational, validate the new `handle_owned` property and its ownership assertions on Linux and Windows before any further native integration work.
