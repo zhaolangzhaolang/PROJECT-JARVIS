@@ -32,6 +32,7 @@ class TaskScheduleRequest:
     task_id: str
     priority: int
     memory_mb: int
+    task_version: int = 1
 
 
 @dataclass(frozen=True)
@@ -39,6 +40,7 @@ class ScheduledTaskLease:
     task_id: str
     claim_token: str
     priority: int
+    task_version: int
     resource_lease: ResourceLease
 
 
@@ -49,6 +51,7 @@ class ScheduledTaskSnapshot:
     memory_mb: int
     state: ScheduledTaskState
     sequence: int
+    task_version: int
 
 
 @dataclass(frozen=True)
@@ -94,6 +97,7 @@ class TaskScheduler:
                     memory_mb=item.request.memory_mb,
                     state=item.state,
                     sequence=item.sequence,
+                    task_version=item.request.task_version,
                 ) for item in selected)
             return TaskSchedulerSnapshot(
                 pending=project(ScheduledTaskState.QUEUED),
@@ -112,6 +116,8 @@ class TaskScheduler:
             raise TaskSchedulerError("TASK_SCHEDULE_PRIORITY_INVALID")
         if type(request.memory_mb) is not int or request.memory_mb < 0:
             raise TaskSchedulerError("TASK_SCHEDULE_MEMORY_INVALID")
+        if type(request.task_version) is not int or request.task_version < 1:
+            raise TaskSchedulerError("TASK_SCHEDULE_VERSION_INVALID")
         with self._lock:
             if request.task_id in self._entries:
                 raise TaskSchedulerError("TASK_SCHEDULE_DUPLICATE")
@@ -147,12 +153,34 @@ class TaskScheduler:
                     task_id=entry.request.task_id,
                     claim_token=uuid.uuid4().hex,
                     priority=entry.request.priority,
+                    task_version=entry.request.task_version,
                     resource_lease=resource_lease,
                 )
                 entry.claim = claim
                 entry.state = ScheduledTaskState.CLAIMED
                 return claim
             return None
+
+    def update_pending_priority(
+        self, *, task_id: str, priority: int, task_version: int
+    ) -> None:
+        """Refresh durable priority/version without changing FIFO position."""
+        if type(priority) is not int or not 0 <= priority <= 100:
+            raise TaskSchedulerError("TASK_SCHEDULE_PRIORITY_INVALID")
+        if type(task_version) is not int or task_version < 1:
+            raise TaskSchedulerError("TASK_SCHEDULE_VERSION_INVALID")
+        with self._lock:
+            entry = self._entries.get(task_id)
+            if entry is None or entry.state not in {
+                ScheduledTaskState.QUEUED, ScheduledTaskState.PAUSED,
+            }:
+                raise TaskSchedulerError("TASK_SCHEDULER_REFRESH_STATE_INVALID")
+            if task_version < entry.request.task_version:
+                raise TaskSchedulerError("TASK_SCHEDULER_STALE_VERSION")
+            entry.request = TaskScheduleRequest(
+                task_id=entry.request.task_id, priority=priority,
+                memory_mb=entry.request.memory_mb, task_version=task_version,
+            )
 
     def pause(self, task_id: str) -> None:
         with self._lock:
