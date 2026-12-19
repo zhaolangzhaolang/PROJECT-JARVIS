@@ -10,6 +10,9 @@ from jarvis_core.windows_nt_relative_probe import (
     NtStatusError,
     open_directory_component_no_reparse,
     inspect_directory_handle,
+    open_file_component_no_reparse,
+    inspect_file_handle,
+    read_file_handle,
     probe_ntcreatefile_relative,
 )
 
@@ -74,6 +77,56 @@ class NtCreateFileRelativeProbeTests(unittest.TestCase):
                     open_directory_component_no_reparse(root_handle, "junction")
                 self.assertEqual(raised.exception.ntstatus, STATUS_REPARSE_POINT_ENCOUNTERED)
 
+
+    @unittest.skipUnless(os.name == "nt", "Windows-only NtCreateFile file test")
+    def test_opens_inspects_and_reads_regular_file_by_parent_handle(self):
+        if not probe_ntcreatefile_relative():
+            self.skipTest("CreateFile3 prerequisite unavailable")
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            expected = b"JARVIS read-only probe"
+            (root / "sample.txt").write_bytes(expected)
+            with open_existing_no_redirect(str(root), directory=True) as root_handle:
+                with open_file_component_no_reparse(root_handle, "sample.txt") as file_handle:
+                    identity = inspect_file_handle(file_handle)
+                    self.assertFalse(identity.is_directory)
+                    self.assertEqual(identity.link_count, 1)
+                    self.assertEqual(identity.reparse_tag, 0)
+                    self.assertEqual(read_file_handle(file_handle, max_bytes=1024), expected)
+                    with self.assertRaises(ValueError):
+                        read_file_handle(file_handle, max_bytes=2)
+
+    @unittest.skipUnless(os.name == "nt", "Windows-only NtCreateFile file test")
+    def test_rejects_file_symlink_component(self):
+        if not probe_ntcreatefile_relative():
+            self.skipTest("CreateFile3 prerequisite unavailable")
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "target.txt").write_text("not to be followed", encoding="utf-8")
+            try:
+                (root / "link.txt").symlink_to(root / "target.txt")
+            except (OSError, NotImplementedError) as exc:
+                self.skipTest(f"File symlink creation unavailable: {exc}")
+            with open_existing_no_redirect(str(root), directory=True) as root_handle:
+                with self.assertRaises(NtStatusError) as raised:
+                    open_file_component_no_reparse(root_handle, "link.txt")
+                self.assertEqual(raised.exception.ntstatus, STATUS_REPARSE_POINT_ENCOUNTERED)
+
+    @unittest.skipUnless(os.name == "nt", "Windows-only hardlink test")
+    def test_rejects_hard_linked_file(self):
+        if not probe_ntcreatefile_relative():
+            self.skipTest("CreateFile3 prerequisite unavailable")
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "original.txt").write_text("same file identity", encoding="utf-8")
+            try:
+                os.link(root / "original.txt", root / "second-name.txt")
+            except OSError as exc:
+                self.skipTest(f"Hard link creation unavailable: {exc}")
+            with open_existing_no_redirect(str(root), directory=True) as root_handle:
+                with open_file_component_no_reparse(root_handle, "original.txt") as file_handle:
+                    with self.assertRaises(NtStatusError):
+                        inspect_file_handle(file_handle)
 
 if __name__ == "__main__":
     unittest.main()
