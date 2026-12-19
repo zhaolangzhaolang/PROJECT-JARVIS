@@ -326,3 +326,11 @@
 
 
 - The latest supervisor test correction is commit `44e3cca525c9d5df4cd58d7dd03dd43778bfce7d`, CI run `50520294269`. Hold readiness-adapter work until this run is fully green.
+
+
+## Next: validate and compose readiness diagnostics
+
+- Supervisor CI run `50520294269` is green: Linux isolated tests, Windows-native tests and the MSIX structural gate all completed successfully.
+- Read-only adapters are now implemented in `jarvis_core/readiness.py`; the database adapter requires an explicit path and delegates only to read-only health, while policy readiness validates an explicitly supplied detached local policy snapshot.
+- Next locate and inspect CI for commits `b66cfc33af6ce0ab6d0c99501d83477fc8aeaf90` and `4963f7ebf6d15e43ecacacad1e4a19caefd9c13b`. Fix any platform/test failures before proceeding.
+- If green, add a diagnostic composition entry point only as an explicit opt-in command with required database and policy inputs. It must remain read-only and must not start services, owner enrollment, skills, plugins, model calls, IPC, desktop, workers, startup tasks or installation.
