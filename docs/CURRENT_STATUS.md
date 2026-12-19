@@ -2,7 +2,7 @@
 
 最后更新：2026-12-19
 阶段：P0 — Core 安全执行边界
-最新完整 CI：run 50503879223 成功；Linux 与 Windows 2025 两个 job 均通过，Windows 原生测试共 147 项。
+最新完整 CI：run 50504009259 成功；Linux 与 Windows 2025 两个 job 均通过，Windows 原生测试共 148 项。
 
 ## 产品方向
 - 自研 JARVIS Core 管理任务、记忆、权限、审批、审计和模型路由；外部模型与工具是可替换能力。
@@ -30,7 +30,7 @@
 - `docs/CORE_REGISTRY_AND_SESSION_PERMISSIONS.md`：记录注册中心、权限账本和信任验证边界。
 - `jarvis_core/secure_file_access.py`：Windows 安全文件后端 Protocol、能力探测与句柄身份 fail-closed 校验；当前不执行文件打开。
 - `jarvis_core/windows_native_probe.py`：实验性 CreateFile3 原语探测与只读 no-redirect 打开，仅供 Windows CI 验证；明确不支持 root-relative open，不是完整安全后端。
-- `jarvis_core/windows_nt_relative_probe.py`：实验性 NtCreateFile + RootDirectory + OBJ_DONT_REPARSE 单目录组件相对打开探针；包含已打开目录/文件句柄的 FileId/Volume/Reparse 属性查询、硬链接拒绝、单组件只读文件打开和最大 1 MiB 的句柄读取；已验证根目录 symlink 拒绝，以及持有根/子目录句柄期间重命名失败。仍未完成并发替换压力测试、文件系统类型约束和 Core 执行集成，不是完整安全后端。
+- `jarvis_core/windows_nt_relative_probe.py`：实验性 NtCreateFile + RootDirectory + OBJ_DONT_REPARSE 单目录组件相对打开探针；包含已打开目录/文件句柄的 FileId/Volume/Reparse 属性查询、硬链接拒绝、单组件只读文件打开和最大 1 MiB 的句柄读取；已验证根目录 symlink 拒绝、持有根/子目录句柄期间重命名失败，以及并发线程 100 次尝试替换子目录时 25 次句柄相对读取始终只返回授权目录内容。仍未完成 Junction/Mount Point/未知 tag 全矩阵、文件系统类型约束和 Core 执行集成，不是完整安全后端。
 - `docs/WINDOWS_SECURE_FILE_ACCESS_DESIGN.md`：Windows 句柄锚定、Reparse Point、TOCTOU、卷/文件身份、硬链接与 Windows CI 验收矩阵。
 - `jarvis_core/resource_scope.py`：文件系统/URL 资源规范化与 fail-closed scope containment。
   - 支持 workspace URI、POSIX、Windows drive、UNC 和 HTTP(S) URL。
@@ -56,7 +56,7 @@
 - 资源规范化初次测试发现 Windows 保留设备名检测缺陷及 URL traversal 测试预期不一致，均已修复。
 - 资源规范化 CI run 50502253974：118/118 项测试通过。
 - Windows Secure File Access 契约 CI run 50502535460：133/133 项测试通过；包含能力缺失、reparse/network/case-sensitive 根目录、越卷、越根、写入和硬链接拒绝测试。
-- Windows 原生探针 CI run 50503879223：Linux `test` 与 Windows `windows-native` 均成功；Windows 共 147 项测试通过，覆盖 CreateFile3 no-redirect、NtCreateFile RootDirectory 相对打开、多级目录句柄、根/文件/目录 symlink 拒绝、硬链接拒绝、句柄 volume/file ID/reparse 属性查询、最大 1 MiB 只读句柄读取，以及持有根/子目录句柄时重命名被阻止。
+- Windows 原生探针 CI run 50504009259：Linux `test` 与 Windows `windows-native` 均成功；Windows 共 148 项测试通过，覆盖 CreateFile3 no-redirect、NtCreateFile RootDirectory 相对打开、多级目录句柄、根/文件/目录 symlink 拒绝、硬链接拒绝、句柄 volume/file ID/reparse 属性查询、最大 1 MiB 只读句柄读取、持有根/子目录句柄时重命名被阻止，以及 100 次并发替换尝试期间 25 次读取未越界。
 - 不会把失败的 CI 隐去；以最新完整测试结果为准。
 
 ## 尚未实现 / 不可误认为已完成
