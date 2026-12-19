@@ -288,6 +288,7 @@ class OwnerIdentitySchemaTests(unittest.TestCase):
             audit=self.audit(
                 "owner.auth.challenge.redeem",
                 target=f"owner:owner-1#challenge:{challenge['challenge_id']}",
+                result="authenticated",
             ),
         )
         self.assertEqual(principal.owner_id, "owner-1")
