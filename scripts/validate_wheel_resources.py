@@ -1,14 +1,18 @@
 """Verify that a built wheel contains byte-identical trusted SQL migrations."""
 from __future__ import annotations
 
+import argparse
 import sys
 import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-WHEELS = sorted((ROOT / "dist").glob("*.whl"))
-if len(WHEELS) != 1:
-    raise SystemExit("expected exactly one wheel in dist/")
+parser = argparse.ArgumentParser()
+parser.add_argument("--wheel", type=Path)
+args = parser.parse_args()
+WHEELS = [args.wheel.resolve()] if args.wheel else sorted((ROOT / "dist").glob("*.whl"))
+if len(WHEELS) != 1 or not WHEELS[0].is_file():
+    raise SystemExit("expected exactly one existing wheel (in dist/ or via --wheel)")
 wheel = WHEELS[0]
 source_dir = ROOT / "database"
 expected = {
