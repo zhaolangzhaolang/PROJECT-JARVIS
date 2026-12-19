@@ -305,6 +305,12 @@ class WindowsProcessMonitorTests(unittest.TestCase):
         self.assertEqual(api.closed, [18])
         self.assertEqual(monitor.state, "exited")
         self.assertTrue(monitor.process_exited)
+        # Once explicit cleanup succeeds, the previously observed result is cached.
+        result = monitor.wait(0)
+        self.assertEqual(result.status, ProcessWaitStatus.EXITED)
+        self.assertEqual(result.exit_code, 5)
+        self.assertEqual(api.wait_calls, [(18, 10)])
+        self.assertEqual(api.exit_calls, [18])
 
     def test_exit_query_and_cleanup_close_failure_retains_unexited_handle(self):
         class CleanupCloseFailsOnce(FakeProcessApi):
