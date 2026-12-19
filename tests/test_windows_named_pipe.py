@@ -1,4 +1,6 @@
 """Contract tests for restrictive named-pipe transport and strict JSON parsing."""
+import os
+import sys
 import unittest
 
 from jarvis_core.owner_enrollment import OwnerEnrollmentError
@@ -104,6 +106,19 @@ class WindowsNamedPipeTransportTests(unittest.TestCase):
             with self.subTest(payload=payload[:10]):
                 with self.assertRaises(OwnerEnrollmentError):
                     parse_ipc_json_message(payload)
+
+
+
+@unittest.skipUnless(sys.platform == "win32", "native named-pipe integration only")
+class WindowsNamedPipeNativeIntegrationTests(unittest.TestCase):
+    def test_real_pipe_creation_acl_and_first_instance_exclusion(self):
+        server = WindowsNamedPipeServer(expected_client_pid=os.getpid())
+        try:
+            self.assertIsNotNone(server._handle)
+            with self.assertRaises(OwnerEnrollmentError):
+                WindowsNamedPipeServer(expected_client_pid=os.getpid())
+        finally:
+            server.close()
 
 
 if __name__ == "__main__":
