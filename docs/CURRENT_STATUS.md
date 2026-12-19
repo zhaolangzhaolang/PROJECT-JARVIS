@@ -82,3 +82,9 @@
 - Executor ACK 只代表接收，不代表动作成功。
 - 崩溃、超时、断连导致结果不确定时必须标记 unknown，不自动重放。
 - SQLite Repository 只由 Core 持有；模型和技能不得直接访问数据库。
+
+
+- Migration 004：`database/004_action_snapshots.sql` 新增不可变 Action Snapshot 持久化表，并为 approvals 增加 snapshot_id / snapshot_digest 精确绑定字段。
+- `SQLiteTaskRepository.persist_action_snapshot`：验证快照摘要、task/step/session 归属后，与审计同事务持久化。
+- `create_bound_approval`：从持久化快照生成 pending 审批，绑定 snapshot ID/digest 与参数/数据范围摘要；审计同事务提交。
+- `consume_approval`：对绑定快照的审批额外核验快照记录与摘要一致性；旧版未绑定快照票据兼容。
