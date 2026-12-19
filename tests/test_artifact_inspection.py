@@ -109,6 +109,40 @@ class ArtifactInspectionTests(unittest.TestCase):
             verify_and_inspect_skill_archive(
                 package,trust_root=root,signed_statement=statement,signature_b64=signature)
 
+    def test_unicode_normalization_collision_is_rejected(self):
+        package=make_zip([
+            ("manifest.json",json.dumps(MANIFEST).encode()),
+            ("payload/caf\u00e9.txt",b"a"),
+            ("payload/cafe\u0301.txt",b"b"),
+        ])
+        with self.assertRaisesRegex(ArtifactInspectionError,"ARCHIVE_DUPLICATE_PATH"):
+            self.inspect(package)
+
+    def test_local_header_crc_mismatch_is_rejected(self):
+        package=bytearray(self.valid_package())
+        # Local header CRC-32 starts at byte offset 14.
+        package[14:18]=b"\\x00\\x00\\x00\\x00"
+        package=bytes(package)
+        with self.assertRaisesRegex(ArtifactInspectionError,"ARCHIVE_HEADER_MISMATCH"):
+            self.inspect(package)
+
+    def test_nested_zip_payload_is_rejected(self):
+        nested=make_zip([("inside.txt",b"not extracted")])
+        package=make_zip([
+            ("manifest.json",json.dumps(MANIFEST).encode()),
+            ("payload/nested.bin",nested),
+        ],compression=zipfile.ZIP_STORED)
+        with self.assertRaisesRegex(ArtifactInspectionError,"ARCHIVE_NESTED_ARCHIVE"):
+            self.inspect(package)
+
+    def test_payload_root_must_be_directory(self):
+        package=make_zip([
+            ("manifest.json",json.dumps(MANIFEST).encode()),
+            ("payload",b"not a directory"),
+        ])
+        with self.assertRaisesRegex(ArtifactInspectionError,"ARCHIVE_LAYOUT_INVALID"):
+            self.inspect(package)
+
     def test_valid_archive_is_inspected_without_extracting(self):
         package=self.valid_package()
         result=self.inspect(package)
