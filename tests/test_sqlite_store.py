@@ -19,6 +19,7 @@ OUTBOX = (ROOT / "database" / "002_execution_outbox.sql").read_text(encoding="ut
 REGISTRY = (ROOT / "database" / "003_core_registry.sql").read_text(encoding="utf-8")
 SNAPSHOTS = (ROOT / "database" / "004_action_snapshots.sql").read_text(encoding="utf-8")
 CAPABILITIES = (ROOT / "database" / "005_execution_capabilities.sql").read_text(encoding="utf-8")
+PROVENANCE = (ROOT / "database" / "006_skill_provenance.sql").read_text(encoding="utf-8")
 NOW = "2026-12-19T12:00:00Z"
 
 
@@ -34,6 +35,7 @@ class SQLiteStoreTests(unittest.TestCase):
             Migration(3, "003_core_registry.sql", REGISTRY),
             Migration(4, "004_action_snapshots.sql", SNAPSHOTS),
             Migration(5, "005_execution_capabilities.sql", CAPABILITIES),
+            Migration(6, "006_skill_provenance.sql", PROVENANCE),
         ])
         self.seed()
         self.repo = SQLiteTaskRepository(self.conn)
@@ -151,7 +153,39 @@ class SQLiteStoreTests(unittest.TestCase):
 
     def test_migration_applies_and_is_idempotent(self):
         apply_migrations(self.conn, [Migration(1,"001_initial_schema.sql",INITIAL)])
-        self.assertEqual(self.conn.execute("SELECT count(*) FROM schema_migrations").fetchone()[0],5)
+        self.assertEqual(self.conn.execute("SELECT count(*) FROM schema_migrations").fetchone()[0],6)
+
+    def test_provenance_schema_adds_trust_roots_and_registry_binding(self):
+        columns = {row["name"] for row in self.conn.execute("PRAGMA table_info(skill_registry)")}
+        self.assertIn("artifact_digest", columns)
+        self.assertIn("provenance_id", columns)
+        self.assertIsNotNone(self.conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='skill_provenance_records'"
+        ).fetchone())
+        self.assertIsNotNone(self.conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='skill_trust_roots'"
+        ).fetchone())
+
+    def test_trust_root_identity_and_provenance_evidence_are_immutable(self):
+        self.conn.execute(
+            """INSERT INTO skill_trust_roots
+               (key_id,publisher_id,algorithm,public_key_b64,key_fingerprint,status,
+                valid_from,created_by,created_at)
+               VALUES(?,?,?,?,?,'trusted',?,?,?)""",
+            ("root_test","publisher.test","ed25519","A"*43+"=","sha256:"+"a"*64,
+             NOW,"owner",NOW))
+        self.conn.execute(
+            """INSERT INTO skill_trust_root_events
+               (event_id,key_id,event_type,actor_id,occurred_at,evidence_json)
+               VALUES(?,?,?,?,?,?)""",
+            ("root_event_1","root_test","trust_root.added","owner",NOW,"{}"))
+        with self.assertRaisesRegex(sqlite3.IntegrityError,"identity is immutable"):
+            self.conn.execute("UPDATE skill_trust_roots SET public_key_b64=? WHERE key_id=?",
+                              ("B"*43+"=","root_test"))
+        with self.assertRaisesRegex(sqlite3.IntegrityError,"append-only"):
+            self.conn.execute("DELETE FROM skill_trust_root_events WHERE event_id='root_event_1'")
+        with self.assertRaisesRegex(sqlite3.IntegrityError,"retained for audit"):
+            self.conn.execute("DELETE FROM skill_trust_roots WHERE key_id='root_test'")
 
     def test_checksum_drift_is_rejected(self):
         with self.assertRaisesRegex(StorageError,"MIGRATION_CHECKSUM_MISMATCH"):
