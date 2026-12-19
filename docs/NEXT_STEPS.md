@@ -745,5 +745,6 @@
 - 历史恢复只检查 Worker 的 ACK/Result 时间戳是否早于原始 deadline；Core 重启发生在 deadline 之后，不会单凭当前时间拒绝已在 deadline 前完成并持久化的回执。
 - Verifier 对完全相同的 ACK/Result 对支持进程内幂等重复验证；同一 invocation 的不同回执对仍拒绝。跨重启的持久化状态以 SQLite 为准。
 - 新增桥接测试覆盖恢复、已 verified 幂等读取、部分状态拒绝及 deadline 后恢复；新增 verifier 测试覆盖相同回执幂等与冲突回执拒绝。
-- 仍然不实现 Worker 重启/重派、真实执行、Exactly-once、task/step 完成或资源释放。后续应补充完整 SQLite→Bridge 恢复集成测试与 CI 验证。
+- 已增加完整 SQLite→Receipt Bridge 恢复集成测试，以及 request/index 绑定篡改测试；测试尚未获得有效 CI 执行结果。
+- 仍然不实现 Worker 重启/重派、真实执行、Exactly-once、task/step 完成或资源释放。下一步应先解决 GitHub Actions Job 在 runner steps 产生前统一失败的问题，再根据有效测试结果修正剩余问题。
 - 恢复时间边界进一步收紧：恢复模式不仅验证 Worker 声称的 ACK/Result 时间早于 deadline，还验证 SQLite 中 Core 实际持久化的 ack_received_at/result_received_at 也早于 deadline。迟到后才落库的回执不会因 Worker 回填较早时间而通过。
