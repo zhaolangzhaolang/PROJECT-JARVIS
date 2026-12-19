@@ -27,9 +27,7 @@ def apply_migration(conn, sql_text):
                 if statement:
                     conn.execute(statement)
 
-        # SQLite's complete_statement() intentionally returns False for
-        # trailing comments without a terminating SQL statement. Ignore those,
-        # but fail if any non-comment SQL remains.
+        # complete_statement() returns False for trailing comments without SQL.
         trailing_sql = [
             line for line in pending.splitlines()
             if line.strip() and not line.lstrip().startswith("--")
@@ -105,6 +103,30 @@ class DatabaseSchemaTests(unittest.TestCase):
                 "INSERT INTO tasks(task_id,request_id,status,created_at,updated_at) VALUES(?,?,?,?,?)",
                 ("orphan_0001", "missing_0001", "queued", "now", "now")
             )
+
+    def test_invalid_approval_digest_is_rejected(self):
+        self.seed_approval()
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.conn.execute(
+                """UPDATE approvals SET target_digest='not-a-digest'
+                WHERE approval_id='approval_0001'"""
+            )
+
+    def test_failed_migration_rolls_back_ddl_and_metadata(self):
+        conn = sqlite3.connect(":memory:")
+        try:
+            with self.assertRaises(sqlite3.OperationalError):
+                apply_migration(
+                    conn,
+                    "CREATE TABLE should_rollback(id INTEGER);\n"
+                    "THIS IS NOT VALID SQL;\n"
+                )
+            tables = conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            ).fetchall()
+            self.assertEqual(tables, [])
+        finally:
+            conn.close()
 
     def test_approval_can_be_consumed_only_once(self):
         self.seed_approval()
