@@ -12,6 +12,7 @@ from jarvis_core.sqlite_store import (
 ROOT = Path(__file__).resolve().parents[1]
 INITIAL = (ROOT / "database" / "001_initial_schema.sql").read_text(encoding="utf-8")
 OUTBOX = (ROOT / "database" / "002_execution_outbox.sql").read_text(encoding="utf-8")
+REGISTRY = (ROOT / "database" / "003_core_registry.sql").read_text(encoding="utf-8")
 NOW = "2026-12-19T12:00:00Z"
 
 
