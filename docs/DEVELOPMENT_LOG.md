@@ -429,3 +429,9 @@
 - Waits are bounded to 0–60,000 ms. Exit status is queried only after `WAIT_OBJECT_0`; `STILL_ACTIVE` after a signaled wait is rejected as inconsistent. Timeout retains ownership; exit closes the handle; explicit close is idempotent. API errors fail closed and attempt cleanup; a failed close retains ownership for retry.
 - Added fake-adapter tests for invalid handles/timeouts, timeout then exit, exit-code retrieval, close idempotency, unexpected wait values, API failures, inconsistent exit status and close retry.
 - Commits: implementation `3ef0d120177d726d7682981c20583a965ef3baec`; tests `ccf660216d1b4918719b09d12f2aeb13e7867733`. CI validation is pending; no native child process is launched by these tests.
+
+
+## 2026-12-20 — Process-handle monitor CI passed
+- CI run `50523306227` completed with all five jobs successful: Linux tests, Linux package/sdist rebuild smoke, MSIX structural gate, Windows package/sdist rebuild smoke, and Windows-native full suite.
+- The new fake-adapter process-monitor tests passed as part of both platform test suites. The package jobs also rebuilt wheels from sdist, checked all nine migrations and two schemas, installed in isolated targets, and exercised runtime/database smoke outside the checkout.
+- This does not yet validate a real Windows child-process lifecycle, signed package trust, or production launcher. No child process was created by the monitor tests and no user device was modified.
