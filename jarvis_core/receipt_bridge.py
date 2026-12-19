@@ -14,7 +14,7 @@ from jarvis_core.result_verifier import (
     ResultVerificationError,
     VerifiedDryRunReceipt,
 )
-from jarvis_core.sqlite_store import SQLiteTaskRepository, StorageError, utc_now
+from jarvis_core.sqlite_store import StorageError, utc_now
 
 
 class ReceiptBridgeError(RuntimeError):
@@ -43,7 +43,10 @@ class CoreReceiptVerificationBridge:
         *,
         clock: Callable[[], str] = utc_now,
     ) -> None:
-        if not isinstance(repository, SQLiteTaskRepository):
+        if not all(callable(getattr(repository, name, None)) for name in (
+            "persist_worker_receipt", "get_execution_receipt",
+            "set_execution_receipt_verification",
+        )):
             raise ReceiptBridgeError("RECEIPT_BRIDGE_REPOSITORY_INVALID")
         if not isinstance(verifier, FakeWorkerResultVerifier):
             raise ReceiptBridgeError("RECEIPT_BRIDGE_VERIFIER_INVALID")
@@ -96,6 +99,9 @@ class CoreReceiptVerificationBridge:
         except ResultVerificationError as exc:
             self._reject_if_pending(locals().get("ack_id"), locals().get("result_id"))
             raise ReceiptBridgeError("RECEIPT_BRIDGE_SEMANTIC_REJECTED") from exc
+        except ReceiptBridgeError:
+            self._reject_if_pending(locals().get("ack_id"), locals().get("result_id"))
+            raise
         except StorageError as exc:
             raise ReceiptBridgeError("RECEIPT_BRIDGE_DURABLE_OPERATION_FAILED") from exc
 
