@@ -29,10 +29,14 @@ class _ProcessApi(Protocol):
 class _WindowsProcessApi:
     """Thin Win32 adapter. It never opens or creates a process."""
 
-    def __init__(self) -> None:
-        if sys.platform != "win32":
-            raise WindowsProcessMonitorError("PROCESS_PLATFORM_UNSUPPORTED")
-        self._kernel = ctypes.WinDLL("Kernel32.dll", use_last_error=True)
+    def __init__(self, *, kernel: object | None = None) -> None:
+        # The optional kernel seam exists only for deterministic adapter tests.
+        # Production construction still loads Kernel32 exclusively on Windows.
+        if kernel is None:
+            if sys.platform != "win32":
+                raise WindowsProcessMonitorError("PROCESS_PLATFORM_UNSUPPORTED")
+            kernel = ctypes.WinDLL("Kernel32.dll", use_last_error=True)
+        self._kernel = kernel
         self._kernel.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
         self._kernel.WaitForSingleObject.restype = ctypes.c_uint32
         self._kernel.GetExitCodeProcess.argtypes = [
