@@ -36,7 +36,7 @@ def make_zip(entries, *, compression=zipfile.ZIP_DEFLATED):
     stream=io.BytesIO()
     with zipfile.ZipFile(stream,"w",compression=compression) as archive:
         for item in entries:
-            if isinstance(item, tuple):
+            if isinstance(item, tuple) and len(item) == 3:
                 name,data,mode=item
                 info=zipfile.ZipInfo(name)
                 info.compress_type=compression
