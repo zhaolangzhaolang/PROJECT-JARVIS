@@ -330,10 +330,12 @@ class SQLiteTaskRepository:
         self, *, invocation_id: str, claim_token: str, executor_ref: str, now: str
     ) -> None:
         """Record executor receipt; this is not proof that the requested action completed."""
+        if not executor_ref:
+            raise StorageError("OUTBOX_ACK_INVALID", "Executor reference must be non-empty.")
         self.conn.execute("BEGIN IMMEDIATE")
         try:
             row = self.conn.execute(
-                """SELECT i.task_id, i.step_id, i.correlation_id
+                """SELECT i.task_id, i.step_id, json_extract(i.request_json,'$.correlation_id') AS correlation_id
                    FROM skill_invocations i
                    JOIN execution_outbox o ON o.invocation_id=i.invocation_id
                    WHERE i.invocation_id=? AND i.status='dispatching'
