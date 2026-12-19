@@ -202,6 +202,11 @@ class CoreRuntimeComposition:
                 session_state = self._session_supervisor.snapshot.session.state
                 if session_state is not ProcessSessionState.CLOSED:
                     raise RuntimeCompositionError("RUNTIME_PROCESS_SESSION_NOT_CLOSED")
+            if self._task_scheduler is not None:
+                scheduler_snapshot = self._task_scheduler.snapshot
+                if (scheduler_snapshot.pending or scheduler_snapshot.active
+                        or scheduler_snapshot.paused):
+                    raise RuntimeCompositionError("RUNTIME_TASK_SCHEDULER_NOT_DRAINED")
             if self._module_lifecycle is not None:
                 module_snapshot = self._module_lifecycle.snapshot
                 if module_snapshot.state is not ModuleRuntimeState.STOPPED:
