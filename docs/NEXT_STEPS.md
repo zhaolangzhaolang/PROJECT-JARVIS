@@ -24,7 +24,8 @@
 - 当前模块不打开文件；它只定义可信 Windows 原生后端必须满足的契约。不能将模拟测试当作 Windows 内核安全验证。
 - 已新增实验性 `jarvis_core/windows_native_probe.py`：动态探测 CreateFile3（Windows 11 24H2+），并提供只读 `FILE_FLAG_DISALLOW_PATH_REDIRECTS` 原语；仅用于 CI，不宣称 root-relative。
 - `.github/workflows/tests.yml` 增加 `windows-2025` job，测试普通文件、最终 symlink 和中间 symlink。
-- 下一步：根据 Windows CI 真实结果审查 CreateFile3 行为；随后实现 root-handle-relative 打开原语及并发目录替换测试。CreateFile3 不能独自解除真实文件技能禁用状态。
+- 设计研究新增候选：逐组件 `NtCreateFile(RootDirectory=parent_handle) + OBJ_DONT_REPARSE`，但 Microsoft 用户态 NtCreateFile 文档与 OBJECT_ATTRIBUTES 对 OBJ_DONT_REPARSE 的说明存在差异；Windows 11 build 26200 + NTFS 有技术实测报告，不能视为跨版本正式保证。
+- 下一步：根据 Windows CI 真实结果审查 CreateFile3 行为；随后在固定 Windows build/NTFS CI 上验证 root-handle-relative `NtCreateFile + OBJ_DONT_REPARSE`、句柄共享模式和并发目录替换。CreateFile3 不能独自解除真实文件技能禁用状态。
 
 ### 2. Skill Manifest 信任验证
 1. 对内置技能采用固定信任根与构建制品哈希校验。
