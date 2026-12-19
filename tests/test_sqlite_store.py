@@ -8,6 +8,9 @@ import unittest
 from pathlib import Path
 
 from jarvis_core.action_snapshot import create_action_snapshot
+from jarvis_core.dispatcher import CoreDispatcher, CoreDispatcherError
+from jarvis_core.task_coordinator import CoordinatedTaskClaim
+from jarvis_core.task_scheduler import ScheduledTaskLease
 from jarvis_core.policy import sha256_digest
 from jarvis_core.sqlite_store import (
     Migration, SQLiteTaskRepository, StorageError, apply_migrations, connect_database,
@@ -649,6 +652,69 @@ class SQLiteStoreTests(unittest.TestCase):
         ).fetchone()[0], "running")
         with self.assertRaisesRegex(StorageError, "CAPABILITY_REQUIRED"):
             self.repo.claim_next_outbox(claim_token="claim_again",now=NOW)
+
+    def _dispatcher_fixture(self, suffix="dispatcher"):
+        approval_id = self._approved_snapshot_for_atomic_dispatch(suffix)
+        invocation = {
+            "invocation_id":f"inv_{suffix}","task_id":"task_0001","step_id":"step_snap_1",
+            "skill_id":"jarvis.files.read","skill_version":"0.1",
+            "idempotency_key":"idem_snap_1","input":{"limit":1024},
+            "deadline":"2098-12-31T00:00:00Z","correlation_id":"trace_0001",
+        }
+        consume_audit = self.audit(f"audit_{suffix}_consume")
+        consume_audit.update({"step_id":"step_snap_1","action":"approval.consume",
+            "approval_ref":approval_id,"target_ref":f"action-snapshot:snapshot_{suffix}",
+            "policy_decision":"approval_required"})
+        issue_audit = self.audit(f"audit_{suffix}_issue")
+        issue_audit.update({"step_id":"step_snap_1","action":"capability.issue",
+            "approval_ref":approval_id,"target_ref":f"capability:cap_{suffix}"})
+        claim = CoordinatedTaskClaim(
+            task_id="task_0001", step_id="step_snap_1", running_version=1,
+            scheduler_lease=ScheduledTaskLease(
+                task_id="task_0001",claim_token="scheduler_claim",
+                priority=50,task_version=1,resource_lease=None,
+            ),
+        )
+        return approval_id, invocation, consume_audit, issue_audit, claim
+
+    def test_core_dispatcher_prepares_and_claims_exact_capability_gated_outbox(self):
+        approval_id, invocation, consume_audit, issue_audit, claim = self._dispatcher_fixture()
+        self.seed_dispatch_trust()
+        dispatcher = CoreDispatcher(self.repo, clock=lambda: NOW)
+        envelope = dispatcher.prepare_and_claim(
+            coordinator_claim=claim, approval_id=approval_id, invocation=invocation,
+            outbox_id="outbox_dispatcher", claim_token="dispatch_claim_token",
+            consume_audit=consume_audit, capability_id="cap_dispatcher",
+            capability_audit=issue_audit,
+        )
+        self.assertEqual(envelope.outbox_id, "outbox_dispatcher")
+        self.assertEqual(envelope.invocation_id, "inv_dispatcher")
+        self.assertEqual(envelope.request["task_id"], "task_0001")
+        self.assertEqual(envelope.request["step_id"], "step_snap_1")
+        self.assertEqual(self.conn.execute(
+            "SELECT status FROM execution_capabilities WHERE capability_id='cap_dispatcher'"
+        ).fetchone()[0], "consumed")
+        self.assertEqual(self.conn.execute(
+            "SELECT status FROM execution_outbox WHERE outbox_id='outbox_dispatcher'"
+        ).fetchone()[0], "claimed")
+
+    def test_core_dispatcher_rejects_coordinator_version_drift_before_consuming_approval(self):
+        approval_id, invocation, consume_audit, issue_audit, claim = self._dispatcher_fixture("version_drift")
+        self.conn.execute("UPDATE tasks SET version=version+1 WHERE task_id='task_0001'")
+        dispatcher = CoreDispatcher(self.repo, clock=lambda: NOW)
+        with self.assertRaisesRegex(CoreDispatcherError, "DISPATCHER_DURABLE_GATE_REJECTED"):
+            dispatcher.prepare_and_claim(
+                coordinator_claim=claim, approval_id=approval_id, invocation=invocation,
+                outbox_id="outbox_version_drift", claim_token="dispatch_version_claim",
+                consume_audit=consume_audit, capability_id="cap_version_drift",
+                capability_audit=issue_audit,
+            )
+        self.assertEqual(self.conn.execute(
+            "SELECT status FROM approvals WHERE approval_id=?", (approval_id,)
+        ).fetchone()[0], "approved")
+        self.assertEqual(self.conn.execute(
+            "SELECT count(*) FROM skill_invocations"
+        ).fetchone()[0], 0)
 
     def test_dispatch_rejects_unverified_or_disabled_skill_without_consuming_capability(self):
         approval_id = self._approved_snapshot_for_atomic_dispatch("registry_gate")
