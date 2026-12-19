@@ -602,6 +602,76 @@ class SQLiteStoreTests(unittest.TestCase):
         with self.assertRaisesRegex(StorageError, "CAPABILITY_REQUIRED"):
             self.repo.claim_next_outbox(claim_token="claim_again",now=NOW)
 
+    def test_dispatch_rejects_unverified_or_disabled_skill_without_consuming_capability(self):
+        approval_id = self._approved_snapshot_for_atomic_dispatch("registry_gate")
+        invocation = {
+            "invocation_id":"inv_registry_gate","task_id":"task_0001","step_id":"step_snap_1",
+            "skill_id":"jarvis.files.read","skill_version":"0.1",
+            "idempotency_key":"idem_snap_1","input":{"limit":1024},
+            "deadline":"2098-12-31T00:00:00Z","correlation_id":"trace_0001",
+        }
+        consume_audit = self.audit("audit_registry_gate_consume")
+        consume_audit.update({"step_id":"step_snap_1","action":"approval.consume",
+            "approval_ref":approval_id,"target_ref":"action-snapshot:snapshot_registry_gate",
+            "policy_decision":"approval_required"})
+        issue_audit = self.audit("audit_registry_gate_issue")
+        issue_audit.update({"step_id":"step_snap_1","action":"capability.issue",
+            "approval_ref":approval_id,"target_ref":"capability:cap_registry_gate"})
+        bundle = self.repo.consume_approval_and_prepare_invocation(
+            approval_id=approval_id,invocation=invocation,outbox_id="outbox_registry_gate",
+            now=NOW,consume_audit=consume_audit,capability_id="cap_registry_gate",
+            capability_audit=issue_audit)
+        with self.assertRaisesRegex(StorageError, "SKILL_NOT_VERIFIED_ENABLED"):
+            self.repo.claim_next_outbox(
+                claim_token="claim_registry_gate",now=NOW,outbox_id="outbox_registry_gate",
+                capability_token=bundle["capability_token"])
+        self.assertEqual(self.conn.execute(
+            "SELECT status FROM execution_capabilities WHERE capability_id='cap_registry_gate'"
+        ).fetchone()[0], "issued")
+        self.assertEqual(self.conn.execute(
+            "SELECT status FROM execution_outbox WHERE outbox_id='outbox_registry_gate'"
+        ).fetchone()[0], "pending")
+        self.assertEqual(self.conn.execute(
+            "SELECT status FROM skill_invocations WHERE invocation_id='inv_registry_gate'"
+        ).fetchone()[0], "prepared")
+
+    def test_dispatch_rejects_revoked_session_scope_without_consuming_capability(self):
+        approval_id = self._approved_snapshot_for_atomic_dispatch("grant_gate")
+        invocation = {
+            "invocation_id":"inv_grant_gate","task_id":"task_0001","step_id":"step_snap_1",
+            "skill_id":"jarvis.files.read","skill_version":"0.1",
+            "idempotency_key":"idem_snap_1","input":{"limit":1024},
+            "deadline":"2098-12-31T00:00:00Z","correlation_id":"trace_0001",
+        }
+        consume_audit = self.audit("audit_grant_gate_consume")
+        consume_audit.update({"step_id":"step_snap_1","action":"approval.consume",
+            "approval_ref":approval_id,"target_ref":"action-snapshot:snapshot_grant_gate",
+            "policy_decision":"approval_required"})
+        issue_audit = self.audit("audit_grant_gate_issue")
+        issue_audit.update({"step_id":"step_snap_1","action":"capability.issue",
+            "approval_ref":approval_id,"target_ref":"capability:cap_grant_gate"})
+        bundle = self.repo.consume_approval_and_prepare_invocation(
+            approval_id=approval_id,invocation=invocation,outbox_id="outbox_grant_gate",
+            now=NOW,consume_audit=consume_audit,capability_id="cap_grant_gate",
+            capability_audit=issue_audit)
+        self.seed_dispatch_trust()
+        self.conn.execute(
+            "UPDATE session_permission_grants SET revoked_by='test',revoked_at=? WHERE grant_id='grant_dispatch_fixture'",
+            (NOW,))
+        with self.assertRaisesRegex(StorageError, "SESSION_PERMISSION_NOT_GRANTED"):
+            self.repo.claim_next_outbox(
+                claim_token="claim_grant_gate",now=NOW,outbox_id="outbox_grant_gate",
+                capability_token=bundle["capability_token"])
+        self.assertEqual(self.conn.execute(
+            "SELECT status FROM execution_capabilities WHERE capability_id='cap_grant_gate'"
+        ).fetchone()[0], "issued")
+        self.assertEqual(self.conn.execute(
+            "SELECT status FROM execution_outbox WHERE outbox_id='outbox_grant_gate'"
+        ).fetchone()[0], "pending")
+        self.assertEqual(self.conn.execute(
+            "SELECT status FROM skill_invocations WHERE invocation_id='inv_grant_gate'"
+        ).fetchone()[0], "prepared")
+
     def test_capability_is_hashed_bound_and_single_use(self):
         approval_id = self._approved_snapshot_for_atomic_dispatch("cap")
         invocation = {
