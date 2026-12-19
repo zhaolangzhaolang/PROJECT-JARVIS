@@ -670,15 +670,12 @@ class SQLiteStoreTests(unittest.TestCase):
         issue_audit = self.audit(f"audit_{suffix}_issue")
         issue_audit.update({"step_id":"step_snap_1","action":"capability.issue",
             "approval_ref":approval_id,"target_ref":f"capability:cap_{suffix}"})
-        self.conn.execute("UPDATE tasks SET version=2 WHERE task_id='task_0001'")
+        self.conn.execute("UPDATE tasks SET status='ready',version=1 WHERE task_id='task_0001'")
         scheduler = TaskScheduler(ResourceGovernor(max_workers=1, max_memory_mb=512))
-        scheduler.submit(TaskScheduleRequest("task_0001", 50, 128, task_version=1))
-        scheduler_lease = scheduler.claim_next()
         coordinator = TaskCoordinator(self.repo, scheduler, clock=lambda: NOW)
-        claim = CoordinatedTaskClaim(
-            task_id="task_0001", step_id="step_snap_1", running_version=2,
-            scheduler_lease=scheduler_lease,
-        )
+        claim = coordinator.claim_next(correlation_id="trace_scheduler_claim")
+        self.assertIsNotNone(claim)
+        self.assertEqual(claim.task_id, "task_0001")
         return approval_id, invocation, consume_audit, issue_audit, claim, coordinator
 
     def test_core_dispatcher_prepares_and_claims_exact_capability_gated_outbox(self):
