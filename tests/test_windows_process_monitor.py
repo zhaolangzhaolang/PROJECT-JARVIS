@@ -87,7 +87,7 @@ class WindowsProcessMonitorTests(unittest.TestCase):
         kernel = FakeKernel32()
         kernel.WaitForSingleObject = FakeWin32Function(lambda handle, timeout: WAIT_FAILED)
         adapter = _WindowsProcessApi(kernel=kernel)
-        with patch("jarvis_core.windows_process_monitor.ctypes.get_last_error", return_value=6):
+        with patch("jarvis_core.windows_process_monitor.ctypes.get_last_error", return_value=6, create=True):
             with self.assertRaises(OSError) as raised:
                 adapter.wait(0x1234, 10)
         self.assertEqual(raised.exception.errno, 6)
@@ -96,7 +96,7 @@ class WindowsProcessMonitorTests(unittest.TestCase):
         kernel = FakeKernel32()
         kernel.GetExitCodeProcess = FakeWin32Function(lambda handle, output: 0)
         adapter = _WindowsProcessApi(kernel=kernel)
-        with patch("jarvis_core.windows_process_monitor.ctypes.get_last_error", return_value=87):
+        with patch("jarvis_core.windows_process_monitor.ctypes.get_last_error", return_value=87, create=True):
             with self.assertRaises(OSError) as raised:
                 adapter.exit_code(0x1234)
         self.assertEqual(raised.exception.errno, 87)
