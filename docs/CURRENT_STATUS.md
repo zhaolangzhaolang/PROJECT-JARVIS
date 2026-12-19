@@ -1,64 +1,56 @@
 # PROJECT JARVIS — 当前项目状态
 
 最后更新：2026-12-19
-阶段：P0 — Core 持久化与安全执行边界
-最新代码 CI：run 50500745395，72/72 项测试通过。
+阶段：P0 — Core 安全执行边界
+最新代码验证：等待 CI run 50501156315（新增策略引擎、Outbox 任务状态门禁测试）。
 
 ## 产品方向
-- JARVIS 是统一 AI 工作入口，语音优先、文字并行。
-- 自研 JARVIS Core 管理任务、记忆、权限、审批、审计和模型路由；外部模型、工具和开源项目是可替换能力。
-- 模型负责理解与提出计划；Core 独立校验、判权、调度、执行、核验和记录。
-- 本地 + 云端混合；当前电脑资源有限，不常驻大型本地模型。
-- 高影响动作逐次确认；审批绑定任务、步骤、技能、操作、目标、参数摘要、数据范围和有效期。
+- 自研 JARVIS Core 管理任务、记忆、权限、审批、审计和模型路由；外部模型与工具是可替换能力。
+- 模型负责理解和提出计划；Core 独立校验、判权、调度、执行、核验和记录。
+- 本地 + 云端混合；当前 16 GB RAM 电脑不常驻大型本地模型。
+- 高影响动作逐次确认；模型不得自我授权，技能不得自行扩权。
 - 未经明确同意，不在用户 Windows 主机安装、运行或修改系统。
 
-## 目标电脑基线
-- Windows 11；Intel Core i7-10700F，8 核 16 线程。
-- 16 GB DDR4 2666 MT/s；NVIDIA GTX 1060 6 GB。
-- 内存压力较高；SSD 容量和主板/内存具体型号未知。
-
-## 已完成设计
-- `docs/CORE_ENGINE_DESIGN.md`：Core 控制循环与边界。
-- `docs/INTERNAL_PROTOCOLS.md`：Request、Plan、Skill、Invocation、Approval、Event 协议。
-- `docs/DATA_MODEL_AND_STORAGE.md`：数据模型、SQLite、密钥与备份原则。
-- `docs/TASK_STATE_MACHINE.md`：任务状态、乐观锁、取消和恢复。
-- `docs/EVENT_AUDIT_RULES.md`：事件与安全审计职责。
-- `docs/SQLITE_REPOSITORY.md`：数据库实现与边界。
-- `docs/RECOVERY_AND_RECONCILIATION.md`：崩溃恢复与未知副作用核对。
-
-## 已实现代码
-- `schemas/protocol-v0.1.schema.json`：JSON Schema Draft 2020-12 协议定义。
-- `database/001_initial_schema.sql`：核心数据表。
-- `database/002_execution_outbox.sql`：Invocation 与 Execution Outbox 表。
-- `jarvis_core/validation.py`：Request/Plan/Skill/Invocation/Result/Approval 纯函数校验。
-- `jarvis_core/task_state.py`：任务状态机、版本冲突、取消和重启隔离规则。
-- `jarvis_core/event_log.py`：TaskEvent/Audit Record 纯函数校验。
+## 已实现
+- 协议 Schema：`schemas/protocol-v0.1.schema.json`。
+- Migration 001/002：核心数据表、Invocation 与 Execution Outbox。
+- `jarvis_core/validation.py`：Request/Plan/Skill/Invocation/Result/Approval 校验。
+- `jarvis_core/task_state.py`：状态机、版本冲突、取消和恢复规则。
+- `jarvis_core/event_log.py`：TaskEvent/Audit Record 校验。
 - `jarvis_core/sqlite_store.py`：
-  - 逐条执行 SQL 的 migration runner、SHA-256 checksum、版本连续性检查和事务回滚。
-  - 任务状态/version 乐观锁更新；TaskEvent 与强制 Audit Record 同事务提交。
-  - 审批条件消费；审计绑定精确 approval/task/step，审计失败整体回滚。
-  - 重启恢复：running/verifying task 转 paused；执行中的 invocation/step 转 unknown；无活动 invocation 的 step 转 interrupted。
-  - Invocation 先持久化，再写 pending outbox；claim/ACK 状态和审计事务化。
-- `tests/`：协议、数据库、校验、状态机、事件审计、迁移、事务、审批并发、outbox 和恢复测试。
-- `.github/workflows/tests.yml`：GitHub Actions 自动测试。
+  - 逐条 SQL migration、checksum、连续版本和事务回滚。
+  - 任务状态、TaskEvent、强制 Audit 同事务写入。
+  - 审批原子消费与精确 audit 绑定。
+  - 重启恢复：活动 invocation 转 unknown，不自动重放。
+  - Invocation/Outbox 持久化、claim/ACK。
+  - Outbox 领取仅允许 task 仍 running 且未请求取消；暂停/取消任务不能领取新动作。
+- `jarvis_core/policy.py`：纯函数 Core Policy 评估器。
+  - Canonical JSON + SHA-256 参数/数据范围摘要。
+  - 精确权限 type/scope 检查，通配符默认拒绝。
+  - local_only/private 外传保护。
+  - 操作 allowlist/blocklist。
+  - L1/L2/L3 风险分类；L2 需审批，L3 默认拒绝，第三方技能默认拒绝。
+  - 审批精确绑定 skill/operation/target/parameters/data-scope。
+- `tests/`：目前包括 Policy 和 Outbox 状态门禁测试。
+- `docs/CORE_POLICY_ENGINE.md`：策略规则和集成边界。
 
-## 最新自动验证
-- GitHub Actions run `50500745395` 成功，72/72 项测试通过。
-- 覆盖 migration checksum/回滚/版本跳跃、事务原子性、强制审计绑定、审批双连接竞争、Invocation/Outbox、重启未知状态处理。
-- CI 只证明这些案例在 GitHub 隔离环境通过，不代表系统整体安全，也不代表已具备实际电脑控制能力。
+## 验证状态
+- 先前稳定基线：72/72 项通过（run 50500745395）。
+- Policy 首版基础测试通过（run 50501056910）。
+- 随后增加 Outbox 状态门禁测试时发现查询过滤未真正写入，相关 CI 失败；已再次修正 SQL 查询，最新 run 50501156315 正在验证。
+- 不会把失败的 CI 隐去；以最新完整测试结果为准。
 
-## 当前明确未实现
-- 没有真实 Outbox Dispatcher；claim/ACK 只是持久化状态接口，不会调用外部技能。
-- 没有真实技能执行器、执行器沙箱、心跳、结果回传或取消信号。
-- Core Policy 尚未完整接入 prepare/claim；审批摘要规范化与派发前重验尚未完成。
-- Capability token 的签发、存储、撤销和一次性消费尚未实现。
-- 外部系统只读核验和 reconciliation 尚未实现。
+## 尚未实现 / 不可误认为已完成
+- Policy 目前是纯函数模块，尚未接入 prepare/claim 的权威执行路径。
+- 尚无权威 Skill Registry、会话权限持久化、签名 manifest 校验。
+- 尚未把审批 action snapshot 与 invocation 在数据库事务中绑定。
+- 尚无 Capability token 的签发、撤销、单次消费。
+- 尚无真实 Dispatcher、技能执行器、沙箱、结果回传、取消/心跳协议或外部核验。
 - 没有真实模型适配器、语音入口、桌面壳或手机端。
-- 备份编排、数据库加密策略、审计保留/脱敏策略和多连接事件竞争测试仍待完成。
+- 没有在用户 Windows 主机安装或运行代码。
 
 ## 安全边界
-- 未经授权，任何技能都不能执行真实副作用。
-- Executor ACK 只表示接收，不代表动作成功。
+- 目前 outbox 仅是持久化与领取记录，不会调用真实技能。
+- Executor ACK 只代表接收，不代表动作成功。
 - 崩溃、超时、断连导致结果不确定时必须标记 unknown，不自动重放。
 - SQLite Repository 只由 Core 持有；模型和技能不得直接访问数据库。
-- 目前没有在用户 Windows 主机安装或运行代码。
