@@ -260,3 +260,11 @@
 - Added fake-API contract tests and Windows runner integration test for real credential write/read/delete.
 - CI Run 50515058601: Linux and Windows jobs succeeded; 251 tests ran on each platform.
 - Next: Core-only enrollment coordinator with vault read-back verification and compensating cleanup around atomic public-identity/audit registration.
+
+## 2026-12-20 — Core-internal owner enrollment coordinator
+
+- Added transactional first-owner public-key registration with mandatory audit and permanent refusal when any prior identity exists.
+- Added coordinator for Ed25519 key generation, OS-vault storage, read-back verification, public-key derivation, explicit injected local confirmation and compensating cleanup.
+- Added tests for success, audit rollback, vault errors, declined confirmation, revoked prior owner and cleanup failure.
+- CI Run 50515382163: Linux and Windows jobs succeeded; 258 tests on each platform.
+- No actual desktop gate, IPC, UI or startup integration exists yet; coordinator remains internal only.
