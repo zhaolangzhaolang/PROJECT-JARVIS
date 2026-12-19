@@ -284,3 +284,11 @@
 - CI Run 50516950599: Linux and Windows succeeded; 268 tests per platform (18 Windows-only skips on Linux).
 - Added trusted desktop launcher design. It explicitly blocks arbitrary-path launching until signed packaging and a protected installation/update chain exist; specifies exact-path CreateProcessW, no shell, no inherited handles, retained process handle and PID-reuse-safe monitoring.
 - No launcher or desktop binary is implemented yet; this is a deliberate trust prerequisite rather than a claimed completed feature.
+
+
+## 2026-12-20 — Windows packaging, signing and update architecture
+
+- Researched current Microsoft documentation for Windows packaging models, MSIX integrity, packaged desktop startup tasks, and signing choices.
+- Selected MSIX packaged Win32 desktop app at full-trust/medium-integrity as the preferred first production target; kept the design per-user and standard-integrity with no Windows service or hidden startup persistence.
+- Defined process layout (Core startup task + supervised Desktop child), immutable package files, mutable LocalAppData state, Credential Manager private key storage, dev/CI/release signing separation, publisher pinning, SBOM and artifact digest gates, upgrade/repair/uninstall acceptance tests.
+- Explicitly no certificate purchase, no signing secret, no MSIX manifest, no installer, no desktop executable and no installation performed.
