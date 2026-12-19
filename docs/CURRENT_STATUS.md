@@ -99,3 +99,5 @@
 - `issue_execution_capability`：仅对 consumed approval + prepared invocation + pending outbox 签发，绑定 snapshot digest、skill/version、operation、target、参数/数据范围摘要和最早到期时间。
 - `consume_execution_capability`：一次性兑换；兑换时重新核对审批状态、快照内容 digest、Capability 全部绑定字段及 Invocation 输入摘要；篡改即拒绝。
 - 当前 Capability 签发是审批/Invocation/Outbox 原子事务之后的独立事务；若中间崩溃，Outbox 不会自动派发，仍须 fail closed。尚无 Dispatcher/真实技能执行器。
+
+- 正在合并授权链：`consume_approval_and_prepare_invocation` 增加可选 Capability 签发参数。启用该参数时，审批消费、Invocation、Outbox、Capability hash 记录及三类审计记录在同一个 `BEGIN IMMEDIATE` 事务中提交；明文 bearer token 仅在提交成功后返回一次。新增完整成功与 Capability 审计失败全回滚测试，CI 验证中。
