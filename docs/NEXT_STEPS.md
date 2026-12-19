@@ -350,3 +350,11 @@
 - Next review the existing configuration/policy model and define a versioned, deterministic diagnostic report schema with stable check identifiers, status values, timestamps/correlation metadata and bounded error codes. Keep reports stdout-only for now; do not create persistent logs.
 - Add explicit configuration schema/version validation only where supported by existing Core policy contracts; avoid inventing policy semantics or silently changing defaults.
 - Continue to require explicit database and policy paths. No automatic startup, service activation, skills/plugins/models, IPC, desktop, workers, startup tasks or MSIX installation.
+
+
+## Next: validate report schema, then inspect the next runtime boundary
+
+- Diagnostic report schema v1 and CLI integration are implemented; verify CI for final report test commit d86fcd33451bd9adce9b373667e441c6d25d8be1 before proceeding.
+- There is no dedicated config subsystem in the repository yet. Do not invent config persistence/defaults. Next inspect packaging/runtime resource boundaries, especially migration discovery currently tied to the source checkout's repository-root database directory.
+- Design a package-resource contract for trusted SQL migrations before adding packaging integration. Keep current source-checkout behavior explicit and tests cross-platform.
+- No service activation, model/plugin/skill execution, IPC, desktop, workers, startup tasks or installation.
