@@ -441,3 +441,9 @@
 - Added an optional injected Kernel32-like function table to `_WindowsProcessApi` for deterministic tests. Normal production construction remains Windows-only and loads the real `Kernel32.dll`.
 - Added a fake-kernel test that checks ctypes function signatures and argument/result marshaling for wait, exit-code retrieval, and handle close. It does not load Win32 libraries or create a child process.
 - Commits: `c07d1beed40d0217c85f77b26e8a7ea8ae6589b1`, `8361c235e9255105c36804c9895646e575335abb`. CI run `50523548481` is queued; no validation claim until it completes.
+
+
+## 2026-12-20 — Win32 adapter binding CI passed; native error paths expanded
+- CI run `50523548481` completed with all five jobs successful. The injected fake-Kernel32 adapter test passed in both platform suites; packaging rebuild/install smoke also remained green.
+- Added tests for `WAIT_FAILED`, false returns from `GetExitCodeProcess` and `CloseHandle`, and preservation of the Win32 last-error value. Cross-platform mocking was adjusted to work when `ctypes.get_last_error` is absent on non-Windows Python.
+- Follow-up commits: `9c303f934d6e534d4eb9a89d030f2f0888bbf126`, `e196e04e6232b610b051b905b548fd978d071a8b`. The new failure-path tests await CI.
