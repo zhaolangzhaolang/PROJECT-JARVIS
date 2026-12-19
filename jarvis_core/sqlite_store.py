@@ -830,6 +830,7 @@ class SQLiteTaskRepository:
         rows = self.conn.execute(
             """SELECT i.invocation_id, i.task_id, i.step_id, i.skill_id,
                       i.skill_version, i.status AS invocation_status, i.deadline,
+                      i.request_json AS invocation_request_json,
                       i.created_at AS invocation_created_at, i.updated_at AS invocation_updated_at,
                       o.outbox_id, o.status AS outbox_status, o.attempts,
                       o.created_at AS outbox_created_at, o.claimed_at, o.delivered_at,
@@ -852,6 +853,21 @@ class SQLiteTaskRepository:
         snapshots: list[dict[str, Any]] = []
         for row in rows:
             item = dict(row)
+            try:
+                request = json.loads(item.pop("invocation_request_json"))
+                canonical_request = json.dumps(
+                    request, sort_keys=True, separators=(",", ":"),
+                    ensure_ascii=False, allow_nan=False,
+                )
+                request_digest = hashlib.sha256(canonical_request.encode("utf-8")).hexdigest()
+            except (TypeError, ValueError) as exc:
+                raise StorageError("RECONCILIATION_REQUEST_CORRUPT",
+                                   "Persisted invocation request is not valid canonical JSON.") from exc
+            if (not isinstance(request, Mapping)
+                    or request.get("invocation_id") != item["invocation_id"]):
+                raise StorageError("RECONCILIATION_REQUEST_BINDING_INVALID",
+                                   "Persisted invocation request is not bound to its invocation.")
+            item["invocation_request"] = request
             for prefix in ("ack", "result"):
                 payload_json = item.pop(prefix + "_payload_json")
                 payload_digest = item.get(prefix + "_payload_digest")
@@ -880,6 +896,11 @@ class SQLiteTaskRepository:
                     raise StorageError("WORKER_RECEIPT_REQUEST_MISMATCH",
                                        "Stored receipt request digest binding is inconsistent.")
                 item[prefix + "_payload"] = payload
+            for prefix in ("ack", "result"):
+                stored_digest = item.get(prefix + "_request_digest")
+                if stored_digest is not None and stored_digest != request_digest:
+                    raise StorageError("WORKER_RECEIPT_REQUEST_MISMATCH",
+                                       "Receipt request digest differs from persisted invocation request.")
             if (item.get("ack_request_digest") is not None
                     and item.get("result_request_digest") is not None
                     and item["ack_request_digest"] != item["result_request_digest"]):
@@ -923,9 +944,6 @@ class SQLiteTaskRepository:
         step, invocation, outbox or resource state.
         """
         if (not isinstance(receipt_id, str) or not receipt_id
-                or not isinstance(verification_status, str)
-                 or not isinstance(verification_status, str)
-                or not isinstance(verification_status, str)
                 or not isinstance(verification_status, str)
                 or verification_status not in {"verified", "rejected", "unknown"}
                 or not isinstance(verifier_ref, str) or not verifier_ref
