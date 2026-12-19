@@ -22,6 +22,10 @@ FILE_SHARE_READ = 0x00000001
 FILE_OPEN = 0x00000001
 FILE_DIRECTORY_FILE = 0x00000001
 FILE_SYNCHRONOUS_IO_NONALERT = 0x00000020
+FILE_NON_DIRECTORY_FILE = 0x00000040
+FILE_READ_DATA = 0x00000001
+STATUS_FILE_IS_A_DIRECTORY = 0xC00000BA
+MAX_PROBE_READ_BYTES = 1024 * 1024
 FILE_ATTRIBUTE_DIRECTORY = 0x00000010
 FILE_ATTRIBUTE_REPARSE_POINT = 0x00000400
 FILE_INFO_CLASS_STANDARD = 1
@@ -208,3 +212,137 @@ def open_directory_component_no_reparse(
     if not output_handle.value:
         raise NtStatusError("NtCreateFile returned success without a handle", STATUS_SUCCESS)
     return CreateFile3Handle(int(output_handle.value))
+
+
+def open_file_component_no_reparse(
+    parent: CreateFile3Handle,
+    component: str,
+) -> CreateFile3Handle:
+    """Open one regular file relative to an already-open parent directory."""
+    if not probe_ntcreatefile_relative():
+        raise WindowsNativeError("NtCreateFile relative probe unsupported", 127)
+    if not isinstance(component, str) or not component or "\x00" in component:
+        raise ValueError("A non-empty NUL-free single component is required")
+    if component in (".", "..") or any(ch in component for ch in ("\\", "/", ":")):
+        raise ValueError("Path separators, dot segments and ADS are forbidden")
+
+    name_buffer = ctypes.create_unicode_buffer(component)
+    name_bytes = len(component.encode("utf-16-le"))
+    unicode_name = _UNICODE_STRING(name_bytes, name_bytes + 2, ctypes.cast(name_buffer, ctypes.c_void_p))
+    attributes = _OBJECT_ATTRIBUTES(
+        ctypes.sizeof(_OBJECT_ATTRIBUTES),
+        ctypes.c_void_p(parent.value),
+        ctypes.pointer(unicode_name),
+        OBJ_CASE_INSENSITIVE | OBJ_DONT_REPARSE,
+        None,
+        None,
+    )
+    io_status = _IO_STATUS_BLOCK()
+    output_handle = ctypes.c_void_p()
+    ntdll = ctypes.WinDLL("ntdll", use_last_error=True)
+    nt_create_file = ntdll.NtCreateFile
+    nt_create_file.argtypes = [
+        ctypes.POINTER(ctypes.c_void_p),
+        ctypes.c_uint32,
+        ctypes.POINTER(_OBJECT_ATTRIBUTES),
+        ctypes.POINTER(_IO_STATUS_BLOCK),
+        ctypes.c_void_p,
+        ctypes.c_uint32,
+        ctypes.c_uint32,
+        ctypes.c_uint32,
+        ctypes.c_uint32,
+        ctypes.c_void_p,
+        ctypes.c_uint32,
+    ]
+    nt_create_file.restype = ctypes.c_long
+    status = nt_create_file(
+        ctypes.byref(output_handle),
+        FILE_READ_DATA | FILE_READ_ATTRIBUTES | SYNCHRONIZE,
+        ctypes.byref(attributes),
+        ctypes.byref(io_status),
+        None,
+        0,
+        FILE_SHARE_READ,
+        FILE_OPEN,
+        FILE_NON_DIRECTORY_FILE | FILE_SYNCHRONOUS_IO_NONALERT,
+        None,
+        0,
+    )
+    if status != STATUS_SUCCESS:
+        raise NtStatusError("NtCreateFile file component", status)
+    if not output_handle.value:
+        raise NtStatusError("NtCreateFile returned success without a file handle", STATUS_SUCCESS)
+    return CreateFile3Handle(int(output_handle.value))
+
+
+def inspect_file_handle(handle: CreateFile3Handle) -> HandleIdentity:
+    """Inspect a file handle and reject directories, reparse points and hard links."""
+    if os.name != "nt":
+        raise WindowsNativeError("GetFileInformationByHandleEx is Windows-only", 50)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    query = kernel32.GetFileInformationByHandleEx
+    query.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32]
+    query.restype = ctypes.c_int
+    tag_info = _FILE_ATTRIBUTE_TAG_INFO()
+    standard_info = _FILE_STANDARD_INFO()
+    id_info = _FILE_ID_INFO()
+    for info_class, info in (
+        (FILE_INFO_CLASS_ATTRIBUTE_TAG, tag_info),
+        (FILE_INFO_CLASS_STANDARD, standard_info),
+        (FILE_INFO_CLASS_ID, id_info),
+    ):
+        if not query(handle.value, info_class, ctypes.byref(info), ctypes.sizeof(info)):
+            raise WindowsNativeError("GetFileInformationByHandleEx", ctypes.get_last_error())
+    if tag_info.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT or tag_info.ReparseTag:
+        raise NtStatusError("File handle is a reparse point", STATUS_REPARSE_POINT_ENCOUNTERED)
+    if tag_info.FileAttributes & FILE_ATTRIBUTE_DIRECTORY or standard_info.Directory:
+        raise NtStatusError("Expected a regular file, got a directory", STATUS_FILE_IS_A_DIRECTORY)
+    if standard_info.DeletePending:
+        raise NtStatusError("File handle is delete-pending", 0xC0000056)
+    if standard_info.NumberOfLinks != 1:
+        raise NtStatusError("Hard-linked files are not supported", 0xC000000D)
+    return HandleIdentity(
+        volume_serial=int(id_info.VolumeSerialNumber),
+        file_id=bytes(id_info.FileId.Identifier),
+        attributes=int(tag_info.FileAttributes),
+        reparse_tag=int(tag_info.ReparseTag),
+        link_count=int(standard_info.NumberOfLinks),
+        is_directory=bool(standard_info.Directory),
+        delete_pending=bool(standard_info.DeletePending),
+    )
+
+
+def read_file_handle(handle: CreateFile3Handle, *, max_bytes: int) -> bytes:
+    """Read a bounded regular file from its already-open handle only."""
+    if not isinstance(max_bytes, int) or isinstance(max_bytes, bool) or not 0 <= max_bytes <= MAX_PROBE_READ_BYTES:
+        raise ValueError(f"max_bytes must be between 0 and {MAX_PROBE_READ_BYTES}")
+    inspect_file_handle(handle)
+    if os.name != "nt":
+        raise WindowsNativeError("ReadFile is Windows-only", 50)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    query = kernel32.GetFileInformationByHandleEx
+    query.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32]
+    query.restype = ctypes.c_int
+    standard_info = _FILE_STANDARD_INFO()
+    if not query(handle.value, FILE_INFO_CLASS_STANDARD, ctypes.byref(standard_info), ctypes.sizeof(standard_info)):
+        raise WindowsNativeError("GetFileInformationByHandleEx", ctypes.get_last_error())
+    expected_size = int(standard_info.EndOfFile)
+    if expected_size < 0 or expected_size > max_bytes:
+        raise ValueError("File size exceeds the approved read limit")
+
+    read_file = kernel32.ReadFile
+    read_file.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint32, ctypes.POINTER(ctypes.c_uint32), ctypes.c_void_p]
+    read_file.restype = ctypes.c_int
+    chunks: list[bytes] = []
+    remaining = expected_size
+    while remaining:
+        amount = min(remaining, 64 * 1024)
+        buffer = ctypes.create_string_buffer(amount)
+        received = ctypes.c_uint32()
+        if not read_file(handle.value, buffer, amount, ctypes.byref(received), None):
+            raise WindowsNativeError("ReadFile", ctypes.get_last_error())
+        if received.value == 0:
+            raise WindowsNativeError("ReadFile premature EOF", 38)
+        chunks.append(buffer.raw[:received.value])
+        remaining -= received.value
+    return b"".join(chunks)
