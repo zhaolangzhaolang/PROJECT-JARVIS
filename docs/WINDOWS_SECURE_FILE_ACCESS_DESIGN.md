@@ -27,7 +27,7 @@
 
 ## 3. CreateFile3 实测路径与能力边界
 
-Microsoft 当前文档明确将 CreateFile3 的最低客户端列为 Windows 11 24H2；`FILE_FLAG_DISALLOW_PATH_REDIRECTS` 可使路径解析在遇到 reparse point / symbolic link 重定向时失败，文档列出的错误为 `ERROR_PATH_REDIRECTED`。当前 Windows 2025 CI 的实测错误码为 4395（`ERROR_REPARSE_POINT_ENCOUNTERED`），因此测试兼容两种拒绝码，并保留原始 Win32 error 供审计。不能把“Windows 11”笼统视为支持，必须检查实际 build 与 kernel32 导出。Windows 11 24H2 对应 build 26100 起，但仍要动态检测 API 导出。
+Microsoft 当前文档明确将 CreateFile3 的最低客户端列为 Windows 11 24H2；`FILE_FLAG_DISALLOW_PATH_REDIRECTS` 可使路径解析在遇到 reparse point / symbolic link 重定向时失败，文档列出的错误为 `ERROR_PATH_REDIRECTED`。当前 Windows 2025 CI 的实测错误码为 4395（`ERROR_REPARSE_POINT_ENCOUNTERED`），当前 Windows runner 实际返回 4395；测试断言该观察值，并保留原始 Win32 error 供审计。不能把“Windows 11”笼统视为支持，必须检查实际 build 与 kernel32 导出。Windows 11 24H2 对应 build 26100 起，但仍要动态检测 API 导出。
 
 仓库新增 `jarvis_core/windows_native_probe.py`，仅作为实验性 Win32 原语：动态探测 CreateFile3、只接受本地盘符路径、只读打开、禁用路径重定向；不接受 UNC、设备命名空间、ADS 或点段。该模块不暴露给技能，也不声称是完整安全后端。
 
@@ -68,7 +68,7 @@ Microsoft 文档：
 - 
 - FILE_OPEN_REPARSE_POINT 与 OBJ_DONT_REPARSE 不同：前者是打开最终 reparse 对象本身，不是“遇到任何 reparse 就拒绝”的替代品。
 
-仓库新增 `jarvis_core/windows_nt_relative_probe.py`，只实现实验性“相对父目录句柄打开一个目录组件”探针；新增 Windows CI 测试普通子目录成功、最终 symlink/junction 组件拒绝。探针不检查返回句柄的 file ID / volume / reparse tag，不实现最终文件读取、根目录授权校验、竞态防护或完整执行器，不能用于技能。必须在 Windows CI 中按 build/filesystem 记录结果，并继续审查 RootDirectory 的访问权、句柄共享模式、祖先重命名竞态、最终文件硬链接、文件系统过滤驱动行为。真实文件技能继续关闭。
+仓库新增 `jarvis_core/windows_nt_relative_probe.py`，实现实验性“相对父目录句柄打开一个目录组件”探针，并增加从已打开句柄查询 FileAttributeTagInfo、FileStandardInfo、FileIdInfo 的身份检查函数。Windows CI 已验证普通目录相对打开和 symlink 拒绝；新增的 volume/file ID 检查正在 CI 验证。探针不实现最终文件读取、根目录授权校验、竞态防护或完整执行器，不能用于技能。必须在 Windows CI 中按 build/filesystem 记录结果，并继续审查 RootDirectory 的访问权、句柄共享模式、祖先重命名竞态、最终文件硬链接、文件系统过滤驱动行为。真实文件技能继续关闭。
 
 ## 6. 目标打开流程
 
