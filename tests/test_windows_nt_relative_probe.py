@@ -307,3 +307,29 @@ class NtCreateFileRelativeProbeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CaseSensitivityGateTests(unittest.TestCase):
+    def test_accepts_default_case_insensitive_directory(self):
+        from jarvis_core.windows_nt_relative_probe import validate_case_sensitive_directory_flags
+        self.assertIsNone(validate_case_sensitive_directory_flags(0))
+
+    def test_rejects_case_sensitive_directory(self):
+        from jarvis_core.windows_nt_relative_probe import (
+            FILE_CS_FLAG_CASE_SENSITIVE_DIR,
+            validate_case_sensitive_directory_flags,
+        )
+        with self.assertRaises(NtStatusError) as raised:
+            validate_case_sensitive_directory_flags(FILE_CS_FLAG_CASE_SENSITIVE_DIR)
+        self.assertEqual(raised.exception.ntstatus, STATUS_NOT_SUPPORTED)
+
+    def test_rejects_unknown_case_sensitivity_flags(self):
+        from jarvis_core.windows_nt_relative_probe import validate_case_sensitive_directory_flags
+        with self.assertRaises(NtStatusError):
+            validate_case_sensitive_directory_flags(0x80000000)
+
+    def test_rejects_invalid_case_sensitivity_flags(self):
+        from jarvis_core.windows_nt_relative_probe import validate_case_sensitive_directory_flags
+        for value in (-1, True, "0"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                validate_case_sensitive_directory_flags(value)
