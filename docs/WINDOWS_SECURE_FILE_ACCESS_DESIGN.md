@@ -25,7 +25,17 @@
 - 不提升管理员权限，不启用备份/恢复特权。
 - 不把路径字符串 containment 当作物理安全证明。
 
-## 3. 为什么不能只用普通路径 API
+## 3. CreateFile3 实测路径与能力边界
+
+Microsoft 当前文档明确将 CreateFile3 的最低客户端列为 Windows 11 24H2；`FILE_FLAG_DISALLOW_PATH_REDIRECTS` 可使路径解析在遇到 reparse point / symbolic link 重定向时失败，并返回 `ERROR_PATH_REDIRECTED`。不能把“Windows 11”笼统视为支持，必须检查实际 build 与 kernel32 导出。Windows 11 24H2 对应 build 26100 起，但仍要动态检测 API 导出。
+
+仓库新增 `jarvis_core/windows_native_probe.py`，仅作为实验性 Win32 原语：动态探测 CreateFile3、只接受本地盘符路径、只读打开、禁用路径重定向；不接受 UNC、设备命名空间、ADS 或点段。该模块不暴露给技能，也不声称是完整安全后端。
+
+Windows CI 新增 `windows-2025` job，验证普通文件打开以及最终/中间 symlink 被拒绝。测试在受支持 runner 上运行；不支持的 runner 会显式 skip，不能计作安全测试通过。
+
+**关键边界：** CreateFile3 接受完整路径，并非 root-handle-relative API。即使它拒绝路径解析期间的 reparse redirect，也不能单独证明目标始终位于某个已打开授权根目录下，也不能解决路径解析后祖先目录被移动的所有竞态。因此当前 primitive 的 `supports_root_relative_open=False`、`complete_secure_backend=False`；Core 能力门禁必须继续拒绝启用真实文件技能。
+
+## 4. 为什么不能只用普通路径 API
 
 FILE_FLAG_OPEN_REPARSE_POINT 会改变最终打开组件的 reparse 处理行为，但不能被当作对整条路径所有中间组件的自动保护。逐级打开、检查和保持句柄引用必须构成一个整体。
 
@@ -42,7 +52,7 @@ Microsoft 文档：
 - FILE_FLAG_OPEN_REPARSE_POINT 仅作为最终组件检查的一个机制，不能单独构成整条路径的安全保证。
 - 不允许静默降级到普通 CreateFile / pathlib / open()。
 
-## 4. 目标打开流程
+## 5. 目标打开流程
 
 ### A. 建立授权根目录句柄
 1. Core 将已规范化的 workspace root 解析为本地受支持文件系统路径。
@@ -66,7 +76,7 @@ Microsoft 文档：
 - 读取期间发生身份变化、I/O 错误或句柄失效时，结果标记 unknown/failed；不得换路径重试。
 - 关闭所有句柄；句柄清理失败也要记录安全事件。
 
-## 5. 后端接口契约（待实现）
+## 6. 后端接口契约（待实现）
 
 后端必须暴露等价能力，而不是要求 Core 自己拼接 Win32 调用：
 
@@ -79,7 +89,7 @@ Microsoft 文档：
 
 能力探测不满足全部硬性要求时，后端必须拒绝启动真实文件技能。能力字段不能由技能 Manifest 自我声明；必须由 Core 对本机已审查的后端实现探测。
 
-## 6. 物理身份与路径规则
+## 7. 物理身份与路径规则
 
 - 以 (volume_id, file_id) 作为已打开对象的身份，不以最终路径字符串作为唯一身份。
 - 根目录句柄必须在整个访问期间保持打开。
@@ -90,7 +100,7 @@ Microsoft 文档：
 - 硬链接不是 reparse point，单靠 reparse 检查无法证明文件没有目录外的其他名称。首版还必须通过句柄身份与授权边界设计明确决定是否拒绝硬链接；在验证方案完成前，不开放敏感文件读取。
 - UNC、SMB、映射盘、设备命名空间、Volume Mount Point 暂不支持。
 
-## 7. TOCTOU 验收矩阵
+## 8. TOCTOU 验收矩阵
 
 真实 Windows CI 必须在隔离临时目录中验证：
 1. 普通子目录文件可读取。
@@ -109,7 +119,7 @@ Microsoft 文档：
 
 这些测试必须运行在 Windows runner；Linux CI 的模拟测试不能替代 Windows 内核行为验证。
 
-## 8. 交付门槛
+## 9. 交付门槛
 
 此文档不是实现完成证明。真实只读文件技能上线前必须具备：
 - 经审查的 Windows 后端实现及依赖锁定。
