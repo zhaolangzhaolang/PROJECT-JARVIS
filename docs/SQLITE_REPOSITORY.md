@@ -41,3 +41,12 @@
 - 当前 Core 尚未实现技能 Manifest 注册表、执行权限凭据和审批摘要规范化，因此不得把 outbox 接到真实副作用技能。
 - 目录自动发现、备份编排、数据库加密、审计保留/脱敏策略仍未完成。
 - 未在用户 Windows 主机运行或安装。
+
+
+## 6. Action Snapshot 持久化与审批绑定（首版）
+- Migration 004 新增 `action_snapshots`，保存快照身份、完整规范化 JSON 与 SHA-256 digest；approvals 增加 snapshot_id / snapshot_digest。
+- `persist_action_snapshot` 在数据库事务内核验 task/step/session 归属，保存 Snapshot 并写入 Audit。
+- `create_bound_approval` 从已保存 Snapshot 创建 pending 审批，字段由快照派生，不接受调用方另行传入目标/参数摘要；审批创建与 Audit 同事务。
+- `consume_approval` 对已绑定快照的票据检查引用和 digest 一致性。
+- 旧式 snapshot_id 为 NULL 的审批仍兼容，迁移不破坏现有记录。
+- 尚未实现审批用户确认接口；尚未将审批消费、Invocation 与 Outbox 合并为一个原子事务；尚未在 claim 阶段重验权限/Registry/manifest，也没有 capability token。
