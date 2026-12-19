@@ -1387,5 +1387,89 @@ class SQLiteStoreTests(unittest.TestCase):
 
 
 
+    def _seed_ack_result_receipts(self):
+        self.conn.execute(
+            """INSERT INTO task_steps
+               (step_id,task_id,ordinal,skill_id,skill_version,status,input_json,
+                idempotency_key,created_at,updated_at)
+               VALUES(?,?,?,?,?,?,?,?,?,?)""",
+            ("step_pair","task_0001",0,"demo","1.0","running","{}",
+             "idem_pair",NOW,NOW))
+        request = {
+            "schema_version":"0.1", "invocation_id":"inv_pair",
+            "task_id":"task_0001", "step_id":"step_pair",
+            "skill_id":"demo", "skill_version":"1.0",
+            "idempotency_key":"idem_pair", "input":{},
+            "input_digest":sha256_digest({}), "deadline":"2099-01-01T00:00:00Z",
+            "correlation_id":"pair_trace",
+        }
+        request_json=json.dumps(request,sort_keys=True,separators=(",",":"))
+        self.conn.execute(
+            """INSERT INTO skill_invocations
+               (invocation_id,task_id,step_id,skill_id,skill_version,idempotency_key,
+                request_json,input_digest,status,deadline,created_at,updated_at)
+               VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
+            ("inv_pair","task_0001","step_pair","demo","1.0","idem_pair",
+             request_json,"sha256:"+"a"*64,"dispatching",request["deadline"],NOW,NOW))
+        self.conn.execute(
+            """INSERT INTO execution_outbox
+               (outbox_id,invocation_id,status,attempts,claim_token,created_at,claimed_at)
+               VALUES(?,?,?,?,?,?,?)""",
+            ("out_pair","inv_pair","claimed",1,"claim_pair",NOW,NOW))
+        digest=sha256_digest(request)
+        ack_id=self.repo.persist_worker_receipt(
+            invocation_id="inv_pair",claim_token="claim_pair",receipt_kind="ack",
+            payload={"invocation_id":"inv_pair","accepted":True},
+            request_digest=digest,now=NOW)
+        result_id=self.repo.persist_worker_receipt(
+            invocation_id="inv_pair",claim_token="claim_pair",receipt_kind="result",
+            payload={"invocation_id":"inv_pair","status":"dry_run_not_executed"},
+            request_digest=digest,now=NOW)
+        return ack_id, result_id
+
+    def test_receipt_pair_verification_commits_both_statuses_and_audits(self):
+        ack_id, result_id = self._seed_ack_result_receipts()
+        self.repo.set_execution_receipts_verification(
+            receipt_ids=(ack_id, result_id), verification_status="verified",
+            verifier_ref="fake-worker-result-verifier-v0.1", now=NOW)
+        statuses = self.conn.execute(
+            "SELECT verification_status FROM execution_receipts ORDER BY receipt_kind"
+        ).fetchall()
+        self.assertEqual([row[0] for row in statuses], ["verified", "verified"])
+        self.assertEqual(self.conn.execute(
+            "SELECT count(*) FROM audit_events WHERE action='worker.receipt.verification'"
+        ).fetchone()[0], 2)
+
+    def test_receipt_pair_audit_failure_rolls_back_every_status(self):
+        ack_id, result_id = self._seed_ack_result_receipts()
+        self.conn.execute(
+            """CREATE TRIGGER reject_second_receipt_verification_audit
+               BEFORE INSERT ON audit_events
+               WHEN NEW.action='worker.receipt.verification'
+                AND NEW.target_ref='receipt:%s'
+               BEGIN SELECT RAISE(ABORT,'audit unavailable'); END""" % result_id)
+        with self.assertRaises(Exception):
+            self.repo.set_execution_receipts_verification(
+                receipt_ids=(ack_id, result_id), verification_status="verified",
+                verifier_ref="fake-worker-result-verifier-v0.1", now=NOW)
+        statuses = self.conn.execute(
+            "SELECT verification_status FROM execution_receipts"
+        ).fetchall()
+        self.assertEqual([row[0] for row in statuses], ["received", "received"])
+        self.assertEqual(self.conn.execute(
+            "SELECT count(*) FROM audit_events WHERE action='worker.receipt.verification'"
+        ).fetchone()[0], 0)
+
+    def test_execution_reconciliation_snapshot_is_read_only_and_digest_checked(self):
+        self._seed_ack_result_receipts()
+        before = self.conn.total_changes
+        snapshot = self.repo.list_execution_reconciliation(limit=10)
+        self.assertEqual(len(snapshot), 1)
+        self.assertEqual(snapshot[0]["invocation_id"], "inv_pair")
+        self.assertEqual(snapshot[0]["ack_payload"]["accepted"], True)
+        self.assertEqual(snapshot[0]["result_payload"]["status"], "dry_run_not_executed")
+        self.assertEqual(self.conn.total_changes, before)
+
+
 if __name__ == "__main__":
     unittest.main()
