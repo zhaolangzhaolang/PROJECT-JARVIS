@@ -34,6 +34,7 @@ class ProcessSessionSnapshot:
     process_handle_owned: bool
     pipe_owned: bool
     pipe_connected: bool
+    process_exited: bool
     sequence: int
     failure_code: str | None
 
@@ -53,6 +54,7 @@ class TrustedProcessSession:
         self._process_handle_owned = False
         self._pipe_owned = False
         self._pipe_connected = False
+        self._process_exited = False
         self._sequence = 0
         self._failure_code: str | None = None
 
@@ -61,8 +63,8 @@ class TrustedProcessSession:
         with self._lock:
             return ProcessSessionSnapshot(
                 self._state, self._process_id, self._process_handle_owned,
-                self._pipe_owned, self._pipe_connected, self._sequence,
-                self._failure_code,
+                self._pipe_owned, self._pipe_connected, self._process_exited,
+                self._sequence, self._failure_code,
             )
 
     @staticmethod
@@ -108,7 +110,8 @@ class TrustedProcessSession:
 
     def record_client_connected(self, client_pid: int) -> ProcessSessionSnapshot:
         with self._lock:
-            if (self._state is not ProcessSessionState.PIPE_BOUND
+            if (not self._valid_pid(client_pid)
+                    or self._state is not ProcessSessionState.PIPE_BOUND
                     or not self._pipe_owned
                     or client_pid != self._process_id):
                 raise ProcessSessionError("PROCESS_SESSION_PIPE_IDENTITY_MISMATCH")
@@ -130,6 +133,20 @@ class TrustedProcessSession:
                 if self._state is ProcessSessionState.CLOSED:
                     return self.snapshot
                 raise ProcessSessionError("PROCESS_SESSION_TRANSITION_INVALID")
+            self._state = ProcessSessionState.STOPPING
+            return self._record()
+
+    def record_process_exited(self) -> ProcessSessionSnapshot:
+        """Record OS-confirmed process exit and immediately begin teardown."""
+        with self._lock:
+            if (not self._process_handle_owned
+                    or self._state not in (
+                        ProcessSessionState.HANDLE_RETAINED,
+                        ProcessSessionState.PIPE_BOUND,
+                        ProcessSessionState.ACTIVE,
+                    )):
+                raise ProcessSessionError("PROCESS_SESSION_EXIT_STATE_INVALID")
+            self._process_exited = True
             self._state = ProcessSessionState.STOPPING
             return self._record()
 
