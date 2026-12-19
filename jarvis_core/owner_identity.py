@@ -94,6 +94,7 @@ def create_owner_challenge(*, owner_id: str, now: str, ttl_seconds: int = 90) ->
         "issued_at": issued_at,
         "expires_at": expires_at,
         "payload_b64": base64.b64encode(payload).decode("ascii"),
+        "challenge_json": payload.decode("utf-8"),
         "nonce_sha256": hashlib.sha256(base64.b64decode(nonce_b64)).hexdigest(),
     }
 
