@@ -1,5 +1,13 @@
 # 开发日志
 
+## 2026-12-19 — CreateFile3 no-redirect 原语与 Windows CI
+- 核对 Microsoft Learn：CreateFile3 / FILE_FLAG_DISALLOW_PATH_REDIRECTS 的最低客户端为 Windows 11 24H2；运行时必须同时检查 build（26100+）和 kernel32 导出。
+- 新增 `jarvis_core/windows_native_probe.py`：只读打开本地盘符路径、禁用路径重定向；拒绝 UNC、设备命名空间、ADS 和点段；句柄可上下文关闭。
+- 明确该原语不是 root-handle-relative open，不能证明目标始终位于授权根目录，也不能独自解决所有祖先目录替换竞态；能力探测固定报告 `supports_root_relative_open=False`、`complete_secure_backend=False`。
+- 新增 `tests/test_windows_native_probe.py`：跨平台能力边界测试，以及 Windows 上普通文件、最终 symlink、中间 symlink 的原生集成测试。
+- CI 增加 `windows-2025` job；不支持 CreateFile3 的 runner 会显式 skip，不会被算作安全测试通过。
+- 真实文件技能仍关闭，等待 Windows CI 结果及 root-handle-relative 安全打开实现。
+
 ## 2026-12-19 — Windows Secure File Access 设计与接口契约
 - 新增 `docs/WINDOWS_SECURE_FILE_ACCESS_DESIGN.md`：威胁模型、授权根句柄锚定、逐级相对打开、Reparse Point / TOCTOU 防护、卷与文件身份、硬链接限制、Windows CI 验收矩阵。
 - 研究 Microsoft Win32 文档后明确：不能把 FILE_FLAG_OPEN_REPARSE_POINT 当成整条路径所有中间组件的保护；CreateFile3 的 FILE_FLAG_DISALLOW_PATH_REDIRECTS 需要按目标 Windows build / 文件系统实测；NtCreateFile 相对 RootDirectory 能力也需单独审查。
