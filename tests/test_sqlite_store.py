@@ -161,7 +161,7 @@ class SQLiteStoreTests(unittest.TestCase):
 
     def test_migration_applies_and_is_idempotent(self):
         apply_migrations(self.conn, [Migration(1,"001_initial_schema.sql",INITIAL)])
-        self.assertEqual(self.conn.execute("SELECT count(*) FROM schema_migrations").fetchone()[0],9)
+        self.assertEqual(self.conn.execute("SELECT count(*) FROM schema_migrations").fetchone()[0],10)
 
     def test_provenance_schema_adds_trust_roots_and_registry_binding(self):
         columns = {row["name"] for row in self.conn.execute("PRAGMA table_info(skill_registry)")}
