@@ -148,3 +148,13 @@ Until these steps are implemented, the current owner identity system supports au
 - CI Run `50515058601`: Linux and Windows jobs both succeeded; 251 tests ran on each platform (Windows-only tests are skipped on Linux). The Windows integration test executed on the Windows runner.
 - Scope limitation: the CI integration test verifies read-after-write and cleanup in the runner's current user context. It does not simulate a second Windows account to prove cross-user denial; OS credential profile isolation is provided by Windows Credential Manager.
 - Still not implemented: first-run enrollment coordinator, key generation service, trusted local desktop/IPC boundary, DB/vault compensating transaction, UI, recovery or rotation. The adapter is not yet wired into application startup.
+
+## 13. Core-internal enrollment coordinator foundation
+
+- Added `SQLiteTaskRepository.register_owner_identity`: first-owner public key, active identity row and mandatory `owner.identity.enroll` audit are inserted in one `BEGIN IMMEDIATE` transaction. Any existing owner row, including revoked rows, permanently blocks registration.
+- Added `jarvis_core/owner_enrollment.py`: generates an Ed25519 key pair, stores the private key in the injected KeyVault, reads it back, re-derives and verifies the public key/fingerprint, requests explicit local fingerprint confirmation, then registers only the public key.
+- If confirmation or DB registration fails, the coordinator attempts compensating deletion of the newly stored credential. Cleanup failure raises `OWNER_ENROLLMENT_CLEANUP_REQUIRED` with the fingerprint so local recovery can identify the orphan without exposing secret material.
+- Tests cover successful enrollment, audit atomicity/rollback, vault write/read-back failure, local rejection, existing revoked owner, and cleanup failure.
+- CI Run `50515382163`: Linux and Windows jobs succeeded; 258 tests ran on each platform.
+- Important boundary: this is an internal coordinator foundation, not a usable first-run flow. No trusted desktop gate implementation, Windows named-pipe IPC, first-run UI, or application startup integration exists. The coordinator must not be exposed through HTTP, plugins, models, skills or workers.
+- Private key bytes necessarily exist briefly in Core process memory while generated and verified; they are never passed to the repository, audit, model or worker. Python immutable byte buffers cannot be reliably zeroized.
