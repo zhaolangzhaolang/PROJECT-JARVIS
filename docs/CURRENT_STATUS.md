@@ -210,3 +210,11 @@
 - Added fake-API contract tests and real Windows-runner current-user write/read/delete integration test.
 - CI Run `50515058601`: Linux and Windows jobs succeeded; 251 tests ran on each platform.
 - The adapter is not wired into application startup or enrollment. No first-run coordinator/UI, DB-vault compensation, recovery or rotation exists.
+
+## Core-internal owner enrollment foundation
+
+- Added `register_owner_identity` to atomically persist the first owner public key and mandatory audit; existing or revoked owner rows permanently block re-enrollment.
+- Added `OwnerEnrollmentCoordinator` to generate the key, store/read back the private key through KeyVault, verify the derived public key/fingerprint, require an injected local confirmation gate, and register only the public key.
+- Vault cleanup is attempted on pre-commit failure; cleanup failure is reported explicitly. Audit failure rolls back the owner row.
+- CI Run `50515382163`: Linux and Windows jobs succeeded; 258 tests on each platform.
+- Still missing: actual trusted desktop confirmation gate, Windows named-pipe IPC, first-run UI, startup integration, credential health/recovery and key rotation. Do not expose the coordinator remotely or to untrusted modules.
