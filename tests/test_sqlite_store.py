@@ -145,7 +145,7 @@ class SQLiteStoreTests(unittest.TestCase):
 
     def test_migration_applies_and_is_idempotent(self):
         apply_migrations(self.conn, [Migration(1,"001_initial_schema.sql",INITIAL)])
-        self.assertEqual(self.conn.execute("SELECT count(*) FROM schema_migrations").fetchone()[0],3)
+        self.assertEqual(self.conn.execute("SELECT count(*) FROM schema_migrations").fetchone()[0],4)
 
     def test_checksum_drift_is_rejected(self):
         with self.assertRaisesRegex(StorageError,"MIGRATION_CHECKSUM_MISMATCH"):
