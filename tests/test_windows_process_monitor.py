@@ -260,14 +260,16 @@ class WindowsProcessMonitorTests(unittest.TestCase):
         # A failed CloseHandle is not immediately retried by the wait error path.
         self.assertEqual(api.close_attempts, 1)
         self.assertEqual(api.closed, [])
-        self.assertEqual(monitor.state, "failed")
+        self.assertEqual(monitor.state, "exited_handle_owned")
+        self.assertTrue(monitor.process_exited)
 
         # The retained ownership can be released through an explicit retry.
         monitor.close()
         monitor.close()
         self.assertEqual(api.close_attempts, 2)
         self.assertEqual(api.closed, [16])
-        self.assertEqual(monitor.state, "closed")
+        self.assertEqual(monitor.state, "exited")
+        self.assertTrue(monitor.process_exited)
 
     def test_close_failure_retains_ownership_for_retry(self):
         class FlakyClose(FakeProcessApi):
