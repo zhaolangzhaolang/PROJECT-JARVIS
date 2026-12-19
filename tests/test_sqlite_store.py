@@ -10,7 +10,6 @@ from pathlib import Path
 
 from jarvis_core.action_snapshot import create_action_snapshot
 from jarvis_core.dispatcher import CoreDispatcher, CoreDispatcherError
-from jarvis_core.fake_worker import DryRunResult, WorkerAck
 from jarvis_core.receipt_bridge import CoreReceiptVerificationBridge
 from jarvis_core.result_verifier import FakeWorkerResultVerifier
 from jarvis_core.task_coordinator import TaskCoordinator
