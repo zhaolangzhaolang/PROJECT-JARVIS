@@ -198,3 +198,8 @@
 - 扩展 `consume_approval`：消费绑定快照的审批时核验快照记录及摘要；旧版无快照票据兼容。
 - 新增 SQLite 测试覆盖成功路径、审计失败回滚、session ownership mismatch。
 - 尚未把审批消费与 Invocation/Outbox 创建合并为单一事务；尚未接入实时 Registry/Session Grant 重验或 Capability Token。
+
+## 2026-12-19 — 显式审批决策与快照重验
+- 新增 `decide_approval`：记录用户批准/拒绝；过期审批转 expired；所有决策和状态更新与 Audit 同事务。
+- 在审批决策与消费时重算 Snapshot JSON 的 SHA-256，并对比审批行的 task/step/skill/operation/target/参数/数据范围字段。
+- 新增批准、拒绝终态、过期处理测试；当前 CI 正在验证完整 Linux/Windows 测试矩阵。
