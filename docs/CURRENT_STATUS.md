@@ -385,3 +385,9 @@
 - 使用注入式 Win32 API seam；有限等待（最多 60 秒）、仅在 WAIT_OBJECT_0 后读取退出码、拒绝 STILL_ACTIVE 矛盾状态，并提供幂等 close 与上下文管理。
 - API 错误采用 fail-closed 状态并尽力清理；CloseHandle 失败时保留所有权状态，允许显式重试。当前尚无生产 launcher 或真实进程创建路径。
 - 新增 `tests/test_windows_process_monitor.py` 覆盖句柄/超时校验、退出、API 失败、清理和关闭语义。实现与测试提交：`3ef0d120177d726d7682981c20583a965ef3baec`、`ccf660216d1b4918719b09d12f2aeb13e7867733`；CI 待验证。
+
+
+## Windows process-handle monitor — CI verified
+- CI run `50523306227` completed with all five jobs successful: Linux isolated tests, Linux sdist/wheel rebuild and installed runtime smoke, Windows-native full suite, Windows sdist/wheel rebuild and installed runtime smoke, and MSIX manifest structural gate.
+- The process-monitor fake-adapter contract tests are included in the passing Linux and Windows suites. This validates the abstraction and its tested ownership/error semantics, not a real child-process integration or a production launcher.
+- The MSIX job remains structural validation plus MakeAppx availability; no package build, signature, installation, or user-device changes occurred.
