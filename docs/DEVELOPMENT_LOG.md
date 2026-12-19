@@ -203,3 +203,11 @@
 - 新增 `decide_approval`：记录用户批准/拒绝；过期审批转 expired；所有决策和状态更新与 Audit 同事务。
 - 在审批决策与消费时重算 Snapshot JSON 的 SHA-256，并对比审批行的 task/step/skill/operation/target/参数/数据范围字段。
 - 新增批准、拒绝终态、过期处理测试；当前 CI 正在验证完整 Linux/Windows 测试矩阵。
+
+## 2026-12-20 — Immutable skill owner review
+
+- Added database migration 008 for immutable owner-review records bound to exact verified provenance evidence.
+- Added Core repository APIs to record and read one owner decision per provenance ID. Review and mandatory audit commit atomically; duplicate decisions and mismatched artifact/evidence bindings fail closed.
+- Approval and rejection remain review outcomes only; Registry stays staged and no activation path is exposed.
+- CI Run 50512357134: Linux 222 tests passed (15 Windows-only skips); Windows 222 tests passed.
+- Follow-up: implement authenticated Core owner identity/role authorization and read-only review details projection before any user-facing review workflow.
