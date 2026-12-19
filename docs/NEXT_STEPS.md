@@ -303,3 +303,11 @@
 - The side-effect-free lifecycle foundation is implemented and validated: run `50519660007` passed Linux, Windows-native, and MSIX structural jobs; lifecycle tests also passed in run `50519671995`.
 - Next define structured operational logging separately from immutable security audit records. Specify an allowlist of event fields, strict size bounds, secret/PII redaction, correlation IDs, and failure behavior before implementing a logger.
 - Then design a Core supervisor that composes readiness checks but does not activate owner enrollment, skills, IPC, model calls, Desktop launch, background workers, startup tasks, or installation.
+
+
+## Current next step: Core supervisor contract
+
+- Operational event serialization is implemented as a pure, bounded JSON envelope; it has no output sink and does not replace append-only security audit records.
+- Validate CI runs 50519915415 and 50519919384 before wiring any caller.
+- Next design a side-effect-controlled Core supervisor that composes database health, policy/configuration and lifecycle readiness checks. It must report structured status without starting privileged subsystems or creating files implicitly.
+- Keep owner enrollment, skills, IPC listeners, model calls, Desktop launch, background workers, startup tasks and MSIX installation disconnected.
