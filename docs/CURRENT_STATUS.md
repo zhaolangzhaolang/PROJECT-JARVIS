@@ -2,7 +2,7 @@
 
 最后更新：2026-12-19
 阶段：P0 — Core 安全执行边界
-最新完整 CI：run 50503567263 成功；Linux 与 Windows 2025 两个 job 均通过，Windows 原生测试共 141 项。
+最新完整 CI：run 50503738111 成功；Linux 与 Windows 2025 两个 job 均通过，Windows 原生测试共 144 项。
 
 ## 产品方向
 - 自研 JARVIS Core 管理任务、记忆、权限、审批、审计和模型路由；外部模型与工具是可替换能力。
@@ -30,7 +30,7 @@
 - `docs/CORE_REGISTRY_AND_SESSION_PERMISSIONS.md`：记录注册中心、权限账本和信任验证边界。
 - `jarvis_core/secure_file_access.py`：Windows 安全文件后端 Protocol、能力探测与句柄身份 fail-closed 校验；当前不执行文件打开。
 - `jarvis_core/windows_native_probe.py`：实验性 CreateFile3 原语探测与只读 no-redirect 打开，仅供 Windows CI 验证；明确不支持 root-relative open，不是完整安全后端。
-- `jarvis_core/windows_nt_relative_probe.py`：实验性 NtCreateFile + RootDirectory + OBJ_DONT_REPARSE 单目录组件相对打开探针；包含已打开目录句柄的 FileId/Volume/Reparse 属性查询，但不做最终文件读取或完整授权链，不是完整安全后端。
+- `jarvis_core/windows_nt_relative_probe.py`：实验性 NtCreateFile + RootDirectory + OBJ_DONT_REPARSE 单目录组件相对打开探针；包含已打开目录/文件句柄的 FileId/Volume/Reparse 属性查询、硬链接拒绝、单组件只读文件打开和最大 1 MiB 的句柄读取；仍不具备完整授权链、根目录替换竞态证明或 Core 执行集成，不是完整安全后端。
 - `docs/WINDOWS_SECURE_FILE_ACCESS_DESIGN.md`：Windows 句柄锚定、Reparse Point、TOCTOU、卷/文件身份、硬链接与 Windows CI 验收矩阵。
 - `jarvis_core/resource_scope.py`：文件系统/URL 资源规范化与 fail-closed scope containment。
   - 支持 workspace URI、POSIX、Windows drive、UNC 和 HTTP(S) URL。
@@ -56,7 +56,7 @@
 - 资源规范化初次测试发现 Windows 保留设备名检测缺陷及 URL traversal 测试预期不一致，均已修复。
 - 资源规范化 CI run 50502253974：118/118 项测试通过。
 - Windows Secure File Access 契约 CI run 50502535460：133/133 项测试通过；包含能力缺失、reparse/network/case-sensitive 根目录、越卷、越根、写入和硬链接拒绝测试。
-- Windows 原生探针 CI run 50503567263：Linux `test` 与 Windows `windows-native` 均成功；Windows 共 141 项测试通过，覆盖 CreateFile3 no-redirect、NtCreateFile RootDirectory 相对打开、多级目录句柄、最终/中间 symlink 拒绝，以及句柄 volume/file ID/reparse 属性查询。
+- Windows 原生探针 CI run 50503738111：Linux `test` 与 Windows `windows-native` 均成功；Windows 共 144 项测试通过，覆盖 CreateFile3 no-redirect、NtCreateFile RootDirectory 相对打开、多级目录句柄、文件/目录 symlink 拒绝、硬链接拒绝、句柄 volume/file ID/reparse 属性查询，以及最大 1 MiB 的只读句柄读取。
 - 不会把失败的 CI 隐去；以最新完整测试结果为准。
 
 ## 尚未实现 / 不可误认为已完成
