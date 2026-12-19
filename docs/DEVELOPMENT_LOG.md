@@ -245,3 +245,10 @@
 - Explicitly deferred implementation until a trusted desktop/local IPC boundary exists; no remote bootstrap endpoint or fake local-origin flag will be added.
 - Added an in-process seal to authenticated principals to reject ordinary directly constructed objects at privileged Core entry points. This is not process isolation.
 - Latest principal-seal code/test CI is pending verification.
+
+## 2026-12-20 — Owner key-vault abstraction
+
+- Added `jarvis_core/key_vault.py` with a Core-only storage protocol and non-production in-memory test double.
+- Added tests for key round-trip, invalid input, duplicate credentials, deletion and missing credentials.
+- CI Run 50514716885: Linux 245 passed (15 Windows-only skips); Windows 245 passed.
+- Next: Windows Credential Manager adapter and local enrollment coordinator; no production key storage exists yet.
