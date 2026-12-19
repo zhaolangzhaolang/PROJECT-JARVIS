@@ -14,6 +14,7 @@ import threading
 from typing import Mapping
 
 from jarvis_core.lifecycle import CoreState, LifecycleSnapshot
+from jarvis_core.module_registry import ModuleStartupPlan, default_core_module_registry
 from jarvis_core.readiness import (
     ReadinessCheck, database_readiness_check, load_policy_configuration,
     policy_readiness_check,
@@ -51,6 +52,7 @@ class CoreRuntimeComposition:
     ) -> None:
         self._lock = threading.RLock()
         self._readiness = CoreSupervisor(checks)
+        self._module_registry = default_core_module_registry()
         self._launch = launch_coordinator or TrustedLaunchCoordinator()
         self._session_supervisor: CoreSessionSupervisor | None = None
 
@@ -81,6 +83,14 @@ class CoreRuntimeComposition:
                 launch_state=self._launch.snapshot.state,
                 process_session_created=self._session_supervisor is not None,
             )
+
+    def module_startup_plan(self, requested_modules: tuple[str, ...] | None = None) -> ModuleStartupPlan:
+        """Return a validated built-in plan; never imports or activates modules."""
+        with self._lock:
+            try:
+                return self._module_registry.plan(requested_modules)
+            except ValueError as exc:
+                raise RuntimeCompositionError("RUNTIME_MODULE_PLAN_INVALID") from exc
 
     @property
     def launch_coordinator(self) -> TrustedLaunchCoordinator:
