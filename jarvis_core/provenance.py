@@ -8,6 +8,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -103,3 +104,61 @@ def validate_verification_record(record: Mapping[str, Any]) -> dict[str, Any]:
         "publisher_id": statement["publisher_id"],
         "key_fingerprint": statement["key_fingerprint"],
     }
+
+
+def verify_release_signature(
+    trust_root: Mapping[str, Any],
+    statement: Mapping[str, Any],
+    signature_b64: str,
+    *,
+    now: datetime | None = None,
+) -> None:
+    """Cryptographically verify an Ed25519 release statement against an active trust root.
+
+    This verifies publisher signature and key validity only. It does not download,
+    hash, inspect or sandbox the artifact, and it does not activate a skill.
+    """
+    public_key_bytes = validate_trust_root(trust_root)
+    if trust_root.get("status") != "trusted":
+        raise ProvenanceValidationError("TRUST_ROOT_NOT_ACTIVE", "Trust root is revoked or inactive.")
+    if (statement.get("publisher_id") != trust_root["publisher_id"]
+            or statement.get("key_fingerprint") != trust_root["key_fingerprint"]):
+        raise ProvenanceValidationError(
+            "PROVENANCE_SIGNER_MISMATCH", "Signed publisher/key identity does not match trust root."
+        )
+    current = now or datetime.now(timezone.utc)
+    if current.tzinfo is None or current.utcoffset() is None:
+        raise ProvenanceValidationError("PROVENANCE_TIME_INVALID", "Verification time must be timezone-aware.")
+    try:
+        valid_from = datetime.fromisoformat(trust_root["valid_from"].replace("Z", "+00:00"))
+        valid_until_value = trust_root.get("valid_until")
+        valid_until = (datetime.fromisoformat(valid_until_value.replace("Z", "+00:00"))
+                       if valid_until_value else None)
+    except (AttributeError, TypeError, ValueError) as exc:
+        raise ProvenanceValidationError("TRUST_ROOT_TIME_INVALID", "Trust root validity interval is invalid.") from exc
+    if valid_from.tzinfo is None or valid_from.utcoffset() is None:
+        raise ProvenanceValidationError("TRUST_ROOT_TIME_INVALID", "Trust root valid_from must include timezone.")
+    if valid_until is not None and (valid_until.tzinfo is None or valid_until.utcoffset() is None):
+        raise ProvenanceValidationError("TRUST_ROOT_TIME_INVALID", "Trust root valid_until must include timezone.")
+    if current.astimezone(timezone.utc) < valid_from.astimezone(timezone.utc):
+        raise ProvenanceValidationError("TRUST_ROOT_NOT_YET_VALID", "Trust root is not yet valid.")
+    if valid_until is not None and current.astimezone(timezone.utc) >= valid_until.astimezone(timezone.utc):
+        raise ProvenanceValidationError("TRUST_ROOT_EXPIRED", "Trust root validity has expired.")
+    statement_bytes = signed_statement_bytes(statement)
+    signature = decode_base64(signature_b64, expected_length=64,
+                              code="PROVENANCE_SIGNATURE_INVALID")
+    try:
+        from cryptography.exceptions import InvalidSignature
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+    except ImportError as exc:
+        raise ProvenanceValidationError(
+            "PROVENANCE_CRYPTO_UNAVAILABLE", "The cryptography package is required for Ed25519 verification."
+        ) from exc
+    try:
+        Ed25519PublicKey.from_public_bytes(public_key_bytes).verify(signature, statement_bytes)
+    except InvalidSignature as exc:
+        raise ProvenanceValidationError(
+            "PROVENANCE_SIGNATURE_INVALID", "Ed25519 signature does not verify for this release statement."
+        ) from exc
+    except ValueError as exc:
+        raise ProvenanceValidationError("TRUST_ROOT_PUBLIC_KEY_INVALID", "Invalid Ed25519 public key.") from exc
