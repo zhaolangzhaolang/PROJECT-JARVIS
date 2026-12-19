@@ -76,3 +76,12 @@
 - Snapshot 由 Core 规范化 JSON 后计算 SHA-256；审批绑定覆盖全部关键字段，缺失/额外/篡改字段均拒绝。
 - 新增 `tests/test_action_snapshot.py`，覆盖确定性、篡改、拒绝动作、审批绑定精确性和时间戳。
 - 目前仍是纯函数，不持久化、不消费审批、不创建 invocation；下一步实现数据库 Action Snapshot 持久化及审批原子绑定。
+
+
+## 最新进展：Snapshot 持久化与审批绑定
+- 新增 Migration 004：`action_snapshots` 表；`approvals` 增加 nullable `snapshot_id` / `snapshot_digest`，保持旧数据兼容。
+- `persist_action_snapshot` 验证不可变快照摘要、task/step/session 所有权，并与 Audit 同事务写入。
+- `create_bound_approval` 只能引用已持久化快照，创建 pending 审批时自动填充目标、参数、数据范围摘要和 snapshot digest；Audit 同事务写入。
+- `consume_approval` 对新式绑定票据重新核验快照记录与 digest；审计失败仍回滚。
+- 新增事务测试：正常持久化与审批绑定、审计失败回滚、会话归属不匹配拒绝。
+- 当前尚未把审批消费、Invocation 与 Outbox 合并成一个原子事务；也没有在 claim 前重新验证 registry、session grants、manifest digest 或签发 capability。
