@@ -56,8 +56,8 @@ def check_database(path: str | Path, *, migrations_dir: Path = MIGRATIONS_DIR) -
         conn.execute("PRAGMA query_only = ON")
         if conn.execute("PRAGMA query_only").fetchone()[0] != 1:
             raise HealthError("SQLite read-only mode could not be enforced")
-        integrity = conn.execute("PRAGMA quick_check").fetchone()
-        if not integrity or integrity[0] != "ok":
+        integrity = conn.execute("PRAGMA quick_check").fetchall()
+        if not integrity or any(row[0] != "ok" for row in integrity):
             raise HealthError("SQLite integrity check failed")
         exists = conn.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='schema_migrations'"
