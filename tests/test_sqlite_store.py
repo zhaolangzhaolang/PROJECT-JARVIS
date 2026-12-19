@@ -96,7 +96,7 @@ class SQLiteStoreTests(unittest.TestCase):
 
     def test_duplicate_event_id_and_sequence_are_rejected(self):
         self.repo.append_event(self.event())
-        with self.assertRaises(sqlite3.IntegrityError):
+        with self.assertRaisesRegex(Exception, "EVENT_ID_DUPLICATE"):
             self.repo.append_event(self.event(seq=2))
         with self.assertRaises(Exception):
             self.repo.append_event(self.event(seq=1,event_id="event_0002"))
