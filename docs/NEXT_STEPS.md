@@ -145,3 +145,10 @@
 - After artifact verification is complete, add a Core-only provenance repository method that atomically writes immutable evidence + audit and changes the exact registry version to verified/disabled. Add explicit owner enable/revoke flows separately. No activation API before those checks and tests exist.
 
 - 新增 `docs/ARTIFACT_QUARANTINE_DESIGN.md`：固定 `.jskill` ZIP + detached signature 的无循环摘要格式、验签/哈希/结构检查顺序、ZIP 功能白名单、路径规则、资源上限、Manifest 严格解析和 Windows 隔离目录限制。下一步实现只读 inspection parser，不解压到用户工作区、不导入/执行技能代码。
+
+## Read-only artifact inspection complete
+- `jarvis_core/artifact_inspection.py` now verifies the Ed25519 statement before inspecting exact package bytes, checks ZIP headers and bounded expansion without extracting, validates strict Manifest JSON/schema/digest, and binds skill/version/publisher identity.
+- CI Run `50511550343`: Linux 212 passed (15 Windows-only skips); Windows 212 passed.
+- Next: implement a Core-only in-memory ingestion orchestration API that takes immutable package bytes plus signed envelope and a trust-root lookup callback/repository result; revalidate current trust-root status/expiry, call verify+inspect, then atomically persist immutable inspection evidence and audit. Registry must remain disabled/unverified.
+- The persistence method must derive all identity/digest fields from the verified inspection result and signed statement, not caller-supplied summaries. Audit failure rolls back evidence. Duplicate release IDs/digests must be idempotent or explicitly rejected.
+- Do not implement disk extraction or filesystem quarantine until a production-ready Windows handle-relative/reparse-safe backend exists. Do not expose enable API or launch workers from inspection results alone.
