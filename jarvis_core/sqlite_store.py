@@ -16,6 +16,7 @@ from typing import Iterable, Mapping, Any
 
 from jarvis_core.action_snapshot import verify_action_snapshot
 from jarvis_core.policy import sha256_digest
+from jarvis_core.resource_scope import resource_is_within_scope
 from jarvis_core.event_log import validate_audit_record, validate_task_event
 from jarvis_core.task_state import recover_after_restart, transition_task
 
@@ -333,6 +334,61 @@ class SQLiteTaskRepository:
                 snapshot_payload = json.loads(capability["snapshot_json"])
                 stored_snapshot_digest = snapshot_payload.pop("snapshot_digest", None)
                 request_payload = json.loads(capability["request_json"])
+                registry_row = self.conn.execute(
+                    """SELECT manifest_json,manifest_digest FROM skill_registry
+                       WHERE skill_id=? AND skill_version=?
+                         AND verification_status='verified' AND lifecycle_status='enabled'""",
+                    (capability["skill_id"], capability["skill_version"]),
+                ).fetchone()
+                if registry_row is None:
+                    raise StorageError("SKILL_NOT_VERIFIED_ENABLED",
+                                       "Dispatch requires a currently verified and enabled skill.")
+                manifest = json.loads(registry_row["manifest_json"])
+                canonical_manifest = json.dumps(
+                    manifest, sort_keys=True, separators=(",", ":"),
+                    ensure_ascii=False, allow_nan=False,
+                )
+                calculated_manifest_digest = "sha256:" + hashlib.sha256(
+                    canonical_manifest.encode("utf-8")
+                ).hexdigest()
+                if (calculated_manifest_digest != registry_row["manifest_digest"]
+                        or registry_row["manifest_digest"] != snapshot_payload["manifest_digest"]
+                        or manifest.get("skill_id") != capability["skill_id"]
+                        or manifest.get("skill_version") != capability["skill_version"]):
+                    raise StorageError("SKILL_MANIFEST_MISMATCH",
+                                       "Current verified Manifest differs from the approved snapshot.")
+                grants = self.conn.execute(
+                    """SELECT permission_type,scope FROM session_permission_grants
+                       WHERE session_id=? AND revoked_at IS NULL""",
+                    (snapshot_payload["session_id"],),
+                ).fetchall()
+                active_grants = [
+                    {"type": grant["permission_type"], "scope": grant["scope"]}
+                    for grant in grants
+                ]
+                for required in manifest.get("permissions", []):
+                    permission_type = required.get("type")
+                    required_scope = required.get("scope")
+                    if not isinstance(permission_type, str) or not isinstance(required_scope, str):
+                        raise StorageError("SKILL_PERMISSION_MANIFEST_INVALID",
+                                           "Manifest permission declaration is malformed.")
+                    try:
+                        target_is_scoped = resource_is_within_scope(
+                            permission_type, snapshot_payload["target_ref"], required_scope
+                        )
+                        grant_covers_scope = any(
+                            grant["type"] == permission_type
+                            and resource_is_within_scope(
+                                permission_type, required_scope, grant["scope"]
+                            )
+                            for grant in active_grants
+                        )
+                    except Exception:
+                        target_is_scoped = False
+                        grant_covers_scope = False
+                    if not target_is_scoped or not grant_covers_scope:
+                        raise StorageError("SESSION_PERMISSION_NOT_GRANTED",
+                                           "Active session grants do not cover the full skill scope and target.")
                 if (stored_snapshot_digest != capability["stored_snapshot_digest"]
                         or sha256_digest(snapshot_payload) != capability["stored_snapshot_digest"]
                         or capability["skill_id"] != snapshot_payload["skill_id"]
