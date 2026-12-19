@@ -1,5 +1,14 @@
 # 开发日志
 
+## 2026-12-19 — Task State Machine 首版
+- 新增 `jarvis_core/task_state.py`，实现纯函数状态迁移、终态保护、乐观版本冲突检测、取消确认和重启恢复隔离。
+- 执行中取消仅记录取消意图；必须等待执行器确认停止，并核对副作用后才能最终取消。
+- running/verifying 在重启后转 paused 并要求 reconciliation；不自动重放。
+- 恢复中的 paused 任务在副作用核对前不能恢复执行或完成取消。
+- 新增 `tests/test_task_state.py` 与 `docs/TASK_STATE_MACHINE.md`。
+- CI run 50499473056：39 项测试全部通过（Core validation 11、SQLite 5、协议 8、Task State Machine 15）。
+- 本模块尚未连接 SQLite，不写事件/审计，不执行技能。
+
 ## 2026-12-19 — Core Validation Engine 首版
 - 新增 `jarvis_core/__init__.py` 与 `jarvis_core/validation.py`。
 - 实现 Request 校验：协议结构、session 归属、隐私一致、授权 scope 子集、预算和 deadline。
@@ -8,7 +17,6 @@
 - 实现 SkillResult 校验：invocation 关联、时间顺序、status/error 一致和只读技能副作用拒绝。
 - 实现 ApprovalTicket 校验：task/step 归属、动作对象精确匹配、approved 状态和过期检查。
 - 初版 CI 在 02af0c0 上成功，24 项测试全部通过（Core 11、SQLite 5、协议 8）。
-- 本阶段只验证数据，不执行任何技能或用户设备操作。
 
 ## 2026-12-19 — 全协议 Schema 与测试覆盖
 - 为八类协议对象增加有效样例和未知字段拒绝测试。
