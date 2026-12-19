@@ -10,7 +10,7 @@ from types import MappingProxyType
 from typing import Any, Callable, Mapping
 
 from jarvis_core.sqlite_store import SQLiteTaskRepository, StorageError, utc_now
-from jarvis_core.task_coordinator import CoordinatedTaskClaim
+from jarvis_core.task_coordinator import CoordinatedTaskClaim, TaskCoordinator
 
 
 class CoreDispatcherError(RuntimeError):
@@ -33,14 +33,18 @@ class CoreDispatcher:
     def __init__(
         self,
         repository: SQLiteTaskRepository,
+        coordinator: TaskCoordinator,
         *,
         clock: Callable[[], str] = utc_now,
     ) -> None:
         if not isinstance(repository, SQLiteTaskRepository):
             raise CoreDispatcherError("DISPATCHER_REPOSITORY_INVALID")
+        if not isinstance(coordinator, TaskCoordinator):
+            raise CoreDispatcherError("DISPATCHER_COORDINATOR_INVALID")
         if not callable(clock):
             raise CoreDispatcherError("DISPATCHER_CLOCK_INVALID")
         self._repository = repository
+        self._coordinator = coordinator
         self._clock = clock
 
     def prepare_and_claim(
@@ -62,7 +66,8 @@ class CoreDispatcher:
         prepare transaction, and revalidates Registry + session grants inside the
         subsequent capability-redemption/claim transaction.
         """
-        if not isinstance(coordinator_claim, CoordinatedTaskClaim):
+        if (not isinstance(coordinator_claim, CoordinatedTaskClaim)
+                or not self._coordinator.validate_active_claim(coordinator_claim)):
             raise CoreDispatcherError("DISPATCHER_COORDINATOR_CLAIM_INVALID")
         if not isinstance(invocation, Mapping):
             raise CoreDispatcherError("DISPATCHER_INVOCATION_INVALID")
