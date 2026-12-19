@@ -712,3 +712,12 @@
 - CI validation is pending; no test pass is claimed until Actions provisions actual steps and reports results.
 
 - Receipt protocol hardening: result receipts now require a prior durable ACK for the same invocation/request digest with `accepted: true`; added regression coverage for out-of-order result rejection and valid ACK→result persistence. The latest test commit has not yet produced a discoverable Actions run; no CI pass is claimed.
+
+
+## Core Durable Receipt Verification Bridge V0.1 added
+- Added `jarvis_core/receipt_bridge.py`: accepts the Core-issued DispatchEnvelope and typed Fake Worker ACK/result, persists them, reloads canonical durable payloads, checks exact field sets, reconstructs typed records, and invokes the existing Core verifier.
+- On successful semantic verification, both ACK and result receipt statuses are marked `verified` with mandatory audit. A semantic rejection marks pending receipts `rejected` when audit persistence succeeds; persistence/audit failures remain unresolved and fail closed.
+- A non-accepted ACK is explicitly rejected and cannot be followed by a result. Forged invocation bindings and malformed durable schemas are rejected.
+- Added `tests/test_receipt_bridge.py` for happy path, forged success rejection and invocation mismatch.
+- This remains Fake Worker dry-run only. It never marks task/step success, changes invocation/outbox state, releases resources, or enables real execution. Remote transport authentication and crash/unknown-outcome reconciliation remain future work.
+- CI has not yet reported a run for the bridge tests; no test pass is claimed.
