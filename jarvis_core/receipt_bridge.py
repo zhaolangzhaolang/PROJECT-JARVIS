@@ -123,7 +123,8 @@ class CoreReceiptVerificationBridge:
             if not isinstance(snapshots, list) or len(snapshots) != 1:
                 raise ReceiptBridgeError("RECEIPT_BRIDGE_RECOVERY_INVOCATION_NOT_FOUND")
             row = snapshots[0]
-            if not isinstance(row, Mapping):
+            if (not isinstance(row, Mapping)
+                    or row.get("invocation_id") != invocation_id):
                 raise ReceiptBridgeError("RECEIPT_BRIDGE_RECOVERY_ROW_INVALID")
             ack_id = row.get("ack_receipt_id")
             result_id = row.get("result_receipt_id")
@@ -131,6 +132,9 @@ class CoreReceiptVerificationBridge:
             result_status = row.get("result_verification_status")
             if not ack_id or not result_id:
                 raise ReceiptBridgeError("RECEIPT_BRIDGE_RECOVERY_INCOMPLETE")
+            if (not isinstance(ack_id, str) or not isinstance(result_id, str)
+                    or ack_id == result_id):
+                raise ReceiptBridgeError("RECEIPT_BRIDGE_RECOVERY_RECEIPT_ID_INVALID")
             if ack_status != result_status or ack_status not in {"received", "verified"}:
                 raise ReceiptBridgeError("RECEIPT_BRIDGE_RECOVERY_NOT_RESUMABLE")
             request = row.get("invocation_request")
