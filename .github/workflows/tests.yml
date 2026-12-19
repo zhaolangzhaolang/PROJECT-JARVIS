@@ -80,8 +80,10 @@ jobs:
           python-version: "3.12"
       - name: Install build frontend
         run: python -m pip install --disable-pip-version-check build
-      - name: Build wheel
-        run: python -m build --wheel
+      - name: Build source distribution and wheel
+        run: python -m build --sdist --wheel
+      - name: Rebuild and exercise wheel from source distribution
+        run: python scripts/validate_sdist_rebuild.py
       - name: Install wheel into an isolated target
         shell: pwsh
         run: |
