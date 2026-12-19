@@ -97,7 +97,7 @@ class CoreRuntimeComposition:
         with self._lock:
             if self._session_supervisor is not None:
                 session_state = self._session_supervisor.snapshot.session.state
-                if session_state not in (ProcessSessionState.CLOSED, ProcessSessionState.EMPTY):
+                if session_state is not ProcessSessionState.CLOSED:
                     raise RuntimeCompositionError("RUNTIME_PROCESS_SESSION_NOT_CLOSED")
             try:
                 return self._readiness.stop()
