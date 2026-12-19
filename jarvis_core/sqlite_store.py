@@ -829,7 +829,8 @@ class SQLiteTaskRepository:
             raise StorageError("RECONCILIATION_INVOCATION_INVALID", "invocation_id must be non-empty.")
         rows = self.conn.execute(
             """SELECT i.invocation_id, i.task_id, i.step_id, i.skill_id,
-                      i.skill_version, i.status AS invocation_status, i.deadline,
+                      i.skill_version, i.input_digest AS invocation_input_digest,
+                      i.status AS invocation_status, i.deadline,
                       i.request_json AS invocation_request_json,
                       i.created_at AS invocation_created_at, i.updated_at AS invocation_updated_at,
                       o.outbox_id, o.status AS outbox_status, o.attempts,
@@ -864,9 +865,16 @@ class SQLiteTaskRepository:
                 raise StorageError("RECONCILIATION_REQUEST_CORRUPT",
                                    "Persisted invocation request is not valid canonical JSON.") from exc
             if (not isinstance(request, Mapping)
-                    or request.get("invocation_id") != item["invocation_id"]):
+                    or request.get("invocation_id") != item["invocation_id"]
+                    or request.get("task_id") != item["task_id"]
+                    or request.get("step_id") != item["step_id"]
+                    or request.get("skill_id") != item["skill_id"]
+                    or request.get("skill_version") != item["skill_version"]
+                    or request.get("input_digest") != item["invocation_input_digest"]
+                    or request.get("deadline") != item["deadline"]):
                 raise StorageError("RECONCILIATION_REQUEST_BINDING_INVALID",
-                                   "Persisted invocation request is not bound to its invocation.")
+                                   "Persisted invocation request differs from its indexed invocation fields.")
+            item.pop("invocation_input_digest")
             item["invocation_request"] = request
             for prefix in ("ack", "result"):
                 payload_json = item.pop(prefix + "_payload_json")
