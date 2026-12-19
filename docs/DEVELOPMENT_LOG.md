@@ -1,5 +1,11 @@
 # 开发日志
 
+## 2026-12-19 — NtCreateFile 相对句柄候选审查
+- 研究 Microsoft OBJECT_ATTRIBUTES 与用户态 NtCreateFile 文档，发现 OBJ_DONT_REPARSE 的文档契约存在差异：OBJECT_ATTRIBUTES 定义该标志可在解析遇到 reparse 时返回 STATUS_REPARSE_POINT_ENCOUNTERED，但用户态 NtCreateFile 页面未明确列入允许 Attributes。
+- Microsoft Q&A 技术验证报告描述 Windows 11 build 26200 + 本地 NTFS 下，RootDirectory 相对打开并使用 OBJ_DONT_REPARSE 时，最终/中间 junction 均被拒绝；此为特定配置实测，不是普遍兼容承诺。
+- 设计文档增加逐组件 NtCreateFile + RootDirectory + OBJ_DONT_REPARSE 候选流程，并明确根句柄初始获取、share-delete 锁定、文件系统/过滤驱动差异和祖先替换仍需实测。
+- 未将该候选实现为可信后端；真实文件技能保持关闭。
+
 ## 2026-12-19 — CreateFile3 no-redirect 原语与 Windows CI
 - 核对 Microsoft Learn：CreateFile3 / FILE_FLAG_DISALLOW_PATH_REDIRECTS 的最低客户端为 Windows 11 24H2；运行时必须同时检查 build（26100+）和 kernel32 导出。
 - 新增 `jarvis_core/windows_native_probe.py`：只读打开本地盘符路径、禁用路径重定向；拒绝 UNC、设备命名空间、ADS 和点段；句柄可上下文关闭。
