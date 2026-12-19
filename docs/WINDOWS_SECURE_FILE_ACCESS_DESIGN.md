@@ -56,7 +56,7 @@ Microsoft 文档：
 
 当前需要进一步验证的候选方案，是每次只打开一个相对路径组件：
 
-1. 先用 CreateFile3 + FILE_FLAG_DISALLOW_PATH_REDIRECTS 打开本地授权根目录，保留句柄；不共享 DELETE，阻止该目录在持有句柄期间被重命名/删除。
+1. 先用 CreateFile3 + FILE_FLAG_DISALLOW_PATH_REDIRECTS 打开本地授权根目录，保留句柄；不共享 DELETE，阻止根目录对象本身在持有句柄期间被重命名/删除。注意：根句柄并不会冻结根目录中的子目录项；攻击者仍可能在子组件打开前尝试重命名/替换目录项。
 2. 对每个子目录，调用 NtCreateFile，ObjectAttributes.RootDirectory 指向上一级已验证目录句柄，ObjectName 仅包含单个组件，Attributes 使用 OBJ_CASE_INSENSITIVE | OBJ_DONT_REPARSE。
 3. 子目录句柄打开后立即检查 FileAttributeTagInfo、FileIdInfo、FileStandardInfo；拒绝 Reparse Point、非目录、跨卷、硬链接/身份异常；句柄保持打开且不共享 DELETE。
 4. 最终文件同样相对父目录句柄打开，OBJ_DONT_REPARSE；检查最终句柄属性和身份后才允许读取。
@@ -68,7 +68,7 @@ Microsoft 文档：
 - 
 - FILE_OPEN_REPARSE_POINT 与 OBJ_DONT_REPARSE 不同：前者是打开最终 reparse 对象本身，不是“遇到任何 reparse 就拒绝”的替代品。
 
-仓库新增 `jarvis_core/windows_nt_relative_probe.py`，实现实验性目录/文件组件相对打开：以父目录句柄作为 RootDirectory，逐组件调用 NtCreateFile + OBJ_DONT_REPARSE。已打开句柄通过 GetFileInformationByHandleEx 查询 FileAttributeTagInfo、FileStandardInfo、FileIdInfo；文件句柄额外拒绝 link count 不为 1 的硬链接文件。文件打开只授予读取权限，`read_file_handle` 只从同一已验证句柄读取，单次最大 1 MiB。Windows CI run 50504009259 已验证多级目录相对打开、授权根目录 symlink 拒绝、最终/中间目录 symlink 拒绝、文件 symlink 拒绝、硬链接拒绝、volume serial/file ID/reparse 属性检查、最大 1 MiB 受限读取，以及持有根/子目录句柄时重命名被阻止。并发测试中攻击线程尝试 100 次重命名/替换子目录，执行线程完成 25 次句柄相对读取，均只得到授权目录内容。该测试只覆盖固定 Windows 2025 runner 与本地临时文件系统，不等于通用 TOCTOU 证明；仍未覆盖 junction/mount point/自定义 reparse tag 全矩阵、文件系统类型约束，也未接入 Policy/审批/Capability 或生产级取消/审计，不能用于真实技能。必须在 Windows CI 中按 build/filesystem 记录结果，并继续审查 RootDirectory 的访问权、句柄共享模式、祖先重命名竞态、最终文件硬链接、文件系统过滤驱动行为。真实文件技能继续关闭。
+仓库新增 `jarvis_core/windows_nt_relative_probe.py`，实现实验性目录/文件组件相对打开：以父目录句柄作为 RootDirectory，逐组件调用 NtCreateFile + OBJ_DONT_REPARSE。已打开句柄通过 GetFileInformationByHandleEx 查询 FileAttributeTagInfo、FileStandardInfo、FileIdInfo；文件句柄额外拒绝 link count 不为 1 的硬链接文件。文件打开只授予读取权限，`read_file_handle` 只从同一已验证句柄读取，单次最大 1 MiB。Windows CI run 50504408170 已验证多级目录相对打开、授权根目录 symlink 拒绝、最终/中间目录 symlink 拒绝、文件 symlink 拒绝、NTFS Junction 拒绝、硬链接拒绝、volume serial/file ID/reparse 属性检查、最大 1 MiB 受限读取，以及持有根/子目录句柄时对应对象重命名被阻止。并发测试中攻击线程持续尝试重命名/替换子目录；执行线程对 sharing violation、name not found、reparse rejection 均 fail closed，所有成功读取只返回授权目录标记内容。该测试只覆盖固定 Windows 2025 runner 与本地临时文件系统，不等于通用 TOCTOU 证明；仍未覆盖 Volume Mount Point/自定义 reparse tag 全矩阵、文件系统类型约束，也未接入 Policy/审批/Capability 或生产级取消/审计，不能用于真实技能。必须在 Windows CI 中按 build/filesystem 记录结果，并继续审查 RootDirectory 的访问权、句柄共享模式、祖先重命名竞态、最终文件硬链接、文件系统过滤驱动行为。真实文件技能继续关闭。
 
 ## 6. 目标打开流程
 
@@ -83,7 +83,7 @@ Microsoft 文档：
 1. 输入必须是相对根目录的分段列表；拒绝空段、'.'、'..'、分隔符注入、冒号、ADS、设备命名空间和绝对路径。
 2. 后端必须提供经过验证的 root-handle-relative 安全打开原语。
 3. 每一级目录打开后都在句柄上读取属性和 reparse tag；任何 reparse point 都拒绝。
-4. 每一级句柄保持存活直到下一层打开完成，避免重新按绝对路径解析。
+4. 每一级句柄保持存活直到下一层打开完成，避免重新按绝对路径解析。子目录句柄同样不共享 DELETE，可阻止该子目录在成功打开后被重命名；打开竞争期间若遇到 sharing violation、name not found 或 reparse rejection，必须 fail closed，不能回退到路径 API。
 5. 最终文件只以只读权限打开，禁止执行、写入、删除和截断。
 6. 最终句柄上读取 volume ID、file ID、文件类型、reparse tag 和最终路径；确认与授权根一致且位于授权范围。
 7. 将文件内容从已验证句柄读取；不得关闭句柄后重新按路径打开。
