@@ -732,3 +732,6 @@
 - 修复 Receipt Bridge 的部分提交风险：新增 set_execution_receipts_verification()，在同一个 BEGIN IMMEDIATE 事务中校验整组回执均为 received、批量改状态并逐条写入 mandatory audit；任一失败全部回滚。Bridge 成功与语义拒绝路径均改用批量原子接口。
 - 新增 docs/EXECUTION_OUTCOME_RECONCILIATION.md。
 - 仍未实现自动恢复、自动重试、task/step 成功转换、真实 Worker、远端身份认证或 exactly-once 保证。下一步补充 SQLite 集成测试与重启恢复验证；任何 unknown 仍需显式人工/Core 决策。
+
+
+- Receipt protocol integration hardening：发现 Worker/Verifier 使用带 sha256: 前缀的 canonical digest，而 migration 011 的 request_digest 列要求 64 位 hex。现已在持久化边界验证两种输入形式、统一存储无前缀 hex，并验证 typed payload 自身的 request_digest；ACK/Result 的数据库关联比较使用规范化值。没有修改已发布 migration 011 checksum。
