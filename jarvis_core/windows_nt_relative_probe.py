@@ -339,7 +339,7 @@ def read_file_handle(handle: CreateFile3Handle, *, max_bytes: int) -> bytes:
         amount = min(remaining, 64 * 1024)
         buffer = ctypes.create_string_buffer(amount)
         received = ctypes.c_uint32()
-        if not read_file(handle.value, buffer, amount, ctypes.byref(received), None):
+        if not read_file(handle.value, ctypes.cast(buffer, ctypes.c_void_p), amount, ctypes.byref(received), None):
             raise WindowsNativeError("ReadFile", ctypes.get_last_error())
         if received.value == 0:
             raise WindowsNativeError("ReadFile premature EOF", 38)
