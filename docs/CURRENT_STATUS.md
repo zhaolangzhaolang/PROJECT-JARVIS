@@ -356,3 +356,10 @@
 - Added an isolated installed-wheel smoke test. It runs outside the checkout with Python isolated mode, imports runtime and schema consumers, explicitly initializes a temporary SQLite database, then checks it read-only.
 - CI run 50522019855: Linux tests, Windows-native tests, MSIX structural gate, wheel build, resource parity, isolated install and installed-wheel runtime smoke test all passed.
 - Package metadata now identifies the development version as 0.1.0.dev0, matching the runtime's 0.1.0-dev display version.
+
+
+## Python wheel 与 Windows 安装验证（2026-12-20）
+- CI run `50522159656` 的 Linux tests、Windows-native tests、MSIX manifest structural gate、Linux wheel build/resource parity/isolated install/runtime smoke，以及 Windows wheel build/isolated install/runtime smoke 五个 jobs 全部 completed/success。
+- Windows 安装 smoke 在 checkout 外以 isolated target 安装 wheel，并执行 runtime/schema imports、显式 SQLite 初始化与只读 health 验证。
+- 这只证明纯 Python wheel 在 Linux/Windows CI 环境可安装和运行；不代表 MSIX 已构建、签名或安装，也未触碰用户电脑。
+- 新增 sdist 资源完整性校验脚本，并把 sdist 构建与验证加入 Linux package CI；该新 gate 尚待 CI 验证。
