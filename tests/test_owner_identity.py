@@ -260,6 +260,24 @@ class OwnerIdentitySchemaTests(unittest.TestCase):
         self.assertEqual(self.conn.execute(
             "SELECT count(*) FROM audit_events WHERE action='owner.auth.challenge.redeem'").fetchone()[0], 1)
 
+
+    def test_challenge_cannot_be_redeemed_before_issued_at(self):
+        self.add_owner("owner-1", self.public_b64)
+        challenge = self.issue()
+        signature = base64.b64encode(self.private.sign(
+            base64.b64decode(challenge["payload_b64"], validate=True)
+        )).decode("ascii")
+        result = self.redeem(
+            challenge, signature, now="2026-12-20T11:59:59Z",
+            result="rejected", decision="denied", error="OWNER_AUTH_REJECTED",
+        )
+        self.assertFalse(result["authenticated"])
+        self.assertEqual(result["outcome"], "rejected")
+        self.assertIsNotNone(self.conn.execute(
+            "SELECT consumed_at FROM owner_auth_challenges WHERE challenge_id=?",
+            (challenge["challenge_id"],),
+        ).fetchone()["consumed_at"])
+
     def test_expired_challenge_is_consumed_and_audited(self):
         self.add_owner("owner-1", self.public_b64)
         challenge = self.issue()
