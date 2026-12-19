@@ -489,3 +489,5 @@
 - Workflow lookup for this commit returned no push or pull_request run. The prior known run 50525506522 completed all five jobs as failure before steps; logs were unavailable (404 BlobNotFound).
 - Next obtain a real CI execution result for the latest test commit. Do not claim tests passed based on code inspection. If CI remains unavailable, inspect workflow configuration/repository Actions state through available GitHub metadata before changing YAML.
 - Once validated, continue with the next narrow process-supervision boundary review. Do not introduce production process creation, arbitrary executable launch, IPC activation, owner enrollment, desktop startup or skill/model execution.
+
+- Actions diagnosis update: tests.yml is active and includes push/main, pull_request/main and workflow_dispatch triggers. Run 50525948268 (run 705) was created for the latest docs commit, then all five jobs failed with null steps; test-job logs again returned 404 BlobNotFound. This rules out a disabled workflow/missing trigger, but does not reveal the underlying runner provisioning cause. Do not alter YAML without further evidence.
