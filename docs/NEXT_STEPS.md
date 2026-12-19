@@ -396,3 +396,12 @@
 - CI run `50522530683` is fully green across all five jobs. The Linux packaging job successfully validated sdist resource completeness, rebuilt a wheel from the extracted sdist, verified all nine SQL migrations and two JSON schemas byte-for-byte, installed the rebuilt wheel into an isolated target, and exercised runtime/database health.
 - Extended the Windows package job to build both sdist and wheel and run the same sdist rebuild + isolated install smoke. Validate commit `76661f9ecbe451ffdf41f25a0d49dc90e4e38cc8` before claiming cross-platform sdist reproducibility.
 - After this gate passes, review dependency metadata and build provenance, then define the smallest safe native process-supervision primitive. Do not launch arbitrary executables, create certificates, install packages on user devices, activate IPC, register startup tasks, or enable model/skill execution.
+
+
+## Next: define a non-launching Windows process-handle supervision primitive
+
+- Cross-platform sdist rebuild validation is complete: CI run `50522770914` passed all five jobs, including Linux and Windows rebuild-from-sdist, isolated installation, and runtime/database smoke.
+- Before coding, review the current Win32 adapter conventions and trusted launcher contract. Implement only an owning process-handle/lifetime-monitor abstraction with injected native API seams; it must not create processes, accept executable paths, reopen processes by PID, or start IPC.
+- Define explicit ownership and close-exactly-once semantics, bounded wait outcomes (signaled/timeout/failure), exit-code retrieval only after signal, and deterministic teardown when the process exits. Treat the retained kernel handle—not PID—as process identity.
+- Add fake-adapter tests for ownership, duplicate close, timeout, signaled exit, API errors and cleanup; add Windows-native tests using a test-owned harmless child only if the design can guarantee no shell, no inherited handles, bounded runtime and reliable cleanup. Do not implement production launch until signed MSIX/package trust and protected installation gates exist.
+- Keep named-pipe server, dispatcher, owner enrollment, startup tasks, desktop UI, model/skill execution and arbitrary process launch disabled.
