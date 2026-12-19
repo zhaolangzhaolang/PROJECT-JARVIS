@@ -123,3 +123,5 @@
 - Migration 007 让信任根撤销不可逆，替换密钥必须登记为新 key identity；并限制公钥/签名 Base64 编码长度。
 - CI Run `50510727459`：Linux 192 项通过（15 项 Windows 专项跳过），Windows 192 项通过。
 - **仍未实现**：隔离区制品接收/哈希/安全解包、Manifest 与制品内容比对、可信来源验证工作流、provenance record 原子写入与审计、用户审核和技能 enable API。当前没有生产技能可启用。
+
+- 新增 `docs/ARTIFACT_QUARANTINE_DESIGN.md`：定义 `.jskill` ZIP + detached signature、严格路径/压缩格式白名单、32 MiB 包/64 MiB 展开总量等初始限制，以及只读检查和 Windows 隔离区要求。
