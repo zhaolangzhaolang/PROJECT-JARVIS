@@ -45,6 +45,13 @@ class ProtocolSchemaTests(unittest.TestCase):
             "created_at": "2026-12-19T12:00:00Z",
         }
 
+    def test_all_eight_protocol_definitions_exist(self):
+        expected = {
+            "Request", "Plan", "PlanStep", "SkillManifest",
+            "SkillInvocation", "SkillResult", "ApprovalTicket", "TaskEvent",
+        }
+        self.assertEqual(set(self.schema["$defs"]) - {"Id", "Timestamp", "Privacy"}, expected)
+
     def test_valid_request(self):
         self.validator.validate(self.valid_request())
 
@@ -69,6 +76,18 @@ class ProtocolSchemaTests(unittest.TestCase):
     def test_invalid_timestamp_format_is_rejected(self):
         request = self.valid_request()
         request["created_at"] = "not-a-timestamp"
+        with self.assertRaises(ValidationError):
+            self.validator.validate(request)
+
+    def test_invalid_calendar_timestamp_is_rejected(self):
+        request = self.valid_request()
+        request["created_at"] = "2026-99-99T12:00:00Z"
+        with self.assertRaises(ValidationError):
+            self.validator.validate(request)
+
+    def test_timestamp_without_timezone_is_rejected(self):
+        request = self.valid_request()
+        request["created_at"] = "2026-12-19T12:00:00"
         with self.assertRaises(ValidationError):
             self.validator.validate(request)
 
