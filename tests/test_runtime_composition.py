@@ -91,6 +91,17 @@ class RuntimeCompositionTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeCompositionError, "RUNTIME_PROCESS_SESSION_NOT_CLOSED"):
             runtime.stop()
 
+    def test_core_stop_refuses_even_unstarted_created_session(self):
+        runtime = CoreRuntimeComposition({"database": lambda: True})
+        runtime.start(correlation_id="runtime_008")
+        coordinator = runtime.launch_coordinator
+        coordinator.advance(LaunchEvent.BEGIN)
+        coordinator.advance(LaunchEvent.INSTALLATION_VERIFIED)
+        coordinator.advance(LaunchEvent.EXECUTABLE_VERIFIED)
+        runtime.create_process_session_supervisor()
+        with self.assertRaisesRegex(RuntimeCompositionError, "RUNTIME_PROCESS_SESSION_NOT_CLOSED"):
+            runtime.stop()
+
     def test_stop_after_readiness_only_is_explicit_and_restartable(self):
         runtime = CoreRuntimeComposition({"database": lambda: True})
         runtime.start(correlation_id="runtime_006")
