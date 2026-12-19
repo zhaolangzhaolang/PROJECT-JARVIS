@@ -6,6 +6,7 @@ claims its exact outbox item. It does not launch a process or execute a skill.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import secrets
 from types import MappingProxyType
 from typing import Any, Callable, Mapping
 
@@ -65,7 +66,6 @@ class CoreDispatcher:
         approval_id: str,
         invocation: Mapping[str, Any],
         outbox_id: str,
-        claim_token: str,
         consume_audit: Mapping[str, Any],
         capability_id: str,
         capability_audit: Mapping[str, Any],
@@ -87,7 +87,7 @@ class CoreDispatcher:
             raise CoreDispatcherError("DISPATCHER_CLAIM_BINDING_MISMATCH")
         for name, value in (
             ("approval_id", approval_id), ("outbox_id", outbox_id),
-            ("claim_token", claim_token), ("capability_id", capability_id),
+            ("capability_id", capability_id),
         ):
             if not isinstance(value, str) or not value:
                 raise CoreDispatcherError("DISPATCHER_" + name.upper() + "_INVALID")
@@ -107,6 +107,7 @@ class CoreDispatcher:
             )
             if not isinstance(bundle, Mapping) or not isinstance(bundle.get("capability_token"), str):
                 raise CoreDispatcherError("DISPATCHER_CAPABILITY_NOT_ISSUED")
+            claim_token = secrets.token_urlsafe(32)
             claimed = self._repository.claim_next_outbox(
                 claim_token=claim_token,
                 now=self._clock(),
