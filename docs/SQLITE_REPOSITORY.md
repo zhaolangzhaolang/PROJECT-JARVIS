@@ -70,3 +70,9 @@
 - `consume_execution_capability` 只允许精确 invocation 的一次性兑换；兑换时重新验证 approval、snapshot 完整性及 capability/invocation 字段一致性。
 - Capability 是短期、单次、最小权限的执行凭据，不是通用系统权限；任何字段漂移都拒绝。
 - 当前签发是单独事务，尚未与审批消费/Invocation/Outbox 入队合并；尚无真实 Dispatcher，因此不得宣称已具备执行器级隔离。
+
+## 10. Atomic Approved Execution Bundle
+- 新版 `consume_approval_and_prepare_invocation` 可同时签发 Capability。调用方传入 `capability_id` 与精确 `capability_audit` 时，审批消费、Invocation、Outbox、Capability hash 记录及所有审计都在同一个 SQLite 写事务中完成。
+- Token 采用密码学随机值；仅保存 SHA-256 hash，明文只在事务提交成功后返回一次。
+- Capability 到期时间不晚于审批过期时间或 Invocation deadline。
+- 任一绑定校验、唯一约束或审计失败都会整体回滚。未传 capability_id 的调用仍保留旧返回值/行为，以支持非此执行路径的历史测试；正式审批执行路径应强制启用 Capability 参数。
