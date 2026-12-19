@@ -29,11 +29,11 @@
 ## 验证状态
 - JSON Schema 文件此前通过 JSON 语法解析；本轮尚未在运行时执行 Draft 2020-12 完整校验。
 - SQL 和 SQLite 测试脚手架尚未在 SQLite 引擎运行。
-- GitHub Actions workflow 文件已写入仓库，但查询 Actions runs 返回 0 条记录；目前没有可报告的 CI 通过/失败结果。
-- 因此，当前没有任何协议/数据库自动测试被标记为通过。
+- GitHub Actions 已实际执行；在提交 23d45c0 对应的 run 50498596633 上，13 项自动测试全部通过（5 项 SQLite 测试、8 项协议测试）。
+- 这仅证明当前覆盖的案例通过，不代表 Core 已实现或系统整体安全。
 
 ## 未完成 / 风险
-- 确认 GitHub Actions 是否已启用并实际触发；若未触发，排查仓库 Actions 设置/权限。
+- 为 Plan、PlanStep、SkillManifest、SkillInvocation、SkillResult、ApprovalTicket、TaskEvent 补充代表性正反例；目前协议测试的实例覆盖主要集中在 Request。
 - SQL 测试还需补充迁移失败回滚、摘要格式负例、审批过期、批准参数绑定和事件/审计追加约束。
 - 迁移运行器尚未实现；必须逐条执行 SQL，并在同一事务写入 migration checksum 元数据。
 - 审批原子消费、事件顺序、幂等和崩溃恢复尚未实现。
@@ -46,6 +46,6 @@
 机器可读 schema 和 SQL 草案不等于已通过验证，更不等于已实现功能。静态审查不等于运行测试。未在用户 Windows 设备执行的测试不得标记为通过。未看到 CI 运行记录前，不得声称 CI 已执行。
 
 ## 2026-12-19 本轮补充
-- 修复 tests/test_protocol_schema.py 的测试逻辑，增加五项协议契约测试。
-- 新增 GitHub Actions 自动测试 workflow。
-- 查询 GitHub Actions runs 暂无记录，等待确认触发与权限状态。
+- GitHub Actions 已正常触发。
+- 在最新提交 23d45c0 上，13 项自动测试全部通过：数据库 5 项、协议 8 项。
+- 修复迁移注释处理和严格时间戳校验问题；CI 日志确认全部测试成功。
