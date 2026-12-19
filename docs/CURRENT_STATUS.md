@@ -391,3 +391,9 @@
 - CI run `50523306227` completed with all five jobs successful: Linux isolated tests, Linux sdist/wheel rebuild and installed runtime smoke, Windows-native full suite, Windows sdist/wheel rebuild and installed runtime smoke, and MSIX manifest structural gate.
 - The process-monitor fake-adapter contract tests are included in the passing Linux and Windows suites. This validates the abstraction and its tested ownership/error semantics, not a real child-process integration or a production launcher.
 - The MSIX job remains structural validation plus MakeAppx availability; no package build, signature, installation, or user-device changes occurred.
+
+
+## Win32 adapter binding tests (CI pending)
+- Added an injectable Kernel32 function-table seam to `_WindowsProcessApi`; production construction still loads `Kernel32.dll` only on Windows.
+- Added fake-kernel tests for ctypes signatures, HANDLE/timeout marshaling, exit-code output pointer handling, and `CloseHandle` dispatch. These tests exercise the adapter binding contract without loading Kernel32 or creating a process.
+- Code/test commits: `c07d1beed40d0217c85f77b26e8a7ea8ae6589b1`, `8361c235e9255105c36804c9895646e575335abb`. CI run `50523548481` is queued; validation is pending.
