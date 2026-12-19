@@ -370,3 +370,11 @@
 - A new CI job builds a wheel and verifies that every migration inside it is byte-identical to the canonical source-tree SQL.
 - First inspect the latest Linux, Windows-native and wheel-build CI results. Fix any packaging or resource API failures before proceeding.
 - If green, next validate an installed wheel in an isolated environment and inspect dependency/metadata behavior. Do not yet build/install MSIX, create Windows services/startup tasks, activate IPC, or enable skill/model execution.
+
+
+## Next: validate installed wheel on Windows
+
+- Linux CI run 50522019855 proves the wheel installs into an isolated target outside the checkout, includes all nine migrations and both canonical JSON schemas byte-for-byte, imports runtime/schema consumers, explicitly initializes a database, and passes read-only health validation.
+- Next add the same installed-wheel smoke test on a clean Windows CI runner. This checks the pure-Python wheel, resource lookup, dependency installation and SQLite initialization under Windows path semantics without touching the user's computer.
+- After Windows passes, validate source-distribution (sdist) contents and reproducible wheel construction from the sdist before considering MSIX executable packaging.
+- Do not yet install MSIX, register startup tasks/services, activate IPC, or enable skill/model execution.
