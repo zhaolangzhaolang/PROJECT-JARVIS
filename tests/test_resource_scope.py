@@ -63,8 +63,17 @@ class ResourceScopeTests(unittest.TestCase):
     def test_url_normalizes_host_default_port_and_query_order(self):
         self.assertEqual(
             canonicalize_url("HTTPS://Example.COM:443/a/../b?z=2&a=1"),
-            "https://example.com/b?a=1&z=2",
+            "https://example.com/b?query_sha256=" + __import__("hashlib").sha256(b"a=1&z=2").hexdigest(),
         )
+
+    def test_url_encoded_parent_traversal_is_rejected(self):
+        with self.assertRaisesRegex(CoreValidationError, "RESOURCE_IDENTITY_INVALID"):
+            canonicalize_url("https://example.com/a/%2e%2e/private")
+
+    def test_url_query_values_are_not_persisted_in_identity(self):
+        identity=canonicalize_url("https://example.com/path?access_token=very-secret")
+        self.assertNotIn("very-secret", identity)
+        self.assertIn("query_sha256=", identity)
 
     def test_url_credentials_and_fragments_are_rejected(self):
         for value in ("https://user:pass@example.com/a", "https://example.com/a#fragment"):
