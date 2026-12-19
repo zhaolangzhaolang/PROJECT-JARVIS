@@ -66,7 +66,7 @@ class TaskSchedulerTests(unittest.TestCase):
         claim = scheduler.claim_next()
         from jarvis_core.task_scheduler import ScheduledTaskLease
         forged = ScheduledTaskLease(
-            claim.task_id, claim.claim_token, claim.priority, claim.resource_lease
+            claim.task_id, claim.claim_token, claim.priority, claim.task_version, claim.resource_lease
         )
         with self.assertRaisesRegex(TaskSchedulerError, "TASK_SCHEDULER_CLAIM_MISMATCH"):
             scheduler.acknowledge_stopped(task_id="task", claim=forged, stopped=True)
@@ -77,6 +77,13 @@ class TaskSchedulerTests(unittest.TestCase):
             scheduler.submit(TaskScheduleRequest("bad-priority", True, 1))
         with self.assertRaisesRegex(TaskSchedulerError, "TASK_SCHEDULE_MEMORY_INVALID"):
             scheduler.submit(TaskScheduleRequest("bad-memory", 1, True))
+
+    def test_pending_priority_refresh_keeps_durable_version(self):
+        scheduler = TaskScheduler(ResourceGovernor(max_workers=1, max_memory_mb=1024))
+        scheduler.submit(TaskScheduleRequest("task", 10, 20, task_version=2))
+        scheduler.update_pending_priority(task_id="task", priority=90, task_version=3)
+        self.assertEqual(scheduler.snapshot.pending[0].priority, 90)
+        self.assertEqual(scheduler.snapshot.pending[0].task_version, 3)
 
     def test_queue_limit(self):
         scheduler = TaskScheduler(ResourceGovernor(max_workers=1, max_memory_mb=1024), max_pending=1)
