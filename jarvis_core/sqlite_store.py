@@ -1595,9 +1595,13 @@ class SQLiteTaskRepository:
                             payload["nonce_b64"], validate=True
                         )).hexdigest() != row["nonce_sha256"]):
                     raise ValueError("challenge binding mismatch")
+                issued = datetime.fromisoformat(row["issued_at"].replace("Z", "+00:00"))
                 expiry = datetime.fromisoformat(row["expires_at"].replace("Z", "+00:00"))
-                if expiry.tzinfo is None or expiry.utcoffset() is None:
-                    raise ValueError("challenge expiry timezone missing")
+                if (issued.tzinfo is None or issued.utcoffset() is None
+                        or expiry.tzinfo is None or expiry.utcoffset() is None):
+                    raise ValueError("challenge timestamps must be timezone-aware")
+                if now_utc < issued.astimezone(timezone.utc):
+                    raise ValueError("challenge is not yet valid")
                 if now_utc >= expiry.astimezone(timezone.utc):
                     outcome = "expired"
                 elif row["owner_status"] == "active":
