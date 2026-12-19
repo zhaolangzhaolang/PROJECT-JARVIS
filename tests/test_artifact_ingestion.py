@@ -240,7 +240,7 @@ class ArtifactIngestionTests(unittest.TestCase):
         )
         principal=AuthenticatedPrincipal(
             owner_id="owner",session_id="in_memory_session",
-            authenticated_at=NOW,expires_at="2026-12-20T13:00:00Z",
+            authenticated_at=NOW,expires_at="2026-12-20T13:00:00Z", _seal=_PRINCIPAL_SEAL,
         )
         evidence=self.conn.execute(
             "SELECT skill_id,skill_version,manifest_digest,artifact_digest,evidence_digest "
@@ -271,7 +271,7 @@ class ArtifactIngestionTests(unittest.TestCase):
         self.ingest()
         principal=AuthenticatedPrincipal(
             owner_id="owner",session_id="in_memory_session",
-            authenticated_at=NOW,expires_at="2026-12-20T13:00:00Z",
+            authenticated_at=NOW,expires_at="2026-12-20T13:00:00Z", _seal=_PRINCIPAL_SEAL,
         )
         audit=self.audit("skill.owner_review","not-the-bound-target","audit_forged_actor")
         audit["actor_type"]="user"
