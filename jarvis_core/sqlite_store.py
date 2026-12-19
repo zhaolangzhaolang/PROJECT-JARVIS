@@ -905,6 +905,7 @@ class SQLiteTaskRepository:
                 or not isinstance(verification_status, str)
                  or not isinstance(verification_status, str)
                 or not isinstance(verification_status, str)
+                or not isinstance(verification_status, str)
                 or verification_status not in {"verified", "rejected", "unknown"}
                 or not isinstance(verifier_ref, str) or not verifier_ref
                 or not isinstance(now, str) or not now):
