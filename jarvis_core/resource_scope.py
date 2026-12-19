@@ -92,7 +92,7 @@ def canonicalize_url(value: str) -> str:
         host = parsed.hostname.encode("idna").decode("ascii").lower()
         if ":" in host and not host.startswith("["):
             host = "[" + host + "]"
-        if port and not ((scheme == "http" and port == 80) or (scheme == "https" and port == 443)):
+        if port is not None and not ((scheme == "http" and port == 80) or (scheme == "https" and port == 443)):
             host += f":{port}"
 
         decoded_path = unquote(parsed.path or "/")
