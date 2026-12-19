@@ -1,5 +1,6 @@
 """Windows-only integration tests for the experimental NtCreateFile relative probe."""
 import os
+import subprocess
 import tempfile
 import threading
 import unittest
@@ -220,6 +221,24 @@ class NtCreateFileRelativeProbeTests(unittest.TestCase):
                 worker.join(timeout=5)
                 self.assertFalse(worker.is_alive())
                 self.assertEqual(attacker_successes, [])
+
+
+    @unittest.skipUnless(os.name == "nt", "Windows-only NTFS junction test")
+    def test_rejects_directory_junction_component(self):
+        if not probe_ntcreatefile_relative():
+            self.skipTest("CreateFile3 prerequisite unavailable")
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            outside = root / "outside"
+            outside.mkdir()
+            junction = root / "junction"
+            result = subprocess.run(["cmd.exe", "/c", "mklink", "/J", str(junction), str(outside)], capture_output=True, text=True)
+            if result.returncode != 0:
+                self.skipTest(f"Junction creation unavailable: {result.stderr or result.stdout}")
+            with open_existing_no_redirect(str(root), directory=True) as root_handle:
+                with self.assertRaises(NtStatusError) as raised:
+                    open_directory_component_no_reparse(root_handle, "junction")
+                self.assertEqual(raised.exception.ntstatus, STATUS_REPARSE_POINT_ENCOUNTERED)
 
 if __name__ == "__main__":
     unittest.main()
