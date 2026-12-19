@@ -106,3 +106,12 @@ This is diagnostic/operational telemetry only. It does not create logging handle
 `jarvis_core.supervisor.CoreSupervisor` composes a fixed mapping of explicitly injected, trusted in-process readiness checks with `CoreLifecycle`. It validates check names and correlation metadata before changing lifecycle state, runs each check once, treats any non-`True` result or exception as a failed check, and continues collecting the remaining check outcomes. Exception text and tracebacks are never copied into operational events. All required checks must pass before the state becomes `ready`; otherwise it remains `degraded`. Explicit `stop()` performs only the in-memory lifecycle transition.
 
 The supervisor does not discover or execute plugins, skills, models, subprocesses, network calls, IPC, desktop processes, or background workers. Check callables are trusted code supplied by the Core composition root; never accept them from models, skills, plugins, or remote input. Returned event records are data only and have no configured sink. This is orchestration groundwork, not yet the production startup/shutdown manager.
+
+
+## 12. Readiness adapters (implemented; explicit inputs and read-only)
+
+`jarvis_core.readiness` provides Core-owned adapters for two narrow readiness domains. `database_readiness_check(path)` binds to one caller-supplied path and delegates only to the runtime's read-only `check_database`; it never selects a default path, initializes a database, or writes to it. Missing or unhealthy databases return `False`.
+
+`policy_readiness_check(policy)` validates a detached JSON snapshot against a closed set of supported local Core policy settings. Unknown fields, invalid types, malformed/duplicate operation identifiers, allow/block conflicts, and non-JSON values are rejected. The adapter does not read configuration from disk, fetch remote policy, or execute policy actions. It only confirms the integrity of the explicitly supplied snapshot.
+
+These adapters are intended to be supplied by trusted Core composition code to `CoreSupervisor`; do not expose arbitrary callback injection to plugins, skills, models, or remote callers. No diagnostic command or automatic startup wiring is added in this phase.
