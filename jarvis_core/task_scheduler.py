@@ -167,7 +167,7 @@ class TaskScheduler:
             entry = self._entries.get(task_id)
             return bool(
                 entry is not None
-                and entry.state is ScheduledTaskState.ACTIVE
+                and entry.state in {ScheduledTaskState.CLAIMED, ScheduledTaskState.CANCEL_REQUESTED}
                 and entry.claim is claim
             )
 
