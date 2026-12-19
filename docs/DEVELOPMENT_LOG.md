@@ -189,3 +189,12 @@
 - 快照内容使用规范化 JSON + SHA-256；提供快照完整性验证与全字段审批绑定验证。
 - 新增 `tests/test_action_snapshot.py`，覆盖确定性、拒绝决策、快照篡改、审批绑定字段变更/缺失/额外字段及时间戳验证。
 - 当前仅为纯函数层；尚未持久化，尚未与 Approval、Invocation、Outbox 同事务绑定；不可派发真实技能。
+
+
+## 2026-12-19 — Action Snapshot SQLite 持久化与审批绑定
+- 新增 `database/004_action_snapshots.sql`：持久化不可变 Action Snapshot；approvals 增加 snapshot_id 与 snapshot_digest。
+- 新增 `persist_action_snapshot`：验证快照摘要与 task/step/session 归属，Snapshot 与 Audit 同事务写入。
+- 新增 `create_bound_approval`：只允许从已持久化快照创建 pending approval，自动绑定 snapshot digest、目标、参数和数据范围摘要；与 Audit 同事务提交。
+- 扩展 `consume_approval`：消费绑定快照的审批时核验快照记录及摘要；旧版无快照票据兼容。
+- 新增 SQLite 测试覆盖成功路径、审计失败回滚、session ownership mismatch。
+- 尚未把审批消费与 Invocation/Outbox 创建合并为单一事务；尚未接入实时 Registry/Session Grant 重验或 Capability Token。
