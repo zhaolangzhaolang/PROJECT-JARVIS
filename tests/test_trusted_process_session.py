@@ -29,11 +29,31 @@ class TrustedProcessSessionTests(unittest.TestCase):
         self.assertFalse(result.pipe_connected)
         self.assertFalse(result.process_handle_owned)
 
+    def test_creation_retains_launcher_handle_until_monitor_transfer(self):
+        session = TrustedProcessSession()
+        created = session.record_process_created(42)
+        self.assertTrue(created.process_handle_owned)
+        self.assertFalse(created.monitor_owns_process_handle)
+        retained = session.record_process_handle_retained()
+        self.assertTrue(retained.process_handle_owned)
+        self.assertTrue(retained.monitor_owns_process_handle)
+
+    def test_handle_transfer_failure_can_be_cleaned_up_by_creator(self):
+        session = TrustedProcessSession()
+        session.record_process_created(42)
+        session.begin_stop()
+        session.record_process_handle_released()
+        closed = session.complete_stop()
+        self.assertFalse(closed.process_handle_owned)
+        self.assertFalse(closed.monitor_owns_process_handle)
+
     def test_pipe_cannot_bind_before_handle_retained(self):
         session = TrustedProcessSession()
         session.record_process_created(42)
         with self.assertRaisesRegex(ProcessSessionError, "PROCESS_SESSION_PIPE_IDENTITY_MISMATCH"):
             session.record_pipe_bound(42)
+        self.assertTrue(session.snapshot.process_handle_owned)
+        self.assertFalse(session.snapshot.monitor_owns_process_handle)
         self.assertFalse(session.snapshot.pipe_owned)
 
     def test_mismatched_pid_is_rejected_without_resource_claim(self):
