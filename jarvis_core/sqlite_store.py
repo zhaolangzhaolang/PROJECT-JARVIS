@@ -813,6 +813,60 @@ class SQLiteTaskRepository:
                 self.conn.rollback()
             raise
 
+    def list_execution_reconciliation(
+        self, *, limit: int = 256, invocation_id: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Return a read-only, digest-checked snapshot of invocation/outbox/receipt state."""
+        if type(limit) is not int or not 1 <= limit <= 4096:
+            raise StorageError("RECONCILIATION_LIMIT_INVALID", "limit must be between 1 and 4096.")
+        if invocation_id is not None and (not isinstance(invocation_id, str) or not invocation_id):
+            raise StorageError("RECONCILIATION_INVOCATION_INVALID", "invocation_id must be non-empty.")
+        rows = self.conn.execute(
+            """SELECT i.invocation_id, i.task_id, i.step_id, i.skill_id,
+                      i.skill_version, i.status AS invocation_status, i.deadline,
+                      i.created_at AS invocation_created_at, i.updated_at AS invocation_updated_at,
+                      o.outbox_id, o.status AS outbox_status, o.attempts,
+                      o.created_at AS outbox_created_at, o.claimed_at, o.delivered_at,
+                      a.receipt_id AS ack_receipt_id, a.request_digest AS ack_request_digest,
+                      a.payload_digest AS ack_payload_digest, a.payload_json AS ack_payload_json,
+                      a.verification_status AS ack_verification_status, a.received_at AS ack_received_at,
+                      r.receipt_id AS result_receipt_id, r.request_digest AS result_request_digest,
+                      r.payload_digest AS result_payload_digest, r.payload_json AS result_payload_json,
+                      r.verification_status AS result_verification_status, r.received_at AS result_received_at
+               FROM skill_invocations i
+               JOIN execution_outbox o ON o.invocation_id=i.invocation_id
+               LEFT JOIN execution_receipts a
+                 ON a.invocation_id=i.invocation_id AND a.receipt_kind='ack'
+               LEFT JOIN execution_receipts r
+                 ON r.invocation_id=i.invocation_id AND r.receipt_kind='result'
+               WHERE (? IS NULL OR i.invocation_id=?)
+               ORDER BY i.created_at, i.invocation_id LIMIT ?""",
+            (invocation_id, invocation_id, limit),
+        ).fetchall()
+        snapshots: list[dict[str, Any]] = []
+        for row in rows:
+            item = dict(row)
+            for prefix in ("ack", "result"):
+                payload_json = item.pop(prefix + "_payload_json")
+                payload_digest = item.get(prefix + "_payload_digest")
+                if payload_json is None:
+                    item[prefix + "_payload"] = None
+                    continue
+                try:
+                    payload = json.loads(payload_json)
+                    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"),
+                                           ensure_ascii=False, allow_nan=False)
+                    actual = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+                except (TypeError, ValueError) as exc:
+                    raise StorageError("WORKER_RECEIPT_CORRUPT",
+                                       "Stored receipt payload is not valid canonical JSON.") from exc
+                if actual != payload_digest:
+                    raise StorageError("WORKER_RECEIPT_DIGEST_MISMATCH",
+                                       "Stored receipt payload digest does not match.")
+                item[prefix + "_payload"] = payload
+            snapshots.append(item)
+        return snapshots
+
     def get_execution_receipt(self, *, receipt_id: str) -> dict[str, Any]:
         """Read one receipt and verify its stored canonical payload digest."""
         if not isinstance(receipt_id, str) or not receipt_id:
@@ -889,6 +943,62 @@ class SQLiteTaskRepository:
                 "result": verification_status, "error_code": None,
                 "timestamp": now, "correlation_id": correlation_id,
             })
+            self.conn.commit()
+        except Exception:
+            if self.conn.in_transaction:
+                self.conn.rollback()
+            raise
+
+    def set_execution_receipts_verification(
+        self, *, receipt_ids: Iterable[str], verification_status: str,
+        verifier_ref: str, now: str,
+    ) -> None:
+        """Atomically decide a related receipt set and append all mandatory audits."""
+        ids = tuple(receipt_ids)
+        if (not ids or len(set(ids)) != len(ids)
+                or any(not isinstance(value, str) or not value for value in ids)
+                or verification_status not in {"verified", "rejected", "unknown"}
+                or not isinstance(verifier_ref, str) or not verifier_ref):
+            raise StorageError("WORKER_RECEIPT_VERIFICATION_INVALID",
+                               "Unique receipt IDs, terminal status and verifier identity are required.")
+        self.conn.execute("BEGIN IMMEDIATE")
+        try:
+            records = []
+            for receipt_id in ids:
+                row = self.conn.execute(
+                    """SELECT r.verification_status, i.task_id, i.step_id, i.request_json
+                       FROM execution_receipts r
+                       JOIN skill_invocations i ON i.invocation_id=r.invocation_id
+                       WHERE r.receipt_id=?""", (receipt_id,)
+                ).fetchone()
+                if row is None:
+                    raise StorageError("WORKER_RECEIPT_NOT_FOUND", "Execution receipt does not exist.")
+                if row["verification_status"] != "received":
+                    raise StorageError("WORKER_RECEIPT_STATE_CONFLICT",
+                                       "Every receipt must still be in received state.")
+                try:
+                    correlation_id = json.loads(row["request_json"]).get("correlation_id")
+                except (TypeError, ValueError):
+                    correlation_id = None
+                records.append((receipt_id, dict(row), correlation_id))
+            for receipt_id, row, correlation_id in records:
+                changed = self.conn.execute(
+                    """UPDATE execution_receipts SET verification_status=?
+                       WHERE receipt_id=? AND verification_status='received'""",
+                    (verification_status, receipt_id),
+                )
+                if changed.rowcount != 1:
+                    raise StorageError("WORKER_RECEIPT_STATE_CONFLICT",
+                                       "Receipt verification state changed concurrently.")
+                self._insert_audit({
+                    "audit_id": str(uuid.uuid4()), "task_id": row["task_id"],
+                    "step_id": row["step_id"], "actor_type": "core",
+                    "actor_id": verifier_ref, "action": "worker.receipt.verification",
+                    "target_ref": f"receipt:{receipt_id}",
+                    "policy_decision": "not_applicable", "approval_ref": None,
+                    "result": verification_status, "error_code": None,
+                    "timestamp": now, "correlation_id": correlation_id,
+                })
             self.conn.commit()
         except Exception:
             if self.conn.in_transaction:
