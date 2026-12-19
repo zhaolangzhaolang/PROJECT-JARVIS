@@ -64,11 +64,11 @@ Microsoft 文档：
 
 重要文档差异：
 - Microsoft 的 OBJECT_ATTRIBUTES 文档定义 OBJ_DONT_REPARSE (0x1000)：路径解析遇到任何 reparse point 时失败，并返回 STATUS_REPARSE_POINT_ENCOUNTERED。
-- Microsoft 的用户态 NtCreateFile 页面没有明确列出 OBJ_DONT_REPARSE 为 Attributes 的允许值（页面仅列出 0 或 OBJ_CASE_INSENSITIVE）；因此存在文档契约不一致，不能直接把它当作跨版本稳定保证。
-- Microsoft Q&A 的后续技术验证报告称，在 Windows 11 build 26200 + 本地 NTFS 上，用户态 NtCreateFile 配合 RootDirectory 相对路径和 OBJ_DONT_REPARSE，可对最终与中间 junction 返回 STATUS_REPARSE_POINT_ENCOUNTERED。该结果是特定 build/filesystem 的实测证据，不是跨 Windows 版本、文件系统、过滤驱动或自定义 reparse tag 的正式兼容承诺。
+- Microsoft Windows SDK 10.0.26100.0 的用户态 `winternl.h` 将 `OBJ_DONT_REPARSE` 列在 `OBJ_VALID_ATTRIBUTES` 中；但用户态 NtCreateFile 页面仍只在参数说明中列出 0 或 `OBJ_CASE_INSENSITIVE`，文档描述并未完全对齐。Microsoft Q&A 的技术答复/实测报告确认该组合在 Windows 11 build 26200 + 本地 NTFS 的用户态 `NtCreateFile` 中有效，包括 `RootDirectory` 相对路径及最终/中间 junction；这是特定配置兼容证据，不是跨版本/文件系统保证。
+- 
 - FILE_OPEN_REPARSE_POINT 与 OBJ_DONT_REPARSE 不同：前者是打开最终 reparse 对象本身，不是“遇到任何 reparse 就拒绝”的替代品。
 
-因此该方案目前只列为候选，不实现为已可信能力。必须在 Windows CI 中按 build/filesystem 记录测试结果，并审查 RootDirectory 的访问权、句柄共享模式、祖先重命名竞态、最终文件硬链接、文件系统过滤驱动行为。若官方支持边界无法满足项目安全要求，则真实文件技能继续关闭。
+仓库新增 `jarvis_core/windows_nt_relative_probe.py`，只实现实验性“相对父目录句柄打开一个目录组件”探针；新增 Windows CI 测试普通子目录成功、最终 symlink/junction 组件拒绝。探针不检查返回句柄的 file ID / volume / reparse tag，不实现最终文件读取、根目录授权校验、竞态防护或完整执行器，不能用于技能。必须在 Windows CI 中按 build/filesystem 记录结果，并继续审查 RootDirectory 的访问权、句柄共享模式、祖先重命名竞态、最终文件硬链接、文件系统过滤驱动行为。真实文件技能继续关闭。
 
 ## 6. 目标打开流程
 
