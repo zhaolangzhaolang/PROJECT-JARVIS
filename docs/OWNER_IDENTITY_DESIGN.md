@@ -127,3 +127,11 @@ Implement the repository-level challenge issue/redeem transaction and mandatory 
 - Added cross-platform adapter contract tests and real Windows-runner write/read/delete integration coverage.
 - CI Run `50515058601`: Linux and Windows jobs succeeded; 251 tests on each platform.
 - The adapter is not yet connected to first-run enrollment or application startup. No enrollment UI, recovery or key rotation exists.
+
+## 14. First-owner enrollment coordinator
+
+- Added atomic repository registration of the first public owner key plus mandatory audit. Any prior identity row, including revoked, closes enrollment permanently.
+- Added Core-internal enrollment coordinator: generate Ed25519 key, store in KeyVault, read back and re-derive public key, request local fingerprint confirmation, then register public identity.
+- Failure before DB commit triggers compensating vault deletion; cleanup failure is surfaced explicitly.
+- CI Run `50515382163`: Linux and Windows jobs succeeded; 258 tests on each platform.
+- No trusted desktop gate, named-pipe IPC, UI or startup integration exists. This is not yet an operational first-run setup flow.
