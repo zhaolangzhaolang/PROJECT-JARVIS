@@ -22,6 +22,8 @@ from jarvis_core.module_lifecycle import (
 from jarvis_core.module_health import ModuleHealthMonitor
 from jarvis_core.resource_governor import ResourceGovernor
 from jarvis_core.task_scheduler import TaskScheduler
+from jarvis_core.sqlite_store import SQLiteTaskRepository
+from jarvis_core.task_coordinator import TaskCoordinator
 from jarvis_core.readiness import (
     ReadinessCheck, database_readiness_check, load_policy_configuration,
     policy_readiness_check,
@@ -69,6 +71,7 @@ class CoreRuntimeComposition:
         self._module_lifecycle: ModuleLifecycleManager | None = None
         self._resource_governor: ResourceGovernor | None = None
         self._task_scheduler: TaskScheduler | None = None
+        self._task_coordinator: TaskCoordinator | None = None
 
     @classmethod
     def from_configuration(cls, configuration: CoreConfiguration) -> "CoreRuntimeComposition":
@@ -184,6 +187,24 @@ class CoreRuntimeComposition:
             if self._task_scheduler is None:
                 self._task_scheduler = TaskScheduler(self.resource_governor)
             return self._task_scheduler
+
+    def create_task_coordinator(
+        self, repository: SQLiteTaskRepository
+    ) -> TaskCoordinator:
+        """Bind one durable task coordinator to the Core-owned scheduler."""
+        with self._lock:
+            if self._readiness.snapshot.state is not CoreState.READY:
+                raise RuntimeCompositionError("RUNTIME_CORE_NOT_READY")
+            if self._task_coordinator is not None:
+                raise RuntimeCompositionError("RUNTIME_TASK_COORDINATOR_ALREADY_CREATED")
+            if not isinstance(repository, SQLiteTaskRepository):
+                raise RuntimeCompositionError("RUNTIME_TASK_REPOSITORY_INVALID")
+            try:
+                coordinator = TaskCoordinator(repository, self.task_scheduler)
+            except Exception as exc:
+                raise RuntimeCompositionError("RUNTIME_TASK_COORDINATOR_INVALID") from exc
+            self._task_coordinator = coordinator
+            return coordinator
 
     @property
     def launch_coordinator(self) -> TrustedLaunchCoordinator:
