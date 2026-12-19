@@ -291,7 +291,11 @@ class WindowsNamedPipeServer:
 
     def read_message(self) -> bytes:
         self._require_connected()
-        return self._api.read_message(self._handle, _MAX_MESSAGE_BYTES)
+        try:
+            return self._api.read_message(self._handle, _MAX_MESSAGE_BYTES)
+        except Exception:
+            self._disconnect_after_error()
+            raise
 
     def write_message(self, payload: bytes) -> None:
         self._require_connected()
@@ -300,7 +304,18 @@ class WindowsNamedPipeServer:
                 "OWNER_IPC_MESSAGE_INVALID",
                 "Pipe messages must be non-empty bytes no larger than 64 KiB.",
             )
-        self._api.write_message(self._handle, payload)
+        try:
+            self._api.write_message(self._handle, payload)
+        except Exception:
+            self._disconnect_after_error()
+            raise
+
+    def _disconnect_after_error(self) -> None:
+        if self._connected:
+            try:
+                self._api.disconnect(self._handle)
+            finally:
+                self._connected = False
 
     def _require_connected(self) -> None:
         if not self._connected:
