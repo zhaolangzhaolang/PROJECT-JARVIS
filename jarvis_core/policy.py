@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Mapping, Sequence
 
+from jarvis_core.resource_scope import canonicalize_resource_ref, resource_is_within_scope
 from jarvis_core.validation import (
     CoreValidationError, _parse_timestamp, validate_approval, validate_object,
 )
@@ -46,17 +47,26 @@ def _permission_granted(
     required: Mapping[str, str],
     granted: Sequence[Mapping[str, str]],
     *,
+    target_ref: str,
     allow_wildcard: bool,
 ) -> bool:
-    for item in granted:
-        if item.get("type") != required["type"]:
-            continue
-        scope = item.get("scope")
-        if scope == required["scope"]:
-            return True
-        if allow_wildcard and scope == "*":
-            return True
-    return False
+    permission_type = required["type"]
+    try:
+        if not resource_is_within_scope(permission_type, target_ref, required["scope"]):
+            return False
+        for item in granted:
+            if item.get("type") != permission_type:
+                continue
+            scope = item.get("scope")
+            if allow_wildcard and scope == "*":
+                return True
+            if isinstance(scope, str) and resource_is_within_scope(
+                permission_type, required["scope"], scope
+            ):
+                return True
+        return False
+    except CoreValidationError:
+        return False
 
 
 def evaluate_action(
@@ -111,7 +121,7 @@ def evaluate_action(
         )
     for required in required_permissions:
         if not _permission_granted(
-            required, granted_permissions,
+            required, granted_permissions, target_ref=target_ref,
             allow_wildcard=bool(policy.get("allow_wildcard_scopes", False)),
         ):
             return PolicyDecision(
@@ -153,6 +163,18 @@ def evaluate_action(
     if manifest["publisher"]["kind"] == "third_party":
         reasons.append("third_party_publisher")
 
+    target_permission_types = [p["type"] for p in required_permissions
+                               if p["type"].startswith(("filesystem.", "network."))]
+    canonical_target = target_ref
+    if target_permission_types:
+        canonical_forms = {
+            canonicalize_resource_ref(permission_type, target_ref)
+            for permission_type in target_permission_types
+        }
+        if len(canonical_forms) != 1:
+            raise CoreValidationError("POLICY_TARGET_AMBIGUOUS",
+                                      "Conflicting canonical target identities.")
+        canonical_target = next(iter(canonical_forms))
     parameters_digest = sha256_digest(parameters)
     data_scope_digest = sha256_digest({
         "permissions": declared_scope,
@@ -161,11 +183,11 @@ def evaluate_action(
         "external_services": sorted(data_handling.get("external_services", [])),
         "privacy": privacy,
     })
-    target_digest = sha256_digest({"target_ref": target_ref})
+    target_digest = sha256_digest({"target_ref": canonical_target})
     action = {
         "skill_id": manifest["skill_id"],
         "operation": operation,
-        "target_ref": target_ref,
+        "target_ref": canonical_target,
         "parameters_digest": parameters_digest,
         "data_scope_digest": data_scope_digest,
     }
