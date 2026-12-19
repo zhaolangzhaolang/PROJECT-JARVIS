@@ -24,6 +24,7 @@ from jarvis_core.resource_governor import ResourceGovernor
 from jarvis_core.task_scheduler import TaskScheduler
 from jarvis_core.sqlite_store import SQLiteTaskRepository
 from jarvis_core.task_coordinator import TaskCoordinator
+from jarvis_core.dispatcher import CoreDispatcher
 from jarvis_core.readiness import (
     ReadinessCheck, database_readiness_check, load_policy_configuration,
     policy_readiness_check,
@@ -72,6 +73,8 @@ class CoreRuntimeComposition:
         self._resource_governor: ResourceGovernor | None = None
         self._task_scheduler: TaskScheduler | None = None
         self._task_coordinator: TaskCoordinator | None = None
+        self._task_repository: SQLiteTaskRepository | None = None
+        self._dispatcher: CoreDispatcher | None = None
 
     @classmethod
     def from_configuration(cls, configuration: CoreConfiguration) -> "CoreRuntimeComposition":
@@ -204,7 +207,24 @@ class CoreRuntimeComposition:
             except Exception as exc:
                 raise RuntimeCompositionError("RUNTIME_TASK_COORDINATOR_INVALID") from exc
             self._task_coordinator = coordinator
+            self._task_repository = repository
             return coordinator
+
+    def create_dispatcher(self, repository: SQLiteTaskRepository) -> CoreDispatcher:
+        """Create the single dispatcher only after its Core coordinator exists."""
+        with self._lock:
+            if self._readiness.snapshot.state is not CoreState.READY:
+                raise RuntimeCompositionError("RUNTIME_CORE_NOT_READY")
+            if self._task_coordinator is None or repository is not self._task_repository:
+                raise RuntimeCompositionError("RUNTIME_TASK_COORDINATOR_REQUIRED")
+            if self._dispatcher is not None:
+                raise RuntimeCompositionError("RUNTIME_DISPATCHER_ALREADY_CREATED")
+            try:
+                dispatcher = CoreDispatcher(repository)
+            except Exception as exc:
+                raise RuntimeCompositionError("RUNTIME_DISPATCHER_INVALID") from exc
+            self._dispatcher = dispatcher
+            return dispatcher
 
     @property
     def launch_coordinator(self) -> TrustedLaunchCoordinator:
