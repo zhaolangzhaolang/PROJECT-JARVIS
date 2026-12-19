@@ -21,6 +21,7 @@ SNAPSHOTS = (ROOT / "database" / "004_action_snapshots.sql").read_text(encoding=
 CAPABILITIES = (ROOT / "database" / "005_execution_capabilities.sql").read_text(encoding="utf-8")
 PROVENANCE = (ROOT / "database" / "006_skill_provenance.sql").read_text(encoding="utf-8")
 REVOCATION = (ROOT / "database" / "007_trust_root_revocation.sql").read_text(encoding="utf-8")
+OWNER_REVIEWS = (ROOT / "database" / "008_skill_owner_reviews.sql").read_text(encoding="utf-8")
 NOW = "2026-12-19T12:00:00Z"
 
 
@@ -38,6 +39,7 @@ class SQLiteStoreTests(unittest.TestCase):
             Migration(5, "005_execution_capabilities.sql", CAPABILITIES),
             Migration(6, "006_skill_provenance.sql", PROVENANCE),
             Migration(7, "007_trust_root_revocation.sql", REVOCATION),
+            Migration(8, "008_skill_owner_reviews.sql", OWNER_REVIEWS),
         ])
         self.seed()
         self.repo = SQLiteTaskRepository(self.conn)
@@ -155,7 +157,7 @@ class SQLiteStoreTests(unittest.TestCase):
 
     def test_migration_applies_and_is_idempotent(self):
         apply_migrations(self.conn, [Migration(1,"001_initial_schema.sql",INITIAL)])
-        self.assertEqual(self.conn.execute("SELECT count(*) FROM schema_migrations").fetchone()[0],7)
+        self.assertEqual(self.conn.execute("SELECT count(*) FROM schema_migrations").fetchone()[0],8)
 
     def test_provenance_schema_adds_trust_roots_and_registry_binding(self):
         columns = {row["name"] for row in self.conn.execute("PRAGMA table_info(skill_registry)")}
@@ -201,7 +203,7 @@ class SQLiteStoreTests(unittest.TestCase):
 
     def test_migration_versions_must_be_contiguous(self):
         with self.assertRaisesRegex(StorageError, "MIGRATION_HISTORY_GAP"):
-            apply_migrations(self.conn, [Migration(9, "009_gap.sql",
+            apply_migrations(self.conn, [Migration(10, "010_gap.sql",
                 "CREATE TABLE skipped_version(id INTEGER);")])
         self.assertIsNone(self.conn.execute(
             "SELECT name FROM sqlite_master WHERE name='skipped_version'").fetchone())
