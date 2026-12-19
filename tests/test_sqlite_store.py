@@ -154,7 +154,7 @@ class SQLiteStoreTests(unittest.TestCase):
 
     def test_migration_versions_must_be_contiguous(self):
         with self.assertRaisesRegex(StorageError, "MIGRATION_HISTORY_GAP"):
-            apply_migrations(self.conn, [Migration(5, "005_gap.sql",
+            apply_migrations(self.conn, [Migration(6, "006_gap.sql",
                 "CREATE TABLE skipped_version(id INTEGER);")])
         self.assertIsNone(self.conn.execute(
             "SELECT name FROM sqlite_master WHERE name='skipped_version'").fetchone())
