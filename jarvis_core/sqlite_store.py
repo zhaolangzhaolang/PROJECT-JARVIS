@@ -961,6 +961,7 @@ class SQLiteTaskRepository:
         ids = tuple(receipt_ids)
         if (not ids or len(ids) > 2 or len(set(ids)) != len(ids)
                 or any(not isinstance(value, str) or not value for value in ids)
+                or not isinstance(verification_status, str)
                 or verification_status not in {"verified", "rejected", "unknown"}
                 or not isinstance(verifier_ref, str) or not verifier_ref
                 or not isinstance(now, str) or not now):
