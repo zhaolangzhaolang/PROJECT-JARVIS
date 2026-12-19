@@ -29,3 +29,20 @@ one receipt verified while the other remains received.
 
 This version is a conservative evidence classifier, not a recovery executor.
 It does not authenticate remote worker identity or prove exactly-once execution.
+
+
+## Crash Recovery Verification V0.1
+
+CoreReceiptVerificationBridge.resume_verification(invocation_id) reloads the
+canonical persisted request plus the ACK and Result receipts from the
+digest-checked SQLite snapshot. A complete pair with both statuses received is
+re-verified and atomically marked verified with mandatory audits. A complete
+pair already marked verified can be reconstructed idempotently without writes.
+
+The operation never contacts or restarts a Worker, never creates a new Outbox
+entry, and never replays the requested action. Missing Result, mismatched pair
+statuses, rejected receipts, and unknown receipts are left untouched. Historic
+recovery checks that the worker's ACK/result timestamps were before the original
+deadline, so a Core restart after that deadline does not invalidate a previously
+completed and persisted response. This is verification recovery, not execution
+recovery or an exactly-once guarantee.
