@@ -128,11 +128,16 @@ class ArtifactInspectionTests(unittest.TestCase):
             self.inspect(package)
 
     def test_absolute_and_windows_drive_paths_are_rejected(self):
-        for name in ("/escape.txt","C:/escape.txt","payload/../escape.txt","payload\\escape.txt"):
+        for name in ("/escape.txt","C:/escape.txt","payload/../escape.txt"):
             with self.subTest(name=name):
                 package=make_zip([("manifest.json",json.dumps(MANIFEST).encode()),(name,b"x")])
                 with self.assertRaises(ArtifactInspectionError):
                     self.inspect(package)
+        # Patch raw ZIP bytes: zipfile's Windows writer normalizes backslashes.
+        package=make_zip([("manifest.json",json.dumps(MANIFEST).encode()),("payload/escape.txt",b"x")])
+        package=package.replace(b"payload/escape.txt",("payload"+chr(92)+"escape.txt").encode("ascii"))
+        with self.assertRaisesRegex(ArtifactInspectionError,"ARCHIVE_PATH_INVALID"):
+            self.inspect(package)
 
     def test_casefold_duplicate_paths_are_rejected(self):
         package=make_zip([
