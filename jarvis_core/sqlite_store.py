@@ -253,31 +253,6 @@ class SQLiteTaskRepository:
                    VALUES(?,?,'pending',0,?)""",
                 (outbox_id, invocation["invocation_id"], now),
             )
-            if capability_id is not None:
-                if (capability_audit.get("task_id") != approval["task_id"]
-                        or capability_audit.get("step_id") != approval["step_id"]
-                        or capability_audit.get("action") != "capability.issue"
-                        or capability_audit.get("approval_ref") != approval_id
-                        or capability_audit.get("target_ref") != f"capability:{capability_id}"
-                        or capability_audit.get("correlation_id") != invocation["correlation_id"]):
-                    raise StorageError("CAPABILITY_AUDIT_MISMATCH",
-                                       "Capability issue audit must bind to this approval, invocation and token.")
-                expires_at = min(
-                    deadline_dt,
-                    datetime.fromisoformat(approval["expires_at"].replace("Z", "+00:00"))
-                ).isoformat().replace("+00:00", "Z")
-                self.conn.execute(
-                    """INSERT INTO execution_capabilities
-                       (capability_id,invocation_id,approval_id,token_hash,snapshot_digest,
-                        skill_id,skill_version,operation,target_ref,parameters_digest,
-                        data_scope_digest,expires_at,status,issued_at)
-                       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'issued',?)""",
-                    (capability_id, invocation["invocation_id"], approval_id, token_hash,
-                     approval["snapshot_digest"], snap["skill_id"], snap["skill_version"],
-                     snap["operation"], snap["target_ref"], snap["parameters_digest"],
-                     snap["data_scope_digest"], expires_at, now),
-                )
-                self._insert_audit(capability_audit)
             self._insert_audit({
                 "audit_id": str(uuid.uuid4()), "task_id": invocation["task_id"],
                 "step_id": invocation["step_id"], "actor_type": "core",
@@ -882,6 +857,31 @@ class SQLiteTaskRepository:
                    VALUES(?,?,'pending',0,?)""",
                 (outbox_id, invocation["invocation_id"], now),
             )
+            if capability_id is not None:
+                if (capability_audit.get("task_id") != approval["task_id"]
+                        or capability_audit.get("step_id") != approval["step_id"]
+                        or capability_audit.get("action") != "capability.issue"
+                        or capability_audit.get("approval_ref") != approval_id
+                        or capability_audit.get("target_ref") != f"capability:{capability_id}"
+                        or capability_audit.get("correlation_id") != invocation["correlation_id"]):
+                    raise StorageError("CAPABILITY_AUDIT_MISMATCH",
+                                       "Capability issue audit must bind to this approval, invocation and token.")
+                expires_at = min(
+                    deadline_dt,
+                    datetime.fromisoformat(approval["expires_at"].replace("Z", "+00:00"))
+                ).isoformat().replace("+00:00", "Z")
+                self.conn.execute(
+                    """INSERT INTO execution_capabilities
+                       (capability_id,invocation_id,approval_id,token_hash,snapshot_digest,
+                        skill_id,skill_version,operation,target_ref,parameters_digest,
+                        data_scope_digest,expires_at,status,issued_at)
+                       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'issued',?)""",
+                    (capability_id, invocation["invocation_id"], approval_id, token_hash,
+                     approval["snapshot_digest"], snap["skill_id"], snap["skill_version"],
+                     snap["operation"], snap["target_ref"], snap["parameters_digest"],
+                     snap["data_scope_digest"], expires_at, now),
+                )
+                self._insert_audit(capability_audit)
             self._insert_audit(consume_audit)
             self._insert_audit({
                 "audit_id": str(uuid.uuid4()), "task_id": invocation["task_id"],
