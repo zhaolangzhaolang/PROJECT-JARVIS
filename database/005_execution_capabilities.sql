@@ -3,6 +3,7 @@
 CREATE TABLE execution_capabilities (
     capability_id       TEXT PRIMARY KEY,
     invocation_id       TEXT NOT NULL UNIQUE,
+    approval_id         TEXT NOT NULL,
     token_hash          TEXT NOT NULL UNIQUE CHECK (
         length(token_hash)=64 AND token_hash NOT GLOB '*[^0-9a-fA-F]*'
     ),
@@ -21,6 +22,7 @@ CREATE TABLE execution_capabilities (
     issued_at           TEXT NOT NULL,
     consumed_at         TEXT,
     FOREIGN KEY (invocation_id) REFERENCES skill_invocations(invocation_id) ON DELETE RESTRICT,
+    FOREIGN KEY (approval_id) REFERENCES approvals(approval_id) ON DELETE RESTRICT,
     CHECK ((status='consumed' AND consumed_at IS NOT NULL)
         OR (status<>'consumed' AND consumed_at IS NULL))
 );
