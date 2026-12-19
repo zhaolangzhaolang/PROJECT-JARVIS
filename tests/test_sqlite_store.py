@@ -546,7 +546,8 @@ class SQLiteStoreTests(unittest.TestCase):
         with self.assertRaisesRegex(StorageError, "CAPABILITY_REQUIRED"):
             self.repo.claim_next_outbox(claim_token="claim_without_cap",now=NOW)
         claimed = self.repo.claim_next_outbox(
-            claim_token="claim_with_cap",now=NOW,capability_token=bundle["capability_token"])
+            claim_token="claim_with_cap",now=NOW,outbox_id="outbox_claim_gate",
+            capability_token=bundle["capability_token"])
         self.assertEqual(claimed["invocation_id"], "inv_claim_gate")
         self.assertEqual(self.conn.execute(
             "SELECT status FROM execution_capabilities WHERE capability_id='cap_claim_gate'"
