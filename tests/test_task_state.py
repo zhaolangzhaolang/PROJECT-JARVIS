@@ -79,6 +79,24 @@ class TaskStateMachineTests(unittest.TestCase):
                                       executor_stopped=True, side_effects_reconciled=True)
         self.assertEqual(result, "cancelled")
 
+    def test_cancel_recovered_paused_task_requires_reconciliation(self):
+        result = request_task_cancel("paused", recovery_required=True)
+        self.assertEqual(result.state, "paused")
+        self.assertTrue(result.requires_reconciliation)
+        self.assertFalse(result.requires_executor_ack)
+
+    def test_recovered_paused_task_cannot_finalize_cancel_before_reconciliation(self):
+        with self.assertRaisesRegex(TaskStateError, "TASK_RECOVERY_REQUIRED"):
+            finalize_task_cancel("paused", cancel_requested=True,
+                                 executor_stopped=True, side_effects_reconciled=False,
+                                 recovery_required=True)
+
+    def test_recovered_paused_task_can_cancel_after_reconciliation(self):
+        result = finalize_task_cancel("paused", cancel_requested=True,
+                                      executor_stopped=True, side_effects_reconciled=True,
+                                      recovery_required=True)
+        self.assertEqual(result, "cancelled")
+
     def test_terminal_task_cannot_be_cancelled(self):
         with self.assertRaisesRegex(TaskStateError, "TASK_TERMINAL_IMMUTABLE"):
             request_task_cancel("failed")
