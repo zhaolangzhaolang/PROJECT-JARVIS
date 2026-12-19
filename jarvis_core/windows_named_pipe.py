@@ -149,8 +149,16 @@ class _WindowsPipeApi:
             group_count = ctypes.cast(
                 buffer, ctypes.POINTER(wintypes.DWORD)
             ).contents.value
-            base = ctypes.addressof(buffer) + ctypes.sizeof(wintypes.DWORD)
+            group_offset = (
+                ctypes.sizeof(wintypes.DWORD) + ctypes.sizeof(ctypes.c_void_p) - 1
+            ) & ~(ctypes.sizeof(ctypes.c_void_p) - 1)
             stride = ctypes.sizeof(_SID_AND_ATTRIBUTES)
+            if group_count > (needed.value - group_offset) // stride:
+                raise OwnerEnrollmentError(
+                    "OWNER_IPC_TOKEN_GROUPS_MALFORMED",
+                    "Windows returned a truncated token-groups buffer.",
+                )
+            base = ctypes.addressof(buffer) + group_offset
             matches = []
             for index in range(group_count):
                 entry = ctypes.cast(
