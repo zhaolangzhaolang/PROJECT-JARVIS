@@ -32,7 +32,7 @@ def main() -> int:
         raise SystemExit(f"Unexpected application declarations: {app_ids}")
 
     core = next(app for app in apps if app.get("Id") == "JarvisCore")
-    startup = core.findall("uap:Extensions/uap:Extension", NS)
+    startup = core.findall("p:Extensions/uap:Extension", NS)
     matches = [
         ext.find("uap:StartupTask", NS)
         for ext in startup
