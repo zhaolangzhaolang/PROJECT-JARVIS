@@ -464,3 +464,5 @@
 - Added tests for explicit close after timeout (without falsely marking the process exited) and repeated explicit close failures in the unexited failed state, including successful third-attempt cleanup.
 - Test commit: 41622949fa954b05855b636e793bc7c7a51795b0. Workflow lookup for push and pull_request returned no run; validation remains pending. The previously known run 50525506522 ended with all five jobs failing before steps, and logs returned 404 BlobNotFound.
 - No production process creation, launcher, IPC server, owner enrollment, desktop startup, or skill/model execution was enabled.
+
+- Latest docs-triggered Actions run 50525948268 (run 705) also completed all five jobs as failure with null steps/logs. The workflow itself is confirmed active and its push/pull_request/workflow_dispatch triggers are present; fetching the test-job log again returned 404 BlobNotFound. This narrows the issue to Actions run/job provisioning or log availability, but does not identify a root cause.
