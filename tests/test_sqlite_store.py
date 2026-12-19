@@ -447,6 +447,77 @@ class SQLiteStoreTests(unittest.TestCase):
             "SELECT status FROM execution_outbox WHERE outbox_id='outbox_atomic_1'"
         ).fetchone()[0], "pending")
 
+    def test_approval_invocation_outbox_and_capability_are_one_atomic_commit(self):
+        approval_id = self._approved_snapshot_for_atomic_dispatch("all_in_one")
+        invocation = {
+            "invocation_id":"inv_all_in_one","task_id":"task_0001","step_id":"step_snap_1",
+            "skill_id":"jarvis.files.read","skill_version":"0.1",
+            "idempotency_key":"idem_snap_1","input":{"limit":1024},
+            "deadline":"2098-12-31T00:00:00Z","correlation_id":"trace_0001",
+        }
+        consume_audit = self.audit("audit_all_in_one_consume")
+        consume_audit.update({"step_id":"step_snap_1","action":"approval.consume",
+            "approval_ref":approval_id,"target_ref":"action-snapshot:snapshot_all_in_one",
+            "policy_decision":"approval_required"})
+        issue_audit = self.audit("audit_all_in_one_capability")
+        issue_audit.update({"step_id":"step_snap_1","action":"capability.issue",
+            "approval_ref":approval_id,"target_ref":"capability:cap_all_in_one"})
+        result = self.repo.consume_approval_and_prepare_invocation(
+            approval_id=approval_id,invocation=invocation,outbox_id="outbox_all_in_one",
+            now=NOW,consume_audit=consume_audit,capability_id="cap_all_in_one",
+            capability_audit=issue_audit)
+        self.assertEqual(result["input_digest"], "sha256:" + __import__("hashlib").sha256(
+            b'{"limit":1024}').hexdigest())
+        self.assertTrue(result["capability_token"])
+        self.assertEqual(self.conn.execute(
+            "SELECT status FROM approvals WHERE approval_id=?", (approval_id,)
+        ).fetchone()[0], "consumed")
+        self.assertEqual(self.conn.execute(
+            "SELECT status FROM skill_invocations WHERE invocation_id='inv_all_in_one'"
+        ).fetchone()[0], "prepared")
+        self.assertEqual(self.conn.execute(
+            "SELECT status FROM execution_outbox WHERE outbox_id='outbox_all_in_one'"
+        ).fetchone()[0], "pending")
+        capability = self.conn.execute(
+            "SELECT token_hash,status FROM execution_capabilities WHERE capability_id='cap_all_in_one'"
+        ).fetchone()
+        self.assertEqual(capability["status"], "issued")
+        self.assertNotEqual(capability["token_hash"], result["capability_token"])
+
+    def test_capability_audit_failure_rolls_back_entire_approval_execution_commit(self):
+        approval_id = self._approved_snapshot_for_atomic_dispatch("all_rollback")
+        invocation = {
+            "invocation_id":"inv_all_rollback","task_id":"task_0001","step_id":"step_snap_1",
+            "skill_id":"jarvis.files.read","skill_version":"0.1",
+            "idempotency_key":"idem_snap_1","input":{"limit":1024},
+            "deadline":"2098-12-31T00:00:00Z","correlation_id":"trace_0001",
+        }
+        consume_audit = self.audit("audit_all_rollback_consume")
+        consume_audit.update({"step_id":"step_snap_1","action":"approval.consume",
+            "approval_ref":approval_id,"target_ref":"action-snapshot:snapshot_all_rollback",
+            "policy_decision":"approval_required"})
+        issue_audit = self.audit("audit_all_rollback_capability")
+        issue_audit.update({"step_id":"step_snap_1","action":"capability.issue",
+            "approval_ref":approval_id,"target_ref":"capability:cap_all_rollback"})
+        issue_audit["correlation_id"] = "different_trace"
+        with self.assertRaisesRegex(StorageError, "CAPABILITY_AUDIT_MISMATCH"):
+            self.repo.consume_approval_and_prepare_invocation(
+                approval_id=approval_id,invocation=invocation,outbox_id="outbox_all_rollback",
+                now=NOW,consume_audit=consume_audit,capability_id="cap_all_rollback",
+                capability_audit=issue_audit)
+        self.assertEqual(self.conn.execute(
+            "SELECT status FROM approvals WHERE approval_id=?", (approval_id,)
+        ).fetchone()[0], "approved")
+        self.assertEqual(self.conn.execute(
+            "SELECT COUNT(*) FROM skill_invocations WHERE invocation_id='inv_all_rollback'"
+        ).fetchone()[0], 0)
+        self.assertEqual(self.conn.execute(
+            "SELECT COUNT(*) FROM execution_outbox WHERE outbox_id='outbox_all_rollback'"
+        ).fetchone()[0], 0)
+        self.assertEqual(self.conn.execute(
+            "SELECT COUNT(*) FROM execution_capabilities WHERE capability_id='cap_all_rollback'"
+        ).fetchone()[0], 0)
+
     def test_capability_is_hashed_bound_and_single_use(self):
         approval_id = self._approved_snapshot_for_atomic_dispatch("cap")
         invocation = {
