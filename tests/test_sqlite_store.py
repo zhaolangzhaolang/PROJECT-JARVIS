@@ -718,6 +718,21 @@ class SQLiteStoreTests(unittest.TestCase):
             "SELECT status FROM approvals WHERE approval_id=?", (approval_id,)
         ).fetchone()[0], "approved")
 
+    def test_core_dispatcher_rejects_rewrapped_coordinator_claim(self):
+        approval_id, invocation, consume_audit, issue_audit, claim, coordinator = self._dispatcher_fixture("rewrapped")
+        dispatcher = CoreDispatcher(self.repo, coordinator, clock=lambda: NOW)
+        forged_claim = replace(claim, running_version=claim.running_version + 1)
+        with self.assertRaisesRegex(CoreDispatcherError, "DISPATCHER_COORDINATOR_CLAIM_INVALID"):
+            dispatcher.prepare_and_claim(
+                coordinator_claim=forged_claim, approval_id=approval_id,
+                invocation=invocation, outbox_id="outbox_rewrapped",
+                consume_audit=consume_audit, capability_id="cap_rewrapped",
+                capability_audit=issue_audit,
+            )
+        self.assertEqual(self.conn.execute(
+            "SELECT status FROM approvals WHERE approval_id=?", (approval_id,)
+        ).fetchone()[0], "approved")
+
     def test_core_dispatcher_rejects_coordinator_version_drift_before_consuming_approval(self):
         approval_id, invocation, consume_audit, issue_audit, claim, coordinator = self._dispatcher_fixture("version_drift")
         self.conn.execute("UPDATE tasks SET version=version+1 WHERE task_id='task_0001'")
