@@ -262,6 +262,10 @@ class WindowsProcessMonitorTests(unittest.TestCase):
         self.assertEqual(api.closed, [])
         self.assertEqual(monitor.state, "exited_handle_owned")
         self.assertTrue(monitor.process_exited)
+        # Once exit is confirmed, another wait is invalid while the handle is retained.
+        with self.assertRaisesRegex(WindowsProcessMonitorError, "PROCESS_HANDLE_NOT_OWNED"):
+            monitor.wait(10)
+        self.assertEqual(api.close_attempts, 1)
 
         # The retained ownership can be released through an explicit retry.
         monitor.close()
@@ -270,6 +274,37 @@ class WindowsProcessMonitorTests(unittest.TestCase):
         self.assertEqual(api.closed, [16])
         self.assertEqual(monitor.state, "exited")
         self.assertTrue(monitor.process_exited)
+
+    def test_exit_query_and_cleanup_close_failure_retains_unexited_handle(self):
+        class CleanupCloseFailsOnce(FakeProcessApi):
+            def __init__(self):
+                super().__init__([WAIT_OBJECT_0], code=OSError("exit query failed"))
+                self.close_attempts = 0
+
+            def close(self, handle):
+                self.close_attempts += 1
+                if self.close_attempts == 1:
+                    raise OSError("cleanup close failed")
+                self.closed.append(handle)
+
+        api = CleanupCloseFailsOnce()
+        monitor = WindowsProcessHandleMonitor(17, api=api)
+        with self.assertRaisesRegex(WindowsProcessMonitorError, "PROCESS_MONITOR_API_FAILED"):
+            monitor.wait(10)
+
+        self.assertFalse(monitor.process_exited)
+        self.assertEqual(monitor.state, "failed")
+        self.assertEqual(api.close_attempts, 1)
+        self.assertEqual(api.closed, [])
+        with self.assertRaisesRegex(WindowsProcessMonitorError, "PROCESS_HANDLE_NOT_OWNED"):
+            monitor.wait(10)
+
+        monitor.close()
+        monitor.close()
+        self.assertEqual(api.close_attempts, 2)
+        self.assertEqual(api.closed, [17])
+        self.assertEqual(monitor.state, "closed")
+        self.assertFalse(monitor.process_exited)
 
     def test_close_failure_retains_ownership_for_retry(self):
         class FlakyClose(FakeProcessApi):
