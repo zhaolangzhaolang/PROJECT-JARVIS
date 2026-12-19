@@ -15,6 +15,7 @@ INITIAL = (ROOT / "database" / "001_initial_schema.sql").read_text(encoding="utf
 OUTBOX = (ROOT / "database" / "002_execution_outbox.sql").read_text(encoding="utf-8")
 REGISTRY = (ROOT / "database" / "003_core_registry.sql").read_text(encoding="utf-8")
 SNAPSHOTS = (ROOT / "database" / "004_action_snapshots.sql").read_text(encoding="utf-8")
+CAPABILITIES = (ROOT / "database" / "005_execution_capabilities.sql").read_text(encoding="utf-8")
 NOW = "2026-12-19T12:00:00Z"
 
 
@@ -29,6 +30,7 @@ class SQLiteStoreTests(unittest.TestCase):
             Migration(2, "002_execution_outbox.sql", OUTBOX),
             Migration(3, "003_core_registry.sql", REGISTRY),
             Migration(4, "004_action_snapshots.sql", SNAPSHOTS),
+            Migration(5, "005_execution_capabilities.sql", CAPABILITIES),
         ])
         self.seed()
         self.repo = SQLiteTaskRepository(self.conn)
@@ -445,6 +447,44 @@ class SQLiteStoreTests(unittest.TestCase):
             "SELECT status FROM execution_outbox WHERE outbox_id='outbox_atomic_1'"
         ).fetchone()[0], "pending")
 
+    def test_capability_is_hashed_bound_and_single_use(self):
+        approval_id = self._approved_snapshot_for_atomic_dispatch("cap")
+        invocation = {
+            "invocation_id":"inv_cap_1","task_id":"task_0001","step_id":"step_snap_1",
+            "skill_id":"jarvis.files.read","skill_version":"0.1",
+            "idempotency_key":"idem_snap_1","input":{"limit":1024},
+            "deadline":"2098-12-31T00:00:00Z","correlation_id":"trace_0001",
+        }
+        consume_audit = self.audit("audit_cap_approval_consume")
+        consume_audit.update({"step_id":"step_snap_1","action":"approval.consume",
+            "approval_ref":approval_id,"target_ref":"action-snapshot:snapshot_cap",
+            "policy_decision":"approval_required"})
+        self.repo.consume_approval_and_prepare_invocation(
+            approval_id=approval_id,invocation=invocation,outbox_id="outbox_cap_1",
+            now=NOW,consume_audit=consume_audit)
+        issue_audit = self.audit("audit_cap_issue")
+        issue_audit.update({"step_id":"step_snap_1","action":"capability.issue",
+            "approval_ref":approval_id,"target_ref":"capability:cap_1"})
+        token = self.repo.issue_execution_capability(
+            capability_id="cap_1",approval_id=approval_id,invocation_id="inv_cap_1",
+            now=NOW,audit=issue_audit)
+        stored = self.conn.execute(
+            "SELECT token_hash,status FROM execution_capabilities WHERE capability_id='cap_1'"
+        ).fetchone()
+        self.assertNotEqual(stored["token_hash"], token)
+        self.assertEqual(stored["status"], "issued")
+        redeem_audit = self.audit("audit_cap_consume")
+        redeem_audit.update({"step_id":"step_snap_1","action":"capability.consume",
+            "approval_ref":approval_id,"target_ref":"capability:cap_1"})
+        self.repo.consume_execution_capability(
+            token=token,invocation_id="inv_cap_1",now=NOW,audit=redeem_audit)
+        self.assertEqual(self.conn.execute(
+            "SELECT status FROM execution_capabilities WHERE capability_id='cap_1'"
+        ).fetchone()[0], "consumed")
+        with self.assertRaisesRegex(StorageError, "CAPABILITY_NOT_REDEEMABLE"):
+            self.repo.consume_execution_capability(
+                token=token,invocation_id="inv_cap_1",now=NOW,audit=redeem_audit)
+
     def test_atomic_dispatch_mismatch_does_not_consume_approval(self):
         approval_id = self._approved_snapshot_for_atomic_dispatch("mismatch")
         invocation = {
@@ -566,6 +606,7 @@ class SQLiteStoreTests(unittest.TestCase):
                 Migration(2,"002_execution_outbox.sql",OUTBOX),
                 Migration(3,"003_core_registry.sql",REGISTRY),
                 Migration(4,"004_action_snapshots.sql",SNAPSHOTS),
+                Migration(5,"005_execution_capabilities.sql",CAPABILITIES),
             ])
             setup.execute("INSERT INTO sessions VALUES(?,?,?,?,?)",
                           ("session_0001","desktop_text","standard",NOW,NOW))
