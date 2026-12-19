@@ -1,0 +1,152 @@
+"""Transactional SQLite repository and migration runner tests."""
+import sqlite3
+import unittest
+from pathlib import Path
+
+from jarvis_core.sqlite_store import (
+    Migration, SQLiteTaskRepository, StorageError, apply_migrations,
+)
+
+ROOT = Path(__file__).resolve().parents[1]
+INITIAL = (ROOT / "database" / "001_initial_schema.sql").read_text(encoding="utf-8")
+NOW = "2026-12-19T12:00:00Z"
+
+
+class SQLiteStoreTests(unittest.TestCase):
+    def setUp(self):
+        self.conn = sqlite3.connect(":memory:", isolation_level=None)
+        self.conn.row_factory = sqlite3.Row
+        self.conn.execute("PRAGMA foreign_keys=ON")
+        self.conn.execute("SELECT json_valid('{}')")
+        apply_migrations(self.conn, [Migration(1, "001_initial_schema.sql", INITIAL)])
+        self.seed()
+        self.repo = SQLiteTaskRepository(self.conn)
+
+    def tearDown(self):
+        self.conn.close()
+
+    def seed(self):
+        self.conn.execute("INSERT INTO sessions VALUES(?,?,?,?,?)",
+                          ("session_0001","desktop_text","standard",NOW,NOW))
+        self.conn.execute(
+            "INSERT INTO requests(request_id,session_id,user_goal,constraints_json,created_at) VALUES(?,?,?,?,?)",
+            ("request_0001","session_0001","Test","{}",NOW))
+        self.conn.execute(
+            "INSERT INTO tasks(task_id,request_id,status,created_at,updated_at,version) VALUES(?,?,?,?,?,?)",
+            ("task_0001","request_0001","queued",NOW,NOW,1))
+
+    def event(self, seq=1, event_id="event_0001", state="understanding"):
+        return {"schema_version":"0.1","event_id":event_id,"task_id":"task_0001",
+                "step_id":None,"sequence":seq,"event_type":"task.state_changed",
+                "actor":{"type":"core","id":"jarvis-core"},"timestamp":NOW,
+                "payload":{"to_state":state},"correlation_id":"trace_0001"}
+
+    def audit(self, audit_id="audit_0001"):
+        return {"audit_id":audit_id,"task_id":"task_0001","step_id":None,
+                "actor_type":"core","actor_id":"jarvis-core","action":"task.transition",
+                "target_ref":"task:task_0001","policy_decision":"allowed",
+                "approval_ref":None,"result":"success","error_code":None,
+                "timestamp":NOW,"correlation_id":"trace_0001"}
+
+    def test_migration_applies_and_is_idempotent(self):
+        apply_migrations(self.conn, [Migration(1,"001_initial_schema.sql",INITIAL)])
+        self.assertEqual(self.conn.execute("SELECT count(*) FROM schema_migrations").fetchone()[0],1)
+
+    def test_checksum_drift_is_rejected(self):
+        with self.assertRaisesRegex(StorageError,"MIGRATION_CHECKSUM_MISMATCH"):
+            apply_migrations(self.conn,[Migration(1,"001_initial_schema.sql",INITIAL+"\n-- drift")])
+
+    def test_failed_migration_rolls_back_ddl(self):
+        conn=sqlite3.connect(":memory:",isolation_level=None)
+        try:
+            with self.assertRaises(sqlite3.OperationalError):
+                apply_migrations(conn,[Migration(1,"bad.sql",
+                    "CREATE TABLE transient(id INTEGER);\nINVALID SQL;\n")])
+            self.assertEqual(conn.execute(
+                "SELECT count(*) FROM sqlite_master WHERE name='transient'").fetchone()[0],0)
+            self.assertIsNone(conn.execute(
+                "SELECT name FROM sqlite_master WHERE name='schema_migrations'").fetchone())
+        finally:
+            conn.close()
+
+    def test_transition_and_event_commit_together(self):
+        version=self.repo.transition(task_id="task_0001",target_state="understanding",
+            expected_version=1,event=self.event(),audit=self.audit(),audit_required=True)
+        self.assertEqual(version,2)
+        self.assertEqual(self.conn.execute("SELECT status,version FROM tasks").fetchone(),
+                         ("understanding",2))
+        self.assertEqual(self.conn.execute("SELECT count(*) FROM task_events").fetchone()[0],1)
+        self.assertEqual(self.conn.execute("SELECT count(*) FROM audit_events").fetchone()[0],1)
+
+    def test_audit_failure_rolls_back_state_and_event(self):
+        bad=self.audit()
+        bad["policy_decision"]="model_says_yes"
+        with self.assertRaises(Exception):
+            self.repo.transition(task_id="task_0001",target_state="understanding",
+                expected_version=1,event=self.event(),audit=bad,audit_required=True)
+        self.assertEqual(self.conn.execute("SELECT status,version FROM tasks").fetchone(),
+                         ("queued",1))
+        self.assertEqual(self.conn.execute("SELECT count(*) FROM task_events").fetchone()[0],0)
+
+    def test_required_audit_missing_blocks_transition(self):
+        with self.assertRaisesRegex(StorageError,"AUDIT_REQUIRED"):
+            self.repo.transition(task_id="task_0001",target_state="understanding",
+                expected_version=1,event=self.event(),audit_required=True)
+        self.assertEqual(self.conn.execute("SELECT status FROM tasks").fetchone()[0],"queued")
+
+    def test_duplicate_event_id_and_sequence_are_rejected(self):
+        self.repo.append_event(self.event())
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.repo.append_event(self.event(seq=2))
+        with self.assertRaises(Exception):
+            self.repo.append_event(self.event(seq=1,event_id="event_0002"))
+
+    def test_optimistic_version_conflict(self):
+        self.repo.transition(task_id="task_0001",target_state="understanding",
+            expected_version=1,event=self.event())
+        with self.assertRaisesRegex(Exception,"TASK_VERSION_CONFLICT"):
+            self.repo.transition(task_id="task_0001",target_state="planning",
+                expected_version=1,event=self.event(seq=2,state="planning"))
+
+    def test_approval_consumption_and_audit_are_atomic(self):
+        self.conn.execute(
+            "INSERT INTO task_steps(step_id,task_id,ordinal,skill_id,skill_version,status,input_json,idempotency_key,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
+            ("step_0001","task_0001",0,"demo","0.1","pending","{}","idem_0001",NOW,NOW))
+        digest="sha256:"+"a"*64
+        self.conn.execute(
+            """INSERT INTO approvals(approval_id,task_id,step_id,skill_id,operation,target_ref,
+            target_digest,parameters_digest,data_scope_digest,expires_at,status,approved_by,
+            approved_at,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            ("approval_0001","task_0001","step_0001","demo","dry_run","demo:target",
+             digest,digest,digest,"2099-01-01T00:00:00Z","approved","user",NOW,NOW))
+        audit=self.audit()
+        audit.update({"audit_id":"audit_approval","step_id":"step_0001",
+                      "action":"approval.consume","approval_ref":"approval_0001"})
+        self.repo.consume_approval(approval_id="approval_0001",now=NOW,audit=audit)
+        self.assertEqual(self.conn.execute("SELECT status FROM approvals").fetchone()[0],"consumed")
+        self.assertEqual(self.conn.execute("SELECT count(*) FROM audit_events").fetchone()[0],1)
+        with self.assertRaisesRegex(StorageError,"APPROVAL_NOT_CONSUMABLE"):
+            self.repo.consume_approval(approval_id="approval_0001",now=NOW,audit=audit)
+
+    def test_approval_audit_failure_rolls_back_consumption(self):
+        self.conn.execute(
+            "INSERT INTO task_steps(step_id,task_id,ordinal,skill_id,skill_version,status,input_json,idempotency_key,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
+            ("step_0001","task_0001",0,"demo","0.1","pending","{}","idem_0001",NOW,NOW))
+        digest="sha256:"+"a"*64
+        self.conn.execute(
+            """INSERT INTO approvals(approval_id,task_id,step_id,skill_id,operation,target_ref,
+            target_digest,parameters_digest,data_scope_digest,expires_at,status,approved_by,
+            approved_at,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            ("approval_0001","task_0001","step_0001","demo","dry_run","demo:target",
+             digest,digest,digest,"2099-01-01T00:00:00Z","approved","user",NOW,NOW))
+        bad=self.audit()
+        bad.update({"action":"approval.consume","approval_ref":"approval_0001",
+                    "policy_decision":"invalid"})
+        with self.assertRaises(Exception):
+            self.repo.consume_approval(approval_id="approval_0001",now=NOW,audit=bad)
+        self.assertEqual(self.conn.execute("SELECT status FROM approvals").fetchone()[0],"approved")
+        self.assertEqual(self.conn.execute("SELECT count(*) FROM audit_events").fetchone()[0],0)
+
+
+if __name__ == "__main__":
+    unittest.main()
