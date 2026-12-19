@@ -175,3 +175,30 @@ def test_recovery_never_repairs_partial_or_unknown_receipt_state():
     with pytest.raises(ReceiptBridgeError, match="RECOVERY_NOT_RESUMABLE"):
         bridge.resume_verification(invocation_id=envelope.invocation_id)
     assert repository.calls == []
+
+
+def test_recovery_accepts_historic_receipt_completed_before_deadline():
+    envelope, ack, result = exchange()
+    request = dict(envelope.request)
+    request["deadline"] = "2026-12-20T11:30:00Z"
+    envelope = DispatchEnvelope(
+        envelope.outbox_id, envelope.invocation_id, envelope.claim_token, request,
+    )
+    digest = sha256_digest(request)
+    ack = WorkerAck(envelope.invocation_id, digest, True, "2026-12-20T11:00:00Z")
+    result = DryRunResult(
+        envelope.invocation_id, "demo", "1.0", digest,
+        sha256_digest(request["input"]), "dry_run_not_executed",
+        {"mode": "dry_run", "executed": False}, "2026-12-20T11:01:00Z",
+    )
+    repository = FakeRepository()
+    repository.snapshot = recovery_snapshot(envelope, ack, result)
+    bridge = CoreReceiptVerificationBridge(
+        repository, FakeWorkerResultVerifier(clock=lambda: NOW),
+        clock=lambda: NOW,
+    )
+    verified = bridge.resume_verification(invocation_id=envelope.invocation_id)
+    assert verified.status == "dry_run_verified_not_executed"
+    assert repository.calls == [
+        ("batch_status", ("ack-id", "result-id"), "verified")
+    ]
