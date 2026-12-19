@@ -179,3 +179,12 @@
 - Successful, invalid-signature and expired attempts are each consumed once and audited atomically. Replays fail closed. Audit failure rolls back challenge creation/consumption.
 - CI Run `50513288569`: Linux 236 passed (15 Windows-only skips); Windows 236 passed.
 - Still not implemented: authenticated principal/session, request authorization middleware, owner role gate on owner-review API, first-run bootstrap/enrollment, Windows Credential Manager/DPAPI private-key storage, recovery/rotation.
+
+## Short-lived owner principal and review authorization gate
+
+- Added `OwnerAuthenticationService` and immutable in-memory `AuthenticatedPrincipal` in `jarvis_core/owner_auth.py`. A principal is created only after successful repository challenge redemption; lifetime is five minutes.
+- Added privileged `record_skill_owner_review_as_owner`. It derives reviewer ID from the principal, requires matching user audit identity, checks principal expiry and rechecks current active owner key inside the review transaction.
+- Raw review persistence is now a private repository method. Owner key revocation immediately invalidates a principal for review.
+- Tests cover successful principal issuance, failed signature, expiry, forged actor and revocation.
+- CI Run `50513755078`: Linux 241 passed (15 Windows-only skips); Windows result pending final confirmation.
+- Not implemented: first-run bootstrap/enrollment, Windows Credential Manager/DPAPI private-key storage, recovery/key rotation, general request middleware, owner-authenticated UI/API. Principal is an in-process Core trust object only; do not expose to untrusted code.
