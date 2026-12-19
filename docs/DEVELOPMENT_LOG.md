@@ -331,3 +331,12 @@
 - Added eight focused tests for serialization, field privacy, limits, timestamp/severity/correlation validation and sink absence.
 - Deliberately no logging handler or file/network sink is installed. Operational telemetry remains separate from append-only security audit records.
 - CI runs 50519915415 (module commit) and 50519919384 (test commit) both completed successfully across Linux isolated tests, Windows-native tests, and the MSIX structural gate.
+
+
+## 2026-12-20 — Trusted Core supervisor foundation
+
+- Added a minimal Core supervisor that runs only explicitly injected trusted readiness callables, updates the in-memory lifecycle state, and returns structured operational events.
+- A check is successful only when it returns the literal boolean `True`; false-like, non-boolean and exception outcomes fail closed. The supervisor continues through remaining checks and does not serialize exception text or traceback.
+- Correlation ID and check names are validated before lifecycle mutation. Explicit stop is limited to the in-memory state transition.
+- Added ten tests. An early test revision exposed an incorrect event-index assertion; corrected in commit `57874c16c660396d062105d7c7e0fbadb6094c08`. CI run `50520154027` was in progress at the time of this entry.
+- No skill/plugin/model execution, subprocess, network, IPC, desktop, worker or persistent log sink was enabled.
