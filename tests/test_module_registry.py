@@ -8,11 +8,14 @@ from jarvis_core.module_registry import (
 
 
 class CoreModuleRegistryTests(unittest.TestCase):
-    def test_default_catalog_has_deterministic_dependency_order(self):
+    def test_default_catalog_plan_excludes_optional_modules(self):
         registry = default_core_module_registry()
         plan = registry.plan()
         names = tuple(spec.name for spec in plan.ordered_modules)
-        self.assertEqual(names, registry.names)
+        self.assertIn("task_engine", names)
+        self.assertNotIn("model_router", names)
+        self.assertNotIn("skill_runtime", names)
+        self.assertNotIn("desktop_shell", names)
         self.assertLess(names.index("configuration"), names.index("policy"))
         self.assertLess(names.index("database"), names.index("audit"))
         self.assertLess(names.index("audit"), names.index("lifecycle"))
