@@ -16,3 +16,21 @@ The duplicate guard is in-memory and does not survive restart. Durable ACK/resul
 persistence, authenticated transport identity, timeout supervision, and
 unknown-outcome reconciliation are future Core-owned work. No automatic retry
 or real Worker activation is enabled.
+
+
+## Durable Core Receipt Bridge V0.1
+
+`CoreReceiptVerificationBridge` accepts the exact Core-issued `DispatchEnvelope`
+and typed Fake Worker ACK/result records. It persists both through the repository,
+reloads them from SQLite, validates exact field sets and record kinds, restores
+strict dataclasses, and invokes `FakeWorkerResultVerifier` on the reloaded
+records. Successful receipts receive audited `verified` statuses; semantic
+verification failures are marked `rejected` when the mandatory audit can be
+committed. Persistence failures remain unresolved rather than being represented
+as successful verification.
+
+The returned status remains `dry_run_verified_not_executed`. This bridge does
+not update task/step/invocation/outbox state, release resources, authorize real
+execution, or authenticate a remote transport. It is an in-process prototype
+boundary; production transport authentication and crash reconciliation remain
+future work.
