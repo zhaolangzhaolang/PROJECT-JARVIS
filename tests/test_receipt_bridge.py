@@ -37,6 +37,7 @@ class FakeRepository:
     def __init__(self):
         self.rows = {}
         self.calls = []
+        self.snapshot = None
 
     def persist_worker_receipt(self, **kwargs):
         self.calls.append(("persist", kwargs["receipt_kind"]))
