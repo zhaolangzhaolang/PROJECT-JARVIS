@@ -13,7 +13,7 @@
 10. 完成后再选择一个纯模拟技能，演示 Request → Plan → Validate → Approval → Dry-run → Verify → Audit 的完整链路。
 11. 任何用户 Windows 主机安装、运行、启动项或系统改动都须事先说明并取得明确同意。
 
-## 已完成的基础与当前待办\n- SQLite Migration runner / Repository 首版已实现，详见 `docs/SQLITE_REPOSITORY.md`。\n- 新增测试首次 CI 发现 1 项测试断言类型不匹配，已修正，当前重跑 run 50500080766 等待结果。\n\n## 已完成的纯函数基础
+## 已完成的基础与当前待办\n- SQLite Migration runner / Repository 首版已实现，详见 `docs/SQLITE_REPOSITORY.md`。\n- 新增测试 CI run 50500080766 已成功，63/63 项测试全部通过。\n\n## 已完成的纯函数基础
 - Request、Plan、Manifest、Invocation、Result、Approval 校验。
 - Task State Machine：状态迁移、终态保护、乐观版本、取消确认和重启恢复隔离。
 - TaskEvent / Audit Record：字段与关联校验、事件序号、ID 唯一检查和 fail-closed 决策。
