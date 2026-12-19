@@ -510,3 +510,10 @@
 - Commit: 41622949fa954b05855b636e793bc7c7a51795b0. Push and pull_request workflow lookups returned no run. No local execution or CI pass is claimed.
 
 - Checked the workflow definition and GitHub metadata: tests.yml is active, and push to main, pull_request to main, and workflow_dispatch triggers are configured. New docs commit 0efc2baaa50dd7e9a5675f3a94e01a32e373a394 triggered run 50525948268 (run 705), but all five jobs immediately completed failure with null steps. The test-job log request again returned 404 BlobNotFound. No evidence points to a workflow YAML syntax or disabled-workflow issue; the precise runner/provisioning cause remains unknown.
+
+
+## 2026-12-20 — Preserve automatic cleanup failure diagnostics
+- Reviewed the wait/exit-query exception path. If its best-effort CloseHandle also failed, the monitor retained ownership but discarded the cleanup failure signal, leaving callers to discover it only by separately inspecting `handle_owned`.
+- Added a stable exception note to the primary exception when cleanup fails. The primary API failure remains the causal exception; no raw native cleanup detail is exposed in the stable note. The monitor remains in failed state with ownership retained for explicit retry.
+- Added regression coverage for the primary-cause relationship, stable cleanup note, retained ownership and successful explicit retry.
+- Commits: `e6729b7623e2c17fd8c6eb387bbfc77231e0246a`, `86932fad75fa002af3aea11a5b1fcdcd2f00fc50`. CI run `50526133703` had three jobs fail before steps and two queued at the latest poll; validation is pending.
