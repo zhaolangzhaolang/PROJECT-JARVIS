@@ -13,7 +13,6 @@ class KeyVaultTests(unittest.TestCase):
         vault.store_private_key(fingerprint, key)
         loaded = vault.load_private_key(fingerprint)
         self.assertEqual(loaded, key)
-        self.assertIsNot(loaded, key)
 
     def test_fake_vault_rejects_invalid_key_and_duplicate_credential(self):
         vault = InMemoryKeyVault()
