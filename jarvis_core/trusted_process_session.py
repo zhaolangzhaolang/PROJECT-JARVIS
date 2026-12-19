@@ -32,6 +32,7 @@ class ProcessSessionSnapshot:
     state: ProcessSessionState
     process_id: int | None
     process_handle_owned: bool
+    monitor_owns_process_handle: bool
     pipe_owned: bool
     pipe_connected: bool
     process_exited: bool
@@ -52,6 +53,7 @@ class TrustedProcessSession:
         self._state = ProcessSessionState.EMPTY
         self._process_id: int | None = None
         self._process_handle_owned = False
+        self._monitor_owns_process_handle = False
         self._pipe_owned = False
         self._pipe_connected = False
         self._process_exited = False
@@ -63,7 +65,7 @@ class TrustedProcessSession:
         with self._lock:
             return ProcessSessionSnapshot(
                 self._state, self._process_id, self._process_handle_owned,
-                self._pipe_owned, self._pipe_connected, self._process_exited,
+                self._monitor_owns_process_handle, self._pipe_owned, self._pipe_connected, self._process_exited,
                 self._sequence, self._failure_code,
             )
 
@@ -85,6 +87,7 @@ class TrustedProcessSession:
             if self._state is not ProcessSessionState.EMPTY:
                 raise ProcessSessionError("PROCESS_SESSION_TRANSITION_INVALID")
             self._process_id = process_id
+            self._process_handle_owned = True  # creator retains raw HANDLE until transfer
             self._state = ProcessSessionState.PROCESS_CREATED
             return self._record()
 
@@ -92,7 +95,7 @@ class TrustedProcessSession:
         with self._lock:
             if self._state is not ProcessSessionState.PROCESS_CREATED:
                 raise ProcessSessionError("PROCESS_SESSION_TRANSITION_INVALID")
-            self._process_handle_owned = True
+            self._monitor_owns_process_handle = True
             self._state = ProcessSessionState.HANDLE_RETAINED
             return self._record()
 
@@ -102,6 +105,7 @@ class TrustedProcessSession:
         with self._lock:
             if (self._state is not ProcessSessionState.HANDLE_RETAINED
                     or not self._process_handle_owned
+                    or not self._monitor_owns_process_handle
                     or client_pid != self._process_id):
                 raise ProcessSessionError("PROCESS_SESSION_PIPE_IDENTITY_MISMATCH")
             self._pipe_owned = True
@@ -165,6 +169,7 @@ class TrustedProcessSession:
                     or not self._process_handle_owned):
                 raise ProcessSessionError("PROCESS_SESSION_RELEASE_ORDER_INVALID")
             self._process_handle_owned = False
+            self._monitor_owns_process_handle = False
             return self._record()
 
     def complete_stop(self) -> ProcessSessionSnapshot:
