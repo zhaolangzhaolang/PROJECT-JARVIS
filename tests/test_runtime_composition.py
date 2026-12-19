@@ -7,6 +7,7 @@ from pathlib import Path
 from jarvis_core.configuration import CoreConfiguration
 from jarvis_core.lifecycle import CoreState
 from jarvis_core.module_lifecycle import ModuleLifecycleAdapter, ModuleRuntimeState
+from jarvis_core.task_scheduler import TaskScheduleRequest
 from jarvis_core.runtime_composition import (
     CoreRuntimeComposition, RuntimeCompositionError,
 )
@@ -148,6 +149,22 @@ class RuntimeCompositionTests(unittest.TestCase):
             self.assertNotIn("skill_runtime", names)
             self.assertEqual(runtime.snapshot.core.state, CoreState.STOPPED)
             self.assertEqual(runtime.start(correlation_id="runtime_config_001").snapshot.state, CoreState.READY)
+
+    def test_task_scheduler_is_core_owned_and_shares_resource_governor(self):
+        runtime = CoreRuntimeComposition({"database": lambda: True})
+        with self.assertRaisesRegex(RuntimeCompositionError, "RUNTIME_CORE_NOT_READY"):
+            _ = runtime.task_scheduler
+        runtime.start(correlation_id="runtime_scheduler_001")
+        scheduler = runtime.task_scheduler
+        scheduler.submit(TaskScheduleRequest("scheduled-task", 50, 256))
+        claim = scheduler.claim_next()
+        self.assertEqual(claim.task_id, "scheduled-task")
+        self.assertEqual(runtime.resource_governor.snapshot.active_workers, 1)
+        scheduler.acknowledge_stopped(
+            task_id=claim.task_id, claim=claim, stopped=True
+        )
+        self.assertEqual(runtime.resource_governor.snapshot.active_workers, 0)
+        self.assertIs(runtime.task_scheduler, scheduler)
 
     def test_module_lifecycle_health_and_resource_governor_are_explicit(self):
         runtime = CoreRuntimeComposition({"database": lambda: True})
