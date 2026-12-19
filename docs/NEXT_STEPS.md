@@ -642,3 +642,5 @@
 - Next: build the Core Dispatcher bridge around the existing capability-gated outbox path. It must accept only a durable coordinator claim, re-read the exact ready step and invocation snapshot, and never issue or redeem permissions itself. Then add explicit cancellation intent persistence and reconciliation workflows. No real worker activation until the dispatcher contract, cancellation/unknown-outcome handling, and native trusted launch boundary are proven.
 
 - Latest Actions check for Task Coordinator test commit `228f69909b745074662ab1a495f787739d3dc4c4`: Run `50529063726` (Run 830) ended with all five jobs failed before any steps/logs were provisioned (`steps=null`, `logs_url=null`). No test output is available; this implementation remains unverified by CI and no code assertion failure is inferred.
+
+- Retried failed jobs for Run `50529063726` once. The retry again ended with all five jobs failing before steps/logs were provisioned (`steps=null`, `logs_url=null`); the failure remains an Actions runner/job initialization issue with no test output. No CI pass is claimed.
