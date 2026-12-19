@@ -4,10 +4,13 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import sqlite3
 import sys
 from pathlib import Path
 from typing import Sequence
+
+from jarvis_core.sqlite_store import Migration, apply_migrations, connect_database
 
 VERSION = "0.1.0-dev"
 REPOSITORY_ROOT = Path(__file__).resolve().parent.parent
@@ -84,10 +87,70 @@ def check_database(path: str | Path, *, migrations_dir: Path = MIGRATIONS_DIR) -
         conn.close()
 
 
+
+def initialize_database(path: str | Path, *, migrations_dir: Path = MIGRATIONS_DIR) -> dict[str, object]:
+    """Explicitly create a new database and apply trusted migrations."""
+    db_path = Path(path).expanduser()
+    try:
+        if not db_path.parent.is_dir():
+            raise HealthError("database parent directory must already exist")
+        if db_path.exists() or db_path.is_symlink():
+            raise HealthError("database destination already exists; refusing to overwrite")
+        metadata = expected_migrations(migrations_dir)
+        flags = os.O_CREAT | os.O_EXCL | os.O_RDWR
+        if hasattr(os, "O_BINARY"):
+            flags |= os.O_BINARY
+        if hasattr(os, "O_NOFOLLOW"):
+            flags |= os.O_NOFOLLOW
+        fd = os.open(str(db_path), flags, 0o600)
+        os.close(fd)
+        created_stat = db_path.stat()
+    except HealthError:
+        raise
+    except (OSError, ValueError) as exc:
+        raise HealthError("database destination could not be created safely") from exc
+
+    conn = None
+    try:
+        conn = connect_database(str(db_path))
+        migrations = [
+            Migration(version, name, (migrations_dir / name).read_text(encoding="utf-8"))
+            for version, name, _digest in metadata
+        ]
+        apply_migrations(conn, migrations)
+        conn.close()
+        conn = None
+        return {
+            "status": "initialized",
+            "version": VERSION,
+            "database": str(db_path.resolve()),
+            "schema_version": metadata[-1][0],
+            "migration_count": len(metadata),
+        }
+    except Exception as exc:
+        if conn is not None:
+            conn.close()
+        try:
+            current = db_path.stat()
+            if (current.st_dev, current.st_ino) == (created_stat.st_dev, created_stat.st_ino):
+                db_path.unlink()
+                journal = Path(str(db_path) + "-journal")
+                if journal.exists():
+                    journal.unlink()
+        except OSError:
+            pass
+        if isinstance(exc, HealthError):
+            raise
+        raise HealthError("database initialization failed; the newly created file was cleaned up when safe") from exc
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="jarvis-core", description="JARVIS Core diagnostic prototype")
     parser.add_argument("--version", action="version", version=VERSION)
     commands = parser.add_subparsers(dest="command", required=True)
+    init = commands.add_parser("init", help="explicitly create a new database and apply trusted migrations")
+    init.add_argument("--database", required=True, metavar="PATH",
+                      help="explicit destination path; it must not already exist")
     health = commands.add_parser("health", help="read-only check of an existing database")
     health.add_argument("--database", required=True, metavar="PATH",
                         help="explicit path to an existing JARVIS SQLite database")
@@ -97,6 +160,14 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.command == "init":
+        try:
+            result = initialize_database(args.database)
+        except HealthError as exc:
+            print(json.dumps({"status": "not_initialized", "error": str(exc)}, ensure_ascii=False), file=sys.stderr)
+            return 3
+        print(json.dumps(result, ensure_ascii=False))
+        return 0
     if args.command == "health":
         try:
             result = check_database(args.database)
