@@ -11,7 +11,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from jarvis_core.provenance import canonical_json, sha256_digest, signed_statement_bytes
-from jarvis_core.owner_auth import AuthenticatedPrincipal, OwnerAuthorizationError
+from jarvis_core.owner_auth import AuthenticatedPrincipal, OwnerAuthorizationError, _PRINCIPAL_SEAL
 from jarvis_core.owner_identity import owner_key_fingerprint
 from jarvis_core.sqlite_store import (
     Migration, SQLiteTaskRepository, StorageError, apply_migrations,
@@ -197,7 +197,7 @@ class ArtifactIngestionTests(unittest.TestCase):
         )
         principal=AuthenticatedPrincipal(
             owner_id="owner",session_id="in_memory_session",
-            authenticated_at=NOW,expires_at="2026-12-20T13:00:00Z",
+            authenticated_at=NOW,expires_at="2026-12-20T13:00:00Z", _seal=_PRINCIPAL_SEAL,
         )
         evidence=self.conn.execute(
             "SELECT skill_id,skill_version,manifest_digest,artifact_digest,evidence_digest "
