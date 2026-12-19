@@ -11,7 +11,7 @@ class TrustedLaunchCoordinatorTests(unittest.TestCase):
         coordinator = TrustedLaunchCoordinator()
         expected = [
             (LaunchEvent.BEGIN, LaunchState.VERIFYING_INSTALLATION),
-            (LaunchEvent.INSTALLATION_VERIFIED, LaunchState.EXECUTABLE_TRUSTED),
+            (LaunchEvent.INSTALLATION_VERIFIED, LaunchState.INSTALLATION_VERIFIED),
             (LaunchEvent.EXECUTABLE_VERIFIED, LaunchState.EXECUTABLE_TRUSTED),
             (LaunchEvent.PROCESS_CREATED, LaunchState.PROCESS_CREATED),
             (LaunchEvent.PROCESS_HANDLE_RETAINED, LaunchState.PROCESS_HANDLE_RETAINED),
