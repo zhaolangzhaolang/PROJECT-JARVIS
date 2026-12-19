@@ -486,3 +486,8 @@
 - Expanded contract tests to assert ownership across timeout, successful exit, close failure, wait/exit-query failure, explicit cleanup retry and context-manager normal exit.
 - Commits: `50e8631b3409a4a065c3bec14251a1ff952a3f5f` (property), `e2376f023892fc7ff49933cada04ca52bda41518` and `657427648acc1e5c7a167752b6f3e1d26052079b` (tests).
 - Latest workflow lookup for the test commits returned no run. The most recent known run, `50524990372`, had all five jobs fail before steps were exposed and logs unavailable. No code/test pass is claimed.
+
+
+## 2026-12-20 — CI rerun still does not reach job steps
+- Run `50525407239` for commit `657427648acc1e5c7a167752b6f3e1d26052079b` initially reported all five jobs failed with no steps. The failed-job rerun was accepted; the latest poll showed three jobs already failed without steps while two remained queued.
+- No downloadable logs were available. Do not infer a code regression from this result, and do not claim validation. Continue to treat GitHub Actions initialization as an unresolved blocker.
