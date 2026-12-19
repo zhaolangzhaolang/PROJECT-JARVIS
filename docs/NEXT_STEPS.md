@@ -193,7 +193,9 @@
 
 - Added five-minute in-memory principal created after successful Ed25519 challenge redemption.
 - Privileged owner review now derives identity from that principal, matches audit actor, and rechecks the current owner key status inside the review transaction. Revocation invalidates existing principals immediately.
-- CI Run `50513755078`: Linux 241 passed (15 Windows-only skips); Windows result pending final confirmation.
+- CI Run `50513755078`: Linux 241 passed (15 Windows-only skips); Windows 241 tests passed.
 - Next: design and implement local-only first-run owner enrollment/bootstrap and Windows Credential Manager/DPAPI private-key storage, including recovery and key rotation. Do not create an unauthenticated remote enrollment endpoint.
 - Then add authenticated Core request middleware and a user-facing review details/decision UI. Keep direct repository primitives private to the Core process.
 - Skill activation remains a separate future action; owner review approval does not enable skills or allow dispatch.
+
+- Additional hardening: challenges are not valid before their recorded issue time; regression test added, CI pending.
