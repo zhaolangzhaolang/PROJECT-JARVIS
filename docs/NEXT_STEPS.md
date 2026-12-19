@@ -612,3 +612,15 @@
 - Failure-policy refinement: required module startup failure or health loss now marks the module runtime FAILED; optional-only failure remains DEGRADED. Both states retain reverse-order cleanup and prevent Core shutdown until resources are released. Test: `test_required_module_failure_fails_the_module_runtime`. Commit: `967f06ade9584efb70fc91fd7dd26e3c58bcf515` / `b12bb22329a244d066f796f76114bec123c569ce`; design note `0791f9e211da2fc11d16b846d6bbebc69ac224ad`.
 
 - Latest Actions check: Run `50528293704` (Run 799), triggered by code commit `b12bb22329a244d066f796f76114bec123c569ce`, ended with all five jobs failed before any step was provisioned; each job has `steps=null` and `logs_url=null`. No test output is available, so validation remains pending and no assertion failure is inferred.
+
+
+## Core Task Scheduler V0.1 added
+- Added `jarvis_core/task_scheduler.py`: explicit priority/FIFO admission queue, bounded entry count, resource-aware worker/memory reservations, queued pause/resume, queued cancellation, active cancellation intent, and identity-bound claim release only after explicit stopped confirmation.
+- Integrated one lazy Core-owned scheduler into `CoreRuntimeComposition`; it shares the existing ResourceGovernor and is available only while Core readiness is READY.
+- Core shutdown now refuses to proceed while scheduler entries remain queued, paused, or active. This prevents silently dropping transient scheduler state.
+- Added `tests/test_task_scheduler.py` and extended runtime composition tests for shared resource accounting, readiness gating, and shutdown drain.
+- This V0.1 scheduler is intentionally an in-memory admission layer, not a durable queue or worker pool. SQLite remains the source of truth; Core must revalidate persisted task/step state and all existing Policy/Approval/Registry/Session-grant/Capability gates before invocation preparation. No task is automatically executed or replayed by the scheduler.
+- It creates no background threads and does not invoke models, skills, plugins, subprocesses, shell, filesystem, network, or IPC.
+- Main commits: `bc11e642b6b061965d34fbd1d94a3096e7bb0eed` (scheduler), `fb84071238ae4e79f2edb3d9fc20f557b485f0b5` (tests), `944a3236ffccf16609e4408183a1b32c36e9e21c` (Core composition), `717dc21fc445752073f60015a48d4b2cbae4d1e5` (composition tests), `c739a76e0a6977df260b366dd6339e930b90b1e1` (bounded total entries), `a7c64a7df1aeed907ac49c4831665666a8e130b8` / `f08c3b0d33d170609200797a6beff07e06ae8ad0` (shutdown drain gate).
+- Design: `docs/CORE_TASK_SCHEDULER_DESIGN.md` (e6454bd0a886a03c214bdb09ba69c75094bbabc2).
+- Next: implement a Core-owned Task Coordinator that reads durable ready tasks/steps from SQLite, hydrates scheduler candidates after restart, revalidates task version/status before claiming, and persists pause/cancel/priority decisions with mandatory event + audit transactions. Then add scheduler/dispatcher orchestration that calls the existing capability-gated outbox path only after durable revalidation. Do not add a real worker or automatic background execution yet.
