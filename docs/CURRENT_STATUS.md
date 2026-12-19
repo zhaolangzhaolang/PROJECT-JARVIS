@@ -94,3 +94,8 @@
 
 - `consume_approval_and_prepare_invocation`：新增单事务闭环；校验已批准且未过期的 Snapshot 审批、快照完整性、任务/步骤状态、技能身份、输入参数摘要和 deadline；同一事务消费审批、创建 Invocation、写入 pending Outbox，并写入两条 Audit。任何校验/插入/审计失败全部回滚。
 - 新增测试覆盖成功原子闭环，以及输入参数与审批快照不一致时审批保持 approved、Invocation/Outbox 均不落库。
+
+- Migration 005：`database/005_execution_capabilities.sql` 新增一次性执行能力表；只存随机 bearer token 的 SHA-256，不存明文 token。
+- `issue_execution_capability`：仅对 consumed approval + prepared invocation + pending outbox 签发，绑定 snapshot digest、skill/version、operation、target、参数/数据范围摘要和最早到期时间。
+- `consume_execution_capability`：一次性兑换；兑换时重新核对审批状态、快照内容 digest、Capability 全部绑定字段及 Invocation 输入摘要；篡改即拒绝。
+- 当前 Capability 签发是审批/Invocation/Outbox 原子事务之后的独立事务；若中间崩溃，Outbox 不会自动派发，仍须 fail closed。尚无 Dispatcher/真实技能执行器。
