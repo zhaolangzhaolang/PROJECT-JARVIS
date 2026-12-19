@@ -460,3 +460,11 @@
 - CI workflow lookup has not yet returned a run for the latest test commit. Check again before claiming validation.
 - Review all transitions: owned → timeout/owned; owned → exited; owned → exited_handle_owned → exited; owned → failed/closed or failed with retained ownership → closed. Confirm result caching, process_exited and ownership semantics agree in each path.
 - Keep process creation, arbitrary executable launch, IPC server, enrollment, desktop startup and skill/model execution disabled.
+
+
+
+## Next: validate explicit HANDLE ownership contract
+- `handle_owned` now reports resource ownership independently of lifecycle state. In particular, `failed` does not by itself reveal whether best-effort cleanup released the HANDLE or left it retained for explicit retry.
+- Tests assert this property for successful close, timeout, process exit, failed automatic cleanup, explicit retry and context-manager normal exit. Relevant commits: `50e8631b3409a4a065c3bec14251a1ff952a3f5f`, `e2376f023892fc7ff49933cada04ca52bda41518`, `657427648acc1e5c7a167752b6f3e1d26052079b`.
+- Check for a workflow run on the latest test commit. If Actions again fails before steps/logs, retain the infrastructure blocker and do not change workflow or application code without evidence.
+- Complete a transition-table review, then consider a Windows-CI-only bounded test-owned child integration only if no-shell/no-inheritance/reliable cleanup can be demonstrated. Production launch and IPC remain disabled.
