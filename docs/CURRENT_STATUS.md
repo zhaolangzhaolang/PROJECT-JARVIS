@@ -334,3 +334,6 @@
 - Updated diagnose CLI to emit the versioned report rather than an ad hoc JSON object. Output remains stdout-only.
 - Added tests for deterministic serialization, ready/degraded reports, invalid snapshots, unsupported schema, unknown fields, mismatched correlation, inconsistent check/status claims, service-activation tampering and event-count limits.
 - Current implementation/test commits: 8161fb5, d0aaf37, 7a5f908 and d86fcd3. CI run association for the final report test commit is being located; do not mark this report-schema phase green yet.
+
+
+- Final report-schema validation run 50521155991 completed successfully: Linux isolated tests, Windows-native tests and MSIX structural gate all passed. The versioned diagnostic report phase is CI-green.
