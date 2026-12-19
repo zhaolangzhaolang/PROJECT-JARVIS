@@ -28,3 +28,8 @@
 
 ## 交接说明
 新会话开始时，先读取 README.md、docs/CURRENT_STATUS.md、docs/NEXT_STEPS.md，以及当前阶段相关设计文档。若聊天上下文与仓库记录冲突，先指出冲突并核实；不得默默覆盖已确认决定。
+
+## 本轮新增的直接任务
+- 在隔离环境运行 tests/test_protocol_schema.py（需 jsonschema）。
+- 在隔离环境运行 tests/test_database_schema.py（仅 Python 标准库），核实 SQL、迁移事务和审批单次消费。
+- 补充摘要格式、审批过期、参数绑定、事务回滚及迁移中断测试；修复执行中发现的问题。
