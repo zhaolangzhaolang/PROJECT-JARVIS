@@ -1,0 +1,89 @@
+# JARVIS Core Runtime Contract (Prototype)
+
+最后更新：2026-12-20  
+状态：实现前契约；不是可运行程序或安装包。
+
+## 1. 目标与非目标
+
+第一个运行时只证明 Core 能以可预测、可诊断的方式启动，并且不会在健康检查期间改变用户数据或打开执行通道。
+
+首版只提供：
+- `--version`：输出构建/源码版本信息并退出。
+- `--health`：对显式指定的既有数据库做只读健康检查并退出。
+- 明确的数据库路径参数（例如 `--database PATH`），不隐式猜测、创建或迁移数据库。
+
+首版不提供任务创建、模型调用、技能执行、审批 UI、网络 API、named-pipe 服务、桌面进程、登录启动或后台常驻。
+
+## 2. 运行与配置
+
+- 使用当前仓库已采用的 Python 3.12 标准库能力；测试入口沿用 `python -m unittest discover -s tests -v`。
+- 在没有显式数据库路径时，`--health` 必须报告配置缺失并以非零状态退出，不得创建默认目录或空数据库。
+- 路径必须由调用者显式提供；不接受来自模型、技能或远程请求的路径作为配置。
+- 后续交互式初始化应是单独、显式的命令，并在创建文件前展示目标路径；不得在 `--health` 或普通启动时隐式初始化。
+- 生产数据目录最终采用 per-user LocalAppData 下的专用 JARVIS 目录；具体路径解析应在 Windows 专项设计与测试后实现，不在此契约中猜测用户名或目录。
+- 配置、日志和数据库均不得包含私钥、Credential Manager secret 或完整敏感正文。
+
+## 3. 只读健康检查
+
+健康检查只允许：
+1. 验证传入路径指向一个已存在的普通文件。
+2. 以 SQLite URI 的只读模式打开数据库（禁止自动创建）。
+3. 执行只读查询，确认 SQLite 可读、`schema_migrations` 存在且迁移版本连续、checksum 与仓库迁移文件匹配。
+4. 关闭连接并输出结构化状态（stdout）；错误原因输出到 stderr。
+
+健康检查禁止：
+- 创建父目录、数据库文件、锁文件或日志文件。
+- 执行 migration、写入时间戳、更新数据库 pragma 或修复数据。
+- 打开网络连接、named pipe、子进程或模型适配器。
+- 读取 Credential Manager、生成/注册 owner key 或启动 enrollment。
+- 以“数据库不存在”作为创建新数据库的理由。
+
+只读打开应使用 SQLite URI 的 `mode=ro`，并验证实际连接没有写事务；不得调用现有 `connect_database(path)` 作为健康检查入口，因为该函数面向 Core 写连接并设置连接 pragma。
+
+## 4. 数据库初始化（后续独立能力）
+
+初始化不属于健康检查。未来显式初始化命令必须：
+- 在目标路径不存在时才创建；若文件已存在则默认拒绝覆盖。
+- 在 per-user 数据目录中创建，并应用仓库内版本化迁移。
+- 对 migration 版本、名称和 checksum 执行现有严格校验。
+- 失败时回滚数据库事务；对初始化期间产生的空文件执行明确补偿或保留诊断信息，不静默留下看似有效的半成品。
+- 不创建 owner identity，不进行 enrollment，不写入私钥，不启用技能或执行器。
+- 提供单独测试验证目录权限、文件创建、迁移失败与重试行为。
+
+## 5. 退出码与可观测性
+
+建议稳定退出码：
+- `0`：请求成功。
+- `2`：命令行参数或配置错误。
+- `3`：数据库不存在、不可读或 schema 健康检查失败。
+- `4`：内部错误。
+
+输出必须避免秘密与私人正文。健康状态应区分配置错误、数据库不可读、迁移缺失/漂移和内部错误；不输出 SQL 参数、密钥或文件内容。
+
+## 6. 测试验收
+
+- `--version` 不访问文件系统、不打开数据库、不导入 Windows-only API。
+- 缺少数据库路径时健康检查失败，且目标目录/文件仍不存在。
+- 不存在的数据库路径健康检查失败，且不会创建文件。
+- 有效数据库以只读方式打开并报告 schema 健康；检查前后数据库字节、mtime 和 migration 行数保持不变。
+- 只读连接遇到损坏数据库、缺失 migration、版本跳跃或 checksum 漂移时失败关闭。
+- 命令行解析不接受未知参数；错误退出码稳定。
+- Linux 与 Windows CI 都运行跨平台契约测试；Windows-only native tests 继续单独执行。
+
+## 7. 与现有安全组件的边界
+
+现有 SQLite repository、owner authentication/enrollment、Credential Manager、named-pipe transport 和 Windows file probes 是独立基础组件。它们尚未组成完整应用服务。
+
+在 trusted launcher、受保护安装路径、进程句柄监督、IPC 请求分派和桌面本地确认门禁完成前：
+- 不把 owner enrollment coordinator 暴露给 CLI、IPC 或外部模块。
+- 不启动 named-pipe server，不把 transport primitive 当成认证会话。
+- 不允许 CLI 调用 skill dispatch 或 outbox claim。
+- 不启用 MSIX startup task；不创建伪造 exe，不安装或修改用户 Windows 环境。
+
+## 8. 实施顺序
+
+1. 添加纯函数版本信息与 CLI 参数解析测试。
+2. 实现只读 SQLite health probe，并用临时数据库测试无副作用。
+3. 将迁移文件清单与 checksum 校验抽成可复用只读逻辑，避免健康检查和迁移执行器出现两套规则。
+4. 再评估显式数据库初始化命令。
+5. 通过完整 Linux/Windows CI 后，才进入 Core 服务生命周期与桌面 IPC 集成。
