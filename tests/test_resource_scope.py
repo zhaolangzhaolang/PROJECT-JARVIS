@@ -66,6 +66,9 @@ class ResourceScopeTests(unittest.TestCase):
             "https://example.com/b?query_sha256=" + __import__("hashlib").sha256(b"a=1&z=2").hexdigest(),
         )
 
+    def test_url_port_zero_is_preserved(self):
+        self.assertTrue(canonicalize_url("http://example.com:0/").startswith("http://example.com:0/"))
+
     def test_url_encoded_parent_traversal_is_rejected(self):
         with self.assertRaisesRegex(CoreValidationError, "RESOURCE_IDENTITY_INVALID"):
             canonicalize_url("https://example.com/a/%2e%2e/private")
