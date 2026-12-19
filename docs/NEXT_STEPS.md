@@ -480,3 +480,5 @@
 - Latest implementation/test commits 5aeea4fab7a0fb0169724f3cc13ce92924038760 and b4e7c8f7fea73e9c47b5e170e5d55abd7c571860 ensure ownership transfers only after adapter/lock initialization succeeds and preserve a context-body exception while chaining failed cleanup.
 - Run 50525506522 had all five jobs fail before exposing steps/logs. A retry was accepted; all five jobs were queued at the latest poll. Recheck the run before validation claims.
 - Once CI initializes, validate the process monitor suite on Linux and Windows. Then review the remaining API contract (including initialization failure, exception chaining, state/ownership invariants) before considering any process-launch integration. Keep production launch, IPC server, enrollment and desktop startup disabled.
+
+- Follow-up poll for run 50525506522: all five jobs completed as failure with null steps; fetching the test job log returned 404 BlobNotFound. Continue to treat this as an Actions/log-initialization blocker, not a proven application test failure.
