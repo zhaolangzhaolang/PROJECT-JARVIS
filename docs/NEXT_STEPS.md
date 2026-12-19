@@ -516,3 +516,11 @@
 - Re-read `docs/TRUSTED_DESKTOP_LAUNCHER_DESIGN.md` against `jarvis_core/windows_process_monitor.py`. The current class remains a narrow HANDLE lifetime primitive only: it does not create/open processes, accept PIDs or paths, establish executable trust, or bind IPC. The design correctly requires the launcher to retain the exact CreateProcessW process HANDLE and derive the pipe client PID from that same PROCESS_INFORMATION result.
 - No launcher integration is safe yet: the signed/protected installation and MSIX trust chain do not exist. Do not add a production process-creation path or accept caller-selected executable paths.
 - Re-ran failed jobs for Actions run `50526365186` (attempt 2). All five jobs again completed as failure with `steps: null` and `logs_url: null`; direct log retrieval returned BlobNotFound. This reproduces the same pre-step failure pattern, not an application test failure. CI validation remains pending.
+
+
+## Trusted launch coordinator — pure state model added
+- Added `jarvis_core/trusted_launch.py`: a lock-protected, frozen-snapshot in-memory coordinator enforcing installation verification → executable verification → process creation → exact process HANDLE retention → IPC binding → active session, with explicit stop and fail-closed transitions.
+- Added `tests/test_trusted_launch.py` for the successful lifecycle, skipped/duplicate/out-of-order events, invalid event types, strict non-sensitive failure codes, immutable snapshots, process-exit handling, and cleanup failure.
+- This is orchestration state only. It performs no Authenticode/MSIX verification, CreateProcessW call, HANDLE operation, PID lookup, named-pipe operation, or cleanup side effect. Typed events are not cryptographic evidence and are not an OS security boundary; only trusted Core composition code may report them after real adapters succeed.
+- No production launcher or IPC wiring is enabled. The signed/protected MSIX trust chain remains a prerequisite.
+- GitHub Actions validation for the new commits must be checked before claiming the tests passed. The previously observed Actions runs failed before exposing job steps/logs; validation remains pending until a run actually executes the test jobs.
