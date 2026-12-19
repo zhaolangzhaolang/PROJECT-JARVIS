@@ -378,3 +378,11 @@
 - Next add the same installed-wheel smoke test on a clean Windows CI runner. This checks the pure-Python wheel, resource lookup, dependency installation and SQLite initialization under Windows path semantics without touching the user's computer.
 - After Windows passes, validate source-distribution (sdist) contents and reproducible wheel construction from the sdist before considering MSIX executable packaging.
 - Do not yet install MSIX, register startup tasks/services, activate IPC, or enable skill/model execution.
+
+
+## Next: validate sdist completeness and rebuild from source distribution
+
+- Windows installed-wheel smoke run `50522159656` is green: all five jobs passed, including Windows wheel build, isolated installation and runtime/database smoke test.
+- Added `scripts/validate_sdist_resources.py` and updated the Linux packaging job to build both sdist and wheel, then verify that all nine canonical SQL migrations and both canonical JSON schemas are present and byte-identical inside the sdist.
+- First inspect the CI run triggered by this change. Fix any archive-layout or packaging omissions before proceeding.
+- Once sdist validation is green, add a stronger provenance check: build a wheel from the extracted sdist in a clean temporary directory, then run the existing wheel resource-parity and installed-wheel smoke validators against that rebuilt artifact. Keep Linux and Windows installed-wheel checks; do not proceed to MSIX installation, startup registration, IPC activation or skill/model execution.
