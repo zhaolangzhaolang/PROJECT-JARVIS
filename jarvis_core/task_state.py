@@ -118,25 +118,23 @@ def request_task_cancel(
     current_state: str,
     *,
     cancel_requested: bool = False,
+    recovery_required: bool = False,
 ) -> CancelDecision:
     """Record cancellation intent; executing work needs explicit executor acknowledgement."""
     if current_state not in TASK_STATES:
         _reject("TASK_STATE_UNKNOWN", "Unknown task state.")
     if current_state in TERMINAL_STATES:
         _reject("TASK_TERMINAL_IMMUTABLE", "Terminal tasks cannot be cancelled again.")
-    if cancel_requested:
+    needs_reconciliation = (
+        current_state in RECONCILIATION_STATES
+        or (current_state == "paused" and recovery_required)
+    )
+    if cancel_requested or needs_reconciliation:
         return CancelDecision(
             state=current_state,
             cancel_requested=True,
             requires_executor_ack=current_state in RECONCILIATION_STATES,
-            requires_reconciliation=current_state in RECONCILIATION_STATES,
-        )
-    if current_state in RECONCILIATION_STATES:
-        return CancelDecision(
-            state=current_state,
-            cancel_requested=True,
-            requires_executor_ack=True,
-            requires_reconciliation=True,
+            requires_reconciliation=needs_reconciliation,
         )
     return CancelDecision(
         state="cancelled",
@@ -151,6 +149,7 @@ def finalize_task_cancel(
     cancel_requested: bool,
     executor_stopped: bool,
     side_effects_reconciled: bool,
+    recovery_required: bool = False,
 ) -> str:
     """Finalize cancellation only after execution stopped and uncertain effects were reconciled."""
     if current_state not in TASK_STATES:
@@ -161,7 +160,8 @@ def finalize_task_cancel(
         _reject("TASK_CANCEL_NOT_REQUESTED", "Cancellation was not requested.")
     if current_state in RECONCILIATION_STATES and not executor_stopped:
         _reject("TASK_CANCEL_NOT_CONFIRMED", "Executor has not confirmed that work stopped.")
-    if current_state in RECONCILIATION_STATES and not side_effects_reconciled:
+    if (current_state in RECONCILIATION_STATES or
+            (current_state == "paused" and recovery_required)) and not side_effects_reconciled:
         _reject("TASK_RECOVERY_REQUIRED", "Possible side effects must be reconciled before final cancellation.")
     return "cancelled"
 
