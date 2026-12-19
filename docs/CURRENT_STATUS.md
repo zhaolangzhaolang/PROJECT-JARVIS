@@ -22,17 +22,20 @@
 - 建立核心引擎、内部协议、数据模型与存储设计 V0.1 提案。
 - 新增 schemas/protocol-v0.1.schema.json，覆盖八类内部协议对象；JSON 文本解析验证通过。
 - 新增 docs/PROTOCOL_SCHEMAS_V0.1.md，说明 schema 与 Core 额外校验的边界。
-- 新增 database/001_initial_schema.sql，形成 SQLite 初始结构草案；尚未在 SQLite 引擎执行。
+- 新增 database/001_initial_schema.sql，形成 SQLite 初始结构草案；本轮修正请求正文列、审批目标与摘要字段、批准人和批准时间；仍未在 SQLite 引擎执行。
+- 第一轮静态一致性审查发现并修复：Request.user_goal 与 SQL requests.user_goal_ref 不匹配；ApprovalTicket.action.target_ref 与 SQL 仅存 target_digest 不匹配；摘要前缀格式不一致；缺少批准人/批准时间字段；迁移脚本事务与 migration 元数据写入边界不清。
 - JSON Schema Draft 2020-12、SQLite 和初始 SQL 均保持 Proposed。
 - 没有安装软件、没有修改 Windows、没有创建实际数据库。
 
 ## 未完成 / 风险
 - Schema 尚未使用正式验证库执行正反例与 format 测试。
 - SQL 尚未在 SQLite 引擎执行，外键、事务、JSON 函数和并发行为未实测。
-- 跨字段业务校验、审批原子消费、事件顺序、幂等和崩溃恢复尚未实现。
+- 当前 SQL 以迁移运行器为事务所有者；运行器必须逐条执行语句并在同一事务写入 checksum 元数据，尚未实现。
+- 审批原子消费、事件顺序、幂等和崩溃恢复尚未实现。
+- 跨字段业务校验仍由未来 Core 实现。
 - Python 与其他运行时、进程通信方式、SQLite 参数仍未决定。
 - 开源候选代码/许可证审查、Windows 后台与语音能力、资源占用均未实测。
 - 数据库加密、Windows 安全存储、备份保留和隐私删除期限仍需决策。
 
 ## 重要限制
-机器可读 schema 和 SQL 草案不等于已通过验证，更不等于已实现功能。未在用户 Windows 设备执行的测试不得标记为通过。
+机器可读 schema 和 SQL 草案不等于已通过验证，更不等于已实现功能。静态审查不等于运行测试。未在用户 Windows 设备执行的测试不得标记为通过。
