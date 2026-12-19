@@ -198,4 +198,4 @@
 - Then add authenticated Core request middleware and a user-facing review details/decision UI. Keep direct repository primitives private to the Core process.
 - Skill activation remains a separate future action; owner review approval does not enable skills or allow dispatch.
 
-- Additional hardening: challenges are not valid before their recorded issue time; regression test added, CI pending.
+- Additional hardening: challenges are not valid before their recorded issue time; regression test passed on both platforms in CI Run `50513875349`.
