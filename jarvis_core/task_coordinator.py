@@ -133,6 +133,36 @@ class TaskCoordinator:
             )
         return None
 
+    def pause(
+        self, *, task_id: str, expected_version: int, correlation_id: str
+    ) -> int:
+        """Persist pause before removing its transient scheduler entry."""
+        try:
+            version = self._repository.pause_ready_task(
+                task_id=task_id, expected_version=expected_version,
+                now=self._clock(), correlation_id=correlation_id,
+            )
+            self._scheduler.remove_pending(task_id)
+            return version
+        except StorageError as exc:
+            raise TaskCoordinatorError("TASK_COORDINATOR_PAUSE_FAILED") from exc
+        except TaskSchedulerError as exc:
+            raise TaskCoordinatorError("TASK_COORDINATOR_PAUSE_SYNC_FAILED") from exc
+
+    def resume(
+        self, *, task_id: str, expected_version: int, correlation_id: str
+    ) -> int:
+        """Persist a safe resume, then make the ready task schedulable again."""
+        try:
+            version = self._repository.resume_paused_task(
+                task_id=task_id, expected_version=expected_version,
+                now=self._clock(), correlation_id=correlation_id,
+            )
+            self.refresh()
+            return version
+        except StorageError as exc:
+            raise TaskCoordinatorError("TASK_COORDINATOR_RESUME_FAILED") from exc
+
     def set_priority(
         self, *, task_id: str, priority: int, expected_version: int,
         correlation_id: str,
