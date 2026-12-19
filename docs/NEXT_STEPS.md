@@ -320,3 +320,6 @@
 - Then implement narrowly scoped, read-only Core-owned adapters for database health and local policy/configuration integrity, with explicit input paths/configuration and sanitized error codes. Keep adapters separate from the supervisor so tests can prove no implicit path discovery or writes.
 - Add a diagnostic composition entry point only after those adapters are stable. It must remain opt-in and read-only.
 - Do not connect owner enrollment, skills, plugins, model calls, IPC listeners, desktop launch, background workers, startup tasks or MSIX installation.
+
+
+- Supervisor CI has exposed and prompted correction of two implementation/test issues. The current authoritative code commit is `7feb838b320ce39455ee019029fd410dd125d7ff`; verify run `50520233103` completes green before adding readiness adapters.
