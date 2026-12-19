@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import ctypes
 import os
+from dataclasses import dataclass
 from typing import Any
 
 from jarvis_core.windows_native_probe import CreateFile3Handle, WindowsNativeError, probe_createfile3
@@ -55,6 +56,78 @@ class _IO_STATUS_BLOCK(ctypes.Structure):
         ("Status", ctypes.c_long),
         ("Information", ctypes.c_size_t),
     ]
+
+
+
+class _FILE_ATTRIBUTE_TAG_INFO(ctypes.Structure):
+    _fields_ = [("FileAttributes", ctypes.c_uint32), ("ReparseTag", ctypes.c_uint32)]
+
+
+class _FILE_STANDARD_INFO(ctypes.Structure):
+    _fields_ = [
+        ("AllocationSize", ctypes.c_longlong),
+        ("EndOfFile", ctypes.c_longlong),
+        ("NumberOfLinks", ctypes.c_uint32),
+        ("DeletePending", ctypes.c_ubyte),
+        ("Directory", ctypes.c_ubyte),
+    ]
+
+
+class _FILE_ID_128(ctypes.Structure):
+    _fields_ = [("Identifier", ctypes.c_ubyte * 16)]
+
+
+class _FILE_ID_INFO(ctypes.Structure):
+    _fields_ = [("VolumeSerialNumber", ctypes.c_uint64), ("FileId", _FILE_ID_128)]
+
+
+@dataclass(frozen=True)
+class HandleIdentity:
+    volume_serial: int
+    file_id: bytes
+    attributes: int
+    reparse_tag: int
+    link_count: int
+    is_directory: bool
+    delete_pending: bool
+
+
+def inspect_directory_handle(handle: CreateFile3Handle) -> HandleIdentity:
+    """Read identity and reparse metadata from the already-open handle."""
+    if os.name != "nt":
+        raise WindowsNativeError("GetFileInformationByHandleEx is Windows-only", 50)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    query = kernel32.GetFileInformationByHandleEx
+    query.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32]
+    query.restype = ctypes.c_int
+
+    tag_info = _FILE_ATTRIBUTE_TAG_INFO()
+    standard_info = _FILE_STANDARD_INFO()
+    id_info = _FILE_ID_INFO()
+    for info_class, info in (
+        (FILE_INFO_CLASS_ATTRIBUTE_TAG, tag_info),
+        (FILE_INFO_CLASS_STANDARD, standard_info),
+        (FILE_INFO_CLASS_ID, id_info),
+    ):
+        if not query(handle.value, info_class, ctypes.byref(info), ctypes.sizeof(info)):
+            raise WindowsNativeError("GetFileInformationByHandleEx", ctypes.get_last_error())
+
+    if tag_info.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT or tag_info.ReparseTag:
+        raise NtStatusError("Handle is a reparse point", STATUS_REPARSE_POINT_ENCOUNTERED)
+    if not (tag_info.FileAttributes & FILE_ATTRIBUTE_DIRECTORY) or not standard_info.Directory:
+        raise NtStatusError("Handle is not a directory", 0xC0000103)
+    if standard_info.DeletePending:
+        raise NtStatusError("Directory handle is delete-pending", 0xC0000056)
+
+    return HandleIdentity(
+        volume_serial=int(id_info.VolumeSerialNumber),
+        file_id=bytes(id_info.FileId.Identifier),
+        attributes=int(tag_info.FileAttributes),
+        reparse_tag=int(tag_info.ReparseTag),
+        link_count=int(standard_info.NumberOfLinks),
+        is_directory=bool(standard_info.Directory),
+        delete_pending=bool(standard_info.DeletePending),
+    )
 
 
 def probe_ntcreatefile_relative() -> bool:
