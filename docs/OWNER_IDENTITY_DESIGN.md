@@ -90,3 +90,13 @@ Implement the repository-level challenge issue/redeem transaction and mandatory 
 - Audit failure rolls back challenge insertion or consumption. A revoked owner cannot receive a new challenge.
 - CI Run `50513288569`: Linux 236 tests passed (15 Windows-only skips); Windows 236 tests passed.
 - The repository returns an authentication result, not yet a reusable authenticated session/principal. No endpoint or skill is authorized by this result automatically.
+
+## 9. Short-lived Core principal and privileged review gate
+
+- Added `jarvis_core/owner_auth.py`: `OwnerAuthenticationService` wraps repository challenge issue/redemption. It creates an in-memory immutable `AuthenticatedPrincipal` only after the repository reports successful signature verification.
+- Principal lifetime is five minutes. It contains owner ID, in-memory session ID, authentication time and expiry; it is not stored in SQLite and is not passed to models, skills or workers.
+- Added `record_skill_owner_review_as_owner` as the privileged repository entry point. It requires a live principal, derives reviewer identity from that principal (not a caller-supplied reviewer string), requires the audit actor to match, and rechecks the active owner identity inside the same write transaction as the review.
+- Raw persistence was made a private repository primitive. Revoking the owner key invalidates an existing principal for privileged review immediately, even before its five-minute expiry.
+- Tests cover successful principal creation, no principal on invalid signature, expiry, forged audit actor and key revocation invalidating a principal.
+- CI Run `50513755078`: Linux 241 tests passed (15 Windows-only skips); Windows result pending final confirmation.
+- Trust boundary: the principal is an in-process Core object. Do not expose constructors or repository internals to untrusted plugins, models, workers, or remote callers. No network/API session middleware exists yet.
