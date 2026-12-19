@@ -225,6 +225,48 @@ class ArtifactIngestionTests(unittest.TestCase):
             )
         self.assertIsNone(self.repo.get_skill_owner_review(provenance_id="provenance-002"))
 
+
+    def test_owner_revocation_invalidates_existing_principal_for_review(self):
+        self.ingest()
+        owner_private=Ed25519PrivateKey.generate()
+        owner_public=owner_private.public_key().public_bytes(
+            encoding=serialization.Encoding.Raw,format=serialization.PublicFormat.Raw)
+        owner_public_b64=base64.b64encode(owner_public).decode("ascii")
+        self.conn.execute(
+            """INSERT INTO core_owner_identities
+               (owner_id,algorithm,public_key_b64,key_fingerprint,status,created_at,created_by)
+               VALUES('owner','ed25519',?,?,'active',?,'test-bootstrap')""",
+            (owner_public_b64,owner_key_fingerprint(owner_public_b64),NOW),
+        )
+        principal=AuthenticatedPrincipal(
+            owner_id="owner",session_id="in_memory_session",
+            authenticated_at=NOW,expires_at="2026-12-20T13:00:00Z",
+        )
+        evidence=self.conn.execute(
+            "SELECT skill_id,skill_version,manifest_digest,artifact_digest,evidence_digest "
+            "FROM skill_provenance_records WHERE provenance_id='provenance-001'"
+        ).fetchone()
+        target=(f"skill:{evidence['skill_id']}@{evidence['skill_version']}"
+                f"#manifest:{evidence['manifest_digest']}"
+                f"#artifact:{evidence['artifact_digest']}"
+                f"#provenance:provenance-001"
+                f"#evidence:{evidence['evidence_digest']}")
+        audit=self.audit("skill.owner_review",target,"audit_revoked_owner")
+        audit["actor_type"]="user"
+        audit["actor_id"]="owner"
+        self.conn.execute(
+            """UPDATE core_owner_identities SET status='revoked',
+               revoked_at='2026-12-20T12:00:01Z',revoked_by='local-recovery'
+               WHERE owner_id='owner'"""
+        )
+        with self.assertRaisesRegex(OwnerAuthorizationError,"OWNER_IDENTITY_NOT_ACTIVE"):
+            self.repo.record_skill_owner_review_as_owner(
+                principal=principal,provenance_id="provenance-001",
+                decision="approved",reason="Revoked identity",
+                now=NOW,audit=audit,
+            )
+        self.assertIsNone(self.repo.get_skill_owner_review(provenance_id="provenance-001"))
+
     def test_privileged_owner_review_rejects_forged_actor_label(self):
         self.ingest()
         principal=AuthenticatedPrincipal(
