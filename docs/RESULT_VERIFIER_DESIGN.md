@@ -45,3 +45,25 @@ BEGIN IMMEDIATE transaction. If any status update or audit insert fails, the
 entire set rolls back; the bridge cannot leave ACK verified while Result remains
 received. The older single-receipt API remains available for explicit one-record
 decisions such as a non-accepted ACK.
+
+
+## Crash Recovery Verification V0.1
+
+The bridge exposes `resume_verification(invocation_id=...)`. It reloads the
+persisted invocation request and both digest-checked receipt payloads from the
+SQLite reconciliation snapshot, restores the strict ACK/Result dataclasses, and
+runs the same Core verifier. If both records are still `received`, their status
+changes to `verified` in one audited SQLite transaction. If both are already
+`verified`, the operation is read-only and idempotently reconstructs the
+verification result.
+
+Recovery never calls the Worker and never creates a new Invocation or Outbox
+entry. A missing Result, partial receipt pair, rejected/unknown state, or
+inconsistent status is not repaired or retried. Such evidence remains unresolved
+for explicit review. Historic recovery validates that ACK and Result timestamps
+were before the original deadline; it does not reject a valid persisted result
+merely because Core restarted after that deadline.
+
+The verifier's in-process duplicate guard now accepts an identical receipt pair
+idempotently and still rejects a conflicting pair for the same invocation.
+SQLite remains the durable authority across process restarts.
