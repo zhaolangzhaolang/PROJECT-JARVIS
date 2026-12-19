@@ -74,6 +74,12 @@ class CoreReceiptVerificationBridge:
                 receipt_kind="ack", payload=asdict(ack),
                 request_digest=ack.request_digest, now=self._clock(),
             )
+            if ack.accepted is not True:
+                self._repository.set_execution_receipt_verification(
+                    receipt_id=ack_id, verification_status="rejected",
+                    verifier_ref="fake-worker-result-verifier-v0.1", now=self._clock(),
+                )
+                raise ReceiptBridgeError("RECEIPT_BRIDGE_ACK_REJECTED")
             result_id = self._repository.persist_worker_receipt(
                 invocation_id=envelope.invocation_id,
                 claim_token=envelope.claim_token,
