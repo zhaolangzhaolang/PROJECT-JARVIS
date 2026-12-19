@@ -447,3 +447,10 @@
 - CI run `50523548481` completed with all five jobs successful. The injected fake-Kernel32 adapter test passed in both platform suites; packaging rebuild/install smoke also remained green.
 - Added tests for `WAIT_FAILED`, false returns from `GetExitCodeProcess` and `CloseHandle`, and preservation of the Win32 last-error value. Cross-platform mocking was adjusted to work when `ctypes.get_last_error` is absent on non-Windows Python.
 - Follow-up commits: `9c303f934d6e534d4eb9a89d030f2f0888bbf126`, `e196e04e6232b610b051b905b548fd978d071a8b`. The new failure-path tests await CI.
+
+
+## 2026-12-20 — Process wait/close concurrency and cleanup retry
+- CI run `50524152038` completed with all five jobs successful. This includes Linux isolated tests, Windows-native full suite, MSIX structural validation, and Linux/Windows sdist-rebuilt isolated package smoke.
+- The concurrent ownership test confirms that a close call waits until an in-flight blocking wait releases the monitor lock; the HANDLE is closed once and the final state is closed.
+- Added commit `419483c06d6e9d967c0b57b71c176c07c46b24e4` with a failure-path test: wait failure plus cleanup CloseHandle failure must retain ownership, and a later explicit close retry must release the handle exactly once.
+- CI run `50524275293` (run 663) is queued. No real child process is created; production launcher remains out of scope.
