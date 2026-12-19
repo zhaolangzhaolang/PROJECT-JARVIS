@@ -334,3 +334,11 @@
 - Read-only adapters are now implemented in `jarvis_core/readiness.py`; the database adapter requires an explicit path and delegates only to read-only health, while policy readiness validates an explicitly supplied detached local policy snapshot.
 - Next locate and inspect CI for commits `b66cfc33af6ce0ab6d0c99501d83477fc8aeaf90` and `4963f7ebf6d15e43ecacacad1e4a19caefd9c13b`. Fix any platform/test failures before proceeding.
 - If green, add a diagnostic composition entry point only as an explicit opt-in command with required database and policy inputs. It must remain read-only and must not start services, owner enrollment, skills, plugins, model calls, IPC, desktop, workers, startup tasks or installation.
+
+
+## Next: validate explicit diagnostics CLI
+
+- Readiness-adapter phase is green: CI run `50520652185` passed Linux, Windows-native and MSIX structural jobs.
+- Explicit `diagnose --database PATH --policy PATH` is implemented. It loads a bounded local JSON policy file, checks database health read-only, runs only Core-owned checks and outputs lifecycle status; it starts no services.
+- Verify final diagnostics CI run `50520847810` (head commit `accfdde395eae0dfd76d58cb9e0067dbb2f9a58b`) across all three jobs. Fix any failures before adding features.
+- After green, review the end-to-end command contract and error output, then plan the next safe layer: explicit config integrity/versioning and diagnostic report schema. Do not wire diagnostics into automatic startup or enable service activation, skills, plugins, model execution, IPC, desktop, workers, startup tasks or installation.
