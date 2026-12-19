@@ -87,5 +87,44 @@ class ReadinessAdapterTests(unittest.TestCase):
             self.assertEqual(set(root.iterdir()), before)
 
 
+    def test_policy_file_loader_reads_explicit_bounded_json(self):
+        from jarvis_core.readiness import load_policy_configuration
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "policy.json"
+            path.write_text('{"allow_third_party": false}', encoding="utf-8")
+            self.assertEqual(
+                load_policy_configuration(path),
+                {"allow_third_party": False},
+            )
+
+    def test_policy_file_loader_rejects_duplicate_keys_and_oversize(self):
+        from jarvis_core.readiness import load_policy_configuration
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "policy.json"
+            path.write_text('{"allow_third_party": false, "allow_third_party": true}', encoding="utf-8")
+            with self.assertRaises(ReadinessConfigurationError):
+                load_policy_configuration(path)
+            path.write_bytes(b" " * 65537)
+            with self.assertRaises(ReadinessConfigurationError):
+                load_policy_configuration(path)
+
+    def test_policy_file_loader_rejects_symlink_when_supported(self):
+        import os
+        from jarvis_core.readiness import load_policy_configuration
+        if not hasattr(os, "symlink"):
+            self.skipTest("symlinks are unavailable")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / "target.json"
+            target.write_text("{}", encoding="utf-8")
+            link = root / "link.json"
+            try:
+                link.symlink_to(target)
+            except OSError:
+                self.skipTest("symlink creation is not permitted")
+            with self.assertRaises(ReadinessConfigurationError):
+                load_policy_configuration(link)
+
+
 if __name__ == "__main__":
     unittest.main()
