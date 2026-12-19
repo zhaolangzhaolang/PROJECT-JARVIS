@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from typing import Iterable, Mapping, Any
 
 from jarvis_core.action_snapshot import verify_action_snapshot
+from jarvis_core.policy import sha256_digest
 from jarvis_core.event_log import validate_audit_record, validate_task_event
 from jarvis_core.task_state import recover_after_restart, transition_task
 
@@ -596,7 +597,10 @@ class SQLiteTaskRepository:
             if row is None:
                 raise StorageError("ACTION_SNAPSHOT_NOT_FOUND", "Cannot approve a missing action snapshot.")
             snap = json.loads(row["snapshot_json"])
-            if (snap.get("snapshot_digest") != row["snapshot_digest"]
+            snapshot_payload = dict(snap)
+            stored_digest = snapshot_payload.pop("snapshot_digest", None)
+            if (stored_digest != row["snapshot_digest"]
+                    or sha256_digest(snapshot_payload) != row["snapshot_digest"]
                     or snap.get("task_id") != row["task_id"]
                     or snap.get("step_id") != row["step_id"]
                     or snap.get("skill_id") != row["skill_id"]
@@ -609,7 +613,6 @@ class SQLiteTaskRepository:
                     or audit.get("target_ref") != f"action-snapshot:{snapshot_id}"):
                 raise StorageError("APPROVAL_AUDIT_MISMATCH",
                                    "Approval audit must bind to this exact snapshot and ticket.")
-            from jarvis_core.policy import sha256_digest
             self.conn.execute(
                 """INSERT INTO approvals
                    (approval_id,task_id,step_id,skill_id,operation,target_ref,
@@ -627,6 +630,38 @@ class SQLiteTaskRepository:
             if self.conn.in_transaction:
                 self.conn.rollback()
             raise
+
+    def _verify_bound_approval_snapshot(self, approval: Mapping[str, Any]) -> None:
+        """Recompute persisted snapshot integrity and compare every approval binding field."""
+        snapshot_id = approval.get("snapshot_id")
+        if snapshot_id is None:
+            return
+        snap = self.conn.execute(
+            "SELECT * FROM action_snapshots WHERE snapshot_id=?", (snapshot_id,)
+        ).fetchone()
+        if snap is None or snap["snapshot_digest"] != approval.get("snapshot_digest"):
+            raise StorageError("APPROVAL_SNAPSHOT_MISMATCH",
+                               "Approval snapshot reference or digest is inconsistent.")
+        payload = json.loads(snap["snapshot_json"])
+        stored_digest = payload.pop("snapshot_digest", None)
+        if (stored_digest != snap["snapshot_digest"]
+                or sha256_digest(payload) != snap["snapshot_digest"]):
+            raise StorageError("APPROVAL_SNAPSHOT_MISMATCH",
+                               "Persisted action snapshot contents fail digest verification.")
+        from jarvis_core.policy import sha256_digest as digest
+        expected = {
+            "task_id": payload["task_id"],
+            "step_id": payload["step_id"],
+            "skill_id": payload["skill_id"],
+            "operation": payload["operation"],
+            "target_ref": payload["target_ref"],
+            "target_digest": digest(payload["target_ref"]),
+            "parameters_digest": payload["parameters_digest"],
+            "data_scope_digest": payload["data_scope_digest"],
+        }
+        if any(approval.get(key) != value for key, value in expected.items()):
+            raise StorageError("APPROVAL_SNAPSHOT_MISMATCH",
+                               "Approval fields do not match the immutable action snapshot.")
 
     def decide_approval(self, *, approval_id: str, decision: str,
                         actor_id: str, now: str,
@@ -656,15 +691,7 @@ class SQLiteTaskRepository:
                     or audit.get("result") != decision):
                 raise StorageError("APPROVAL_AUDIT_MISMATCH",
                                    "Decision audit must bind to the exact approval, actor and decision.")
-            if row["snapshot_id"] is not None:
-                snap = self.conn.execute(
-                    "SELECT snapshot_digest, snapshot_json FROM action_snapshots WHERE snapshot_id=?",
-                    (row["snapshot_id"],),
-                ).fetchone()
-                if (snap is None or snap["snapshot_digest"] != row["snapshot_digest"]
-                        or json.loads(snap["snapshot_json"]).get("snapshot_digest") != row["snapshot_digest"]):
-                    raise StorageError("APPROVAL_SNAPSHOT_MISMATCH",
-                                       "Approval snapshot binding is missing or inconsistent.")
+            self._verify_bound_approval_snapshot(row)
             if row["expires_at"] <= now:
                 changed = self.conn.execute(
                     "UPDATE approvals SET status='expired' WHERE approval_id=? AND status='pending'",
@@ -718,18 +745,7 @@ class SQLiteTaskRepository:
             if approval is None:
                 raise StorageError("APPROVAL_NOT_CONSUMABLE",
                                    "Approval is missing, expired, or already consumed.")
-            if approval["snapshot_id"] is not None:
-                snap = self.conn.execute(
-                    "SELECT snapshot_digest, snapshot_json FROM action_snapshots WHERE snapshot_id=?",
-                    (approval["snapshot_id"],),
-                ).fetchone()
-                if (snap is None or snap["snapshot_digest"] != approval["snapshot_digest"]):
-                    raise StorageError("APPROVAL_SNAPSHOT_MISMATCH",
-                                       "Approval snapshot binding is missing or inconsistent.")
-                stored = json.loads(snap["snapshot_json"])
-                if stored.get("snapshot_digest") != approval["snapshot_digest"]:
-                    raise StorageError("APPROVAL_SNAPSHOT_MISMATCH",
-                                       "Persisted action snapshot digest does not match approval.")
+            self._verify_bound_approval_snapshot(approval)
             if (audit.get("approval_ref") != approval_id
                     or audit.get("task_id") != approval["task_id"]
                     or audit.get("step_id") != approval["step_id"]
