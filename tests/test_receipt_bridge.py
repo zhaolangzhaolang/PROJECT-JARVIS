@@ -58,6 +58,12 @@ class FakeRepository:
         self.calls.append(("status", kwargs["receipt_id"], kwargs["verification_status"]))
         self.rows[kwargs["receipt_id"]]["verification_status"] = kwargs["verification_status"]
 
+    def set_execution_receipts_verification(self, **kwargs):
+        ids = kwargs["receipt_ids"]
+        self.calls.append(("batch_status", ids, kwargs["verification_status"]))
+        for receipt_id in ids:
+            self.rows[receipt_id]["verification_status"] = kwargs["verification_status"]
+
 
 def test_bridge_persists_reloads_verifies_and_marks_both_receipts():
     envelope, ack, result = exchange()
