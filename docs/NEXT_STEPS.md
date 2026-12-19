@@ -437,3 +437,10 @@
 - New commit `419483c06d6e9d967c0b57b71c176c07c46b24e4` adds coverage for wait API failure followed by cleanup CloseHandle failure; the test verifies ownership is retained and explicit close retry releases the HANDLE once.
 - Validate CI run `50524275293` before making any launcher or process-creation changes.
 - If green, continue auditing exit-code failure cleanup, unexpected wait status, STILL_ACTIVE inconsistency, idempotent close, and state transitions. Keep production launch disabled; no arbitrary executable path, IPC server, enrollment, or desktop startup.
+
+
+## Next: validate explicit-only retry after final CloseHandle failure
+- CI run `50524275293` is fully green across all five jobs, including the test for wait failure followed by cleanup CloseHandle failure and explicit retry.
+- A code review identified and fixed a subtle double-close risk: final CloseHandle failure after a signaled wait is no longer caught by the wait/exit-query cleanup handler, so the monitor will not immediately retry CloseHandle implicitly.
+- The new regression test in commit `8d77ab5d96d79eb79577b6d10cf87cf2de729a7d` asserts exactly one initial close attempt, retained ownership, and one explicit successful retry.
+- Validate the CI workflow for the implementation/test commits before proceeding. Then continue auditing wait/exit/close state transitions and decide whether a bounded test-owned Windows child integration test is justified. Production launch, arbitrary executable paths, IPC server, enrollment, and desktop startup remain disabled.
