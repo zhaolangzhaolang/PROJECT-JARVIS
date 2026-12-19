@@ -39,3 +39,8 @@ This catalog is architectural metadata, not a claim that all listed implementati
 
 ## Non-goals
 This registry is not the Skill Registry, package verifier, permission store, dependency installer, service manager, plugin API, or process launcher. Third-party skills remain staged and cannot be activated through this registry.
+
+## Core configuration
+`jarvis_core.configuration.CoreConfiguration` provides a strict, immutable schema-v1 value object for explicit database/policy paths, optional built-in module names, log level, and bounded resource-budget settings. It rejects unknown keys, unsupported versions, missing paths, non-optional/unknown module names, duplicate selections, booleans masquerading as integers, and out-of-range resource limits. Direct dataclass construction is validated too, so mutable module lists cannot bypass the parser.
+
+The configuration is inert: resource budgets are recorded but no worker pool, memory governor, logger, model, skill, desktop, or voice service is created. `CoreRuntimeComposition.from_configuration()` binds readiness checks to the explicit paths and uses the configured optional-module selection only to produce a metadata plan. Configuration does not grant capabilities or activate modules.
