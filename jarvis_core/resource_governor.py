@@ -6,7 +6,11 @@ tracks only reservations explicitly requested by trusted Core code.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import re
 import threading
+
+
+_MODULE_NAME = re.compile(r"^[a-z][a-z0-9_.-]{0,63}$")
 
 
 class ResourceGovernorError(RuntimeError):
@@ -56,7 +60,7 @@ class ResourceGovernor:
             )
 
     def reserve(self, module_name: str, *, memory_mb: int) -> ResourceLease:
-        if not isinstance(module_name, str) or not module_name or len(module_name) > 64:
+        if not isinstance(module_name, str) or _MODULE_NAME.fullmatch(module_name) is None:
             raise ResourceGovernorError("RESOURCE_MODULE_NAME_INVALID")
         if type(memory_mb) is not int or memory_mb < 0:
             raise ResourceGovernorError("RESOURCE_MEMORY_REQUEST_INVALID")
