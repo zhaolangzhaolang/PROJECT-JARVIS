@@ -3,6 +3,7 @@ import hashlib
 import json
 import sqlite3
 import tempfile
+from dataclasses import replace
 import threading
 import unittest
 from pathlib import Path
@@ -694,12 +695,30 @@ class SQLiteStoreTests(unittest.TestCase):
         self.assertEqual(envelope.invocation_id, "inv_dispatcher")
         self.assertEqual(envelope.request["task_id"], "task_0001")
         self.assertEqual(envelope.request["step_id"], "step_snap_1")
+        with self.assertRaises(TypeError):
+            envelope.request["input"]["limit"] = 2048
         self.assertEqual(self.conn.execute(
             "SELECT status FROM execution_capabilities WHERE capability_id='cap_dispatcher'"
         ).fetchone()[0], "consumed")
         self.assertEqual(self.conn.execute(
             "SELECT status FROM execution_outbox WHERE outbox_id='outbox_dispatcher'"
         ).fetchone()[0], "claimed")
+
+    def test_core_dispatcher_rejects_forged_scheduler_lease(self):
+        approval_id, invocation, consume_audit, issue_audit, claim, coordinator = self._dispatcher_fixture("forged")
+        dispatcher = CoreDispatcher(self.repo, coordinator, clock=lambda: NOW)
+        forged_lease = replace(claim.scheduler_lease, claim_token="not-the-issued-lease")
+        forged_claim = replace(claim, scheduler_lease=forged_lease)
+        with self.assertRaisesRegex(CoreDispatcherError, "DISPATCHER_COORDINATOR_CLAIM_INVALID"):
+            dispatcher.prepare_and_claim(
+                coordinator_claim=forged_claim, approval_id=approval_id,
+                invocation=invocation, outbox_id="outbox_forged",
+                claim_token="dispatch_forged", consume_audit=consume_audit,
+                capability_id="cap_forged", capability_audit=issue_audit,
+            )
+        self.assertEqual(self.conn.execute(
+            "SELECT status FROM approvals WHERE approval_id=?", (approval_id,)
+        ).fetchone()[0], "approved")
 
     def test_core_dispatcher_rejects_coordinator_version_drift_before_consuming_approval(self):
         approval_id, invocation, consume_audit, issue_audit, claim, coordinator = self._dispatcher_fixture("version_drift")
