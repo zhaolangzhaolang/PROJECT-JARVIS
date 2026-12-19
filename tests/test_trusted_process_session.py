@@ -82,6 +82,28 @@ class TrustedProcessSessionTests(unittest.TestCase):
         session.record_process_handle_released()
         self.assertEqual(session.complete_stop().state, ProcessSessionState.CLOSED)
 
+    def test_confirmed_process_exit_enters_teardown_and_invalidates_session(self):
+        session = self._active()
+        exited = session.record_process_exited()
+        self.assertEqual(exited.state, ProcessSessionState.STOPPING)
+        self.assertTrue(exited.process_exited)
+        self.assertTrue(exited.process_handle_owned)
+        self.assertTrue(exited.pipe_owned)
+        with self.assertRaises(ProcessSessionError):
+            session.record_client_connected(4242)
+        session.record_pipe_closed()
+        session.record_process_handle_released()
+        self.assertEqual(session.complete_stop().state, ProcessSessionState.CLOSED)
+
+    def test_bool_client_pid_is_rejected(self):
+        session = TrustedProcessSession()
+        session.record_process_created(1)
+        session.record_process_handle_retained()
+        session.record_pipe_bound(1)
+        with self.assertRaisesRegex(ProcessSessionError, "PROCESS_SESSION_PIPE_IDENTITY_MISMATCH"):
+            session.record_client_connected(True)
+        self.assertFalse(session.snapshot.pipe_connected)
+
     def test_invalid_pid_and_failure_code_rejected(self):
         for pid in (0, -1, True, 1.5, "42", 0x1_0000_0000):
             with self.subTest(pid=pid):
