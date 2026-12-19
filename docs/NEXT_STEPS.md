@@ -510,3 +510,9 @@
 - Continue investigating Actions provisioning/runner availability through GitHub-visible metadata; do not change workflow YAML speculatively. Keep all production launch, IPC, enrollment, desktop startup and skill/model execution disabled.
 
 - Final poll of run `50526302252`: all five jobs completed/failure with null steps/log URLs. Keep test validation pending; do not classify this as a code-level test failure.
+
+
+## Follow-up audit — monitor/launcher boundary
+- Re-read `docs/TRUSTED_DESKTOP_LAUNCHER_DESIGN.md` against `jarvis_core/windows_process_monitor.py`. The current class remains a narrow HANDLE lifetime primitive only: it does not create/open processes, accept PIDs or paths, establish executable trust, or bind IPC. The design correctly requires the launcher to retain the exact CreateProcessW process HANDLE and derive the pipe client PID from that same PROCESS_INFORMATION result.
+- No launcher integration is safe yet: the signed/protected installation and MSIX trust chain do not exist. Do not add a production process-creation path or accept caller-selected executable paths.
+- Re-ran failed jobs for Actions run `50526365186` (attempt 2). All five jobs again completed as failure with `steps: null` and `logs_url: null`; direct log retrieval returned BlobNotFound. This reproduces the same pre-step failure pattern, not an application test failure. CI validation remains pending.
