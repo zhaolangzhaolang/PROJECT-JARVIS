@@ -484,3 +484,5 @@
 - Added a regression test that injects a simulated failure while initializing the result field and verifies `_handle` has not yet been assigned and no close was attempted; the caller therefore retains ownership.
 - Code commit: `6a1654091d038a82ee0c49a51a737fb2d0d2703e`; test commit: `11c23c05c53adeb57b8e418b396a3ae6ddc823de`.
 - Runs `50526291745` and `50526302252` continue showing the same pre-step Actions failure pattern (jobs fail with null steps/log URLs); the second run was still partially queued at the latest poll. No tests are claimed to have executed.
+
+- Final poll of run `50526302252`: all five jobs completed as failure, each with `steps: null` and `logs_url: null`; no test step was exposed.
