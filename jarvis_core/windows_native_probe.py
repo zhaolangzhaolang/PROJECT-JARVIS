@@ -122,7 +122,7 @@ def open_existing_no_redirect(path: str, *, directory: bool = False) -> CreateFi
     if not isinstance(path, str) or not path or "\x00" in path:
         raise ValueError("A non-empty NUL-free absolute path is required")
     drive, tail = ntpath.splitdrive(path)
-    if not (len(drive) == 2 and drive[1] == ":" and tail.startswith(("\\\\", "/"))):
+    if not (len(drive) == 2 and drive[1] == ":" and tail[:1] in (chr(92), "/")):
         raise ValueError("Only local drive-letter paths are accepted by this probe")
     if path.startswith(("\\\\\\\\?\\", "\\\\\\\\.\\", "\\\\?\\", "\\\\.\\")):
         raise ValueError("Device namespace paths are not accepted by this probe")
