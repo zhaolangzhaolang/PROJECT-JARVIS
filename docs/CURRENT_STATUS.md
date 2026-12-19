@@ -2,7 +2,7 @@
 
 最后更新：2026-12-19
 阶段：P0 — Core 安全执行边界
-最新完整 CI：run 50504408170 成功；Linux 与 Windows 2025 两个 job 均通过，Windows 原生测试共 149 项。
+最新完整 CI：run 50504556087 成功；Linux 与 Windows 2025 两个 job 均通过，Windows 原生测试共 150 项。
 
 ## 产品方向
 - 自研 JARVIS Core 管理任务、记忆、权限、审批、审计和模型路由；外部模型与工具是可替换能力。
@@ -30,7 +30,7 @@
 - `docs/CORE_REGISTRY_AND_SESSION_PERMISSIONS.md`：记录注册中心、权限账本和信任验证边界。
 - `jarvis_core/secure_file_access.py`：Windows 安全文件后端 Protocol、能力探测与句柄身份 fail-closed 校验；当前不执行文件打开。
 - `jarvis_core/windows_native_probe.py`：实验性 CreateFile3 原语探测与只读 no-redirect 打开，仅供 Windows CI 验证；明确不支持 root-relative open，不是完整安全后端。
-- `jarvis_core/windows_nt_relative_probe.py`：实验性 NtCreateFile + RootDirectory + OBJ_DONT_REPARSE 单目录组件相对打开探针；包含已打开目录/文件句柄的 FileId/Volume/Reparse 属性查询、硬链接拒绝、单组件只读文件打开和最大 1 MiB 的句柄读取；已验证根目录 symlink、目录 symlink、NTFS Junction、文件 symlink 拒绝；持有根/子目录句柄期间对应对象重命名失败；并发 rename/symlink 替换期间成功读取只返回授权目录标记内容，分享冲突/重解析/名称消失均按 fail-closed 处理。仍未完成 Volume Mount Point/未知 tag 全矩阵、文件系统类型约束和 Core 执行集成，不是完整安全后端。
+- `jarvis_core/windows_nt_relative_probe.py`：实验性 NtCreateFile + RootDirectory + OBJ_DONT_REPARSE 单目录组件相对打开探针；包含已打开目录/文件句柄的 FileId/Volume/Reparse 属性查询、硬链接拒绝、单组件只读文件打开和最大 1 MiB 的句柄读取；已验证根目录 symlink、目录 symlink、NTFS Junction、文件 symlink 拒绝；持有根/子目录句柄期间对应对象重命名失败；并发 rename/symlink 替换期间成功读取只返回授权目录标记内容，分享冲突/重解析/名称消失均按 fail-closed 处理。已增加并通过 NTFS-only 卷能力门禁（从已打开句柄查询文件系统名称、卷序列号与 reparse 支持标志）；仍未完成 Volume Mount Point/未知 tag 全矩阵和 Core 执行集成，不是完整安全后端。
 - `docs/WINDOWS_SECURE_FILE_ACCESS_DESIGN.md`：Windows 句柄锚定、Reparse Point、TOCTOU、卷/文件身份、硬链接与 Windows CI 验收矩阵。
 - `jarvis_core/resource_scope.py`：文件系统/URL 资源规范化与 fail-closed scope containment。
   - 支持 workspace URI、POSIX、Windows drive、UNC 和 HTTP(S) URL。
