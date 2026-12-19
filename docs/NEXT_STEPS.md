@@ -115,3 +115,6 @@
 - 新增 `docs/DISPATCHER_DESIGN.md`，定义 Core / Dispatcher / Skill Worker 信任边界、Capability 一次性兑换、Outbox 原子领取、Registry 与 Session Grant 重新校验、stdio 传输、资源限制、ACK/Result 区分及崩溃恢复规则。
 - 下一项代码工作：实现 capability-gated `claim_and_redeem`，将 Capability 消费、Outbox claim、Invocation dispatching、Step running 与审计合并为一个事务；禁止生产路径使用无凭证 claim。
 - 随后接入 Registry/Session Grant revalidation，再做无 OS 访问的 fake dry-run worker。真实文件技能、Shell、鼠标键盘控制继续关闭。
+
+- 已开始实现 Dispatcher 的安全领取门禁：生产默认无 token 拒绝 claim；有效一次性 Capability 在领取 Outbox 的同一事务内消费，Invocation/Step 状态和审计同步更新。仅旧仓库单元测试允许显式 test-only bypass。
+- 下一步必须把 Registry 与 Session Permission grant 的实时重验并入该事务，并覆盖撤销/Manifest digest 漂移测试；之后才允许构建 fake dry-run worker。
