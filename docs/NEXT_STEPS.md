@@ -246,3 +246,12 @@
 - Then implement process creation with exact lpApplicationName, no shell, no caller arguments, bInheritHandles=FALSE, retained process handle and process-exit monitoring.
 - Supply expected pipe PID only from PROCESS_INFORMATION.dwProcessId while retaining that process handle for the entire session. Never reconnect by PID alone.
 - After that, add cancellable overlapped pipe I/O and a closed IPC request schema. No enrollment operation until a trusted UI and confirmation flow exist.
+
+
+## Current next step: packaging prototype and manifest validation
+
+- Architecture decision recorded in docs/WINDOWS_PACKAGING_SIGNING_UPDATE_DESIGN.md: MSIX packaged Win32 desktop app, full-trust/medium-integrity, per-user install, no elevated service.
+- Next implement a non-installing packaging skeleton: versioned AppxManifest.xml, package identity placeholders, Core startupTask disabled by default, reviewed capability allowlist, and a Windows CI validation job using the Windows SDK MakeAppx/manifest validation tooling.
+- Do not create or trust a self-signed certificate on the user's computer. Development signing should occur only in an isolated CI/VM test environment with a dedicated disposable certificate.
+- Before any installable package, create a minimal Core and Desktop executable prototype and test package identity, package paths, Credential Manager, startup task, process creation and named-pipe IPC on a clean Windows VM.
+- No production signing vendor/certificate should be selected until distribution route and eligibility are confirmed. No signing secret may enter the repository or pull-request workflow.
