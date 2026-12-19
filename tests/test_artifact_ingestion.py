@@ -1,0 +1,188 @@
+"""Transactional Core-owned skill artifact ingestion tests."""
+import base64
+import io
+import json
+import sqlite3
+import unittest
+import zipfile
+from pathlib import Path
+
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+from jarvis_core.provenance import canonical_json, sha256_digest, signed_statement_bytes
+from jarvis_core.sqlite_store import (
+    Migration, SQLiteTaskRepository, StorageError, apply_migrations,
+)
+
+
+ROOT=Path(__file__).resolve().parents[1]
+MIGRATIONS=[
+    Migration(i,(ROOT/"database"/f"{i:03d}_{name}.sql").name,
+              (ROOT/"database"/f"{i:03d}_{name}.sql").read_text(encoding="utf-8"))
+    for i,name in [
+        (1,"initial_schema"),(2,"execution_outbox"),(3,"core_registry"),
+        (4,"action_snapshots"),(5,"execution_capabilities"),
+        (6,"skill_provenance"),(7,"trust_root_revocation"),
+    ]
+]
+NOW="2026-12-19T12:00:00Z"
+MANIFEST={
+    "manifest_version":"0.1","skill_id":"example.read","skill_version":"1.0.0",
+    "provider":"JARVIS test fixture","description":"Read-only test skill",
+    "entrypoint":{"transport":"stdio","protocol_version":"0.1"},
+    "input_schema":{"type":"object"},"output_schema_ref":"payload/output.schema.json",
+    "permissions":[],
+    "behavior":{"read_only":True,"has_side_effects":False,"reversible":True,
+        "supports_cancel":True,"idempotent":True,"max_timeout_seconds":10,"max_concurrency":1},
+    "data_handling":{"network_access":False,"sends_data_to_external_services":False},
+    "verification_methods":["result_schema_valid"],
+    "publisher":{"kind":"third_party","identity":"publisher.example"},
+}
+
+
+def package_bytes():
+    stream=io.BytesIO()
+    with zipfile.ZipFile(stream,"w",compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("manifest.json",canonical_json(MANIFEST).encode("utf-8"))
+        archive.writestr("payload/output.schema.json",b'{"type":"object"}')
+        archive.writestr("payload/entry.py",b"# inert fixture; never imported")
+    return stream.getvalue()
+
+
+class ArtifactIngestionTests(unittest.TestCase):
+    def setUp(self):
+        self.conn=sqlite3.connect(":memory:",isolation_level=None)
+        self.conn.row_factory=sqlite3.Row
+        self.conn.execute("PRAGMA foreign_keys=ON")
+        self.conn.execute("SELECT json_valid('{}')")
+        apply_migrations(self.conn,MIGRATIONS)
+        self.repo=SQLiteTaskRepository(self.conn)
+        self.private_key=Ed25519PrivateKey.from_private_bytes(bytes(range(32)))
+        self.public_key=self.private_key.public_key().public_bytes(
+            encoding=serialization.Encoding.Raw,format=serialization.PublicFormat.Raw)
+        self.fingerprint=sha256_digest(self.public_key)
+        self.trust_root={
+            "schema_version":"0.1","key_id":"publisher-key-1",
+            "publisher_id":"publisher.example","algorithm":"ed25519",
+            "public_key_b64":base64.b64encode(self.public_key).decode("ascii"),
+            "key_fingerprint":self.fingerprint,
+            "valid_from":"2026-12-19T00:00:00Z","valid_until":None,"status":"trusted",
+        }
+        self.repo.add_skill_trust_root(
+            trust_root=self.trust_root,actor_id="owner",now=NOW,
+            audit=self.audit("trust_root.add",
+                f"trust-root:{self.trust_root['key_id']}:{self.fingerprint}","audit_root"),
+        )
+        self.package=package_bytes()
+        self.statement={
+            "statement_version":"0.1","skill_id":MANIFEST["skill_id"],
+            "skill_version":MANIFEST["skill_version"],"release_id":"release-001",
+            "manifest_digest":sha256_digest(canonical_json(MANIFEST).encode("utf-8")),
+            "artifact_digest":sha256_digest(self.package),
+            "publisher_id":"publisher.example","key_fingerprint":self.fingerprint,
+            "source_uri":"https://publisher.example/releases/1.0.0",
+            "source_commit":"abcdef123456","dependency_lock_digest":None,
+            "build_attestation_digest":None,
+        }
+        self.signature=base64.b64encode(
+            self.private_key.sign(signed_statement_bytes(self.statement))
+        ).decode("ascii")
+
+    def tearDown(self):
+        self.conn.close()
+
+    def audit(self,action,target,audit_id):
+        return {
+            "audit_id":audit_id,"task_id":None,"step_id":None,
+            "actor_type":"core","actor_id":"owner","action":action,
+            "target_ref":target,"policy_decision":"allowed",
+            "approval_ref":None,"result":"success","error_code":None,
+            "timestamp":NOW,"correlation_id":"trace_provenance",
+        }
+
+    def ingest(self):
+        target=(f"skill:{self.statement['skill_id']}@{self.statement['skill_version']}"
+                f"#artifact:{self.statement['artifact_digest']}")
+        return self.repo.ingest_verified_skill_artifact(
+            package=self.package,signed_statement=self.statement,
+            signature_b64=self.signature,provenance_id="provenance-001",
+            verifier_id="jarvis-core",verifier_version="0.1.0",
+            actor_id="owner",now=NOW,
+            audit=self.audit("skill.provenance.ingest",target,"audit_ingest"),
+        )
+
+    def test_verified_artifact_and_audit_commit_atomically_without_enabling(self):
+        result=self.ingest()
+        self.assertEqual(result["verification_status"],"verified")
+        self.assertEqual(result["lifecycle_status"],"staged")
+        registry=self.conn.execute(
+            "SELECT verification_status,lifecycle_status,artifact_digest,provenance_id FROM skill_registry"
+        ).fetchone()
+        self.assertEqual(tuple(registry),(
+            "verified","staged",self.statement["artifact_digest"],"provenance-001"))
+        record=self.conn.execute(
+            "SELECT decision,evidence_digest,signer_key_id FROM skill_provenance_records"
+        ).fetchone()
+        self.assertEqual(record["decision"],"verified")
+        self.assertEqual(record["signer_key_id"],"publisher-key-1")
+        self.assertTrue(record["evidence_digest"].startswith("sha256:"))
+        self.assertIsNone(self.repo.get_enabled_skill_manifest(
+            skill_id=MANIFEST["skill_id"],skill_version=MANIFEST["skill_version"]))
+        self.assertEqual(self.conn.execute("SELECT count(*) FROM audit_events").fetchone()[0],2)
+
+    def test_audit_failure_rolls_back_registry_and_provenance(self):
+        self.conn.execute("""CREATE TRIGGER reject_provenance_audit
+            BEFORE INSERT ON audit_events
+            WHEN NEW.action='skill.provenance.ingest'
+            BEGIN SELECT RAISE(ABORT,'audit unavailable'); END""")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.ingest()
+        self.assertEqual(self.conn.execute("SELECT count(*) FROM skill_registry").fetchone()[0],0)
+        self.assertEqual(self.conn.execute("SELECT count(*) FROM skill_provenance_records").fetchone()[0],0)
+        self.assertEqual(self.conn.execute("SELECT count(*) FROM audit_events").fetchone()[0],1)
+
+    def test_revoked_trust_root_cannot_ingest(self):
+        self.conn.execute(
+            "UPDATE skill_trust_roots SET status='revoked',revoked_by='owner',revoked_at=? WHERE key_id=?",
+            (NOW,self.trust_root["key_id"]),
+        )
+        with self.assertRaisesRegex(StorageError,"TRUST_ROOT_NOT_ACTIVE"):
+            self.ingest()
+        self.assertEqual(self.conn.execute("SELECT count(*) FROM skill_provenance_records").fetchone()[0],0)
+
+    def test_artifact_byte_tampering_is_rejected_without_registry_write(self):
+        self.package += b"tamper"
+        with self.assertRaisesRegex(StorageError,"ARTIFACT_VERIFICATION_FAILED"):
+            self.ingest()
+        self.assertEqual(self.conn.execute("SELECT count(*) FROM skill_registry").fetchone()[0],0)
+
+    def test_release_replay_is_rejected(self):
+        self.ingest()
+        with self.assertRaisesRegex(StorageError,"PROVENANCE_RELEASE_REPLAY"):
+            self.ingest()
+        self.assertEqual(self.conn.execute("SELECT count(*) FROM skill_provenance_records").fetchone()[0],1)
+
+    def test_trust_root_audit_failure_rolls_back_key_and_event(self):
+        other_key=Ed25519PrivateKey.from_private_bytes(bytes(range(1,33)))
+        other_public=other_key.public_key().public_bytes(
+            encoding=serialization.Encoding.Raw,format=serialization.PublicFormat.Raw)
+        other_fp=sha256_digest(other_public)
+        root={**self.trust_root,"key_id":"publisher-key-2",
+              "public_key_b64":base64.b64encode(other_public).decode("ascii"),
+              "key_fingerprint":other_fp}
+        self.conn.execute("""CREATE TRIGGER reject_root_audit BEFORE INSERT ON audit_events
+            WHEN NEW.action='trust_root.add'
+            BEGIN SELECT RAISE(ABORT,'audit unavailable'); END""")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.repo.add_skill_trust_root(
+                trust_root=root,actor_id="owner",now=NOW,
+                audit=self.audit("trust_root.add",f"trust-root:publisher-key-2:{other_fp}","audit_root_2"))
+        self.assertIsNone(self.repo.get_skill_trust_root(
+            publisher_id="publisher.example",key_fingerprint=other_fp))
+        self.assertEqual(self.conn.execute(
+            "SELECT count(*) FROM skill_trust_root_events").fetchone()[0],1)
+
+
+if __name__=="__main__":
+    unittest.main()
