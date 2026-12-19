@@ -427,13 +427,14 @@ class SQLiteStoreTests(unittest.TestCase):
         create_audit.update({"step_id":"step_snap_1","action":"approval.create",
                              "approval_ref":"approval_expired","target_ref":"action-snapshot:snapshot_expired"})
         self.repo.create_bound_approval(approval_id="approval_expired",snapshot_id="snapshot_expired",
-            expires_at="2026-12-19T11:00:00Z",now=NOW,audit=create_audit)
+            expires_at="2026-12-19T13:00:00Z",now=NOW,audit=create_audit)
         decision_audit = self.audit("audit_decide_expired")
         decision_audit.update({"step_id":"step_snap_1","action":"approval.decide",
             "approval_ref":"approval_expired","target_ref":"action-snapshot:snapshot_expired",
-            "actor_type":"user","actor_id":"user","policy_decision":"approval_required","result":"approved"})
+            "actor_type":"user","actor_id":"user","policy_decision":"approval_required","result":"approved",
+            "timestamp":"2026-12-19T14:00:00Z"})
         self.assertEqual(self.repo.decide_approval(approval_id="approval_expired",decision="approved",
-            actor_id="user",now=NOW,audit=decision_audit),"expired")
+            actor_id="user",now="2026-12-19T14:00:00Z",audit=decision_audit),"expired")
         self.assertEqual(self.conn.execute(
             "SELECT status FROM approvals WHERE approval_id='approval_expired'"
         ).fetchone()[0],"expired")
