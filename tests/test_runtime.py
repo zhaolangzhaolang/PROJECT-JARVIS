@@ -127,7 +127,7 @@ class RuntimeTests(unittest.TestCase):
             root = Path(temp)
             migrations = root / "migrations"
             migrations.mkdir()
-            (migrations / "001_broken.sql").write_text("CREATE TABLE broken(id);\\nINVALID SQL;\\n", encoding="utf-8")
+            (migrations / "001_broken.sql").write_text("CREATE TABLE broken(id);\nINVALID SQL;\n", encoding="utf-8")
             path = root / "jarvis.db"
             with self.assertRaises(HealthError):
                 initialize_database(path, migrations_dir=migrations)
