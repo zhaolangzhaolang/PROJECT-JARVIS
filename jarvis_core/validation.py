@@ -139,6 +139,9 @@ def validate_plan(
         manifest = skills.get(key)
         if manifest is None or not manifest.get("enabled", False):
             _fail("SKILL_NOT_REGISTERED", f"Skill is not registered and enabled: {key}")
+        # "enabled" is Core registry metadata, not part of the signed manifest contract.
+        manifest_contract = {k: v for k, v in manifest.items() if k != "enabled"}
+        validate_object("SkillManifest", manifest_contract)
         if manifest.get("skill_id") != step["skill_id"] or manifest.get("skill_version") != step["skill_version"]:
             _fail("SKILL_VERSION_MISMATCH", f"Manifest identity mismatch for {key}.")
         behavior = manifest["behavior"]
@@ -217,3 +220,25 @@ def validate_result(
         _fail("RESULT_STATUS_ERROR_MISMATCH", "Non-success result must include an error.")
     if result["side_effects"] and manifest["behavior"]["read_only"]:
         _fail("RESULT_SIDE_EFFECT_UNDECLARED", "Read-only skill reported side effects.")
+
+
+
+def validate_approval(
+    ticket: Mapping[str, Any],
+    *,
+    task_id: str,
+    step_id: str,
+    expected_action: Mapping[str, Any],
+    now: datetime | None = None,
+) -> None:
+    """Validate that an approval is current and bound to the exact action."""
+    validate_object("ApprovalTicket", ticket)
+    if ticket["task_id"] != task_id or ticket["step_id"] != step_id:
+        _fail("APPROVAL_BINDING_MISMATCH", "Approval belongs to another task or step.")
+    if dict(ticket["action"]) != dict(expected_action):
+        _fail("APPROVAL_BINDING_MISMATCH", "Approved action differs from the action about to execute.")
+    if ticket["status"] != "approved":
+        _fail("APPROVAL_NOT_GRANTED", "Approval ticket is not in approved state.")
+    current = now or datetime.now(timezone.utc)
+    if _parse_timestamp(ticket["expires_at"], "APPROVAL_EXPIRED") <= current:
+        _fail("APPROVAL_EXPIRED", "Approval ticket has expired.")
