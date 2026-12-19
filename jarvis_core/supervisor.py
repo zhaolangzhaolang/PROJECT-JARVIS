@@ -105,3 +105,8 @@ class CoreSupervisor:
             },
         ))
         return SupervisorResult(snapshot=snapshot, events=tuple(events))
+
+    def stop(self) -> LifecycleSnapshot:
+        """Complete the in-memory stop transition; no service teardown is performed."""
+        self._lifecycle.begin_stop()
+        return self._lifecycle.mark_stopped()
