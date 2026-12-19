@@ -4,11 +4,16 @@ import json
 import stat
 import unittest
 import zipfile
+import base64
+
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from jarvis_core.artifact_inspection import (
     ArchiveLimits, ArtifactInspectionError, inspect_skill_archive,
+    verify_and_inspect_skill_archive,
 )
-from jarvis_core.provenance import canonical_json, sha256_digest
+from jarvis_core.provenance import canonical_json, sha256_digest, signed_statement_bytes
 
 
 MANIFEST = {
@@ -68,6 +73,41 @@ class ArtifactInspectionTests(unittest.TestCase):
             ("payload/entry.py",b"# never executed"),
             ("payload/output.schema.json",b'{"type":"object"}'),
         ])
+
+    def signed_release(self, package, *, skill_id="example.read"):
+        private_key=Ed25519PrivateKey.from_private_bytes(bytes(range(32)))
+        public_key=private_key.public_key().public_bytes(
+            encoding=serialization.Encoding.Raw,format=serialization.PublicFormat.Raw)
+        fingerprint=sha256_digest(public_key)
+        trust_root={
+            "schema_version":"0.1","key_id":"test-key","publisher_id":"publisher.example",
+            "algorithm":"ed25519","public_key_b64":base64.b64encode(public_key).decode("ascii"),
+            "key_fingerprint":fingerprint,"valid_from":"2026-12-19T00:00:00Z",
+            "valid_until":None,"status":"trusted",
+        }
+        statement={
+            "statement_version":"0.1","skill_id":skill_id,"skill_version":"1.0.0",
+            "release_id":"release-test","manifest_digest":expected_manifest_digest(),
+            "artifact_digest":sha256_digest(package),"publisher_id":"publisher.example",
+            "key_fingerprint":fingerprint,"source_uri":None,"source_commit":None,
+            "dependency_lock_digest":None,"build_attestation_digest":None,
+        }
+        signature=base64.b64encode(private_key.sign(signed_statement_bytes(statement))).decode("ascii")
+        return trust_root,statement,signature
+
+    def test_signed_release_verifies_then_binds_manifest_identity(self):
+        package=self.valid_package()
+        root,statement,signature=self.signed_release(package)
+        result=verify_and_inspect_skill_archive(
+            package,trust_root=root,signed_statement=statement,signature_b64=signature)
+        self.assertEqual(result.manifest["skill_id"],statement["skill_id"])
+
+    def test_signed_statement_cannot_claim_another_skill_identity(self):
+        package=self.valid_package()
+        root,statement,signature=self.signed_release(package,skill_id="other.read")
+        with self.assertRaisesRegex(ArtifactInspectionError,"PROVENANCE_SKILL_ID_MISMATCH"):
+            verify_and_inspect_skill_archive(
+                package,trust_root=root,signed_statement=statement,signature_b64=signature)
 
     def test_valid_archive_is_inspected_without_extracting(self):
         package=self.valid_package()
