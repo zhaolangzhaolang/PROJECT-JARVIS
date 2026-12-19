@@ -96,6 +96,23 @@ class ModuleLifecycleManagerTests(unittest.TestCase):
         fail.clear()
         self.assertEqual(manager.stop().state, ModuleRuntimeState.STOPPED)
 
+    def test_failed_start_still_receives_teardown_attempt(self):
+        calls = []
+        plan = default_core_module_registry().plan(("model_router",))
+        adapters = {
+            spec.name: ModuleLifecycleAdapter(
+                start=(lambda n=spec.name: calls.append(("start", n)) is None and n != "model_router"),
+                stop=(lambda n=spec.name: calls.append(("stop", n)) is None and True),
+                health_check=lambda: True,
+            )
+            for spec in plan.ordered_modules
+        }
+        manager = ModuleLifecycleManager(plan, adapters)
+        manager.start()
+        manager.stop()
+        self.assertIn(("stop", "model_router"), calls)
+        self.assertEqual(manager.snapshot.state, ModuleRuntimeState.STOPPED)
+
     def test_start_is_not_implicitly_repeatable(self):
         manager, _, _ = self._manager()
         manager.start()
