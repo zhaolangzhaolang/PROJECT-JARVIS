@@ -135,7 +135,7 @@ class _WindowsPipeApi:
             if not needed.value:
                 self._fail("token_user_size")
             buffer = ctypes.create_string_buffer(needed.value)
-            if not self._kernel.GetTokenInformation(
+            if not self._advapi.GetTokenInformation(
                 token, 1, buffer, needed.value, ctypes.byref(needed)
             ):
                 self._fail("token_user")
