@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from jarvis_core.runtime import HealthError, VERSION, check_database, initialize_database, main
+from jarvis_core.runtime import HealthError, VERSION, check_database, expected_migrations, initialize_database, main
 from jarvis_core.sqlite_store import Migration, apply_migrations
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -31,6 +31,10 @@ def create_database(path: Path) -> None:
 
 
 class RuntimeTests(unittest.TestCase):
+    def test_packaged_migrations_match_source_checkout_byte_for_byte(self):
+        self.assertEqual(expected_migrations(), expected_migrations(MIGRATIONS_DIR))
+        self.assertEqual(len(expected_migrations()), len(MIGRATION_FILES))
+
     def test_version_does_not_touch_filesystem_or_database(self):
         with patch("jarvis_core.runtime.check_database", side_effect=AssertionError):
             with self.assertRaises(SystemExit) as caught:
