@@ -1,23 +1,22 @@
 """Typed resource canonicalization and fail-closed permission containment.
 
-This module performs lexical identity checks only. It does not resolve symlinks,
-Windows reparse points, mount points, DNS, redirects, or filesystem existence.
-A real executor MUST repeat physical-path checks immediately before opening a
-resource, using handle-based/no-follow semantics where the platform supports it.
+Lexical checks only: real executors must re-check physical paths at open time,
+including symlinks/reparse points and TOCTOU. URL connection policy must also
+check DNS results, private/loopback destinations and every redirect hop.
 """
 from __future__ import annotations
 
+import hashlib
 import ntpath
 import posixpath
 import re
-from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit, urlunsplit
 
 from jarvis_core.validation import CoreValidationError
 
 
 _DRIVE = re.compile(r"^[A-Za-z]:[\\/]")
 _WORKSPACE = re.compile(r"^workspace:(/.*)$", re.IGNORECASE)
-_SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
 
 
 def _fail(message: str) -> CoreValidationError:
@@ -27,7 +26,7 @@ def _fail(message: str) -> CoreValidationError:
 def _safe_segments(path: str) -> list[str]:
     if "\x00" in path:
         raise _fail("NUL is not allowed in resource paths.")
-    segments = []
+    segments: list[str] = []
     for part in path.replace("\\", "/").split("/"):
         if part in {"", "."}:
             continue
@@ -72,19 +71,18 @@ def canonicalize_filesystem_ref(value: str) -> str:
         return drive + "\\" + "\\".join(p.casefold() for p in tail)
 
     if value.startswith("/"):
-        tail = _safe_segments(value)
-        return "/" + "/".join(tail)
-
+        return "/" + "/".join(_safe_segments(value))
     raise _fail("Filesystem paths must be absolute or use workspace:/ identity.")
 
 
 def canonicalize_url(value: str) -> str:
-    """Canonicalize HTTP(S) origins and paths; reject credentials and fragments."""
+    """Return a stable URL identity without persisting raw query values."""
     if not isinstance(value, str) or not value:
         raise _fail("URL resource must be a non-empty string.")
     try:
         parsed = urlsplit(value)
-        if parsed.scheme.lower() not in {"http", "https"} or not parsed.hostname:
+        scheme = parsed.scheme.lower()
+        if scheme not in {"http", "https"} or not parsed.hostname:
             raise _fail("Only absolute HTTP(S) URLs are supported.")
         if parsed.username is not None or parsed.password is not None:
             raise _fail("URLs containing credentials are not allowed.")
@@ -94,17 +92,25 @@ def canonicalize_url(value: str) -> str:
         host = parsed.hostname.encode("idna").decode("ascii").lower()
         if ":" in host and not host.startswith("["):
             host = "[" + host + "]"
-        if port and not ((parsed.scheme.lower() == "http" and port == 80)
-                         or (parsed.scheme.lower() == "https" and port == 443)):
+        if port and not ((scheme == "http" and port == 80) or (scheme == "https" and port == 443)):
             host += f":{port}"
-        path = quote(posixpath.normpath(parsed.path or "/"), safe="/%:@!$&'()*+,;=-._~")
+
+        decoded_path = unquote(parsed.path or "/")
+        if "\x00" in decoded_path or any(part == ".." for part in decoded_path.split("/")):
+            raise _fail("URL path contains an invalid or traversal segment.")
+        path = quote(posixpath.normpath(decoded_path), safe="/%:@!$&'()*+,;=-._~")
         if not path.startswith("/"):
             path = "/" + path
-        query = urlencode(sorted(parse_qsl(parsed.query, keep_blank_values=True)), doseq=True)
-        return urlunsplit((parsed.scheme.lower(), host, path, query, ""))
+
+        pairs = sorted(parse_qsl(parsed.query, keep_blank_values=True))
+        canonical_query = urlencode(pairs, doseq=True)
+        # Query values can contain credentials/PII. Hash the exact normalized
+        # query so approvals bind to it without persisting the raw values.
+        query = ("query_sha256=" + hashlib.sha256(canonical_query.encode("utf-8")).hexdigest()) if pairs else ""
+        return urlunsplit((scheme, host, path, query, ""))
+    except CoreValidationError:
+        raise
     except (ValueError, UnicodeError) as exc:
-        if isinstance(exc, CoreValidationError):
-            raise
         raise _fail("Malformed URL resource.") from exc
 
 
@@ -137,8 +143,10 @@ def resource_is_within_scope(permission_type: str, target: str, scope: str) -> b
             if not (target_id.startswith("\\\\") and scope_id.startswith("\\\\")):
                 return False
             return ntpath.commonpath([target_id, scope_id]) == scope_id
-        if re.match(r"^[a-z]:\\", target_id) or re.match(r"^[a-z]:\\", scope_id):
-            if not (re.match(r"^[a-z]:\\", target_id) and re.match(r"^[a-z]:\\", scope_id)):
+        is_drive_target = bool(re.match(r"^[a-z]:\\", target_id))
+        is_drive_scope = bool(re.match(r"^[a-z]:\\", scope_id))
+        if is_drive_target or is_drive_scope:
+            if not (is_drive_target and is_drive_scope):
                 return False
             return ntpath.commonpath([target_id, scope_id]) == scope_id
         return posixpath.commonpath([target_id, scope_id]) == scope_id
