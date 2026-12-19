@@ -555,3 +555,14 @@
 - This remains Python orchestration, not an OS security boundary. It cannot prove PID/HANDLE same-origin; that proof still belongs to a future native CreateProcessW composition boundary. No production process launch, pipe activation, desktop startup, or enrollment was enabled.
 - Commits: `dbaa17159e6198c991e9ecb540893aea1038a0bd` (monitor retention mode), `83c9e5769907d038f8b681b6032807c2edd635cb` (monitor tests), `eded60c2348ff5b54f72032d372e9d7de9b55b98` (deferred-release lock fix), `47b33fea0a51a7374022ad7b053f75e42e8aca2a` / `a329bcaba6ef87b29f66ce41b154350c080185ce` (supervisor and tests), `bb45eb1e1e889b93563ba9a1acdd684cf6788f1e` / `bd9a2250a6509566d8c3bd52fd2b76dc2a3a7ed6` (state alignment and edge cases).
 - GitHub Actions validation must be checked separately; do not infer tests passed from successful commits.
+
+
+## Core Runtime Composition Root added
+- Added `jarvis_core/runtime_composition.py` and `tests/test_runtime_composition.py`.
+- `CoreRuntimeComposition` is the explicit in-process composition root for the existing Core readiness supervisor, lifecycle, trusted launch coordinator, and trusted process-session supervisor factory. It accepts fixed readiness callables or constructs database/policy checks only from explicit caller-supplied paths.
+- Core readiness and executable trust remain separate gates: successful DB/policy readiness leaves launch state STOPPED. A process-session supervisor can be created only after Core reaches READY and the separately owned launch coordinator reaches EXECUTABLE_TRUSTED. Only one session supervisor is created per composition instance.
+- Core stop is refused while a created process-session supervisor still reports live/unreleased resources. Readiness-only stop/restart is supported. Lifecycle operations on the composition root are serialized with an internal re-entrant lock.
+- The composition root does not discover paths, create a database, verify installation or executable signatures, create a process, bind a pipe, start services, launch the desktop, enroll an owner, or enable skills/models/tools. The launch coordinator remains an in-process orchestration object; native adapters must supply truthful results, and Python-level event sequencing is not a security boundary.
+- Added tests for healthy and degraded readiness, explicit-path handling, invalid policy rejection, independent executable-trust gate, one-session rule, stop refusal with outstanding session ownership, and readiness-only restart.
+- Commits: `65c23e0d4975c09a41965b46c6c4d3b0f93a439e` (composition root), `ea09a5549fda0d04a40338eb339f398c20aa3261` (tests), `55d6245d1ce0cfca7ccdccd4bbaf4a7472461105` (serialized lifecycle operations).
+- GitHub Actions validation remains a separate gate; successful commits do not establish test success.
