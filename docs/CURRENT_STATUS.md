@@ -457,3 +457,10 @@
 - Latest known run 50525506522 again initially failed all five jobs before steps/logs. A failed-job rerun was accepted; all five jobs were queued at the latest poll. Validation is pending.
 
 - Follow-up poll: all five rerun jobs completed as failure with null steps. Fetching the test job log returned HTTP 404 BlobNotFound. The rerun therefore still provides no application-level diagnostic evidence.
+
+
+## Process monitor transition audit — additional regression coverage
+- Completed the state/ownership transition review. Timeout preserves the owned/waitable handle; successful signal + exit-code query releases it and caches EXITED; final close failure retains the confirmed-exited handle for explicit retry; wait/query failures enter failed and retain ownership only when cleanup fails; explicit close moves retained failed handles to closed. A closed or failed monitor cannot wait again.
+- Added tests for explicit close after timeout (without falsely marking the process exited) and repeated explicit close failures in the unexited failed state, including successful third-attempt cleanup.
+- Test commit: 41622949fa954b05855b636e793bc7c7a51795b0. Workflow lookup for push and pull_request returned no run; validation remains pending. The previously known run 50525506522 ended with all five jobs failing before steps, and logs returned 404 BlobNotFound.
+- No production process creation, launcher, IPC server, owner enrollment, desktop startup, or skill/model execution was enabled.
