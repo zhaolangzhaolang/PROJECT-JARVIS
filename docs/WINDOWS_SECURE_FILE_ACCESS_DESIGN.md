@@ -68,7 +68,7 @@ Microsoft 文档：
 - 
 - FILE_OPEN_REPARSE_POINT 与 OBJ_DONT_REPARSE 不同：前者是打开最终 reparse 对象本身，不是“遇到任何 reparse 就拒绝”的替代品。
 
-仓库新增 `jarvis_core/windows_nt_relative_probe.py`，实现实验性“相对父目录句柄打开一个目录组件”探针，并增加从已打开句柄查询 FileAttributeTagInfo、FileStandardInfo、FileIdInfo 的身份检查函数。Windows CI 已验证普通目录相对打开和 symlink 拒绝；新增的 volume/file ID 检查正在 CI 验证。探针不实现最终文件读取、根目录授权校验、竞态防护或完整执行器，不能用于技能。必须在 Windows CI 中按 build/filesystem 记录结果，并继续审查 RootDirectory 的访问权、句柄共享模式、祖先重命名竞态、最终文件硬链接、文件系统过滤驱动行为。真实文件技能继续关闭。
+仓库新增 `jarvis_core/windows_nt_relative_probe.py`，实现实验性“相对父目录句柄打开一个目录组件”探针，并增加从已打开句柄查询 FileAttributeTagInfo、FileStandardInfo、FileIdInfo 的身份检查函数。Windows CI run 50503567263 已验证普通目录多级相对打开、最终/中间 symlink 拒绝，以及根/子目录 volume serial 一致、file ID 不同、reparse tag 为零和目录类型检查。探针不实现最终文件读取、根目录授权校验、竞态防护或完整执行器，不能用于技能。必须在 Windows CI 中按 build/filesystem 记录结果，并继续审查 RootDirectory 的访问权、句柄共享模式、祖先重命名竞态、最终文件硬链接、文件系统过滤驱动行为。真实文件技能继续关闭。
 
 ## 6. 目标打开流程
 
