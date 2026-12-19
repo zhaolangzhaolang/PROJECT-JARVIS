@@ -53,6 +53,8 @@ class CoreDispatcher:
             raise CoreDispatcherError("DISPATCHER_REPOSITORY_INVALID")
         if not isinstance(coordinator, TaskCoordinator):
             raise CoreDispatcherError("DISPATCHER_COORDINATOR_INVALID")
+        if not coordinator.owns_repository(repository):
+            raise CoreDispatcherError("DISPATCHER_REPOSITORY_COORDINATOR_MISMATCH")
         if not callable(clock):
             raise CoreDispatcherError("DISPATCHER_CLOCK_INVALID")
         self._repository = repository
