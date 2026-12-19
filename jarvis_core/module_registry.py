@@ -123,7 +123,9 @@ class CoreModuleRegistry:
         and transitive dependencies are included automatically.
         """
         if requested_modules is None:
-            requested = set(self._specs)
+            requested = {
+                name for name, spec in self._specs.items() if spec.required
+            }
         else:
             try:
                 requested_items = tuple(requested_modules)
