@@ -903,8 +903,10 @@ class SQLiteTaskRepository:
         """
         if (not isinstance(receipt_id, str) or not receipt_id
                 or not isinstance(verification_status, str)
+                 or not isinstance(verification_status, str)
                 or verification_status not in {"verified", "rejected", "unknown"}
-                or not isinstance(verifier_ref, str) or not verifier_ref):
+                or not isinstance(verifier_ref, str) or not verifier_ref
+                or not isinstance(now, str) or not now):
             raise StorageError("WORKER_RECEIPT_VERIFICATION_INVALID",
                                "Receipt, terminal status and verifier identity are required.")
         self.conn.execute("BEGIN IMMEDIATE")
@@ -955,7 +957,7 @@ class SQLiteTaskRepository:
     ) -> None:
         """Atomically decide a related receipt set and append all mandatory audits."""
         ids = tuple(receipt_ids)
-        if (not ids or len(set(ids)) != len(ids)
+        if (not ids or len(ids) > 2 or len(set(ids)) != len(ids)
                 or any(not isinstance(value, str) or not value for value in ids)
                 or verification_status not in {"verified", "rejected", "unknown"}
                 or not isinstance(verifier_ref, str) or not verifier_ref):
@@ -966,7 +968,8 @@ class SQLiteTaskRepository:
             records = []
             for receipt_id in ids:
                 row = self.conn.execute(
-                    """SELECT r.verification_status, i.task_id, i.step_id, i.request_json
+                    """SELECT r.verification_status, r.invocation_id, r.receipt_kind,
+                              i.task_id, i.step_id, i.request_json
                        FROM execution_receipts r
                        JOIN skill_invocations i ON i.invocation_id=r.invocation_id
                        WHERE r.receipt_id=?""", (receipt_id,)
@@ -981,6 +984,10 @@ class SQLiteTaskRepository:
                 except (TypeError, ValueError):
                     correlation_id = None
                 records.append((receipt_id, dict(row), correlation_id))
+            if (len({item[1]["invocation_id"] for item in records}) != 1
+                    or len({item[1]["receipt_kind"] for item in records}) != len(records)):
+                raise StorageError("WORKER_RECEIPT_SET_MISMATCH",
+                                   "A receipt decision set must contain distinct kinds for one invocation.")
             for receipt_id, row, correlation_id in records:
                 changed = self.conn.execute(
                     """UPDATE execution_receipts SET verification_status=?
