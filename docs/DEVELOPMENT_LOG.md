@@ -1,5 +1,12 @@
 # 开发日志
 
+## 2026-12-19 — Task Event / Audit 校验首版
+- 新增 `jarvis_core/event_log.py`：校验 TaskEvent 的 task/step 归属、下一序号、event ID 唯一性和时间戳。
+- 增加 Audit Record 字段/枚举/step 归属校验，以及需要审计但未确认提交时的 fail-closed 检查。
+- 新增 `tests/test_event_log.py` 与 `docs/EVENT_AUDIT_RULES.md`。
+- 最新代码测试 CI run 50499737026：53 项测试全部通过（Core validation 11、SQLite 5、协议 Schema 8、Task State Machine 18、Event/Audit 11）。
+- 注意：这是纯函数校验，不代表已实现 SQLite 事务、审计持久化或不可篡改日志。
+
 ## 2026-12-19 — Task State Machine 首版
 - 新增 `jarvis_core/task_state.py`，实现纯函数状态迁移、终态保护、乐观版本冲突检测、取消确认和重启恢复隔离。
 - 执行中取消仅记录取消意图；必须等待执行器确认停止，并核对副作用后才能最终取消。
