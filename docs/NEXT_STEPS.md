@@ -581,3 +581,5 @@
 - Design details: `docs/CORE_MODULE_DEPENDENCY_REGISTRY.md`.
 - Commits: `410963f66fb93cc953ef364179c2a44c89e48e89` (registry), `8f0e1dcef110f520a17e3de914fce6fd6976167f` (registry tests), `1d1c7d630c859330bd578aa91f555a6aaa3f927a` (runtime integration), `1617156e56c1f363522c14c28d85b6ff741cb295` (integration test), `979120e4836f0bc3797e5f363e97423a185445ab` (design document).
 - GitHub Actions validation must be inspected independently; source commits are not test evidence.
+
+- Default-plan hardening: calling `plan()` now includes required Core foundations only; optional model/skill/desktop/voice adapters require explicit opt-in by name. This prevents a generic startup-plan request from implicitly selecting optional capabilities. Commits: `617d57aac7c1732a280074917e6975f356a70ad7` / `85fae134699062996c68279aec600d989a314eef`.
