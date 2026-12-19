@@ -16,6 +16,9 @@ from typing import Mapping
 from jarvis_core.configuration import CoreConfiguration
 from jarvis_core.lifecycle import CoreState, LifecycleSnapshot
 from jarvis_core.module_registry import ModuleStartupPlan, default_core_module_registry
+from jarvis_core.module_lifecycle import ModuleLifecycleAdapter, ModuleLifecycleManager
+from jarvis_core.module_health import ModuleHealthMonitor
+from jarvis_core.resource_governor import ResourceGovernor
 from jarvis_core.readiness import (
     ReadinessCheck, database_readiness_check, load_policy_configuration,
     policy_readiness_check,
@@ -60,6 +63,8 @@ class CoreRuntimeComposition:
         self._configuration = configuration
         self._launch = launch_coordinator or TrustedLaunchCoordinator()
         self._session_supervisor: CoreSessionSupervisor | None = None
+        self._module_lifecycle: ModuleLifecycleManager | None = None
+        self._resource_governor: ResourceGovernor | None = None
 
     @classmethod
     def from_configuration(cls, configuration: CoreConfiguration) -> "CoreRuntimeComposition":
@@ -121,6 +126,50 @@ class CoreRuntimeComposition:
                 return self._module_registry.plan(selected)
             except ValueError as exc:
                 raise RuntimeCompositionError("RUNTIME_MODULE_PLAN_INVALID") from exc
+
+    def create_module_lifecycle_manager(
+        self,
+        adapters: Mapping[str, ModuleLifecycleAdapter],
+        requested_modules: tuple[str, ...] | None = None,
+    ) -> ModuleLifecycleManager:
+        """Bind trusted built-in adapters after Core readiness; never discovers code."""
+        with self._lock:
+            if self._readiness.snapshot.state is not CoreState.READY:
+                raise RuntimeCompositionError("RUNTIME_CORE_NOT_READY")
+            if self._module_lifecycle is not None:
+                raise RuntimeCompositionError("RUNTIME_MODULE_MANAGER_ALREADY_CREATED")
+            plan = self.module_startup_plan(requested_modules)
+            try:
+                manager = ModuleLifecycleManager(plan, adapters)
+            except Exception as exc:
+                raise RuntimeCompositionError("RUNTIME_MODULE_ADAPTERS_INVALID") from exc
+            self._module_lifecycle = manager
+            return manager
+
+    def module_health_monitor(self) -> ModuleHealthMonitor:
+        """Return a polling-only monitor for the one bound module manager."""
+        with self._lock:
+            if self._module_lifecycle is None:
+                raise RuntimeCompositionError("RUNTIME_MODULE_MANAGER_NOT_CREATED")
+            return ModuleHealthMonitor(self._module_lifecycle)
+
+    @property
+    def resource_governor(self) -> ResourceGovernor:
+        """Lazily create the inert in-memory resource admission controller."""
+        with self._lock:
+            if self._resource_governor is None:
+                workers = (
+                    self._configuration.max_background_workers
+                    if self._configuration is not None else 1
+                )
+                memory = (
+                    self._configuration.max_memory_mb
+                    if self._configuration is not None else 2048
+                )
+                self._resource_governor = ResourceGovernor(
+                    max_workers=workers, max_memory_mb=memory
+                )
+            return self._resource_governor
 
     @property
     def launch_coordinator(self) -> TrustedLaunchCoordinator:
