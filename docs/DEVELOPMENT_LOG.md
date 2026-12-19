@@ -182,3 +182,10 @@
 - 创建 GitHub 私有仓库 zhaolangzhaolang/PROJECT-JARVIS。
 - 创建 README 与首版项目文档，记录产品定位、硬件基线和安全要求。
 - 明确当前阶段不安装软件、不修改用户 Windows 设备。
+
+
+## 2026-12-19 — Action Snapshot 首版
+- 新增 `jarvis_core/action_snapshot.py`：定义不可变 ActionSnapshot，绑定 task/step/session、skill/version、manifest digest、operation、target、参数摘要、数据范围摘要、隐私模式、风险、可逆性、策略决策与时间。
+- 快照内容使用规范化 JSON + SHA-256；提供快照完整性验证与全字段审批绑定验证。
+- 新增 `tests/test_action_snapshot.py`，覆盖确定性、拒绝决策、快照篡改、审批绑定字段变更/缺失/额外字段及时间戳验证。
+- 当前仅为纯函数层；尚未持久化，尚未与 Approval、Invocation、Outbox 同事务绑定；不可派发真实技能。
