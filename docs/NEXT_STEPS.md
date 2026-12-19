@@ -27,7 +27,8 @@
 - 新增实验性 `jarvis_core/windows_nt_relative_probe.py`：以已打开父目录句柄为 RootDirectory，逐组件调用 NtCreateFile + OBJ_DONT_REPARSE；现已覆盖目录与文件组件打开、句柄 FileId/Volume/Reparse 属性检查、拒绝硬链接，以及最大 1 MiB 的只读句柄读取。
 - Microsoft Windows SDK 10.0.26100.0 用户态头文件将 OBJ_DONT_REPARSE 列为 OBJ_VALID_ATTRIBUTES；Microsoft Q&A 实测 Windows 11 build 26200 + 本地 NTFS 的 RootDirectory 相对调用成功拒绝最终/中间 reparse。文档说明仍不完全一致，且不构成跨系统保证。
 - Windows 原生探针 CI run 50503738111：Linux 与 Windows 两个 job 成功，Windows 144 项测试通过。
-- 下一步：专门验证 root directory admission 与 TOCTOU：根目录路径自身为 reparse 时拒绝；保持根/子目录句柄期间尝试重命名/替换；并发攻击者反复替换路径组件；确认句柄身份链和读取内容始终一致。之后才进入 Core Policy/Approval/Capability 的授权闭环。任何一项未验证，真实文件技能继续关闭。
+- Windows CI run 50503879223 已通过 147 项 Windows 原生测试：根目录 symlink 被拒绝；根/子目录句柄保持打开时重命名均失败；文件/目录 symlink 与硬链接拒绝；受限读取通过。
+- 下一步：做并发竞争压力测试（攻击线程反复 rename/swap 目录，执行线程相对句柄打开并读取），增加真实 Junction/Volume Mount Point/未知 Reparse Tag 测试，并验证文件系统类型与卷身份。确认失败只会 fail closed、不会读到授权根外内容。之后才进入 Core Policy/Approval/Capability 授权闭环。任何一项未验证，真实文件技能继续关闭。
 
 ### 2. Skill Manifest 信任验证
 1. 对内置技能采用固定信任根与构建制品哈希校验。
