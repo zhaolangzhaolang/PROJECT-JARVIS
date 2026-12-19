@@ -365,3 +365,9 @@
 - 新增 sdist 资源完整性校验脚本，并把 sdist 构建与验证加入 Linux package CI；该新 gate 尚待 CI 验证。
 
 - 进一步加入 sdist 重建验证：从已验证的 sdist 解包到临时目录，重新构建 wheel，验证其 9 个 migration + 2 个 schema 资源与 canonical source 一致，再安装到隔离 target 并运行完整 runtime smoke。该新 CI step 尚待验证。
+
+
+## 完整分发链验证（CI run 50522530683）
+- 最新该 run 的五个 jobs 全部 completed/success：Linux tests、Windows-native tests、MSIX manifest structural gate、Linux package/sdist rebuild smoke、Windows installed-wheel smoke。
+- Linux package job 已成功从 sdist 重建 wheel，验证 9 个 SQL migrations + 2 个 JSON schemas 与 canonical source 字节一致，并隔离安装、执行 runtime/database smoke。
+- 下一步将同一 sdist 重建与安装 smoke 扩展到 Windows CI；对应代码提交 `76661f9ecbe451ffdf41f25a0d49dc90e4e38cc8` 的验证尚待完成。
