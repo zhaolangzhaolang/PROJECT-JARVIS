@@ -485,6 +485,40 @@ class SQLiteStoreTests(unittest.TestCase):
             self.repo.consume_execution_capability(
                 token=token,invocation_id="inv_cap_1",now=NOW,audit=redeem_audit)
 
+    def test_capability_redemption_rejects_binding_tampering(self):
+        approval_id = self._approved_snapshot_for_atomic_dispatch("cap_tamper")
+        invocation = {
+            "invocation_id":"inv_cap_tamper","task_id":"task_0001","step_id":"step_snap_1",
+            "skill_id":"jarvis.files.read","skill_version":"0.1",
+            "idempotency_key":"idem_snap_1","input":{"limit":1024},
+            "deadline":"2098-12-31T00:00:00Z","correlation_id":"trace_0001",
+        }
+        consume_audit = self.audit("audit_cap_tamper_approval")
+        consume_audit.update({"step_id":"step_snap_1","action":"approval.consume",
+            "approval_ref":approval_id,"target_ref":"action-snapshot:snapshot_cap_tamper",
+            "policy_decision":"approval_required"})
+        self.repo.consume_approval_and_prepare_invocation(
+            approval_id=approval_id,invocation=invocation,outbox_id="outbox_cap_tamper",
+            now=NOW,consume_audit=consume_audit)
+        issue_audit = self.audit("audit_cap_tamper_issue")
+        issue_audit.update({"step_id":"step_snap_1","action":"capability.issue",
+            "approval_ref":approval_id,"target_ref":"capability:cap_tamper"})
+        token = self.repo.issue_execution_capability(
+            capability_id="cap_tamper",approval_id=approval_id,invocation_id="inv_cap_tamper",
+            now=NOW,audit=issue_audit)
+        self.conn.execute(
+            "UPDATE execution_capabilities SET target_ref='workspace:/outside' WHERE capability_id='cap_tamper'"
+        )
+        redeem_audit = self.audit("audit_cap_tamper_redeem")
+        redeem_audit.update({"step_id":"step_snap_1","action":"capability.consume",
+            "approval_ref":approval_id,"target_ref":"capability:cap_tamper"})
+        with self.assertRaisesRegex(StorageError, "CAPABILITY_SNAPSHOT_MISMATCH"):
+            self.repo.consume_execution_capability(
+                token=token,invocation_id="inv_cap_tamper",now=NOW,audit=redeem_audit)
+        self.assertEqual(self.conn.execute(
+            "SELECT status FROM execution_capabilities WHERE capability_id='cap_tamper'"
+        ).fetchone()[0], "issued")
+
     def test_atomic_dispatch_mismatch_does_not_consume_approval(self):
         approval_id = self._approved_snapshot_for_atomic_dispatch("mismatch")
         invocation = {
