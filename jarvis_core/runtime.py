@@ -122,7 +122,7 @@ def initialize_database(path: str | Path, *, migrations_dir=MIGRATIONS_DIR) -> d
     try:
         conn = connect_database(str(db_path))
         migrations = [
-            Migration(version, name, (migrations_dir / name).read_text(encoding="utf-8"))
+            Migration(version, name, migrations_dir.joinpath(name).read_text(encoding="utf-8"))
             for version, name, _digest in metadata
         ]
         apply_migrations(conn, migrations)
