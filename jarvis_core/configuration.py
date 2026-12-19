@@ -6,7 +6,6 @@ register code, import modules, enable plugins, or grant permissions.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any, Mapping
 
 from jarvis_core.module_registry import default_core_module_registry
@@ -25,6 +24,33 @@ class CoreConfiguration:
     log_level: str = "INFO"
     max_background_workers: int = 1
     max_memory_mb: int = 2048
+
+    def __post_init__(self) -> None:
+        if type(self.schema_version) is not int or self.schema_version != 1:
+            raise CoreConfigurationError("CORE_CONFIG_VERSION_UNSUPPORTED")
+        if any(not isinstance(path, str) or not path.strip()
+               for path in (self.database_path, self.policy_path)):
+            raise CoreConfigurationError("CORE_CONFIG_EXPLICIT_PATH_REQUIRED")
+        if not isinstance(self.optional_modules, tuple) or any(
+            not isinstance(name, str) for name in self.optional_modules
+        ):
+            raise CoreConfigurationError("CORE_CONFIG_OPTIONAL_MODULES_INVALID")
+        if len(set(self.optional_modules)) != len(self.optional_modules):
+            raise CoreConfigurationError("CORE_CONFIG_OPTIONAL_MODULES_DUPLICATE")
+        registry = default_core_module_registry()
+        for name in self.optional_modules:
+            try:
+                spec = registry.get(name)
+            except ValueError as exc:
+                raise CoreConfigurationError("CORE_CONFIG_MODULE_NOT_ALLOWED") from exc
+            if spec.required:
+                raise CoreConfigurationError("CORE_CONFIG_MODULE_NOT_OPTIONAL")
+        if not isinstance(self.log_level, str) or self.log_level not in {"DEBUG", "INFO", "WARNING", "ERROR"}:
+            raise CoreConfigurationError("CORE_CONFIG_LOG_LEVEL_INVALID")
+        if type(self.max_background_workers) is not int or not 0 <= self.max_background_workers <= 4:
+            raise CoreConfigurationError("CORE_CONFIG_WORKER_LIMIT_INVALID")
+        if type(self.max_memory_mb) is not int or not 256 <= self.max_memory_mb <= 4096:
+            raise CoreConfigurationError("CORE_CONFIG_MEMORY_LIMIT_INVALID")
 
     @classmethod
     def from_mapping(cls, values: Mapping[str, Any]) -> "CoreConfiguration":
