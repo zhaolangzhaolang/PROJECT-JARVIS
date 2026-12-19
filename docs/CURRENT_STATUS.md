@@ -474,3 +474,5 @@
 - Added a regression test that verifies the primary API failure remains the cause, cleanup failure is visible through the stable note, state remains failed/owned, and a later explicit close releases the HANDLE.
 - Code commit: `e6729b7623e2c17fd8c6eb387bbfc77231e0246a`; test commit: `86932fad75fa002af3aea11a5b1fcdcd2f00fc50`.
 - CI run `50526133703` was still initializing at the latest poll: three jobs had failed with null steps/logs and two remained queued. No test execution or pass is claimed. Prior runs repeatedly show the same pre-step failure pattern and log download 404 `BlobNotFound`.
+
+- Final poll of run `50526133703`: all five jobs reached `completed/failure`; every job still had `steps: null` and `logs_url: null`. This confirms the run did not expose application-level test execution evidence.
