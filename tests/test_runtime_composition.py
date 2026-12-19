@@ -175,6 +175,45 @@ class RuntimeCompositionTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeCompositionError, "RUNTIME_MODULE_MANAGER_ALREADY_CREATED"):
             runtime.create_module_lifecycle_manager(adapters, ("model_router",))
 
+    def test_core_stop_shuts_down_modules_before_readiness(self):
+        runtime = CoreRuntimeComposition({"database": lambda: True})
+        runtime.start(correlation_id="runtime_modules_002")
+        plan = runtime.module_startup_plan()
+        events = []
+        adapters = {
+            spec.name: ModuleLifecycleAdapter(
+                start=lambda n=spec.name: events.append(("start", n)) is None and True,
+                stop=lambda n=spec.name: events.append(("stop", n)) is None and True,
+                health_check=lambda: True,
+            )
+            for spec in plan.ordered_modules
+        }
+        manager = runtime.create_module_lifecycle_manager(adapters)
+        manager.start()
+        runtime.stop()
+        stop_names = [name for action, name in events if action == "stop"]
+        self.assertEqual(stop_names, list(reversed(manager.snapshot.started_order)))
+        self.assertEqual(runtime.snapshot.core.state, CoreState.STOPPED)
+
+    def test_core_stop_refuses_when_module_teardown_fails(self):
+        runtime = CoreRuntimeComposition({"database": lambda: True})
+        runtime.start(correlation_id="runtime_modules_003")
+        plan = runtime.module_startup_plan()
+        adapters = {
+            spec.name: ModuleLifecycleAdapter(
+                start=lambda: True,
+                stop=(lambda n=spec.name: n != "audit"),
+                health_check=lambda: True,
+            )
+            for spec in plan.ordered_modules
+        }
+        manager = runtime.create_module_lifecycle_manager(adapters)
+        manager.start()
+        with self.assertRaisesRegex(RuntimeCompositionError, "RUNTIME_MODULE_SHUTDOWN_INCOMPLETE"):
+            runtime.stop()
+        self.assertEqual(runtime.snapshot.core.state, CoreState.READY)
+        self.assertEqual(manager.snapshot.state, ModuleRuntimeState.DEGRADED)
+
     def test_configured_resource_budget_is_used_without_starting_workers(self):
         config = CoreConfiguration.from_mapping({
             "database_path": "db.sqlite", "policy_path": "policy.json",
