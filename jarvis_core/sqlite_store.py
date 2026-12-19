@@ -1337,6 +1337,28 @@ class SQLiteTaskRepository:
                 or audit.get("policy_decision") != "allowed"):
             raise StorageError("PROVENANCE_AUDIT_MISMATCH", "Ingestion audit must bind to the exact signed artifact.")
 
+        initial_root = self.get_skill_trust_root(
+            publisher_id=statement.get("publisher_id"),
+            key_fingerprint=statement.get("key_fingerprint"),
+        )
+        if initial_root is None:
+            raise StorageError("TRUST_ROOT_NOT_FOUND", "No Core-owned trust root matches the signed publisher/key.")
+        initial_root = {"schema_version": "0.1", **initial_root}
+        try:
+            inspection = verify_and_inspect_skill_archive(
+                package, trust_root=initial_root, signed_statement=statement,
+                signature_b64=signature_b64, now=verified_at,
+            )
+        except (ProvenanceValidationError, ArtifactInspectionError, KeyError, TypeError) as exc:
+            code = getattr(exc, "code", None) or str(exc).split(":", 1)[0]
+            raise StorageError(f"ARTIFACT_VERIFICATION_FAILED:{code}", str(exc)) from exc
+
+        manifest = inspection.manifest
+        manifest_json = canonical_json(manifest)
+        manifest_digest = sha256_digest(manifest_json.encode("utf-8"))
+        if manifest_digest != inspection.manifest_digest:
+            raise StorageError("MANIFEST_DIGEST_INTERNAL_MISMATCH", "Inspector and Core canonical digests disagree.")
+
         self.conn.execute("BEGIN IMMEDIATE")
         try:
             trust_row = self.conn.execute(
@@ -1348,16 +1370,13 @@ class SQLiteTaskRepository:
             if trust_row is None:
                 raise StorageError("TRUST_ROOT_NOT_FOUND", "No Core-owned trust root matches the signed publisher/key.")
             trust_root = {"schema_version": "0.1", **dict(trust_row)}
+            if trust_root["key_id"] != initial_root["key_id"]:
+                raise StorageError("TRUST_ROOT_CHANGED", "Trust-root identity changed during artifact inspection.")
             try:
-                inspection = verify_and_inspect_skill_archive(
-                    package, trust_root=trust_root, signed_statement=statement,
-                    signature_b64=signature_b64, now=verified_at,
-                )
-            except (ProvenanceValidationError, ArtifactInspectionError, KeyError, TypeError) as exc:
-                code = getattr(exc, "code", None) or str(exc).split(":", 1)[0]
-                raise StorageError(f"ARTIFACT_VERIFICATION_FAILED:{code}", str(exc)) from exc
+                verify_release_signature(trust_root, statement, signature_b64, now=verified_at)
+            except ProvenanceValidationError as exc:
+                raise StorageError(f"ARTIFACT_VERIFICATION_FAILED:{exc.code}", str(exc)) from exc
 
-            manifest = inspection.manifest
             manifest_json = canonical_json(manifest)
             manifest_digest = sha256_digest(manifest_json.encode("utf-8"))
             if manifest_digest != inspection.manifest_digest:
