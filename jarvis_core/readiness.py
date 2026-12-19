@@ -95,3 +95,60 @@ def policy_readiness_check(policy: Mapping[str, Any]) -> ReadinessCheck:
             return False
 
     return check
+
+
+
+def load_policy_configuration(path: str | Path) -> dict[str, Any]:
+    """Load a bounded JSON policy file from one explicit, non-symlink regular file."""
+    import json
+    import os
+    import stat
+
+    if not isinstance(path, (str, Path)) or not str(path).strip():
+        raise ReadinessConfigurationError("an explicit policy file path is required")
+    file_path = Path(path).expanduser()
+    flags = os.O_RDONLY
+    if hasattr(os, "O_BINARY"):
+        flags |= os.O_BINARY
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    try:
+        fd = os.open(str(file_path), flags)
+    except (OSError, ValueError) as exc:
+        raise ReadinessConfigurationError("policy file cannot be opened safely") from exc
+    try:
+        metadata = os.fstat(fd)
+        if not stat.S_ISREG(metadata.st_mode) or metadata.st_size > 65536:
+            raise ReadinessConfigurationError("policy file must be a regular file no larger than 64 KiB")
+        chunks = bytearray()
+        while len(chunks) <= 65536:
+            chunk = os.read(fd, min(8192, 65537 - len(chunks)))
+            if not chunk:
+                break
+            chunks.extend(chunk)
+        if len(chunks) > 65536:
+            raise ReadinessConfigurationError("policy file exceeds the 64 KiB limit")
+    finally:
+        os.close(fd)
+
+    def reject_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        result: dict[str, Any] = {}
+        for key, value in pairs:
+            if key in result:
+                raise ReadinessConfigurationError("policy JSON contains duplicate keys")
+            result[key] = value
+        return result
+
+    try:
+        parsed = json.loads(
+            bytes(chunks).decode("utf-8"),
+            object_pairs_hook=reject_duplicates,
+            parse_constant=lambda _value: (_ for _ in ()).throw(
+                ReadinessConfigurationError("policy JSON contains a non-finite number")
+            ),
+        )
+    except ReadinessConfigurationError:
+        raise
+    except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
+        raise ReadinessConfigurationError("policy file is not valid UTF-8 JSON") from exc
+    return validate_policy_configuration(parsed)
