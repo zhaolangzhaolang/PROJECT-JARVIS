@@ -54,8 +54,7 @@ class LaunchSnapshot:
 _TRANSITIONS: dict[tuple[LaunchState, LaunchEvent], LaunchState] = {
     (LaunchState.STOPPED, LaunchEvent.BEGIN): LaunchState.VERIFYING_INSTALLATION,
     (LaunchState.VERIFYING_INSTALLATION, LaunchEvent.INSTALLATION_VERIFIED): LaunchState.EXECUTABLE_TRUSTED,
-    (LaunchState.EXECUTABLE_TRUSTED, LaunchEvent.EXECUTABLE_VERIFIED): LaunchState.PROCESS_CREATED,
-    (LaunchState.PROCESS_CREATED, LaunchEvent.PROCESS_CREATED): LaunchState.PROCESS_CREATED,
+    (LaunchState.EXECUTABLE_TRUSTED, LaunchEvent.PROCESS_CREATED): LaunchState.PROCESS_CREATED,
     (LaunchState.PROCESS_CREATED, LaunchEvent.PROCESS_HANDLE_RETAINED): LaunchState.PROCESS_HANDLE_RETAINED,
     (LaunchState.PROCESS_HANDLE_RETAINED, LaunchEvent.IPC_BOUND): LaunchState.IPC_BOUND,
     (LaunchState.IPC_BOUND, LaunchEvent.SESSION_ESTABLISHED): LaunchState.SESSION_ACTIVE,
