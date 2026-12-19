@@ -1,17 +1,21 @@
-# Restart Recovery 与 Reconciliation 设计 V0.1
-
-## 目标
-进程崩溃后，JARVIS 必须保守处理不确定的执行结果。数据库中的 running/verifying 不能被当作“操作尚未发生”，也不能直接重放。
+# Restart Recovery 与 Reconciliation 设计 V0.2
 
 ## 已实现的隔离恢复
 `SQLiteTaskRepository.recover_interrupted_tasks`：
-- 只扫描 running/verifying task。
-- 任务状态更新为 paused，version + 1。
-- 正在运行或验证中的 step 标记为 interrupted。
-- 任务状态、步骤状态、TaskEvent 和 Audit Record 在同一个 SQLite 事务提交。
+- running/verifying task 转 paused，version + 1。
+- dispatching/accepted/running invocation 转 unknown；claimed outbox 转 unknown；相关 step 转 unknown。
+- 没有活动 invocation 的 running/verifying step 转 interrupted。
+- 任务状态、步骤状态、invocation/outbox 状态、TaskEvent 和 Audit Record 在同一事务提交。
 - 审计失败或任一写入失败，所有更新回滚。
-- 恢复事件记录 side_effects_reconciled=false；不声称外部状态已经核实。
-- 重复调用不会再次修改已经 paused 的任务。
+- unknown invocation 永不自动重放或重新入队。
+
+## Durable Invocation / Outbox
+- `prepare_invocation` 在调用执行器前先持久化 invocation + pending outbox + 审计。
+- `claim_next_outbox` 使用 `BEGIN IMMEDIATE` 领取单个 pending 项，绑定 claim token，任务必须处于 running 且未请求取消。
+- 领取后 invocation=dispatching、step=running；领取动作与审计同事务。
+- 执行器 ACK 只表示接收成功，不代表动作完成。
+- 如果进程在 claim 后、dispatch 前崩溃，或 dispatch 后、ACK 前崩溃，重启时都必须按 unknown 处理；不得自动再发一次。
+- 尚未 claim 的 pending outbox 没有派发记录，任务恢复为 paused 后不会被领取；恢复执行前仍需重新验证权限和审批。
 
 ## 后续 Reconciliation 必须满足
 1. 查询 Core invocation/outbox 中的执行记录和幂等键。
@@ -23,7 +27,7 @@
 7. Reconciliation 本身写入事件和审计，且不在数据库事务中执行网络调用。
 
 ## 禁止
-- 自动重放 running/interrupted/unknown step。
+- 自动重放 running/dispatching/accepted/interrupted/unknown invocation。
 - 把 timeout、断连或进程崩溃解释成操作未发生。
-- 因为 task 已 paused 就允许直接恢复到 running。
+- 将 executor ACK 误认为动作完成。
 - 将未经核实的外部副作用标记为已完成。
