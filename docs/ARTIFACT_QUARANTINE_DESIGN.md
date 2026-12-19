@@ -104,3 +104,22 @@ CI Run `50511550343`: Linux 212 tests passed (15 Windows-only tests skipped); Wi
 This implementation is a pure in-memory inspection boundary, not the full quarantine service. It does not receive an untrusted network upload, create a Core-owned quarantine file, enforce Windows ACLs, persist an immutable provenance record, write audit events, or transition Registry state. The ZIP parser uses Python's standard-library `zipfile` reader with additional metadata checks; it is not a separately sandboxed parser process. The package is bounded to 32 MiB and should be inspected one at a time.
 
 Do not treat a passing inspection as installation or activation. The next step is a Core-owned, size-bounded local ingestion API that accepts bytes only, binds the result to a verified signed statement, and atomically persists inspection evidence plus audit while leaving the Registry disabled/unverified. Filesystem-backed quarantine and production activation remain blocked until the Windows handle-safe storage backend is production-ready.
+
+## 13. Core-owned provenance ingestion and atomic persistence
+
+Implemented in `SQLiteTaskRepository`:
+
+- `add_skill_trust_root` validates the pinned TrustRoot schema and Ed25519 public-key fingerprint, then inserts the trust root, append-only `trust_root.added` event, and mandatory audit in one transaction.
+- `get_skill_trust_root` resolves a key by the exact publisher ID and fingerprint. Revoked roots are returned as revoked; they are not silently filtered out.
+- `ingest_verified_skill_artifact` accepts immutable in-memory package bytes, signed statement, signature and Core-supplied verifier/actor metadata. It never extracts files, imports modules, runs code, or accesses the network.
+- Bounded archive inspection and Ed25519 verification happen before the SQLite write lock. The method then starts `BEGIN IMMEDIATE`, re-reads the exact trust root and re-verifies the signature under the transaction. A concurrent revocation therefore cannot race the evidence commit, while decompression does not hold the DB write lock.
+- The method rejects unknown/revoked/expired/mismatched keys, artifact or Manifest digest mismatch, skill identity mismatch, release replay, registry Manifest conflicts and non-staged registry states.
+- For a new skill version, the method creates a staged registry row. It persists the signed statement, signature, signer key ID, artifact/Manifest digests, verifier identity/version, decision, findings and evidence digest in the immutable provenance table.
+- Registry binding, provenance record and mandatory `skill.provenance.ingest` audit commit atomically. Audit failure rolls all three back.
+- A successful ingestion sets `verification_status='verified'` but keeps `lifecycle_status='staged'`; `get_enabled_skill_manifest` still returns no skill. Owner review and a separate enable workflow are not implemented.
+
+CI Run `50512015659`: Linux 218 tests passed (15 Windows-only tests skipped); Windows 218 tests passed.
+
+## 14. Remaining boundary
+
+This is Core-owned in-memory ingestion and database evidence persistence, not filesystem quarantine. No package bytes are written to disk, no ACL is established, no extraction occurs, and no worker can launch. The next milestone is owner-review state and immutable review decision persistence, still without activation. Production extraction remains blocked until the Windows handle-safe storage backend is production-ready.
