@@ -27,7 +27,7 @@
 
 ## 3. CreateFile3 实测路径与能力边界
 
-Microsoft 当前文档明确将 CreateFile3 的最低客户端列为 Windows 11 24H2；`FILE_FLAG_DISALLOW_PATH_REDIRECTS` 可使路径解析在遇到 reparse point / symbolic link 重定向时失败，并返回 `ERROR_PATH_REDIRECTED`。不能把“Windows 11”笼统视为支持，必须检查实际 build 与 kernel32 导出。Windows 11 24H2 对应 build 26100 起，但仍要动态检测 API 导出。
+Microsoft 当前文档明确将 CreateFile3 的最低客户端列为 Windows 11 24H2；`FILE_FLAG_DISALLOW_PATH_REDIRECTS` 可使路径解析在遇到 reparse point / symbolic link 重定向时失败，文档列出的错误为 `ERROR_PATH_REDIRECTED`。当前 Windows 2025 CI 的实测错误码为 4395（`ERROR_REPARSE_POINT_ENCOUNTERED`），因此测试兼容两种拒绝码，并保留原始 Win32 error 供审计。不能把“Windows 11”笼统视为支持，必须检查实际 build 与 kernel32 导出。Windows 11 24H2 对应 build 26100 起，但仍要动态检测 API 导出。
 
 仓库新增 `jarvis_core/windows_native_probe.py`，仅作为实验性 Win32 原语：动态探测 CreateFile3、只接受本地盘符路径、只读打开、禁用路径重定向；不接受 UNC、设备命名空间、ADS 或点段。该模块不暴露给技能，也不声称是完整安全后端。
 
