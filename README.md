@@ -10,7 +10,7 @@ JARVIS is the user's unified entry point. Models, agents, desktop applications, 
 
 ## Current phase
 
-**P0 — architecture and technical validation.** No installation or changes to the user's Windows machine have been authorized or performed.
+**P1 — minimal Core runtime prototype.** A non-installing CLI and read-only database health check are implemented; their CI validation is pending. No installation or changes to the user's Windows machine have been authorized or performed.
 
 ## Principles
 
@@ -33,6 +33,7 @@ JARVIS is the user's unified entry point. Models, agents, desktop applications, 
 - `docs/CURRENT_STATUS.md` — authoritative project snapshot.
 - `docs/DEVELOPMENT_LOG.md` — dated progress record.
 - `docs/NEXT_STEPS.md` — immediate work queue.
+- `docs/CORE_RUNTIME_CONTRACT.md` — safe Core runtime and read-only health-check contract.
 - `memory/PROJECT_MEMORY.md` — durable project facts and constraints.
 - `memory/DESIGN_HISTORY.md` — important design evolution.
 
