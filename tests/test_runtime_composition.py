@@ -150,6 +150,17 @@ class RuntimeCompositionTests(unittest.TestCase):
             self.assertEqual(runtime.snapshot.core.state, CoreState.STOPPED)
             self.assertEqual(runtime.start(correlation_id="runtime_config_001").snapshot.state, CoreState.READY)
 
+    def test_core_shutdown_refuses_to_drop_queued_scheduler_work(self):
+        runtime = CoreRuntimeComposition({"database": lambda: True})
+        runtime.start(correlation_id="runtime_scheduler_002")
+        scheduler = runtime.task_scheduler
+        scheduler.submit(TaskScheduleRequest("queued-task", 10, 32))
+        with self.assertRaisesRegex(RuntimeCompositionError, "RUNTIME_TASK_SCHEDULER_NOT_DRAINED"):
+            runtime.stop()
+        claim = scheduler.claim_next()
+        scheduler.acknowledge_stopped(task_id=claim.task_id, claim=claim, stopped=True)
+        self.assertEqual(runtime.stop().state, CoreState.STOPPED)
+
     def test_task_scheduler_is_core_owned_and_shares_resource_governor(self):
         runtime = CoreRuntimeComposition({"database": lambda: True})
         with self.assertRaisesRegex(RuntimeCompositionError, "RUNTIME_CORE_NOT_READY"):
