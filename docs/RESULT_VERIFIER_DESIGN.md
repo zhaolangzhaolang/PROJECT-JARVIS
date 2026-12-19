@@ -34,3 +34,14 @@ not update task/step/invocation/outbox state, release resources, authorize real
 execution, or authenticate a remote transport. It is an in-process prototype
 boundary; production transport authentication and crash reconciliation remain
 future work.
+
+
+## Atomic receipt-pair status transition
+
+The bridge now submits ACK and Result status decisions as one receipt set. The
+repository checks that every receipt is still in received state, updates the
+whole set, and writes one mandatory audit record per receipt inside one
+BEGIN IMMEDIATE transaction. If any status update or audit insert fails, the
+entire set rolls back; the bridge cannot leave ACK verified while Result remains
+received. The older single-receipt API remains available for explicit one-record
+decisions such as a non-accepted ACK.
