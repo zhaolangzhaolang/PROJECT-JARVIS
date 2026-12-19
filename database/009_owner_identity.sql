@@ -30,6 +30,13 @@ BEGIN
     SELECT RAISE(ABORT, 'owner identity records are retained');
 END;
 
+CREATE TRIGGER trg_core_owner_identity_no_reactivation
+BEFORE UPDATE OF status ON core_owner_identities
+WHEN OLD.status='revoked' OR NEW.status!='revoked'
+BEGIN
+    SELECT RAISE(ABORT, 'owner identity revocation is irreversible');
+END;
+
 CREATE TABLE owner_auth_challenges (
     challenge_id       TEXT PRIMARY KEY,
     owner_id           TEXT NOT NULL,
