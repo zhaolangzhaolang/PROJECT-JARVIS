@@ -29,7 +29,7 @@ def expected_migrations(directory: Path = MIGRATIONS_DIR) -> list[tuple[int, str
     for path in files:
         try:
             version = int(path.name.split("_", 1)[0])
-            data = path.read_bytes()
+            data = path.read_text(encoding="utf-8").encode("utf-8")
         except (OSError, ValueError) as exc:
             raise HealthError("trusted migration inventory is invalid") from exc
         if version < 1 or (result and version != result[-1][0] + 1):
@@ -86,8 +86,8 @@ def check_database(path: str | Path, *, migrations_dir: Path = MIGRATIONS_DIR) -
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="jarvis-core", description="JARVIS Core diagnostic prototype")
+    parser.add_argument("--version", action="version", version=VERSION)
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("version", help="print Core version")
     health = commands.add_parser("health", help="read-only check of an existing database")
     health.add_argument("--database", required=True, metavar="PATH",
                         help="explicit path to an existing JARVIS SQLite database")
@@ -97,9 +97,6 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    if args.command == "version":
-        print(json.dumps({"version": VERSION}, ensure_ascii=False))
-        return 0
     if args.command == "health":
         try:
             result = check_database(args.database)
