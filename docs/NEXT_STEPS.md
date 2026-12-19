@@ -568,3 +568,5 @@
 - GitHub Actions validation remains a separate gate; successful commits do not establish test success.
 
 - Follow-up lifecycle hardening: Core shutdown now requires any created process-session supervisor to reach CLOSED, even if that session has not yet created a process. This prevents silently abandoning a reserved session object and leaving the launch coordinator in an intermediate trusted state. Commits: `bcef09d4e2784bdb2f8d9ccbd2b1cc004defacf4` / `25844f7478ab62eaa66e1a4b6ed97b12a0f51c7e`.
+
+- Integration completed: the existing `jarvis-core diagnose` CLI now constructs and runs `CoreRuntimeComposition` instead of assembling readiness checks independently. It explicitly stops the in-memory readiness lifecycle after producing the report; no OS services are started. Commit: `39352fecdaf8330e4cb99453a5df535a0b022e08`.
