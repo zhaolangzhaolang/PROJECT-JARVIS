@@ -95,12 +95,19 @@ class WindowsProcessHandleMonitor:
         self._api = api if api is not None else _WindowsProcessApi()
         self._lock = threading.Lock()
         self._state = "owned"
+        self._process_exited = False
         self._result: ProcessWaitResult | None = None
 
     @property
     def state(self) -> str:
         with self._lock:
             return self._state
+
+    @property
+    def process_exited(self) -> bool:
+        """Whether the OS signaled process termination, independent of handle release."""
+        with self._lock:
+            return self._process_exited
 
     def wait(self, timeout_ms: int) -> ProcessWaitResult:
         if (isinstance(timeout_ms, bool) or not isinstance(timeout_ms, int)
@@ -121,6 +128,7 @@ class WindowsProcessHandleMonitor:
                 code = self._api.exit_code(handle)
                 if code == STILL_ACTIVE:
                     raise WindowsProcessMonitorError("PROCESS_EXIT_STATUS_INCONSISTENT")
+                self._process_exited = True
             except Exception as exc:
                 self._state = "failed"
                 # Best-effort teardown for wait/exit-query failures. Keep ownership
@@ -140,7 +148,7 @@ class WindowsProcessHandleMonitor:
             try:
                 self._api.close(handle)
             except Exception as exc:
-                self._state = "failed"
+                self._state = "exited_handle_owned"
                 raise WindowsProcessMonitorError("PROCESS_HANDLE_CLOSE_FAILED") from exc
             self._handle = None
             self._state = "exited"
@@ -158,7 +166,9 @@ class WindowsProcessHandleMonitor:
                 self._state = "failed"
                 raise WindowsProcessMonitorError("PROCESS_HANDLE_CLOSE_FAILED") from exc
             self._handle = None
-            if self._state != "exited":
+            if self._process_exited:
+                self._state = "exited"
+            else:
                 self._state = "closed"
 
     def __enter__(self) -> "WindowsProcessHandleMonitor":
