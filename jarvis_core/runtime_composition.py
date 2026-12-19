@@ -21,6 +21,7 @@ from jarvis_core.module_lifecycle import (
 )
 from jarvis_core.module_health import ModuleHealthMonitor
 from jarvis_core.resource_governor import ResourceGovernor
+from jarvis_core.task_scheduler import TaskScheduler
 from jarvis_core.readiness import (
     ReadinessCheck, database_readiness_check, load_policy_configuration,
     policy_readiness_check,
@@ -67,6 +68,7 @@ class CoreRuntimeComposition:
         self._session_supervisor: CoreSessionSupervisor | None = None
         self._module_lifecycle: ModuleLifecycleManager | None = None
         self._resource_governor: ResourceGovernor | None = None
+        self._task_scheduler: TaskScheduler | None = None
 
     @classmethod
     def from_configuration(cls, configuration: CoreConfiguration) -> "CoreRuntimeComposition":
@@ -172,6 +174,16 @@ class CoreRuntimeComposition:
                     max_workers=workers, max_memory_mb=memory
                 )
             return self._resource_governor
+
+    @property
+    def task_scheduler(self) -> TaskScheduler:
+        """Return the single explicit in-process scheduler after Core readiness."""
+        with self._lock:
+            if self._readiness.snapshot.state is not CoreState.READY:
+                raise RuntimeCompositionError("RUNTIME_CORE_NOT_READY")
+            if self._task_scheduler is None:
+                self._task_scheduler = TaskScheduler(self.resource_governor)
+            return self._task_scheduler
 
     @property
     def launch_coordinator(self) -> TrustedLaunchCoordinator:
