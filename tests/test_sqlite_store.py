@@ -56,6 +56,91 @@ class SQLiteStoreTests(unittest.TestCase):
                 "approval_ref":None,"result":"success","error_code":None,
                 "timestamp":NOW,"correlation_id":"trace_0001"}
 
+    def registry_manifest(self):
+        return {
+            "manifest_version":"0.1","skill_id":"demo.registry","skill_version":"1.0",
+            "provider":"jarvis-core","description":"Registry test skill",
+            "entrypoint":{"transport":"stdio","protocol_version":"0.1"},
+            "input_schema":{"type":"object"},"output_schema_ref":"demo.output.v1",
+            "permissions":[{"type":"filesystem.read","scope":"workspace:/reports"}],
+            "behavior":{"read_only":True,"has_side_effects":False,"reversible":True,
+                "supports_cancel":True,"idempotent":True,"max_timeout_seconds":30,"max_concurrency":1},
+            "data_handling":{"network_access":False,"sends_data_to_external_services":False,
+                "external_services":[]},
+            "verification_methods":["result_schema"],
+            "publisher":{"kind":"builtin","identity":"jarvis-core"},
+        }
+
+    def registry_audit(self, action, target, audit_id="audit_registry"):
+        return {"audit_id":audit_id,"task_id":None,"step_id":None,
+            "actor_type":"core","actor_id":"jarvis-core","action":action,
+            "target_ref":target,"policy_decision":"not_applicable" if action=="skill.registry.stage" else "allowed",
+            "approval_ref":None,"result":"success","error_code":None,
+            "timestamp":NOW,"correlation_id":"trace_registry"}
+
+    def test_skill_registration_is_staged_and_never_auto_enabled(self):
+        manifest=self.registry_manifest()
+        digest=self.repo.stage_skill_manifest(
+            manifest=manifest,source_ref="builtin://demo.registry",
+            actor_id="jarvis-core",now=NOW,
+            audit=self.registry_audit("skill.registry.stage","skill:demo.registry@1.0"))
+        row=self.conn.execute(
+            "SELECT verification_status,lifecycle_status,manifest_digest FROM skill_registry"
+        ).fetchone()
+        self.assertEqual(tuple(row),("pending_review","staged",digest))
+        self.assertIsNone(self.repo.get_enabled_skill_manifest(
+            skill_id="demo.registry",skill_version="1.0"))
+
+    def test_skill_registry_audit_failure_rolls_back_staging(self):
+        self.conn.execute("""CREATE TRIGGER reject_registry_audit BEFORE INSERT ON audit_events
+            BEGIN SELECT RAISE(ABORT,'audit unavailable'); END""")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.repo.stage_skill_manifest(
+                manifest=self.registry_manifest(),source_ref="builtin://demo.registry",
+                actor_id="jarvis-core",now=NOW,
+                audit=self.registry_audit("skill.registry.stage","skill:demo.registry@1.0"))
+        self.assertEqual(self.conn.execute("SELECT count(*) FROM skill_registry").fetchone()[0],0)
+
+    def test_session_permission_grant_and_revoke_are_audited(self):
+        target="session:session_0001:filesystem.read:workspace:/reports"
+        self.repo.grant_session_permission(
+            grant_id="grant_0001",session_id="session_0001",
+            permission_type="filesystem.read",scope="workspace:/reports",
+            granted_by="jarvis-core",now=NOW,
+            audit=self.registry_audit("session.permission.grant",target,"audit_grant"))
+        self.assertEqual(self.repo.get_active_session_permissions(session_id="session_0001"),
+            [{"type":"filesystem.read","scope":"workspace:/reports"}])
+        self.repo.revoke_session_permission(
+            grant_id="grant_0001",revoked_by="jarvis-core",now=NOW,
+            audit=self.registry_audit("session.permission.revoke",target,"audit_revoke"))
+        self.assertEqual(self.repo.get_active_session_permissions(session_id="session_0001"),[])
+        self.assertEqual(self.conn.execute("SELECT count(*) FROM audit_events").fetchone()[0],2)
+
+    def test_duplicate_active_session_grant_is_rejected(self):
+        target="session:session_0001:filesystem.read:workspace:/reports"
+        args={"session_id":"session_0001","permission_type":"filesystem.read",
+            "scope":"workspace:/reports","granted_by":"jarvis-core","now":NOW}
+        self.repo.grant_session_permission(
+            grant_id="grant_0001",**args,
+            audit=self.registry_audit("session.permission.grant",target,"audit_grant_1"))
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.repo.grant_session_permission(
+                grant_id="grant_0002",**args,
+                audit=self.registry_audit("session.permission.grant",target,"audit_grant_2"))
+        self.assertEqual(self.conn.execute("SELECT count(*) FROM session_permission_grants").fetchone()[0],1)
+
+    def test_grant_audit_failure_rolls_back_permission(self):
+        self.conn.execute("""CREATE TRIGGER reject_grant_audit BEFORE INSERT ON audit_events
+            BEGIN SELECT RAISE(ABORT,'audit unavailable'); END""")
+        target="session:session_0001:filesystem.read:workspace:/reports"
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.repo.grant_session_permission(
+                grant_id="grant_0001",session_id="session_0001",
+                permission_type="filesystem.read",scope="workspace:/reports",
+                granted_by="jarvis-core",now=NOW,
+                audit=self.registry_audit("session.permission.grant",target))
+        self.assertEqual(self.conn.execute("SELECT count(*) FROM session_permission_grants").fetchone()[0],0)
+
     def test_migration_applies_and_is_idempotent(self):
         apply_migrations(self.conn, [Migration(1,"001_initial_schema.sql",INITIAL)])
         self.assertEqual(self.conn.execute("SELECT count(*) FROM schema_migrations").fetchone()[0],3)
