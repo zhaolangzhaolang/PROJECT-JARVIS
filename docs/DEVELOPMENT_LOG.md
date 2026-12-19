@@ -461,3 +461,12 @@
 - The wait-failure + cleanup-close-failure test passed: failed cleanup preserves HANDLE ownership and explicit close retry releases it exactly once.
 - Code review found that a CloseHandle failure after a signaled wait could flow into the generic exception cleanup and trigger an immediate second CloseHandle attempt. Refactored the wait/exit-query error path separately from the final close path. Final CloseHandle failure now raises `PROCESS_HANDLE_CLOSE_FAILED`, retains ownership, and does not implicitly retry.
 - Implementation commit: `a84b13f420683e323b746612e23bf4befd361fb0`; regression test commit: `8d77ab5d96d79eb79577b6d10cf87cf2de729a7d`. Latest CI validation is pending.
+
+
+
+## 2026-12-20 — Process monitor exit-state and repeated-close regression coverage
+- Added a test for exit-code query failure followed by cleanup CloseHandle failure. It asserts that process exit remains unconfirmed, HANDLE ownership remains available for explicit cleanup retry, and a second wait is rejected.
+- Added a test for repeated CloseHandle failure after a signaled process exit. Code review showed that a failed explicit retry changed the state from `exited_handle_owned` to generic `failed`, obscuring the already-confirmed exit state. The close path now retains `exited_handle_owned` until a retry successfully releases the HANDLE.
+- Commits: `46b25a1b78be916a5f241b20e265734f587647de` (cleanup-query test), `1a77fbe994037b8e97a1cf8444703f4e22ea876b` (repeated-close test), `67b6672d30149f82051ac5a07ee9a0873a03506e` (state preservation).
+- CI run `50524990372` (run 676) is queued; no validation claim until its jobs complete. Recent earlier runs failed before exposing any job steps/logs, which is consistent with a workflow initialization/runner issue but does not prove the root cause.
+- The monitor remains non-launching: no process creation, PID reopening, arbitrary executable path, IPC activation, or user-device changes.
