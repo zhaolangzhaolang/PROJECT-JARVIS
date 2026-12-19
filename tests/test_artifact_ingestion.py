@@ -23,7 +23,7 @@ MIGRATIONS=[
     for i,name in [
         (1,"initial_schema"),(2,"execution_outbox"),(3,"core_registry"),
         (4,"action_snapshots"),(5,"execution_capabilities"),
-        (6,"skill_provenance"),(7,"trust_root_revocation"),
+        (6,"skill_provenance"),(7,"trust_root_revocation"),(8,"skill_owner_reviews"),
     ]
 ]
 NOW="2026-12-19T12:00:00Z"
@@ -162,6 +162,78 @@ class ArtifactIngestionTests(unittest.TestCase):
         with self.assertRaisesRegex(StorageError,"PROVENANCE_RELEASE_REPLAY"):
             self.ingest()
         self.assertEqual(self.conn.execute("SELECT count(*) FROM skill_provenance_records").fetchone()[0],1)
+
+
+    def owner_review(self, decision="approved", reason="Reviewed exact release"):
+        evidence=self.conn.execute(
+            "SELECT skill_id,skill_version,manifest_digest,artifact_digest,evidence_digest "
+            "FROM skill_provenance_records WHERE provenance_id='provenance-001'"
+        ).fetchone()
+        target=(f"skill:{evidence['skill_id']}@{evidence['skill_version']}"
+                f"#manifest:{evidence['manifest_digest']}"
+                f"#artifact:{evidence['artifact_digest']}"
+                f"#provenance:provenance-001"
+                f"#evidence:{evidence['evidence_digest']}")
+        return self.repo.record_skill_owner_review(
+            provenance_id="provenance-001",reviewer_id="owner",
+            decision=decision,reason=reason,now=NOW,
+            audit=self.audit("skill.owner_review",target,"audit_review_"+decision),
+        )
+
+    def test_owner_approval_is_immutable_and_does_not_enable_skill(self):
+        self.ingest()
+        review=self.owner_review()
+        self.assertEqual(review["decision"],"approved")
+        self.assertEqual(review["lifecycle_status"],"staged")
+        self.assertEqual(self.repo.get_skill_owner_review(
+            provenance_id="provenance-001")["reviewer_id"],"owner")
+        self.assertIsNone(self.repo.get_enabled_skill_manifest(
+            skill_id=MANIFEST["skill_id"],skill_version=MANIFEST["skill_version"]))
+        with self.assertRaisesRegex(StorageError,"OWNER_REVIEW_ALREADY_RECORDED"):
+            self.owner_review("rejected","Try to reverse decision")
+        self.assertEqual(self.conn.execute(
+            "SELECT count(*) FROM audit_events WHERE action='skill.owner_review'").fetchone()[0],1)
+
+    def test_owner_rejection_is_terminal_for_exact_evidence(self):
+        self.ingest()
+        review=self.owner_review("rejected","Permissions are not acceptable")
+        self.assertEqual(review["decision"],"rejected")
+        self.assertEqual(self.repo.get_skill_owner_review(
+            provenance_id="provenance-001")["decision"],"rejected")
+        self.assertEqual(self.conn.execute(
+            "SELECT lifecycle_status FROM skill_registry").fetchone()[0],"staged")
+        with self.assertRaisesRegex(StorageError,"OWNER_REVIEW_ALREADY_RECORDED"):
+            self.owner_review("approved","Attempt to override rejection")
+
+    def test_owner_review_audit_failure_rolls_back_review(self):
+        self.ingest()
+        self.conn.execute("""CREATE TRIGGER reject_owner_review_audit
+            BEFORE INSERT ON audit_events
+            WHEN NEW.action='skill.owner_review'
+            BEGIN SELECT RAISE(ABORT,'audit unavailable'); END""")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.owner_review()
+        self.assertIsNone(self.repo.get_skill_owner_review(provenance_id="provenance-001"))
+        self.assertEqual(self.conn.execute(
+            "SELECT count(*) FROM audit_events WHERE action='skill.owner_review'").fetchone()[0],0)
+
+    def test_owner_review_rejects_audit_for_different_artifact(self):
+        self.ingest()
+        evidence=self.conn.execute(
+            "SELECT skill_id,skill_version,manifest_digest,artifact_digest,evidence_digest "
+            "FROM skill_provenance_records WHERE provenance_id='provenance-001'"
+        ).fetchone()
+        wrong=(f"skill:{evidence['skill_id']}@{evidence['skill_version']}"
+               f"#manifest:{evidence['manifest_digest']}"
+               f"#artifact:sha256:{'0'*64}"
+               f"#provenance:provenance-001"
+               f"#evidence:{evidence['evidence_digest']}")
+        with self.assertRaisesRegex(StorageError,"OWNER_REVIEW_AUDIT_MISMATCH"):
+            self.repo.record_skill_owner_review(
+                provenance_id="provenance-001",reviewer_id="owner",
+                decision="approved",reason="Wrong target",now=NOW,
+                audit=self.audit("skill.owner_review",wrong,"audit_wrong_review"))
+        self.assertIsNone(self.repo.get_skill_owner_review(provenance_id="provenance-001"))
 
     def test_trust_root_audit_failure_rolls_back_key_and_event(self):
         other_key=Ed25519PrivateKey.from_private_bytes(bytes(range(1,33)))
