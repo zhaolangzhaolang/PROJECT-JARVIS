@@ -1,5 +1,13 @@
 # 开发日志
 
+## 2026-12-19 — 第一轮协议与数据库一致性审查
+- 重新读取 GitHub 中的 JSON Schema、SQL 和项目状态文档。
+- 发现 Request.user_goal 与 SQL 仅有 user_goal_ref 的存储缺口；新增 user_goal 正文列，保留可选引用字段。
+- 发现 ApprovalTicket 的 target_ref 与 SQL target_digest 不匹配；新增 target_ref，并统一三类摘要字段采用 sha256: 前缀。
+- 审批表新增 approved_by、approved_at，并加入状态与批准元数据的一致性约束。
+- 移除 SQL 文件内部 BEGIN/COMMIT；迁移运行器必须逐条执行语句，并在同一事务内写入版本、文件 checksum 和时间，避免 DDL 已提交但 migration 记录缺失。
+- 明确本轮属于静态设计审查和文本修订；SQL 仍未在 SQLite 执行，未声称测试通过。
+
 ## 2026-12-19 — 协议 JSON Schema 与 SQL 初始草案
 - 新增 schemas/protocol-v0.1.schema.json，采用 JSON Schema Draft 2020-12 草案，覆盖 Request、Plan、PlanStep、SkillManifest、SkillInvocation、SkillResult、ApprovalTicket、TaskEvent。
 - 新增 docs/PROTOCOL_SCHEMAS_V0.1.md，说明 Schema 与 Core 跨字段/权限校验的边界。
