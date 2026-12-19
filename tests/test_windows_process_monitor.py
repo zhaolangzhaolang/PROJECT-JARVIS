@@ -141,6 +141,55 @@ class WindowsProcessMonitorTests(unittest.TestCase):
         self.assertEqual(api.exit_calls, [7])
         self.assertEqual(api.closed, [7])
 
+    def test_concurrent_close_waits_until_blocking_wait_releases_ownership(self):
+        import threading
+
+        entered_wait = threading.Event()
+        release_wait = threading.Event()
+        close_started = threading.Event()
+
+        class BlockingApi(FakeProcessApi):
+            def wait(self, handle, timeout_ms):
+                entered_wait.set()
+                if not release_wait.wait(2):
+                    raise AssertionError("test wait release timed out")
+                return WAIT_TIMEOUT
+
+        api = BlockingApi()
+        monitor = WindowsProcessHandleMonitor(81, api=api)
+        wait_errors = []
+        close_errors = []
+
+        def run_wait():
+            try:
+                monitor.wait(100)
+            except Exception as exc:
+                wait_errors.append(exc)
+
+        def run_close():
+            close_started.set()
+            try:
+                monitor.close()
+            except Exception as exc:
+                close_errors.append(exc)
+
+        waiter = threading.Thread(target=run_wait)
+        waiter.start()
+        self.assertTrue(entered_wait.wait(1))
+        closer = threading.Thread(target=run_close)
+        closer.start()
+        self.assertTrue(close_started.wait(1))
+        self.assertEqual(api.closed, [])
+        release_wait.set()
+        waiter.join(2)
+        closer.join(2)
+        self.assertFalse(waiter.is_alive())
+        self.assertFalse(closer.is_alive())
+        self.assertEqual(wait_errors, [])
+        self.assertEqual(close_errors, [])
+        self.assertEqual(api.closed, [81])
+        self.assertEqual(monitor.state, "closed")
+
     def test_close_is_idempotent_and_prevents_future_wait(self):
         api = FakeProcessApi()
         monitor = WindowsProcessHandleMonitor(8, api=api)
