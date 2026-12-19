@@ -310,3 +310,11 @@
 - On failure, cleanup checks the created file's device/inode identity before unlinking, avoiding deletion of a replacement file.
 - Added regression tests for successful initialization and health verification, no-overwrite behavior, missing parent, migration failure cleanup, and explicit CLI arguments.
 - CI for the initialization commits is pending. No owner enrollment, key creation, skill activation, IPC service, Desktop process, or machine installation is part of this change.
+
+
+## 2026-12-20 — Side-effect-free lifecycle foundation
+
+- Added `CoreLifecycle`, `CoreState`, `LifecycleSnapshot`, and `LifecycleError` as a pure in-memory state model.
+- Required readiness checks must all pass before `ready`; failed checks move the state to `degraded`, and successful rechecks permit readiness. Invalid state transitions fail closed.
+- Snapshots return a copy of check results. The module performs no I/O and starts no services.
+- Added eight focused lifecycle tests. CI is pending for the lifecycle commits.
