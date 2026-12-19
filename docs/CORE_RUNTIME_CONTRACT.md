@@ -90,7 +90,12 @@
 4. 再评估显式数据库初始化命令。
 5. 通过完整 Linux/Windows CI 后，才进入 Core 服务生命周期与桌面 IPC 集成。
 
-
 ## 9. Core lifecycle state model (implemented, not wired to services)
 
 `jarvis_core.lifecycle.CoreLifecycle` is a side-effect-free in-memory state model. It models `stopped → starting → ready/degraded → stopping → stopped` plus terminal `failed` and controlled restart from failed. Readiness requires every named required check to pass. Snapshots copy check state so callers cannot mutate internal state. This module starts no threads, listeners, workers, IPC, or desktop processes. It is a contract primitive, not yet the application service supervisor.
+
+## 10. Operational event serialization (implemented, sink intentionally absent)
+
+`jarvis_core.operational_log` provides a pure JSON event-envelope builder and serializer. The envelope contains timestamp, severity, event name, component, correlation ID and a bounded details map. Detail keys are allowlisted; free-form message/body/prompt/content/path fields and secret-like keys are rejected. Identifiers and durations have strict character/size/range bounds, timestamps must be timezone-aware, and the serialized UTF-8 envelope is capped at 2048 bytes.
+
+This is diagnostic/operational telemetry only. It does not create logging handlers, files, network sinks, or background workers. It does not claim tamper resistance. Security audit records remain a separate append-only repository concern handled by `event_log.py` and SQLite transactions; operational logs must never be treated as an audit substitute. Callers must not pass user prompts, document contents, raw paths, SQL parameters, exception text, or credentials.
