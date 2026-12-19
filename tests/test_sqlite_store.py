@@ -1489,6 +1489,19 @@ class SQLiteStoreTests(unittest.TestCase):
         with self.assertRaisesRegex(StorageError, "DIGEST_MISMATCH"):
             self.repo.list_execution_reconciliation(limit=10)
 
+    def test_execution_reconciliation_snapshot_rejects_request_index_mismatch(self):
+        self._seed_ack_result_receipts()
+        request = json.loads(self.conn.execute(
+            "SELECT request_json FROM skill_invocations WHERE invocation_id='inv_pair'"
+        ).fetchone()[0])
+        request["task_id"] = "different-task"
+        self.conn.execute(
+            "UPDATE skill_invocations SET request_json=? WHERE invocation_id='inv_pair'",
+            (json.dumps(request, sort_keys=True, separators=(",", ":")),),
+        )
+        with self.assertRaisesRegex(StorageError, "REQUEST_BINDING_INVALID"):
+            self.repo.list_execution_reconciliation(limit=10)
+
     def test_receipt_bridge_recovers_complete_pair_from_real_sqlite_repository(self):
         self._seed_ack_result_receipts()
         bridge = CoreReceiptVerificationBridge(
