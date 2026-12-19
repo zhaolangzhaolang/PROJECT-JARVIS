@@ -371,9 +371,13 @@ class WindowsProcessMonitorTests(unittest.TestCase):
         with self.assertRaisesRegex(WindowsProcessMonitorError, "PROCESS_HANDLE_CLOSE_FAILED"):
             monitor.close()
         self.assertEqual(monitor.state, "failed")
+        self.assertTrue(monitor.handle_owned)
+        self.assertFalse(monitor.process_exited)
         api.close = lambda handle: api.closed.append(handle)
         monitor.close()
         self.assertEqual(api.closed, [14])
+        self.assertFalse(monitor.handle_owned)
+        self.assertEqual(monitor.state, "closed")
 
 
     def test_wait_failure_and_cleanup_close_failure_retains_handle_for_retry(self):
@@ -407,6 +411,32 @@ class WindowsProcessMonitorTests(unittest.TestCase):
         self.assertEqual(monitor.state, "closed")
         self.assertFalse(monitor.handle_owned)
 
+
+    def test_adapter_construction_failure_does_not_transfer_handle(self):
+        with patch(
+            "jarvis_core.windows_process_monitor._WindowsProcessApi",
+            side_effect=RuntimeError("adapter initialization failed"),
+        ) as adapter_factory:
+            with self.assertRaisesRegex(RuntimeError, "adapter initialization failed"):
+                WindowsProcessHandleMonitor(91)
+        adapter_factory.assert_called_once_with()
+
+    def test_context_body_exception_remains_primary_when_close_fails(self):
+        class AlwaysCloseFails(FakeProcessApi):
+            def close(self, handle):
+                raise OSError("native close failure")
+
+        api = AlwaysCloseFails()
+        monitor = WindowsProcessHandleMonitor(92, api=api)
+        with self.assertRaisesRegex(ValueError, "body failure") as raised:
+            with monitor:
+                raise ValueError("body failure")
+
+        self.assertIsInstance(raised.exception.__cause__, WindowsProcessMonitorError)
+        self.assertRegex(str(raised.exception.__cause__), "PROCESS_HANDLE_CLOSE_FAILED")
+        self.assertIsInstance(raised.exception.__cause__.__cause__, OSError)
+        self.assertTrue(monitor.handle_owned)
+        self.assertEqual(monitor.state, "failed")
 
 if __name__ == "__main__":
     unittest.main()
