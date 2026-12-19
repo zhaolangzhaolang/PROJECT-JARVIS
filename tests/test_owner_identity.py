@@ -104,8 +104,8 @@ class OwnerIdentitySchemaTests(unittest.TestCase):
             "008_skill_owner_reviews", "009_owner_identity",
         ]
         migrations = [
-            Migration(i, f"{i:03d}_{name}.sql",
-                      (root / "database" / f"{i:03d}_{name}.sql").read_text(encoding="utf-8"))
+            Migration(i, f"{name}.sql",
+                      (root / "database" / f"{name}.sql").read_text(encoding="utf-8"))
             for i, name in enumerate(names, 1)
         ]
         self.conn = sqlite3.connect(":memory:", isolation_level=None)
