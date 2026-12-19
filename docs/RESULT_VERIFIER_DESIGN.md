@@ -67,3 +67,9 @@ merely because Core restarted after that deadline.
 The verifier's in-process duplicate guard now accepts an identical receipt pair
 idempotently and still rejects a conflicting pair for the same invocation.
 SQLite remains the durable authority across process restarts.
+
+Recovery deadline validation also checks the durable ACK and Result received_at
+timestamps. Historic recovery is permitted only when both the worker-reported
+completion timestamps and Core's persisted receipt-arrival timestamps precede
+the original deadline. A result that first reached durable storage after the
+deadline is rejected even if its worker-reported timestamp is earlier.
