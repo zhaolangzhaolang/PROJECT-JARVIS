@@ -90,7 +90,25 @@ def evaluate_action(
             return PolicyDecision("denied", "L3", ("third_party_skill_requires_isolated_stdio",), {}, "", "unknown")
 
     reasons: list[str] = []
+    if operation in set(policy.get("blocked_operations", [])):
+        return PolicyDecision("denied", "L3", ("operation_blocked_by_core_policy",), {}, "", "unknown")
+    allowed_operations = policy.get("allowed_operations")
+    if allowed_operations is not None and operation not in set(allowed_operations):
+        return PolicyDecision("denied", "L3", ("operation_not_allowlisted_by_core_policy",), {}, "", "unknown")
     required_permissions = manifest["permissions"]
+    declared_scope = sorted(
+        ({"type": p["type"], "scope": p["scope"]} for p in required_permissions),
+        key=lambda p: (p["type"], p["scope"]),
+    )
+    requested_scope = sorted(
+        ({"type": p["type"], "scope": p["scope"]} for p in data_scope),
+        key=lambda p: (p["type"], p["scope"]),
+    )
+    if requested_scope != declared_scope:
+        raise CoreValidationError(
+            "POLICY_DATA_SCOPE_MISMATCH",
+            "Action data scope must exactly match the registered manifest permissions.",
+        )
     for required in required_permissions:
         if not _permission_granted(
             required, granted_permissions,
@@ -137,10 +155,7 @@ def evaluate_action(
 
     parameters_digest = sha256_digest(parameters)
     data_scope_digest = sha256_digest({
-        "permissions": sorted(
-            ({"type": p["type"], "scope": p["scope"]} for p in data_scope),
-            key=lambda p: (p["type"], p["scope"]),
-        ),
+        "permissions": declared_scope,
         "network_access": data_handling["network_access"],
         "sends_data_to_external_services": external_transfer,
         "external_services": sorted(data_handling.get("external_services", [])),
@@ -155,7 +170,11 @@ def evaluate_action(
         "data_scope_digest": data_scope_digest,
     }
 
-    approval_required = risk in {"L2", "L3"} or bool(policy.get("require_approval_for_all", False))
+    approval_required = (
+        risk in {"L2", "L3"}
+        or manifest["publisher"]["kind"] == "third_party"
+        or bool(policy.get("require_approval_for_all", False))
+    )
     if risk == "L3" and not policy.get("allow_l3_with_approval", False):
         return PolicyDecision("denied", risk, tuple(reasons + ["L3_requires_explicit_policy_enablement"]),
                               action, target_digest, reversibility)
