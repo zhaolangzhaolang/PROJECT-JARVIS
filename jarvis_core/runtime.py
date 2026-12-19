@@ -184,30 +184,27 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(json.dumps(result, ensure_ascii=False))
         return 0
     if args.command == "diagnose":
-        from jarvis_core.readiness import (
-            ReadinessConfigurationError, database_readiness_check,
-            load_policy_configuration, policy_readiness_check,
+        from jarvis_core.runtime_composition import (
+            CoreRuntimeComposition, RuntimeCompositionError,
         )
-        from jarvis_core.supervisor import CoreSupervisor
         from jarvis_core.diagnostic_report import (
             DiagnosticReportError, build_diagnostic_report, serialize_diagnostic_report,
         )
         try:
-            policy = load_policy_configuration(args.policy)
-            supervisor = CoreSupervisor({
-                "database": database_readiness_check(args.database),
-                "policy": policy_readiness_check(policy),
-            })
+            runtime = CoreRuntimeComposition.from_explicit_paths(
+                database_path=args.database, policy_path=args.policy,
+            )
             correlation_id = "diagnostic_" + uuid.uuid4().hex[:24]
-            result = supervisor.start(correlation_id=correlation_id)
+            result = runtime.start(correlation_id=correlation_id)
             report = build_diagnostic_report(
                 result.snapshot, result.events, correlation_id=correlation_id,
             )
             encoded_report = serialize_diagnostic_report(report)
-        except (HealthError, ReadinessConfigurationError, DiagnosticReportError, OSError, ValueError) as exc:
+            runtime.stop()
+        except (HealthError, RuntimeCompositionError, DiagnosticReportError, OSError, ValueError) as exc:
             print(json.dumps({
                 "status": "diagnostic_error",
-                "error": str(exc) if isinstance(exc, ReadinessConfigurationError) else "diagnostic inputs are invalid or unavailable",
+                "error": str(exc) if isinstance(exc, RuntimeCompositionError) else "diagnostic inputs are invalid or unavailable",
             }, ensure_ascii=False), file=sys.stderr)
             return 3
         print(encoded_report)
