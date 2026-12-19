@@ -6,7 +6,7 @@ serialized to models, or sent to skills/workers.
 from __future__ import annotations
 
 import secrets
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Any, Mapping
 
@@ -14,6 +14,7 @@ from jarvis_core.owner_identity import OwnerIdentityError
 
 
 PRINCIPAL_TTL_SECONDS = 300
+_PRINCIPAL_SEAL = object()
 
 
 class OwnerAuthorizationError(PermissionError):
@@ -28,6 +29,7 @@ class AuthenticatedPrincipal:
     session_id: str
     authenticated_at: str
     expires_at: str
+    _seal: object = field(repr=False, compare=False)
 
     def is_active(self, *, now: str) -> bool:
         try:
@@ -86,11 +88,13 @@ class OwnerAuthenticationService:
             session_id=secrets.token_urlsafe(24),
             authenticated_at=authenticated_at.isoformat().replace("+00:00", "Z"),
             expires_at=expires_at.isoformat().replace("+00:00", "Z"),
+            _seal=_PRINCIPAL_SEAL,
         )
 
 
 def require_active_owner(principal: Any, *, owner_id: str, now: str) -> None:
-    if not isinstance(principal, AuthenticatedPrincipal):
+    if (not isinstance(principal, AuthenticatedPrincipal)
+            or principal._seal is not _PRINCIPAL_SEAL):
         raise OwnerAuthorizationError("OWNER_PRINCIPAL_REQUIRED",
                                       "A Core-authenticated owner principal is required.")
     if principal.owner_id != owner_id:
