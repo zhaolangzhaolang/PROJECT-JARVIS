@@ -163,7 +163,10 @@ class WindowsProcessHandleMonitor:
             try:
                 self._api.close(handle)
             except Exception as exc:
-                self._state = "failed"
+                # Preserve the confirmed-exit fact while retaining HANDLE ownership.
+                self._state = (
+                    "exited_handle_owned" if self._process_exited else "failed"
+                )
                 raise WindowsProcessMonitorError("PROCESS_HANDLE_CLOSE_FAILED") from exc
             self._handle = None
             if self._process_exited:
