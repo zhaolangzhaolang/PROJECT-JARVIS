@@ -54,6 +54,10 @@ class _TOKEN_USER(ctypes.Structure):
     _fields_ = [("User", _TOKEN_USER_SID_AND_ATTRIBUTES)]
 
 
+class _SID_AND_ATTRIBUTES(ctypes.Structure):
+    _fields_ = [("Sid", ctypes.c_void_p), ("Attributes", wintypes.DWORD)]
+
+
 class _WindowsPipeApi:
     def __init__(self) -> None:
         if sys.platform != "win32":
@@ -122,7 +126,8 @@ class _WindowsPipeApi:
             f"Windows named-pipe operation failed with error {code}.",
         )
 
-    def _current_user_sid(self) -> str:
+    def _current_logon_sid(self) -> str:
+        """Return the unique logon-session SID (SE_GROUP_LOGON_ID)."""
         token = wintypes.HANDLE()
         if not self._advapi.OpenProcessToken(
             self._kernel.GetCurrentProcess(), 0x0008, ctypes.byref(token)
@@ -131,19 +136,38 @@ class _WindowsPipeApi:
         sid_text = wintypes.LPWSTR()
         try:
             needed = wintypes.DWORD()
-            self._advapi.GetTokenInformation(token, 1, None, 0, ctypes.byref(needed))
+            self._advapi.GetTokenInformation(
+                token, 2, None, 0, ctypes.byref(needed)
+            )
             if not needed.value:
-                self._fail("token_user_size")
+                self._fail("token_groups_size")
             buffer = ctypes.create_string_buffer(needed.value)
             if not self._advapi.GetTokenInformation(
-                token, 1, buffer, needed.value, ctypes.byref(needed)
+                token, 2, buffer, needed.value, ctypes.byref(needed)
             ):
-                self._fail("token_user")
-            user = ctypes.cast(buffer, ctypes.POINTER(_TOKEN_USER)).contents
+                self._fail("token_groups")
+            group_count = ctypes.cast(
+                buffer, ctypes.POINTER(wintypes.DWORD)
+            ).contents.value
+            base = ctypes.addressof(buffer) + ctypes.sizeof(wintypes.DWORD)
+            stride = ctypes.sizeof(_SID_AND_ATTRIBUTES)
+            matches = []
+            for index in range(group_count):
+                entry = ctypes.cast(
+                    base + index * stride,
+                    ctypes.POINTER(_SID_AND_ATTRIBUTES),
+                ).contents
+                if (entry.Attributes & 0xC0000000) == 0xC0000000:
+                    matches.append(entry.Sid)
+            if len(matches) != 1:
+                raise OwnerEnrollmentError(
+                    "OWNER_IPC_LOGON_SID_INVALID",
+                    "The current token must contain exactly one logon-session SID.",
+                )
             if not self._advapi.ConvertSidToStringSidW(
-                user.User.Sid, ctypes.byref(sid_text)
+                matches[0], ctypes.byref(sid_text)
             ):
-                self._fail("convert_user_sid")
+                self._fail("convert_logon_sid")
             return sid_text.value
         finally:
             if sid_text:
@@ -151,9 +175,10 @@ class _WindowsPipeApi:
             self._kernel.CloseHandle(token)
 
     def create_server(self, name: str) -> int:
-        # Only the current user and LocalSystem receive access. Remote clients
-        # are independently rejected by PIPE_REJECT_REMOTE_CLIENTS.
-        sid = self._current_user_sid()
+        # Restrict access to this logon session, not every session owned by
+        # the same account. LocalSystem is retained for service diagnostics.
+        # Remote clients are independently rejected by PIPE_REJECT_REMOTE_CLIENTS.
+        sid = self._current_logon_sid()
         sddl = f"D:P(A;;GA;;;{sid})(A;;GA;;;SY)"
         descriptor = ctypes.c_void_p()
         if not self._advapi.ConvertStringSecurityDescriptorToSecurityDescriptorW(
