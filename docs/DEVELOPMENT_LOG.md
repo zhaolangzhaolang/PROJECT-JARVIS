@@ -6,7 +6,7 @@
 - running/verifying 在重启后转 paused 并要求 reconciliation；不自动重放。
 - 恢复中的 paused 任务在副作用核对前不能恢复执行或完成取消。
 - 新增 `tests/test_task_state.py` 与 `docs/TASK_STATE_MACHINE.md`。
-- CI run 50499473056：39 项测试全部通过（Core validation 11、SQLite 5、协议 8、Task State Machine 15）。
+- CI run 50499545893：42 项测试全部通过（Core validation 11、SQLite 5、协议 8、Task State Machine 18）。
 - 本模块尚未连接 SQLite，不写事件/审计，不执行技能。
 
 ## 2026-12-19 — Core Validation Engine 首版
