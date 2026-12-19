@@ -478,3 +478,11 @@
 - Added a separate observed exit-code field. The result becomes available after HANDLE ownership is successfully released; while ownership remains retained, `wait()` is still rejected and no implicit close retry occurs.
 - Added regression assertions that the post-cleanup `wait()` returns the cached exit code and does not call the underlying wait or exit-code APIs again.
 - Commits: `325607ff7f61d13d462e4ce6d84d8e967f2b48f8`, `7f718ffc58d1747713695ec4ce979ad847ecc24f`. CI run lookup returned no workflow for the latest test commit yet; validation is pending.
+
+
+
+## 2026-12-20 — Make process HANDLE ownership explicit
+- Added `WindowsProcessHandleMonitor.handle_owned`, a read-only property derived from whether the monitor still retains the HANDLE. This avoids inferring ownership from `state`: the `failed` state can occur both after successful cleanup and after failed cleanup with retained ownership.
+- Expanded contract tests to assert ownership across timeout, successful exit, close failure, wait/exit-query failure, explicit cleanup retry and context-manager normal exit.
+- Commits: `50e8631b3409a4a065c3bec14251a1ff952a3f5f` (property), `e2376f023892fc7ff49933cada04ca52bda41518` and `657427648acc1e5c7a167752b6f3e1d26052079b` (tests).
+- Latest workflow lookup for the test commits returned no run. The most recent known run, `50524990372`, had all five jobs fail before steps were exposed and logs unavailable. No code/test pass is claimed.
