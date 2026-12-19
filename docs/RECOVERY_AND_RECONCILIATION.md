@@ -42,3 +42,7 @@
 - Capability 绑定一个 consumed approval 与一个 prepared invocation，且只允许一次兑换。
 - 兑换阶段再次核验 Snapshot 和 Invocation，不信任签发后未验证的数据库字段。
 - 签发与审批消费/入队目前仍为两个事务；若进程在两者之间崩溃，Dispatcher 必须拒绝无 Capability 的 pending 项并进入人工/受控恢复流程。
+
+## 原子授权包
+- 审批消费、Invocation/Outbox 创建、Capability 签发及相关审计现已提供同事务路径；只有 COMMIT 成功才返回 bearer token。
+- 崩溃恢复不会遇到“审批已消费但缺少 Capability”的正常中间态；事务提交后仍须由 Dispatcher 校验 Capability，尚未执行任何外部动作。
