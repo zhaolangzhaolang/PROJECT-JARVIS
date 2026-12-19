@@ -11,6 +11,9 @@ from pathlib import Path
 from jarvis_core.action_snapshot import create_action_snapshot
 from jarvis_core.dispatcher import CoreDispatcher, CoreDispatcherError
 from jarvis_core.receipt_bridge import CoreReceiptVerificationBridge
+from jarvis_core.recovery_coordinator import CoreRecoveryCoordinator
+from jarvis_core.runtime_composition import CoreRuntimeComposition, RuntimeCompositionError
+from jarvis_core.lifecycle import CoreState
 from jarvis_core.result_verifier import FakeWorkerResultVerifier
 from jarvis_core.task_coordinator import TaskCoordinator
 from jarvis_core.resource_governor import ResourceGovernor
@@ -1518,6 +1521,102 @@ class SQLiteStoreTests(unittest.TestCase):
         self.assertEqual(self.conn.execute(
             "SELECT count(*) FROM audit_events WHERE action='worker.receipt.verification'"
         ).fetchone()[0], 2)
+
+
+    def _seed_claimed_invocation_without_receipts(self):
+        request = {
+            "schema_version":"0.1", "invocation_id":"inv_unknown",
+            "task_id":"task_0001", "step_id":"step_unknown",
+            "skill_id":"demo", "skill_version":"1.0",
+            "idempotency_key":"idem_unknown", "input":{},
+            "input_digest":sha256_digest({}), "deadline":"2099-01-01T00:00:00Z",
+            "correlation_id":"unknown_trace",
+        }
+        self.conn.execute(
+            """INSERT INTO task_steps
+               (step_id,task_id,ordinal,skill_id,skill_version,status,input_json,
+                idempotency_key,created_at,updated_at)
+               VALUES(?,?,?,?,?,?,?,?,?,?)""",
+            ("step_unknown","task_0001",0,"demo","1.0","running","{}",
+             "idem_unknown",NOW,NOW))
+        self.conn.execute(
+            """INSERT INTO skill_invocations
+               (invocation_id,task_id,step_id,skill_id,skill_version,idempotency_key,
+                request_json,input_digest,status,deadline,created_at,updated_at)
+               VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
+            ("inv_unknown","task_0001","step_unknown","demo","1.0","idem_unknown",
+             json.dumps(request,sort_keys=True,separators=(",",":")),
+             request["input_digest"],"dispatching",request["deadline"],NOW,NOW))
+        self.conn.execute(
+            """INSERT INTO execution_outbox
+               (outbox_id,invocation_id,status,attempts,claim_token,created_at,claimed_at)
+               VALUES(?,?,?,?,?,?,?)""",
+            ("out_unknown","inv_unknown","claimed",1,"claim_unknown",NOW,NOW))
+
+    def test_startup_recovery_gate_verifies_real_sqlite_receipts_and_survives_restart(self):
+        self._seed_ack_result_receipts()
+        bridge = CoreReceiptVerificationBridge(
+            self.repo, FakeWorkerResultVerifier(clock=lambda: NOW), clock=lambda: NOW,
+        )
+        recovery = CoreRecoveryCoordinator(self.repo, bridge)
+        first_runtime = CoreRuntimeComposition({"base": lambda: True})
+        first_runtime.configure_startup_recovery(recovery)
+        first_result = first_runtime.start(correlation_id="recovery_gate_first")
+        self.assertEqual(first_result.snapshot.state, CoreState.READY)
+        self.assertEqual(
+            first_runtime.startup_recovery_report.verified_invocation_ids, ("inv_pair",)
+        )
+        self.assertEqual(
+            [row[0] for row in self.conn.execute(
+                "SELECT verification_status FROM execution_receipts ORDER BY receipt_kind"
+            ).fetchall()],
+            ["verified", "verified"],
+        )
+        audit_count = self.conn.execute(
+            "SELECT count(*) FROM audit_events WHERE action='worker.receipt.verification'"
+        ).fetchone()[0]
+        first_runtime.stop()
+
+        restarted_bridge = CoreReceiptVerificationBridge(
+            self.repo, FakeWorkerResultVerifier(clock=lambda: NOW), clock=lambda: NOW,
+        )
+        restarted_recovery = CoreRecoveryCoordinator(self.repo, restarted_bridge)
+        second_runtime = CoreRuntimeComposition({"base": lambda: True})
+        second_runtime.configure_startup_recovery(restarted_recovery)
+        second_result = second_runtime.start(correlation_id="recovery_gate_restart")
+        self.assertEqual(second_result.snapshot.state, CoreState.READY)
+        self.assertEqual(
+            second_runtime.startup_recovery_report.already_verified_invocation_ids,
+            ("inv_pair",),
+        )
+        self.assertEqual(
+            self.conn.execute(
+                "SELECT count(*) FROM audit_events WHERE action='worker.receipt.verification'"
+            ).fetchone()[0],
+            audit_count,
+        )
+
+    def test_startup_recovery_gate_degrades_on_claimed_outbox_without_receipts(self):
+        self._seed_claimed_invocation_without_receipts()
+        bridge = CoreReceiptVerificationBridge(
+            self.repo, FakeWorkerResultVerifier(clock=lambda: NOW), clock=lambda: NOW,
+        )
+        recovery = CoreRecoveryCoordinator(self.repo, bridge)
+        runtime = CoreRuntimeComposition({"base": lambda: True})
+        runtime.configure_startup_recovery(recovery)
+        result = runtime.start(correlation_id="recovery_gate_unknown")
+        self.assertEqual(result.snapshot.state, CoreState.DEGRADED)
+        quarantined = runtime.startup_recovery_report.quarantined_invocations
+        self.assertEqual(len(quarantined), 1)
+        self.assertEqual(quarantined[0].reason, "DISPATCH_OUTCOME_UNKNOWN")
+        with self.assertRaisesRegex(RuntimeCompositionError, "RUNTIME_CORE_NOT_READY"):
+            _ = runtime.task_scheduler
+        self.assertEqual(
+            self.conn.execute(
+                "SELECT count(*) FROM execution_receipts WHERE invocation_id='inv_unknown'"
+            ).fetchone()[0],
+            0,
+        )
 
 
 if __name__ == "__main__":
