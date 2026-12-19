@@ -455,3 +455,5 @@
 - Added regression tests for adapter-construction failure, body-exception/cleanup-failure chaining, and retained ownership in the failed state.
 - Commits: 5aeea4fab7a0fb0169724f3cc13ce92924038760, b4e7c8f7fea73e9c47b5e170e5d55abd7c571860.
 - Latest known run 50525506522 again initially failed all five jobs before steps/logs. A failed-job rerun was accepted; all five jobs were queued at the latest poll. Validation is pending.
+
+- Follow-up poll: all five rerun jobs completed as failure with null steps. Fetching the test job log returned HTTP 404 BlobNotFound. The rerun therefore still provides no application-level diagnostic evidence.
