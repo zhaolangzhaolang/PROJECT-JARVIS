@@ -277,3 +277,10 @@
 - Fixed native API binding after Windows CI exposed that token APIs were bound to the wrong DLL; also corrected the test fake to enforce the same size contract as the native implementation.
 - CI Run 50515989175: Linux and Windows succeeded; 267 tests on each platform (17 Windows-only skips on Linux).
 - This is not a live IPC service: no trusted launcher, process-handle monitor, logon SID isolation, overlapped I/O/deadlines, dispatcher, desktop UI or enrollment integration exists.
+
+## 2026-12-20 — Named-pipe logon-session ACL and trusted launcher design
+
+- Tightened the named-pipe DACL from account SID to the current logon-session SID plus LocalSystem. Added native token-groups alignment/bounds validation and Windows-native SID test.
+- CI Run 50516950599: Linux and Windows succeeded; 268 tests per platform (18 Windows-only skips on Linux).
+- Added trusted desktop launcher design. It explicitly blocks arbitrary-path launching until signed packaging and a protected installation/update chain exist; specifies exact-path CreateProcessW, no shell, no inherited handles, retained process handle and PID-reuse-safe monitoring.
+- No launcher or desktop binary is implemented yet; this is a deliberate trust prerequisite rather than a claimed completed feature.
