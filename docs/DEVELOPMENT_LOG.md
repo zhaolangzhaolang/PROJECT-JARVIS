@@ -362,3 +362,8 @@
 - Added explicit bounded policy JSON file loading and a `diagnose` CLI path requiring caller-supplied database and policy paths. The CLI composes only trusted Core checks, returns structured lifecycle status and does not start services or write to the database.
 - Added regression coverage for duplicate keys, oversize policy files, symlink rejection, successful ready state, degraded missing database, explicit CLI inputs and read-only database invariance.
 - Current validation run for the final diagnostics tests: `50520847810` (commit `accfdde395eae0dfd76d58cb9e0067dbb2f9a58b`), pending at log update.
+
+
+- CI run 50520847810 found a Windows-only failure: the explicit policy file loader followed a symlink because Windows did not expose the expected no-follow behavior through the original checks.
+- Hardened the loader to reject Windows symlink/reparse-point metadata and compare file identity across open. Final code commit: 0a026a87da5e4ff8fdff45f2f13718fed961536d.
+- Final validation run 50520961278: all three jobs completed successfully (Linux isolated tests, Windows-native suite, MSIX structural gate). Diagnostics CLI phase is green.
