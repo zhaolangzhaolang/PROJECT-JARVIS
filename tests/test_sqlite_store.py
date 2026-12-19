@@ -243,7 +243,7 @@ class SQLiteStoreTests(unittest.TestCase):
         self.seed_ready_step_and_running_task()
         self.repo.prepare_invocation(
             invocation=self.invocation(),outbox_id="outbox_0001",now=NOW)
-        self.repo.claim_next_outbox(claim_token="claim_0001",now=NOW)
+        self.repo.claim_next_outbox(claim_token="claim_0001",now=NOW,allow_legacy_test_only=True)
         result=self.repo.recover_interrupted_tasks(now=NOW)
         self.assertEqual(result[0]["unknown_invocation_ids"],["invocation_0001"])
         self.assertEqual(self.conn.execute(
