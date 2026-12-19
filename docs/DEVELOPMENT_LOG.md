@@ -238,3 +238,10 @@
 - Next: local-only owner enrollment/bootstrap, Windows OS-backed private-key storage and recovery/rotation.
 
 - Additional hardening: reject and consume attempts made before challenge `issued_at`; regression test passed on both platforms in CI Run `50513875349`.
+
+## 2026-12-20 — Owner enrollment and key-storage threat model
+
+- Added `docs/OWNER_ENROLLMENT_AND_KEY_STORAGE_DESIGN.md` covering first-run state transitions, local-only enrollment, remote/bootstrap transport rejection, Windows Credential Manager, DPAPI constraints, vault/DB compensation, recovery and key rotation.
+- Explicitly deferred implementation until a trusted desktop/local IPC boundary exists; no remote bootstrap endpoint or fake local-origin flag will be added.
+- Added an in-process seal to authenticated principals to reject ordinary directly constructed objects at privileged Core entry points. This is not process isolation.
+- Latest principal-seal code/test CI is pending verification.
