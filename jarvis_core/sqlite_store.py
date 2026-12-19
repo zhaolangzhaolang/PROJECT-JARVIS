@@ -1479,6 +1479,114 @@ class SQLiteTaskRepository:
                 self.conn.rollback()
             raise
 
+
+    def record_skill_owner_review(
+        self, *, provenance_id: str, reviewer_id: str,
+        decision: str, reason: str, now: str,
+        audit: Mapping[str, Any],
+    ) -> dict[str, Any]:
+        """Persist one immutable owner decision for exact verified artifact evidence.
+
+        This records review only. It never enables, disables, launches or grants
+        execution permission to the skill.
+        """
+        if not all(isinstance(value, str) and value.strip() for value in
+                   (provenance_id, reviewer_id, decision, reason)):
+            raise StorageError("OWNER_REVIEW_INPUT_INVALID", "Review identity, decision and reason are required.")
+        if decision not in ("approved", "rejected"):
+            raise StorageError("OWNER_REVIEW_DECISION_INVALID", "Decision must be approved or rejected.")
+        try:
+            reviewed_at = datetime.fromisoformat(now.replace("Z", "+00:00"))
+        except (AttributeError, TypeError, ValueError) as exc:
+            raise StorageError("OWNER_REVIEW_TIME_INVALID", "Review time must be ISO-8601.") from exc
+        if reviewed_at.tzinfo is None or reviewed_at.utcoffset() is None:
+            raise StorageError("OWNER_REVIEW_TIME_INVALID", "Review time must be timezone-aware.")
+
+        self.conn.execute("BEGIN IMMEDIATE")
+        try:
+            row = self.conn.execute(
+                """SELECT p.provenance_id,p.skill_id,p.skill_version,p.manifest_digest,
+                          p.artifact_digest,p.evidence_digest,p.decision,
+                          r.verification_status,r.lifecycle_status,r.manifest_digest AS registry_manifest_digest,
+                          r.artifact_digest AS registry_artifact_digest,r.provenance_id AS registry_provenance_id
+                   FROM skill_provenance_records p
+                   JOIN skill_registry r
+                     ON r.skill_id=p.skill_id AND r.skill_version=p.skill_version
+                   WHERE p.provenance_id=?""",
+                (provenance_id,),
+            ).fetchone()
+            if row is None:
+                raise StorageError("OWNER_REVIEW_EVIDENCE_NOT_FOUND", "No provenance evidence exists for this review.")
+            if row["decision"] != "verified":
+                raise StorageError("OWNER_REVIEW_EVIDENCE_NOT_VERIFIED", "Only verified provenance can be reviewed.")
+            if (row["verification_status"] != "verified"
+                    or row["lifecycle_status"] != "staged"
+                    or row["registry_manifest_digest"] != row["manifest_digest"]
+                    or row["registry_artifact_digest"] != row["artifact_digest"]
+                    or row["registry_provenance_id"] != provenance_id):
+                raise StorageError("OWNER_REVIEW_BINDING_MISMATCH",
+                                   "Registry state or digests do not match the verified evidence.")
+            expected_target = (
+                f"skill:{row['skill_id']}@{row['skill_version']}"
+                f"#manifest:{row['manifest_digest']}"
+                f"#artifact:{row['artifact_digest']}"
+                f"#provenance:{provenance_id}"
+                f"#evidence:{row['evidence_digest']}"
+            )
+            if (audit.get("task_id") is not None or audit.get("step_id") is not None
+                    or audit.get("action") != "skill.owner_review"
+                    or audit.get("target_ref") != expected_target
+                    or audit.get("actor_id") != reviewer_id
+                    or audit.get("policy_decision") != "allowed"
+                    or audit.get("result") != "success"):
+                raise StorageError("OWNER_REVIEW_AUDIT_MISMATCH",
+                                   "Audit must bind reviewer and exact verified artifact evidence.")
+            review_id = str(uuid.uuid4())
+            try:
+                self.conn.execute(
+                    """INSERT INTO skill_owner_reviews
+                       (review_id,provenance_id,skill_id,skill_version,manifest_digest,
+                        artifact_digest,evidence_digest,reviewer_id,decision,reason,reviewed_at)
+                       VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+                    (review_id, provenance_id, row["skill_id"], row["skill_version"],
+                     row["manifest_digest"], row["artifact_digest"], row["evidence_digest"],
+                     reviewer_id, decision, reason.strip(), now),
+                )
+            except sqlite3.IntegrityError as exc:
+                if "UNIQUE constraint failed: skill_owner_reviews.provenance_id" in str(exc):
+                    raise StorageError("OWNER_REVIEW_ALREADY_RECORDED",
+                                       "This exact provenance evidence already has an immutable review.") from exc
+                raise
+            self._insert_audit(audit)
+            self.conn.commit()
+            return {
+                "review_id": review_id,
+                "provenance_id": provenance_id,
+                "skill_id": row["skill_id"],
+                "skill_version": row["skill_version"],
+                "manifest_digest": row["manifest_digest"],
+                "artifact_digest": row["artifact_digest"],
+                "evidence_digest": row["evidence_digest"],
+                "reviewer_id": reviewer_id,
+                "decision": decision,
+                "reason": reason.strip(),
+                "reviewed_at": now,
+                "lifecycle_status": row["lifecycle_status"],
+            }
+        except Exception:
+            if self.conn.in_transaction:
+                self.conn.rollback()
+            raise
+
+    def get_skill_owner_review(self, *, provenance_id: str) -> dict[str, Any] | None:
+        row = self.conn.execute(
+            """SELECT review_id,provenance_id,skill_id,skill_version,manifest_digest,
+                      artifact_digest,evidence_digest,reviewer_id,decision,reason,reviewed_at
+               FROM skill_owner_reviews WHERE provenance_id=?""",
+            (provenance_id,),
+        ).fetchone()
+        return dict(row) if row is not None else None
+
     def stage_skill_manifest(
         self, *, manifest: Mapping[str, Any], source_ref: str,
         actor_id: str, audit: Mapping[str, Any], now: str,
