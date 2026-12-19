@@ -104,3 +104,11 @@ Cancellation prevents new claims immediately. A running worker must acknowledge 
 `SQLiteTaskRepository.claim_next_outbox` now supports a capability-gated production path. When given the one-time bearer token, it verifies the consumed approval and immutable Snapshot binding, then consumes the capability, claims the outbox, transitions the invocation and step, and writes audit records in one transaction. A missing token is rejected by default. The uncredentialed compatibility path is explicitly gated by `allow_legacy_test_only=True` and is intended only for existing repository tests; production code must never use it.
 
 Still missing from this gate: live revalidation of Registry verification/enabled status and Manifest digest, and active Session Permission grants. Until those checks are integrated and tested, no real worker may be launched.
+
+## Live dispatch revalidation (implemented, CI green)
+
+The capability-gated claim now requires an explicit `outbox_id`; it never chooses an arbitrary pending item for a supplied bearer token. Production calls without a capability fail before querying the outbox. Within the same `BEGIN IMMEDIATE` transaction, Core rechecks that the exact skill/version is still `verified` and `enabled`, recomputes the canonical Manifest digest and compares it with the immutable Action Snapshot, then loads current active Session Permission grants and verifies that each declared Manifest scope is fully covered and the action target is inside that scope. Any failure rolls back without consuming the Capability or changing the Outbox/Invocation/Step.
+
+CI run `50507995014` passed on both platforms: Linux 180 tests passed (15 Windows-only tests skipped); Windows 180 tests passed.
+
+Important limitation: the repository still has no trusted provenance-verification and activation workflow for moving a staged skill into `verified + enabled`. Do not manually flip registry flags in production or connect a real Worker until that trust workflow exists and is audited.
