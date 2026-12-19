@@ -253,10 +253,15 @@ def test_recovery_rejects_receipts_first_persisted_after_deadline():
     repository.snapshot = recovery_snapshot(envelope, ack, result)
     repository.snapshot["ack_received_at"] = NOW
     repository.snapshot["result_received_at"] = NOW
+    repository.rows = {
+        "ack-id": {"verification_status": "received"},
+        "result-id": {"verification_status": "received"},
+    }
     bridge = CoreReceiptVerificationBridge(
         repository, FakeWorkerResultVerifier(clock=lambda: NOW),
         clock=lambda: NOW,
     )
     with pytest.raises(ReceiptBridgeError, match="RECOVERY_SEMANTIC_REJECTED"):
         bridge.resume_verification(invocation_id=envelope.invocation_id)
-    assert repository.rows == {}
+    assert repository.rows["ack-id"]["verification_status"] == "rejected"
+    assert repository.rows["result-id"]["verification_status"] == "rejected"
