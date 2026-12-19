@@ -2,7 +2,7 @@
 
 最后更新：2026-12-20
 阶段：P0 — Core 安全执行边界
-最新完整 CI：run 50515989175 成功；Linux 与 Windows 各 267 项测试通过（Linux 跳过 17 项 Windows 专项测试）。新增 Windows Named Pipe IPC transport foundation。
+最新完整 CI：run 50518777051 的 Linux test、Windows native、MSIX manifest 三个 job 全部成功；Windows 测试套件成功，MSIX 结构验证与 MakeAppx 可用性检查成功。
 
 ## 产品方向
 - 自研 JARVIS Core 管理任务、记忆、权限、审批、审计和模型路由；外部模型与工具是可替换能力。
