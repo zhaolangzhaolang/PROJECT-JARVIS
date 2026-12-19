@@ -138,6 +138,24 @@ class TaskCoordinatorTests(unittest.TestCase):
             "SELECT count(*) FROM task_events WHERE task_id='audit-fail'"
         ).fetchone()[0], 0)
 
+    def test_claim_audit_failure_rolls_back_and_releases_scheduler_resources(self):
+        self.add_task("audit-claim-fail")
+        self.conn.execute(
+            """CREATE TRIGGER reject_task_claim_audit BEFORE INSERT ON audit_events
+               BEGIN SELECT RAISE(ABORT,'audit unavailable'); END"""
+        )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.coordinator.claim_next(correlation_id="trace_claim_fail")
+        task = self.conn.execute(
+            "SELECT status,version FROM tasks WHERE task_id='audit-claim-fail'"
+        ).fetchone()
+        self.assertEqual(tuple(task), ("ready", 1))
+        self.assertEqual(self.conn.execute(
+            "SELECT count(*) FROM task_events WHERE task_id='audit-claim-fail'"
+        ).fetchone()[0], 0)
+        self.assertEqual(self.scheduler.snapshot.active, ())
+        self.assertEqual(self.scheduler.snapshot.pending[0].task_id, "audit-claim-fail")
+
     def test_task_without_ready_step_is_not_hydrated(self):
         self.add_task("no-step", ready_step=False)
         self.assertEqual(self.coordinator.refresh().observed, 0)
