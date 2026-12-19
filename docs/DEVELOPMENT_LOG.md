@@ -414,3 +414,10 @@
 - CI run `50522530683` 的五个 jobs 全部成功，包括 Windows-native tests 和 Windows installed-wheel smoke。
 - Linux package job 完成 sdist 内容校验、从 sdist 解包重建 wheel、资源逐字节 parity 检查、隔离安装及 runtime/database smoke。证明源分发包本身能够重建出可运行的 wheel，而不只是包含资源文件。
 - 为避免平台差异仅在 Linux 被覆盖，进一步将 Windows package job 改为同时构建 sdist + wheel，并执行相同的 sdist 重建、隔离安装和 runtime smoke。该扩展提交 `76661f9ecbe451ffdf41f25a0d49dc90e4e38cc8` 等待 CI。
+
+
+## 2026-12-20 — Cross-platform sdist rebuild gate completed
+- CI run `50522770914` completed with all five jobs successful: isolated Linux tests, Linux package-wheel, Windows-native tests, MSIX structural validation, and Windows package smoke.
+- Both Linux and Windows packaging jobs built an sdist and wheel, rebuilt a wheel from the extracted sdist, verified all nine SQL migrations and two JSON schemas byte-for-byte, installed the rebuilt wheel into an isolated target, and exercised runtime/database smoke outside the checkout.
+- The Windows-native full suite also passed. The MSIX job remains a structural manifest/MakeAppx-availability check only; no MSIX package was built, signed, or installed.
+- This validates the Python sdist/wheel distribution path across both CI platforms. No software was installed or run on the user's device.
