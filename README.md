@@ -10,7 +10,7 @@ JARVIS is the user's unified entry point. Models, agents, desktop applications, 
 
 ## Current phase
 
-**P1 — minimal Core runtime prototype.** A non-installing CLI and read-only database health check are implemented; their CI validation is pending. No installation or changes to the user's Windows machine have been authorized or performed.
+**P1 — minimal Core runtime prototype.** The CLI, read-only database health check, explicit database initialization, package-resource lookup, and isolated Python wheel smoke test are implemented and CI-validated. No MSIX installation or changes to the user's Windows machine have been authorized or performed.
 
 ## Principles
 
