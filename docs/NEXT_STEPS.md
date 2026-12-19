@@ -661,3 +661,5 @@
 - CI Run `50529479914` (Run 846), associated with Dispatcher tests, failed across all five jobs. One retry was requested; the latest job inspection again shows `steps=null` and `logs_url=null` for every job. No test process output was produced, so Dispatcher correctness remains unverified by CI. No CI pass is claimed.
 
 - Dispatcher hardening follow-up: outbox claim tokens are now generated internally with `secrets.token_urlsafe(32)`. TaskCoordinator retains the exact issued CoordinatedTaskClaim object until confirmed stop; a copied/re-wrapped claim or modified running version is rejected before approval consumption. Added regression coverage for rewrapped claims.
+
+- CI Run `50529658212` (Run 855), including the claim-identity hardening tests, failed on all five jobs. Retried once; all five again failed before any step was provisioned (`steps=null`, `logs_url=null`). This is consistent with the recent Actions runner initialization failures; it does not provide test diagnostics. No CI pass is claimed.
