@@ -288,3 +288,11 @@
 - Sensitive/free-form fields (including password/token/credential/private-key-like names, prompt/body/content/path) are rejected; detail values are constrained identifiers or bounded duration integers.
 - Added eight tests for JSON round-trip, privacy-field rejection, free-form/oversized values, invalid identifiers/severity/time, duration bounds, mutation revalidation and absence of an output sink.
 - This module creates no handler, file, network sink or worker. It is operational telemetry, not immutable security audit. CI runs `50519915415` and `50519919384` both completed successfully across Linux isolated tests, Windows-native tests, and the MSIX structural gate.
+
+
+## 2026-12-20 — Core supervisor foundation
+
+- Added `jarvis_core/supervisor.py`: fixed trusted readiness-check composition over `CoreLifecycle`; every check must return exactly `True`, exceptions and other values fail closed, and all checks are still evaluated for diagnostics.
+- Startup events use the bounded operational event serializer and correlation ID. Exception messages and tracebacks are not recorded. Invalid correlation metadata is rejected before lifecycle mutation.
+- Added explicit in-memory `stop()` transition and ten supervisor tests for ready/degraded outcomes, sanitized exceptions, invalid results/metadata, restart and snapshot behavior.
+- Supervisor does not discover or execute untrusted callbacks and starts no external services. The corrected test commit is `57874c16c660396d062105d7c7e0fbadb6094c08`; its CI run is `50520154027` and was still running when this status was written. An earlier test revision failed due to an event-index assertion and was corrected; do not treat that earlier run as green.
