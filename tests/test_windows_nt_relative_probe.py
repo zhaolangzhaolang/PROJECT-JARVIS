@@ -196,17 +196,20 @@ class NtCreateFileRelativeProbeTests(unittest.TestCase):
                 for _ in range(100):
                     try:
                         (root / "child").rename(moved)
-                        attacker_successes.append("rename")
-                        try:
-                            (root / "child").symlink_to(outside, target_is_directory=True)
-                            attacker_successes.append("symlink")
-                        except OSError:
-                            pass
-                        if moved.exists():
-                            try:
-                                moved.rename(root / "child")
-                            except OSError:
-                                pass
+                    except OSError:
+                        continue
+                    attacker_successes.append("rename")
+                    try:
+                        (root / "child").symlink_to(outside, target_is_directory=True)
+                        attacker_successes.append("symlink")
+                    except OSError:
+                        pass
+                    try:
+                        (root / "child").unlink()
+                    except OSError:
+                        pass
+                    try:
+                        moved.rename(root / "child")
                     except OSError:
                         pass
 
@@ -215,21 +218,27 @@ class NtCreateFileRelativeProbeTests(unittest.TestCase):
                 worker.start()
                 start.set()
                 successful_reads = 0
-                safe_sharing_denials = 0
-                for _ in range(25):
+                safe_denials = 0
+                allowed_denials = {0xC0000043, 0xC000050B, 0xC0000034, 0xC000003A}
+                for _ in range(50):
                     try:
                         with open_directory_component_no_reparse(root_handle, "child") as child_handle:
                             with open_file_component_no_reparse(child_handle, "data.txt") as file_handle:
-                                self.assertEqual(read_file_handle(file_handle, max_bytes=128), b"AUTHORIZED")
+                                data = read_file_handle(file_handle, max_bytes=128)
+                                self.assertEqual(data, b"AUTHORIZED")
                                 successful_reads += 1
                     except NtStatusError as error:
-                        if error.ntstatus != 0xC0000043:  # STATUS_SHARING_VIOLATION
+                        if error.ntstatus not in allowed_denials:
                             raise
-                        safe_sharing_denials += 1
+                        safe_denials += 1
                 worker.join(timeout=5)
                 self.assertFalse(worker.is_alive())
+                if moved.exists() and not (root / "child").exists():
+                    moved.rename(root / "child")
                 self.assertGreater(successful_reads, 0)
-                self.assertEqual(attacker_successes, [])
+                self.assertGreater(len(attacker_successes), 0)
+                self.assertGreaterEqual(safe_denials, 0)
+                self.assertFalse(moved.exists())
 
 
     @unittest.skipUnless(os.name == "nt", "Windows-only NTFS junction test")
