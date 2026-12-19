@@ -1481,6 +1481,68 @@ class SQLiteTaskRepository:
 
 
 
+    def register_owner_identity(self, *, public_key_b64: str, created_at: str) -> dict[str, str]:
+        """Atomically register the first owner public key and its mandatory audit.
+
+        This repository primitive is Core-internal. It does not establish local
+        caller identity; only the trusted first-run coordinator may invoke it.
+        Any existing owner row, including a revoked identity, permanently
+        closes first-run registration.
+        """
+        from jarvis_core.owner_identity import OwnerIdentityError, owner_key_fingerprint
+
+        try:
+            instant = datetime.fromisoformat(created_at.replace("Z", "+00:00"))
+            if instant.tzinfo is None or instant.utcoffset() is None:
+                raise ValueError("timezone required")
+            fingerprint = owner_key_fingerprint(public_key_b64)
+        except (AttributeError, TypeError, ValueError, OwnerIdentityError) as exc:
+            raise StorageError("OWNER_ENROLLMENT_INPUT_INVALID",
+                               "Owner public key or creation timestamp is invalid.") from exc
+
+        owner_id = f"owner-{uuid.uuid4()}"
+        audit_id = str(uuid.uuid4())
+        correlation_id = str(uuid.uuid4())
+        target = f"owner:{owner_id}#fingerprint:{fingerprint}"
+        audit = {
+            "audit_id": audit_id,
+            "task_id": None,
+            "step_id": None,
+            "actor_type": "core",
+            "actor_id": "jarvis-core",
+            "action": "owner.identity.enroll",
+            "target_ref": target,
+            "policy_decision": "not_applicable",
+            "approval_ref": None,
+            "result": "enrolled",
+            "error_code": None,
+            "timestamp": created_at,
+            "correlation_id": correlation_id,
+        }
+
+        self.conn.execute("BEGIN IMMEDIATE")
+        try:
+            existing = self.conn.execute(
+                "SELECT owner_id,status FROM core_owner_identities LIMIT 1"
+            ).fetchone()
+            if existing is not None:
+                raise StorageError("OWNER_ALREADY_INITIALIZED",
+                                   "First-run owner enrollment is permanently closed.")
+            self.conn.execute(
+                """INSERT INTO core_owner_identities
+                   (owner_id,algorithm,public_key_b64,key_fingerprint,status,
+                    created_at,created_by)
+                   VALUES(?,'ed25519',?,?,'active',?,'jarvis-core-local-bootstrap')""",
+                (owner_id, public_key_b64, fingerprint, created_at),
+            )
+            self._insert_audit(audit)
+            self.conn.commit()
+            return {"owner_id": owner_id, "key_fingerprint": fingerprint}
+        except Exception:
+            if self.conn.in_transaction:
+                self.conn.rollback()
+            raise
+
     def issue_owner_auth_challenge(
         self, *, owner_id: str, now: str, audit: Mapping[str, Any],
         ttl_seconds: int = 90,
