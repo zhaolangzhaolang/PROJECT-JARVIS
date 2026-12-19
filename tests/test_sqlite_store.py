@@ -129,6 +129,24 @@ class SQLiteStoreTests(unittest.TestCase):
         self.assertIsNone(self.conn.execute(
             "SELECT result_json FROM skill_invocations").fetchone()[0])
 
+    def test_paused_task_outbox_is_not_claimed(self):
+        self.seed_ready_step_and_running_task()
+        self.repo.prepare_invocation(
+            invocation=self.invocation(),outbox_id="outbox_0001",now=NOW)
+        self.conn.execute("UPDATE tasks SET status='paused' WHERE task_id='task_0001'")
+        self.assertIsNone(self.repo.claim_next_outbox(claim_token="claim_paused",now=NOW))
+        self.assertEqual(self.conn.execute(
+            "SELECT status FROM execution_outbox").fetchone()[0],"pending")
+
+    def test_cancel_requested_task_outbox_is_not_claimed(self):
+        self.seed_ready_step_and_running_task()
+        self.repo.prepare_invocation(
+            invocation=self.invocation(),outbox_id="outbox_0001",now=NOW)
+        self.conn.execute("UPDATE tasks SET cancel_requested=1 WHERE task_id='task_0001'")
+        self.assertIsNone(self.repo.claim_next_outbox(claim_token="claim_cancel",now=NOW))
+        self.assertEqual(self.conn.execute(
+            "SELECT status FROM execution_outbox").fetchone()[0],"pending")
+
     def test_restart_marks_unacknowledged_dispatch_unknown_and_never_requeues(self):
         self.seed_ready_step_and_running_task()
         self.repo.prepare_invocation(
@@ -195,7 +213,7 @@ class SQLiteStoreTests(unittest.TestCase):
         bad["policy_decision"]="model_says_yes"
         with self.assertRaises(Exception):
             self.repo.transition(task_id="task_0001",target_state="understanding",
-                expected_version=1,event=self.event(),audit=bad,audit_required=True)
+                expected_version=1,event=self.event(),audit=bad)
         self.assertEqual(tuple(self.conn.execute("SELECT status,version FROM tasks").fetchone()),
                          ("queued",1))
         self.assertEqual(self.conn.execute("SELECT count(*) FROM task_events").fetchone()[0],0)
