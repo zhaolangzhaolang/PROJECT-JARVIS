@@ -378,8 +378,15 @@ class SQLiteStoreTests(unittest.TestCase):
         self.assertEqual(row["snapshot_digest"],snapshot.snapshot_digest)
         self.assertEqual(row["parameters_digest"],snapshot.parameters_digest)
 
-        self.conn.execute("UPDATE approvals SET status='approved',approved_by='user',approved_at=? WHERE approval_id=?",
-                          (NOW,"approval_snap_1"))
+        decision_audit = self.audit("audit_decide_snapshot")
+        decision_audit.update({"step_id":"step_snap_1","action":"approval.decide",
+                               "approval_ref":"approval_snap_1",
+                               "target_ref":"action-snapshot:snapshot_1",
+                               "actor_type":"user","actor_id":"user",
+                               "policy_decision":"approval_required","result":"approved"})
+        self.assertEqual(self.repo.decide_approval(
+            approval_id="approval_snap_1",decision="approved",actor_id="user",
+            now=NOW,audit=decision_audit),"approved")
         consume_audit = self.audit("audit_consume_snapshot")
         consume_audit.update({"step_id":"step_snap_1","action":"approval.consume",
                               "approval_ref":"approval_snap_1"})
@@ -387,6 +394,48 @@ class SQLiteStoreTests(unittest.TestCase):
         self.assertEqual(self.conn.execute(
             "SELECT status FROM approvals WHERE approval_id='approval_snap_1'"
         ).fetchone()[0],"consumed")
+
+    def test_bound_approval_rejection_is_audited_and_terminal(self):
+        snapshot = self.snapshot_fixture()
+        snap_audit = self.audit("audit_snapshot_reject")
+        snap_audit.update({"step_id":"step_snap_1","action":"action_snapshot.persist",
+                           "target_ref":"action-snapshot:snapshot_reject"})
+        self.repo.persist_action_snapshot(snapshot=snapshot,snapshot_id="snapshot_reject",audit=snap_audit)
+        create_audit = self.audit("audit_create_reject")
+        create_audit.update({"step_id":"step_snap_1","action":"approval.create",
+                             "approval_ref":"approval_reject","target_ref":"action-snapshot:snapshot_reject"})
+        self.repo.create_bound_approval(approval_id="approval_reject",snapshot_id="snapshot_reject",
+            expires_at="2099-01-01T00:00:00Z",now=NOW,audit=create_audit)
+        decision_audit = self.audit("audit_decide_reject")
+        decision_audit.update({"step_id":"step_snap_1","action":"approval.decide",
+            "approval_ref":"approval_reject","target_ref":"action-snapshot:snapshot_reject",
+            "actor_type":"user","actor_id":"user","policy_decision":"approval_required","result":"rejected"})
+        self.assertEqual(self.repo.decide_approval(approval_id="approval_reject",decision="rejected",
+            actor_id="user",now=NOW,audit=decision_audit),"rejected")
+        with self.assertRaisesRegex(StorageError,"APPROVAL_NOT_DECIDABLE"):
+            self.repo.decide_approval(approval_id="approval_reject",decision="approved",
+                actor_id="user",now=NOW,audit=decision_audit)
+
+    def test_expired_bound_approval_is_marked_expired_with_audit(self):
+        snapshot = self.snapshot_fixture()
+        snap_audit = self.audit("audit_snapshot_expired")
+        snap_audit.update({"step_id":"step_snap_1","action":"action_snapshot.persist",
+                           "target_ref":"action-snapshot:snapshot_expired"})
+        self.repo.persist_action_snapshot(snapshot=snapshot,snapshot_id="snapshot_expired",audit=snap_audit)
+        create_audit = self.audit("audit_create_expired")
+        create_audit.update({"step_id":"step_snap_1","action":"approval.create",
+                             "approval_ref":"approval_expired","target_ref":"action-snapshot:snapshot_expired"})
+        self.repo.create_bound_approval(approval_id="approval_expired",snapshot_id="snapshot_expired",
+            expires_at="2026-12-19T11:00:00Z",now=NOW,audit=create_audit)
+        decision_audit = self.audit("audit_decide_expired")
+        decision_audit.update({"step_id":"step_snap_1","action":"approval.decide",
+            "approval_ref":"approval_expired","target_ref":"action-snapshot:snapshot_expired",
+            "actor_type":"user","actor_id":"user","policy_decision":"approval_required","result":"approved"})
+        self.assertEqual(self.repo.decide_approval(approval_id="approval_expired",decision="approved",
+            actor_id="user",now=NOW,audit=decision_audit),"expired")
+        self.assertEqual(self.conn.execute(
+            "SELECT status FROM approvals WHERE approval_id='approval_expired'"
+        ).fetchone()[0],"expired")
 
     def test_snapshot_persistence_rolls_back_when_audit_fails(self):
         snapshot = self.snapshot_fixture()
