@@ -99,3 +99,10 @@
 `jarvis_core.operational_log` provides a pure JSON event-envelope builder and serializer. The envelope contains timestamp, severity, event name, component, correlation ID and a bounded details map. Detail keys are allowlisted; free-form message/body/prompt/content/path fields and secret-like keys are rejected. Identifiers and durations have strict character/size/range bounds, timestamps must be timezone-aware, and the serialized UTF-8 envelope is capped at 2048 bytes.
 
 This is diagnostic/operational telemetry only. It does not create logging handlers, files, network sinks, or background workers. It does not claim tamper resistance. Security audit records remain a separate append-only repository concern handled by `event_log.py` and SQLite transactions; operational logs must never be treated as an audit substitute. Callers must not pass user prompts, document contents, raw paths, SQL parameters, exception text, or credentials.
+
+
+## 11. Core supervisor (implemented, trusted checks only)
+
+`jarvis_core.supervisor.CoreSupervisor` composes a fixed mapping of explicitly injected, trusted in-process readiness checks with `CoreLifecycle`. It validates check names and correlation metadata before changing lifecycle state, runs each check once, treats any non-`True` result or exception as a failed check, and continues collecting the remaining check outcomes. Exception text and tracebacks are never copied into operational events. All required checks must pass before the state becomes `ready`; otherwise it remains `degraded`. Explicit `stop()` performs only the in-memory lifecycle transition.
+
+The supervisor does not discover or execute plugins, skills, models, subprocesses, network calls, IPC, desktop processes, or background workers. Check callables are trusted code supplied by the Core composition root; never accept them from models, skills, plugins, or remote input. Returned event records are data only and have no configured sink. This is orchestration groundwork, not yet the production startup/shutdown manager.
