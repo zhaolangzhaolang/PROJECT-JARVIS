@@ -342,3 +342,11 @@
 - Explicit `diagnose --database PATH --policy PATH` is implemented. It loads a bounded local JSON policy file, checks database health read-only, runs only Core-owned checks and outputs lifecycle status; it starts no services.
 - Verify final diagnostics CI run `50520847810` (head commit `accfdde395eae0dfd76d58cb9e0067dbb2f9a58b`) across all three jobs. Fix any failures before adding features.
 - After green, review the end-to-end command contract and error output, then plan the next safe layer: explicit config integrity/versioning and diagnostic report schema. Do not wire diagnostics into automatic startup or enable service activation, skills, plugins, model execution, IPC, desktop, workers, startup tasks or installation.
+
+
+## Next: configuration integrity and report contract
+
+- The explicit diagnostics CLI is CI-green in run 50520961278 across Linux, Windows-native and MSIX structural jobs.
+- Next review the existing configuration/policy model and define a versioned, deterministic diagnostic report schema with stable check identifiers, status values, timestamps/correlation metadata and bounded error codes. Keep reports stdout-only for now; do not create persistent logs.
+- Add explicit configuration schema/version validation only where supported by existing Core policy contracts; avoid inventing policy semantics or silently changing defaults.
+- Continue to require explicit database and policy paths. No automatic startup, service activation, skills/plugins/models, IPC, desktop, workers, startup tasks or MSIX installation.
