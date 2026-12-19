@@ -207,3 +207,10 @@
 - Next implementation sequence: (1) narrow OS key-vault protocol + fake test vault, (2) Windows Credential Manager adapter and Windows-only integration tests, (3) Core-only enrollment coordinator with explicit local desktop authorization and compensating cleanup across vault/SQLite, (4) first-run desktop confirmation UI, (5) separately reviewed recovery/rotation.
 - Existing owner authentication only works for an already-enrolled public key. Do not claim first-run enrollment or a complete login experience.
 - Hardened principal construction with an in-process seal; CI for this latest change is pending.
+
+## Key-vault interface foundation complete
+
+- Added the Core-only `KeyVault` protocol and in-memory test double. The fake is test-only and is not a production fallback.
+- CI Run `50514716885`: Linux 245 passed (15 Windows-only skips); Windows 245 passed.
+- Next: implement and test the Windows Credential Manager adapter (with a Windows-only integration test), then build a Core-only enrollment coordinator that stores the key first, verifies read-back, and registers only the public key with atomic DB/audit handling and compensating cleanup.
+- Do not expose enrollment until the trusted local desktop/IPC boundary and explicit confirmation screen exist.
