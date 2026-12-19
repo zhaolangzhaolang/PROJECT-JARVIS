@@ -76,6 +76,43 @@ class SQLiteStoreTests(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_restart_recovery_pauses_task_and_marks_step_interrupted(self):
+        self.conn.execute("UPDATE tasks SET status='running', version=4 WHERE task_id='task_0001'")
+        self.conn.execute(
+            """INSERT INTO task_steps(step_id,task_id,ordinal,skill_id,skill_version,status,
+               input_json,idempotency_key,created_at,updated_at)
+               VALUES(?,?,?,?,?,?,?,?,?,?)""",
+            ("step_running","task_0001",0,"demo","0.1","running","{}","idem_running",NOW,NOW))
+        result=self.repo.recover_interrupted_tasks(now=NOW)
+        self.assertEqual(len(result),1)
+        self.assertEqual(result[0]["state"],"paused")
+        self.assertTrue(result[0]["recovery_required"])
+        self.assertEqual(tuple(self.conn.execute(
+            "SELECT status,version FROM tasks WHERE task_id='task_0001'").fetchone()),
+            ("paused",5))
+        self.assertEqual(self.conn.execute(
+            "SELECT status FROM task_steps WHERE step_id='step_running'").fetchone()[0],
+            "interrupted")
+        self.assertEqual(self.conn.execute(
+            "SELECT event_type FROM task_events").fetchone()[0],
+            "task.recovered_after_restart")
+        self.assertEqual(self.conn.execute(
+            "SELECT action FROM audit_events").fetchone()[0],
+            "task.recovery")
+        self.assertEqual(self.repo.recover_interrupted_tasks(now=NOW), [])
+
+    def test_restart_recovery_rolls_back_without_audit(self):
+        self.conn.execute("UPDATE tasks SET status='verifying', version=2 WHERE task_id='task_0001'")
+        self.conn.execute(
+            """CREATE TRIGGER reject_recovery_audit BEFORE INSERT ON audit_events
+               BEGIN SELECT RAISE(ABORT, 'audit unavailable'); END""")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.repo.recover_interrupted_tasks(now=NOW)
+        self.assertEqual(tuple(self.conn.execute(
+            "SELECT status,version FROM tasks WHERE task_id='task_0001'").fetchone()),
+            ("verifying",2))
+        self.assertEqual(self.conn.execute("SELECT count(*) FROM task_events").fetchone()[0],0)
+
     def test_transition_and_event_commit_together(self):
         version=self.repo.transition(task_id="task_0001",target_state="understanding",
             expected_version=1,event=self.event(),audit=self.audit(),audit_required=True)
