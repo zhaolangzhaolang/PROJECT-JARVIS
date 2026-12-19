@@ -130,7 +130,7 @@ class OwnerEnrollmentTests(unittest.TestCase):
         def fail_audit(_audit):
             raise RuntimeError("simulated audit storage failure")
         self.repo._insert_audit = fail_audit
-        with self.assertRaisesRegex(StorageError, "AUDIT_WRITE_FAILED|"):
+        with self.assertRaisesRegex(OwnerEnrollmentError, "OWNER_ENROLLMENT_FAILED"):
             self.make_coordinator(vault).enroll_first_owner()
         self.assertEqual(self.conn.execute(
             "SELECT COUNT(*) FROM core_owner_identities"
