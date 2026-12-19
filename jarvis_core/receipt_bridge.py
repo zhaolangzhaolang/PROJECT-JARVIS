@@ -154,6 +154,7 @@ class CoreReceiptVerificationBridge:
             })
             verified = self._verifier.verify(
                 envelope=envelope, ack=ack, result=result,
+                allow_expired_deadline=True,
             )
             if ack_status == "received":
                 self._repository.set_execution_receipts_verification(
@@ -206,7 +207,7 @@ class CoreReceiptVerificationBridge:
     @classmethod
     def _restore_result(cls, row: Mapping[str, Any]) -> DryRunResult:
         if (row.get("receipt_kind") != "result"
-                or row.get("verification_status") != "received"
+                or row.get("verification_status") not in {"received", "verified"}
                 or not isinstance(row.get("payload"), Mapping)
                 or set(row["payload"]) != cls._RESULT_FIELDS
                 or not isinstance(row["payload"].get("output"), Mapping)):
