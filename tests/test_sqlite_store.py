@@ -1,4 +1,6 @@
 """Transactional SQLite repository and migration runner tests."""
+import hashlib
+import json
 import sqlite3
 import tempfile
 import threading
@@ -6,6 +8,7 @@ import unittest
 from pathlib import Path
 
 from jarvis_core.action_snapshot import create_action_snapshot
+from jarvis_core.policy import sha256_digest
 from jarvis_core.sqlite_store import (
     Migration, SQLiteTaskRepository, StorageError, apply_migrations, connect_database,
 )
@@ -340,18 +343,52 @@ class SQLiteStoreTests(unittest.TestCase):
                 expected_version=1,event=self.event(seq=2,state="planning"),
                 audit=self.audit("audit_0002"))
 
+    def file_skill_manifest(self):
+        return {
+            "manifest_version":"0.1","skill_id":"jarvis.files.read","skill_version":"0.1",
+            "provider":"jarvis-core","description":"Read-only file skill test fixture",
+            "entrypoint":{"transport":"stdio","protocol_version":"0.1"},
+            "input_schema":{"type":"object"},"output_schema_ref":"files.read.output.v1",
+            "permissions":[{"type":"filesystem.read","scope":"workspace:/reports"}],
+            "behavior":{"read_only":True,"has_side_effects":False,"reversible":True,
+                "supports_cancel":True,"idempotent":True,"max_timeout_seconds":30,"max_concurrency":1},
+            "data_handling":{"network_access":False,"sends_data_to_external_services":False,
+                "external_services":[]},
+            "verification_methods":["result_schema"],
+            "publisher":{"kind":"builtin","identity":"jarvis-core"},
+        }
+
+    def seed_dispatch_trust(self):
+        manifest = self.file_skill_manifest()
+        manifest_json = json.dumps(manifest,sort_keys=True,separators=(",",":"),ensure_ascii=False)
+        digest = "sha256:" + hashlib.sha256(manifest_json.encode("utf-8")).hexdigest()
+        self.conn.execute(
+            """INSERT INTO skill_registry
+               (skill_id,skill_version,manifest_json,manifest_digest,publisher_kind,source_ref,
+                verification_status,lifecycle_status,created_by,created_at,updated_at)
+               VALUES(?,?,?,?,?,?,'verified','enabled',?,?,?)""",
+            ("jarvis.files.read","0.1",manifest_json,digest,"builtin",
+             "test://verified-fixture","jarvis-test",NOW,NOW))
+        self.conn.execute(
+            """INSERT INTO session_permission_grants
+               (grant_id,session_id,permission_type,scope,granted_by,granted_at)
+               VALUES(?,?,?,?,?,?)""",
+            ("grant_dispatch_fixture","session_0001","filesystem.read",
+             "workspace:/reports","jarvis-test",NOW))
+        return digest
+
     def snapshot_fixture(self):
         self.conn.execute(
             """INSERT INTO task_steps(step_id,task_id,ordinal,skill_id,skill_version,status,
                input_json,idempotency_key,created_at,updated_at)
                VALUES(?,?,?,?,?,?,?,?,?,?)""",
             ("step_snap_1","task_0001",0,"jarvis.files.read","0.1","ready","{}","idem_snap_1",NOW,NOW))
+        manifest = self.file_skill_manifest()
         return create_action_snapshot(
             task_id="task_0001", step_id="step_snap_1", session_id="session_0001",
-            manifest={"skill_id":"jarvis.files.read","skill_version":"0.1"},
-            manifest_digest="sha256:"+"b"*64, operation="read",
+            manifest=manifest, manifest_digest=sha256_digest(manifest), operation="read",
             target_ref="workspace:/reports/a.txt", parameters={"limit":1024},
-            data_scope=[{"type":"filesystem.read","scope":"workspace:/reports"}],
+            data_scope=manifest["permissions"],
             privacy="local_only", risk_level="L1", reversibility="reversible",
             policy_decision="approval_required", created_at=NOW)
 
@@ -533,6 +570,7 @@ class SQLiteStoreTests(unittest.TestCase):
         issue_audit = self.audit("audit_claim_gate_issue")
         issue_audit.update({"step_id":"step_snap_1","action":"capability.issue",
             "approval_ref":approval_id,"target_ref":"capability:cap_claim_gate"})
+        self.seed_dispatch_trust()
         bundle = self.repo.consume_approval_and_prepare_invocation(
             approval_id=approval_id,invocation=invocation,outbox_id="outbox_claim_gate",
             now=NOW,consume_audit=consume_audit,capability_id="cap_claim_gate",
