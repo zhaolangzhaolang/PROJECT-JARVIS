@@ -43,7 +43,7 @@ class ResourceGovernorTests(unittest.TestCase):
         lease = governor.reserve("task_engine", memory_mb=10)
         from jarvis_core.resource_governor import ResourceLease
         with self.assertRaisesRegex(ResourceGovernorError, "RESOURCE_LEASE_NOT_OWNED"):
-            governor.release(ResourceLease(lease.lease_id, "other", 10))
+            governor.release(ResourceLease(lease.lease_id, "task_engine", 10))
         governor.release(lease)
         with self.assertRaisesRegex(ResourceGovernorError, "RESOURCE_LEASE_NOT_OWNED"):
             governor.release(lease)
