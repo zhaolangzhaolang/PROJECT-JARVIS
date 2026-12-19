@@ -476,3 +476,11 @@
 - CI run `50526133703` was still initializing at the latest poll: three jobs had failed with null steps/logs and two remained queued. No test execution or pass is claimed. Prior runs repeatedly show the same pre-step failure pattern and log download 404 `BlobNotFound`.
 
 - Final poll of run `50526133703`: all five jobs reached `completed/failure`; every job still had `steps: null` and `logs_url: null`. This confirms the run did not expose application-level test execution evidence.
+
+
+## Constructor ownership-transfer boundary hardening
+- A deeper ownership audit identified a narrow partial-initialization edge case: the constructor assigned `_handle` before assigning all remaining state fields. Although ordinary assignments are not expected to fail, an exceptional late initialization failure could make a partially constructed object appear to own the caller's HANDLE.
+- Reordered initialization so all dependencies, lock and state/result fields are established first; assigning `_handle` is now the final initialization operation. Ownership transfers only after the object is otherwise fully initialized.
+- Added a regression test that injects a simulated failure while initializing the result field and verifies `_handle` has not yet been assigned and no close was attempted; the caller therefore retains ownership.
+- Code commit: `6a1654091d038a82ee0c49a51a737fb2d0d2703e`; test commit: `11c23c05c53adeb57b8e418b396a3ae6ddc823de`.
+- Runs `50526291745` and `50526302252` continue showing the same pre-step Actions failure pattern (jobs fail with null steps/log URLs); the second run was still partially queued at the latest poll. No tests are claimed to have executed.
