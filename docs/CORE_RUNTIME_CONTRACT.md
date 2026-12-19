@@ -115,3 +115,10 @@ The supervisor does not discover or execute plugins, skills, models, subprocesse
 `policy_readiness_check(policy)` validates a detached JSON snapshot against a closed set of supported local Core policy settings. Unknown fields, invalid types, malformed/duplicate operation identifiers, allow/block conflicts, and non-JSON values are rejected. The adapter does not read configuration from disk, fetch remote policy, or execute policy actions. It only confirms the integrity of the explicitly supplied snapshot.
 
 These adapters are intended to be supplied by trusted Core composition code to `CoreSupervisor`; do not expose arbitrary callback injection to plugins, skills, models, or remote callers. No diagnostic command or automatic startup wiring is added in this phase.
+
+
+## 13. Explicit diagnostic command (implemented; CI pending)
+
+The `diagnose` CLI command requires both `--database PATH` and `--policy PATH`. It reads the explicitly selected SQLite database through the existing read-only health adapter and loads a bounded (maximum 64 KiB), UTF-8 JSON policy file through a no-follow, regular-file-only reader. Duplicate JSON keys, non-finite values, unsupported policy fields and invalid policy settings fail closed.
+
+The command composes only the Core-owned database and policy readiness adapters with `CoreSupervisor`. It emits a JSON lifecycle snapshot and sanitized operational events, returns exit code 0 for ready, 4 for degraded, and 3 for invalid/unavailable diagnostic inputs. It reports `read_only: true` and `services_started: false`. It does not initialize or mutate the database, write logs, start services, or activate skills, plugins, models, IPC, desktop processes or workers. This is an explicit diagnostic operation, not the Core service startup path.
