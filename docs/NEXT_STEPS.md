@@ -566,3 +566,5 @@
 - Added tests for healthy and degraded readiness, explicit-path handling, invalid policy rejection, independent executable-trust gate, one-session rule, stop refusal with outstanding session ownership, and readiness-only restart.
 - Commits: `65c23e0d4975c09a41965b46c6c4d3b0f93a439e` (composition root), `ea09a5549fda0d04a40338eb339f398c20aa3261` (tests), `55d6245d1ce0cfca7ccdccd4bbaf4a7472461105` (serialized lifecycle operations).
 - GitHub Actions validation remains a separate gate; successful commits do not establish test success.
+
+- Follow-up lifecycle hardening: Core shutdown now requires any created process-session supervisor to reach CLOSED, even if that session has not yet created a process. This prevents silently abandoning a reserved session object and leaving the launch coordinator in an intermediate trusted state. Commits: `bcef09d4e2784bdb2f8d9ccbd2b1cc004defacf4` / `25844f7478ab62eaa66e1a4b6ed97b12a0f51c7e`.
