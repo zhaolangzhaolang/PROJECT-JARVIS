@@ -38,3 +38,15 @@ Core shutdown is refused while the scheduler contains queued, paused, or active 
 ## Scope limitations
 
 This is not yet a durable task queue, worker pool, dispatcher, or execution engine. It does not implement task creation, task state transitions, retries, deadline enforcement, fairness aging, or durable pause/resume. Existing SQLite task/outbox/capability gates remain authoritative for execution. No OS changes or real worker activation are involved.
+
+## Durable Task Coordinator V0.2
+
+Migration 010 adds Core-owned `tasks.priority` (0–100, default 50) and `tasks.estimated_memory_mb` (0–4096 MB, default 256), with a scheduling index. These are scheduling hints only and never grant a permission or capability. The source migration and packaged migration are kept byte-identical.
+
+`SQLiteTaskRepository.list_schedulable_tasks()` returns only non-cancelled tasks in `ready` state that have at least one `ready` step, ordered by priority descending then creation time and task ID. Running, paused, interrupted, unknown, and terminal tasks are not hydrated for execution.
+
+`TaskCoordinator.refresh()` reconstructs transient queue entries from SQLite after process restart and refreshes priority/version values. The scheduler lease carries the durable task version. Before returning a claim, `claim_next()` calls `claim_ready_task()`, which opens a short `BEGIN IMMEDIATE` transaction, rechecks task state/version/cancellation and the next ready step, changes `ready → running`, and appends the task event and audit record in that same transaction. Stale candidates are discarded and their in-memory resource reservation is released. Audit failure rolls back the state transition and the coordinator releases the reservation.
+
+Priority changes increment the optimistic-lock version and append event + audit in the same transaction. Pause is allowed only from queued/ready; resume is allowed only when a ready step exists and no step is running, verifying, interrupted, or unknown. Both transitions are audited atomically. Restart recovery remains quarantine-only; unknown or interrupted work is never silently resumed.
+
+This coordinator does not prepare a skill invocation, redeem a capability, claim an outbox message, or start a worker. The existing capability-gated outbox transaction remains the only dispatch authorization boundary. A subsequent dispatcher must revalidate the durable task/step and then use the existing one-time capability path; it must not bypass it.
