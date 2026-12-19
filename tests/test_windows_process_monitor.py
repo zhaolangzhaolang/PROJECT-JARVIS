@@ -395,6 +395,7 @@ class WindowsProcessMonitorTests(unittest.TestCase):
 
         # Failed automatic cleanup must not discard the still-owned HANDLE.
         self.assertEqual(monitor.state, "failed")
+        self.assertTrue(monitor.handle_owned)
         self.assertEqual(api.closed, [])
         self.assertEqual(api.close_attempts, 1)
 
@@ -404,6 +405,7 @@ class WindowsProcessMonitorTests(unittest.TestCase):
         self.assertEqual(api.closed, [15])
         self.assertEqual(api.close_attempts, 2)
         self.assertEqual(monitor.state, "closed")
+        self.assertFalse(monitor.handle_owned)
 
 
 if __name__ == "__main__":
