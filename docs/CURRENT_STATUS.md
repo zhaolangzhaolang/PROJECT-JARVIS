@@ -170,3 +170,12 @@
 - CI Run `50512907437`: Linux 230 tests passed (15 Windows-only skips); Windows 230 tests passed.
 - **Not yet a complete login system:** no owner enrollment/bootstrap service, Windows Credential Manager/DPAPI private-key adapter, repository challenge issue/redeem transaction, authenticated principal/session, or authorization gate for owner review. Do not expose owner actions yet.
 - Full design: `docs/OWNER_IDENTITY_DESIGN.md`.
+
+## Owner authentication repository transactions
+
+- Added atomic `issue_owner_auth_challenge` and `redeem_owner_auth_challenge` methods to `SQLiteTaskRepository`.
+- Challenge issue requires an active owner and persists challenge + mandatory audit atomically. Core derives the exact challenge audit target.
+- Redemption re-reads challenge and owner identity inside `BEGIN IMMEDIATE`; verifies canonical challenge JSON, audience/domain, nonce hash, identity binding, expiry, active owner status, fingerprint and Ed25519 signature.
+- Successful, invalid-signature and expired attempts are each consumed once and audited atomically. Replays fail closed. Audit failure rolls back challenge creation/consumption.
+- CI Run `50513288569`: Linux 236 passed (15 Windows-only skips); Windows 236 passed.
+- Still not implemented: authenticated principal/session, request authorization middleware, owner role gate on owner-review API, first-run bootstrap/enrollment, Windows Credential Manager/DPAPI private-key storage, recovery/rotation.
