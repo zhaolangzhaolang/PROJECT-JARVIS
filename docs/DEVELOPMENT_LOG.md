@@ -470,3 +470,11 @@
 - Commits: `46b25a1b78be916a5f241b20e265734f587647de` (cleanup-query test), `1a77fbe994037b8e97a1cf8444703f4e22ea876b` (repeated-close test), `67b6672d30149f82051ac5a07ee9a0873a03506e` (state preservation).
 - CI run `50524990372` (run 676) is queued; no validation claim until its jobs complete. Recent earlier runs failed before exposing any job steps/logs, which is consistent with a workflow initialization/runner issue but does not prove the root cause.
 - The monitor remains non-launching: no process creation, PID reopening, arbitrary executable path, IPC activation, or user-device changes.
+
+
+
+## 2026-12-20 — Cache confirmed process exit result across explicit HANDLE cleanup
+- A signaled wait can successfully obtain an exit code but fail to close the HANDLE. After the caller explicitly retries close successfully, the prior implementation exposed state `exited` but still rejected `wait()`, because no result had been cached on the close-failure path.
+- Added a separate observed exit-code field. The result becomes available after HANDLE ownership is successfully released; while ownership remains retained, `wait()` is still rejected and no implicit close retry occurs.
+- Added regression assertions that the post-cleanup `wait()` returns the cached exit code and does not call the underlying wait or exit-code APIs again.
+- Commits: `325607ff7f61d13d462e4ce6d84d8e967f2b48f8`, `7f718ffc58d1747713695ec4ce979ad847ecc24f`. CI run lookup returned no workflow for the latest test commit yet; validation is pending.
