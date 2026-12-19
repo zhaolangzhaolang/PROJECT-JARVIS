@@ -237,4 +237,4 @@
 - CI Run 50513755078: Linux 241 passed (15 Windows-only skips); Windows 241 tests passed.
 - Next: local-only owner enrollment/bootstrap, Windows OS-backed private-key storage and recovery/rotation.
 
-- Additional hardening: reject and consume attempts made before challenge `issued_at`; regression test added, CI pending.
+- Additional hardening: reject and consume attempts made before challenge `issued_at`; regression test passed on both platforms in CI Run `50513875349`.
