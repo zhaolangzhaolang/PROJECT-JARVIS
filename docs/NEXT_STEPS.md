@@ -109,3 +109,9 @@
 - 扩展 `consume_approval_and_prepare_invocation`：可选传入 capability_id 与 capability_audit，在原有事务内生成随机 bearer token、写入 token hash 和 snapshot 绑定，并记录 capability.issue 审计。
 - 返回明文 token 仅发生在整个事务成功提交之后；事务回滚时 token 不返回，数据库也不留下审批消费、Invocation、Outbox 或 Capability 半成品。
 - 新增完整事务成功测试和 Capability 审计绑定失败时的整体回滚测试；最新 CI 正在验证。
+
+
+## 下一阶段：Dispatcher（设计已建立）
+- 新增 `docs/DISPATCHER_DESIGN.md`，定义 Core / Dispatcher / Skill Worker 信任边界、Capability 一次性兑换、Outbox 原子领取、Registry 与 Session Grant 重新校验、stdio 传输、资源限制、ACK/Result 区分及崩溃恢复规则。
+- 下一项代码工作：实现 capability-gated `claim_and_redeem`，将 Capability 消费、Outbox claim、Invocation dispatching、Step running 与审计合并为一个事务；禁止生产路径使用无凭证 claim。
+- 随后接入 Registry/Session Grant revalidation，再做无 OS 访问的 fake dry-run worker。真实文件技能、Shell、鼠标键盘控制继续关闭。
