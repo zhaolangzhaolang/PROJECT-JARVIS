@@ -98,9 +98,9 @@ class CreateFile3Handle:
             kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
             kernel32.CloseHandle.restype = ctypes.c_int
             handle = self._handle
-            self._handle = ctypes.c_void_p()
             if not kernel32.CloseHandle(handle):
                 raise WindowsNativeError("CloseHandle", ctypes.get_last_error())
+            self._handle = ctypes.c_void_p()
 
     def __enter__(self) -> "CreateFile3Handle":
         return self
