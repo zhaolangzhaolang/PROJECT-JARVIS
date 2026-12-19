@@ -149,8 +149,15 @@ class WindowsProcessHandleMonitor:
                     return result
                 if not release_on_exit:
                     return result
-                self.close()
-                return self._result or result
+                try:
+                    self._api.close(self._handle)
+                except Exception as exc:
+                    self._state = "exited_handle_owned"
+                    raise WindowsProcessMonitorError("PROCESS_HANDLE_CLOSE_FAILED") from exc
+                self._handle = None
+                self._state = "exited"
+                self._result = result
+                return result
             if self._handle is None or self._state != "owned":
                 raise WindowsProcessMonitorError("PROCESS_HANDLE_NOT_OWNED")
             handle = self._handle
