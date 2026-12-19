@@ -108,6 +108,7 @@ class CoreRecoveryCoordinator:
             reason = self._quarantine_reason(
                 ack_id=ack_id, result_id=result_id,
                 ack_status=ack_status, result_status=result_status,
+                outbox_status=row.get("outbox_status"),
             )
             quarantined.append(QuarantinedInvocation(
                 invocation_id=invocation_id,
@@ -127,8 +128,11 @@ class CoreRecoveryCoordinator:
     @staticmethod
     def _quarantine_reason(
         *, ack_id: Any, result_id: Any, ack_status: Any, result_status: Any,
+        outbox_status: Any = None,
     ) -> str:
         if not ack_id and not result_id:
+            if outbox_status in {"claimed", "delivered", "unknown"}:
+                return "DISPATCH_OUTCOME_UNKNOWN"
             return "NO_RECEIPTS"
         if ack_id and not result_id:
             return "RESULT_MISSING"
