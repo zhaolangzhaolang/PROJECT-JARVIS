@@ -572,6 +572,130 @@ class SQLiteTaskRepository:
                 self.conn.rollback()
             raise
 
+    def stage_skill_manifest(
+        self, *, manifest: Mapping[str, Any], source_ref: str,
+        actor_id: str, audit: Mapping[str, Any], now: str,
+    ) -> str:
+        """Register a manifest as staged only; this API can never enable a skill."""
+        from jarvis_core.validation import validate_object
+
+        validate_object("SkillManifest", manifest)
+        if not source_ref or not actor_id:
+            raise StorageError("SKILL_REGISTRATION_INVALID", "Source reference and actor are required.")
+        manifest_json = json.dumps(
+            manifest, sort_keys=True, separators=(",", ":"),
+            ensure_ascii=False, allow_nan=False,
+        )
+        digest = "sha256:" + hashlib.sha256(manifest_json.encode("utf-8")).hexdigest()
+        if (audit.get("task_id") is not None or audit.get("step_id") is not None
+                or audit.get("action") != "skill.registry.stage"
+                or audit.get("target_ref") != f"skill:{manifest['skill_id']}@{manifest['skill_version']}"
+                or audit.get("actor_id") != actor_id
+                or audit.get("policy_decision") != "not_applicable"):
+            raise StorageError("SKILL_REGISTRY_AUDIT_MISMATCH", "Registration audit must bind to this staged skill.")
+        self.conn.execute("BEGIN IMMEDIATE")
+        try:
+            self.conn.execute(
+                """INSERT INTO skill_registry
+                   (skill_id,skill_version,manifest_json,manifest_digest,publisher_kind,
+                    source_ref,verification_status,lifecycle_status,created_by,created_at,updated_at)
+                   VALUES(?,?,?,?,?,?,'pending_review','staged',?,?,?)""",
+                (manifest["skill_id"], manifest["skill_version"], manifest_json, digest,
+                 manifest["publisher"]["kind"], source_ref, actor_id, now, now),
+            )
+            self._insert_audit(audit)
+            self.conn.commit()
+            return digest
+        except Exception:
+            if self.conn.in_transaction:
+                self.conn.rollback()
+            raise
+
+    def grant_session_permission(
+        self, *, grant_id: str, session_id: str, permission_type: str,
+        scope: str, granted_by: str, now: str, audit: Mapping[str, Any],
+    ) -> None:
+        """Persist an explicit Core-owned session grant and its mandatory audit."""
+        values = (grant_id, session_id, permission_type, scope, granted_by)
+        if any(not isinstance(value, str) or not value for value in values):
+            raise StorageError("SESSION_GRANT_INVALID", "Grant identity, permission and scope are required.")
+        expected_target = f"session:{session_id}:{permission_type}:{scope}"
+        if (audit.get("task_id") is not None or audit.get("step_id") is not None
+                or audit.get("action") != "session.permission.grant"
+                or audit.get("target_ref") != expected_target
+                or audit.get("actor_id") != granted_by
+                or audit.get("policy_decision") != "allowed"):
+            raise StorageError("SESSION_GRANT_AUDIT_MISMATCH", "Grant audit must bind to the exact session permission.")
+        self.conn.execute("BEGIN IMMEDIATE")
+        try:
+            self.conn.execute(
+                """INSERT INTO session_permission_grants
+                   (grant_id,session_id,permission_type,scope,granted_by,granted_at)
+                   VALUES(?,?,?,?,?,?)""",
+                (grant_id, session_id, permission_type, scope, granted_by, now),
+            )
+            self._insert_audit(audit)
+            self.conn.commit()
+        except Exception:
+            if self.conn.in_transaction:
+                self.conn.rollback()
+            raise
+
+    def revoke_session_permission(
+        self, *, grant_id: str, revoked_by: str, now: str,
+        audit: Mapping[str, Any],
+    ) -> None:
+        """Revoke one active grant atomically with its mandatory audit record."""
+        if not grant_id or not revoked_by:
+            raise StorageError("SESSION_GRANT_INVALID", "Grant ID and revoking actor are required.")
+        self.conn.execute("BEGIN IMMEDIATE")
+        try:
+            row = self.conn.execute(
+                """SELECT session_id,permission_type,scope FROM session_permission_grants
+                   WHERE grant_id=? AND revoked_at IS NULL""", (grant_id,)
+            ).fetchone()
+            if row is None:
+                raise StorageError("SESSION_GRANT_NOT_ACTIVE", "Grant is missing or already revoked.")
+            expected_target = f"session:{row['session_id']}:{row['permission_type']}:{row['scope']}"
+            if (audit.get("task_id") is not None or audit.get("step_id") is not None
+                    or audit.get("action") != "session.permission.revoke"
+                    or audit.get("target_ref") != expected_target
+                    or audit.get("actor_id") != revoked_by
+                    or audit.get("policy_decision") != "allowed"):
+                raise StorageError("SESSION_GRANT_AUDIT_MISMATCH", "Revoke audit must bind to the exact session permission.")
+            changed = self.conn.execute(
+                """UPDATE session_permission_grants SET revoked_by=?,revoked_at=?
+                   WHERE grant_id=? AND revoked_at IS NULL""",
+                (revoked_by, now, grant_id),
+            )
+            if changed.rowcount != 1:
+                raise StorageError("SESSION_GRANT_NOT_ACTIVE", "Grant changed before revocation.")
+            self._insert_audit(audit)
+            self.conn.commit()
+        except Exception:
+            if self.conn.in_transaction:
+                self.conn.rollback()
+            raise
+
+    def get_active_session_permissions(self, *, session_id: str) -> list[dict[str, str]]:
+        """Return only current grants; callers must not accept model-supplied grants."""
+        rows = self.conn.execute(
+            """SELECT permission_type,scope FROM session_permission_grants
+               WHERE session_id=? AND revoked_at IS NULL ORDER BY permission_type,scope""",
+            (session_id,),
+        ).fetchall()
+        return [{"type": row["permission_type"], "scope": row["scope"]} for row in rows]
+
+    def get_enabled_skill_manifest(self, *, skill_id: str, skill_version: str) -> dict[str, Any] | None:
+        """Resolve only explicitly enabled and verified registry entries."""
+        row = self.conn.execute(
+            """SELECT manifest_json FROM skill_registry
+               WHERE skill_id=? AND skill_version=?
+                 AND lifecycle_status='enabled' AND verification_status='verified'""",
+            (skill_id, skill_version),
+        ).fetchone()
+        return json.loads(row["manifest_json"]) if row else None
+
     def _insert_task_event(self, event: Mapping[str, Any], task_id: str) -> None:
         steps = [r[0] for r in self.conn.execute(
             "SELECT step_id FROM task_steps WHERE task_id=?", (task_id,)
