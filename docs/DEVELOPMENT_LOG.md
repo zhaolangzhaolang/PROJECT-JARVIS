@@ -421,3 +421,11 @@
 - Both Linux and Windows packaging jobs built an sdist and wheel, rebuilt a wheel from the extracted sdist, verified all nine SQL migrations and two JSON schemas byte-for-byte, installed the rebuilt wheel into an isolated target, and exercised runtime/database smoke outside the checkout.
 - The Windows-native full suite also passed. The MSIX job remains a structural manifest/MakeAppx-availability check only; no MSIX package was built, signed, or installed.
 - This validates the Python sdist/wheel distribution path across both CI platforms. No software was installed or run on the user's device.
+
+
+## 2026-12-20 — Non-launching Windows process-handle monitor foundation
+- Added `jarvis_core/windows_process_monitor.py`, an owning wrapper around an already-created process HANDLE with an injected API seam and a thin Win32 adapter.
+- The module never accepts a PID or executable path, calls OpenProcess, creates a process, starts IPC, or launches a child. Its contract requires the caller to transfer a real process handle with synchronization/query rights.
+- Waits are bounded to 0–60,000 ms. Exit status is queried only after `WAIT_OBJECT_0`; `STILL_ACTIVE` after a signaled wait is rejected as inconsistent. Timeout retains ownership; exit closes the handle; explicit close is idempotent. API errors fail closed and attempt cleanup; a failed close retains ownership for retry.
+- Added fake-adapter tests for invalid handles/timeouts, timeout then exit, exit-code retrieval, close idempotency, unexpected wait values, API failures, inconsistent exit status and close retry.
+- Commits: implementation `3ef0d120177d726d7682981c20583a965ef3baec`; tests `ccf660216d1b4918719b09d12f2aeb13e7867733`. CI validation is pending; no native child process is launched by these tests.
