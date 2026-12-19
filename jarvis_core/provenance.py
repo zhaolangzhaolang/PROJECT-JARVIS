@@ -9,14 +9,13 @@ import base64
 import hashlib
 import json
 from datetime import datetime, timezone
-from pathlib import Path
+from importlib.resources import files as package_files
 from typing import Any, Mapping
 
 from jsonschema import Draft202012Validator, FormatChecker, ValidationError
 
 
-ROOT = Path(__file__).resolve().parents[1]
-SCHEMA = json.loads((ROOT / "schemas" / "provenance-v0.1.schema.json").read_text(encoding="utf-8"))
+SCHEMA = json.loads(package_files("jarvis_core").joinpath("schemas", "provenance-v0.1.schema.json").read_text(encoding="utf-8"))
 _FORMAT_CHECKER = FormatChecker()
 
 
