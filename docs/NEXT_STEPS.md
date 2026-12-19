@@ -1,9 +1,9 @@
 # 下一步工作
 
 ## 当前优先级：P0 技术验证与核心设计
-1. 已完成第一轮协议与 SQL 一致性审查；修正请求正文存储、审批目标/摘要字段及审批人/批准时间记录。
-2. 为 schemas/protocol-v0.1.schema.json 建立正例/反例测试，覆盖缺字段、多余字段、错误类型、枚举越界、时间格式和边界长度。
-3. 为 database/001_initial_schema.sql 建立隔离 SQLite 测试：迁移原子性、外键、唯一约束、JSON 函数、回滚及审批原子消费。
+1. 确认 GitHub Actions workflow 是否启用并触发；当前仓库 Actions runs 查询为 0 条记录。
+2. 若 Actions 正常启动，读取运行结果和日志，修复真实失败项；若未启动，先核对仓库 Actions 设置和权限。
+3. 扩展 SQLite 测试：迁移失败全回滚、摘要格式拒绝非法值、审批过期、审批参数/目标摘要绑定、重复消费与审计事件同事务写入。
 4. 实现并测试迁移运行器：逐条执行 SQL、同一事务写入 migration checksum 元数据；禁止用会隐式提交的 executescript 代替事务控制。
 5. 编写 Core 层跨字段校验：依赖图无环、ID 关联、任务状态迁移、预算限制、授权范围和审批摘要匹配。
 6. 编写技能超时 unknown、取消、崩溃恢复、审计故障 fail-closed、备份恢复和 migration 中断测试。
@@ -30,6 +30,7 @@
 新会话开始时，先读取 README.md、docs/CURRENT_STATUS.md、docs/NEXT_STEPS.md，以及当前阶段相关设计文档。若聊天上下文与仓库记录冲突，先指出冲突并核实；不得默默覆盖已确认决定。
 
 ## 本轮新增的直接任务
-- 在隔离环境运行 tests/test_protocol_schema.py（需 jsonschema）。
-- 在隔离环境运行 tests/test_database_schema.py（仅 Python 标准库），核实 SQL、迁移事务和审批单次消费。
-- 补充摘要格式、审批过期、参数绑定、事务回滚及迁移中断测试；修复执行中发现的问题。
+- 确认 GitHub Actions workflow 实际运行状态；尚无运行记录。
+- 在隔离环境运行协议正反例测试与 SQLite 测试。
+- 补充迁移回滚、审批过期/绑定、摘要格式和审计事务测试。
+- 只有看到真实运行日志后，才记录测试通过或失败。
