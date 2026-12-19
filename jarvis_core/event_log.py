@@ -5,7 +5,6 @@ This module never writes storage and cannot claim an audit was committed.
 """
 from __future__ import annotations
 
-from datetime import datetime
 from typing import Any, Mapping, Sequence
 
 from jarvis_core.validation import CoreValidationError, _parse_timestamp, validate_object
@@ -66,12 +65,13 @@ def validate_audit_record(
             step_ids_by_task.get(record["task_id"], ())
         ):
             raise CoreValidationError("AUDIT_STEP_MISMATCH", "Audit step does not belong to the task.")
-    if record["actor_type"] not in AUDIT_ACTORS:
+    if not isinstance(record["actor_type"], str) or record["actor_type"] not in AUDIT_ACTORS:
         raise CoreValidationError("AUDIT_RECORD_INVALID", "Unknown audit actor type.")
     for field in ("actor_id", "action", "result", "correlation_id"):
         if not isinstance(record[field], str) or not record[field]:
             raise CoreValidationError("AUDIT_RECORD_INVALID", f"{field} is required.")
-    if record["policy_decision"] not in AUDIT_DECISIONS:
+    if (not isinstance(record["policy_decision"], str)
+            or record["policy_decision"] not in AUDIT_DECISIONS):
         raise CoreValidationError("AUDIT_RECORD_INVALID", "Unknown policy decision.")
     for field in ("target_ref", "approval_ref", "error_code"):
         value = record[field]
