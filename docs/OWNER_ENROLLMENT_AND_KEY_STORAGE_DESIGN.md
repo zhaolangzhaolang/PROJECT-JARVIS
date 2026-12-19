@@ -1,6 +1,6 @@
 # Owner Enrollment, Bootstrap and Windows Key Storage Design V0.1
 
-Status: design only. No first-run enrollment UI, bootstrap endpoint, Windows vault adapter, recovery flow, or production key-generation service is implemented by this document.
+Status: partial implementation. Windows Credential Manager adapter, Core-internal first-owner coordinator, atomic public-key registration and a named-pipe transport foundation exist. No trusted desktop launcher/UI, production IPC service, recovery or key rotation exists.
 
 ## 1. Security objective
 
@@ -158,3 +158,12 @@ Until these steps are implemented, the current owner identity system supports au
 - CI Run `50515382163`: Linux and Windows jobs succeeded; 258 tests ran on each platform.
 - Important boundary: this is an internal coordinator foundation, not a usable first-run flow. No trusted desktop gate implementation, Windows named-pipe IPC, first-run UI, or application startup integration exists. The coordinator must not be exposed through HTTP, plugins, models, skills or workers.
 - Private key bytes necessarily exist briefly in Core process memory while generated and verified; they are never passed to the repository, audit, model or worker. Python immutable byte buffers cannot be reliably zeroized.
+
+## 14. Named-pipe transport foundation
+
+- Added `jarvis_core/windows_named_pipe.py` as a transport-only foundation for future Core ↔ trusted desktop IPC.
+- It uses a fixed pipe name, explicit DACL for current Windows user + LocalSystem, `PIPE_REJECT_REMOTE_CLIENTS`, `FILE_FLAG_FIRST_PIPE_INSTANCE`, one message-mode instance, 64 KiB message bounds, expected-client PID pinning and disconnect-on-protocol-error.
+- Strict UTF-8 JSON parsing rejects duplicate properties, non-finite numbers and non-object roots.
+- Windows-native CI smoke test creates the pipe and verifies first-instance exclusion; CI Run `50515989175` succeeded on Linux and Windows, 267 tests on each platform.
+- The transport is not connected to Core, a desktop launcher or UI. It has no dispatcher, no trusted PID source, no overlapped I/O/deadlines, and no process-handle lifetime monitor. It must not yet be used to expose enrollment.
+- See `docs/WINDOWS_NAMED_PIPE_IPC_DESIGN.md` for the complete threat boundary and remaining work.
