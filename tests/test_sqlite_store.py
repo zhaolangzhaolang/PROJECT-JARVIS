@@ -11,6 +11,7 @@ from jarvis_core.sqlite_store import (
 
 ROOT = Path(__file__).resolve().parents[1]
 INITIAL = (ROOT / "database" / "001_initial_schema.sql").read_text(encoding="utf-8")
+OUTBOX = (ROOT / "database" / "002_execution_outbox.sql").read_text(encoding="utf-8")
 NOW = "2026-12-19T12:00:00Z"
 
 
@@ -20,7 +21,10 @@ class SQLiteStoreTests(unittest.TestCase):
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA foreign_keys=ON")
         self.conn.execute("SELECT json_valid('{}')")
-        apply_migrations(self.conn, [Migration(1, "001_initial_schema.sql", INITIAL)])
+        apply_migrations(self.conn, [
+            Migration(1, "001_initial_schema.sql", INITIAL),
+            Migration(2, "002_execution_outbox.sql", OUTBOX),
+        ])
         self.seed()
         self.repo = SQLiteTaskRepository(self.conn)
 
@@ -52,7 +56,7 @@ class SQLiteStoreTests(unittest.TestCase):
 
     def test_migration_applies_and_is_idempotent(self):
         apply_migrations(self.conn, [Migration(1,"001_initial_schema.sql",INITIAL)])
-        self.assertEqual(self.conn.execute("SELECT count(*) FROM schema_migrations").fetchone()[0],1)
+        self.assertEqual(self.conn.execute("SELECT count(*) FROM schema_migrations").fetchone()[0],2)
 
     def test_checksum_drift_is_rejected(self):
         with self.assertRaisesRegex(StorageError,"MIGRATION_CHECKSUM_MISMATCH"):
@@ -60,7 +64,7 @@ class SQLiteStoreTests(unittest.TestCase):
 
     def test_migration_versions_must_be_contiguous(self):
         with self.assertRaisesRegex(StorageError, "MIGRATION_HISTORY_GAP"):
-            apply_migrations(self.conn, [Migration(3, "003_gap.sql",
+            apply_migrations(self.conn, [Migration(4, "004_gap.sql",
                 "CREATE TABLE skipped_version(id INTEGER);")])
         self.assertIsNone(self.conn.execute(
             "SELECT name FROM sqlite_master WHERE name='skipped_version'").fetchone())
@@ -77,6 +81,68 @@ class SQLiteStoreTests(unittest.TestCase):
                 "SELECT name FROM sqlite_master WHERE name='schema_migrations'").fetchone())
         finally:
             conn.close()
+
+    def invocation(self):
+        return {
+            "invocation_id":"invocation_0001","task_id":"task_0001",
+            "step_id":"step_0001","skill_id":"demo","skill_version":"0.1",
+            "idempotency_key":"idem_0001","input":{"mode":"dry_run","value":7},
+            "deadline":"2099-01-01T00:00:00Z","correlation_id":"trace_invocation_0001",
+        }
+
+    def seed_ready_step_and_running_task(self):
+        self.conn.execute("UPDATE tasks SET status='running', version=2 WHERE task_id='task_0001'")
+        self.conn.execute(
+            """INSERT INTO task_steps(step_id,task_id,ordinal,skill_id,skill_version,status,
+               input_json,idempotency_key,created_at,updated_at)
+               VALUES(?,?,?,?,?,?,?,?,?,?)""",
+            ("step_0001","task_0001",0,"demo","0.1","ready","{}","idem_0001",NOW,NOW))
+
+    def test_invocation_is_persisted_before_outbox_dispatch(self):
+        self.seed_ready_step_and_running_task()
+        digest=self.repo.prepare_invocation(
+            invocation=self.invocation(),outbox_id="outbox_0001",now=NOW)
+        self.assertTrue(digest.startswith("sha256:"))
+        self.assertEqual(self.conn.execute(
+            "SELECT status FROM skill_invocations").fetchone()[0],"prepared")
+        self.assertEqual(self.conn.execute(
+            "SELECT status FROM execution_outbox").fetchone()[0],"pending")
+        self.assertEqual(self.conn.execute(
+            "SELECT status FROM task_steps WHERE step_id='step_0001'").fetchone()[0],"ready")
+
+    def test_outbox_claim_and_ack_are_durable_but_not_completion(self):
+        self.seed_ready_step_and_running_task()
+        self.repo.prepare_invocation(
+            invocation=self.invocation(),outbox_id="outbox_0001",now=NOW)
+        claimed=self.repo.claim_next_outbox(claim_token="claim_0001",now=NOW)
+        self.assertEqual(claimed["invocation_id"],"invocation_0001")
+        self.assertEqual(claimed["request"]["input"],{"mode":"dry_run","value":7})
+        self.assertEqual(self.conn.execute(
+            "SELECT status FROM task_steps WHERE step_id='step_0001'").fetchone()[0],"running")
+        self.repo.acknowledge_dispatch(
+            invocation_id="invocation_0001",claim_token="claim_0001",
+            executor_ref="executor-session-1",now=NOW)
+        self.assertEqual(self.conn.execute(
+            "SELECT status FROM skill_invocations").fetchone()[0],"accepted")
+        self.assertEqual(self.conn.execute(
+            "SELECT status FROM execution_outbox").fetchone()[0],"delivered")
+        self.assertIsNone(self.conn.execute(
+            "SELECT result_json FROM skill_invocations").fetchone()[0])
+
+    def test_restart_marks_unacknowledged_dispatch_unknown_and_never_requeues(self):
+        self.seed_ready_step_and_running_task()
+        self.repo.prepare_invocation(
+            invocation=self.invocation(),outbox_id="outbox_0001",now=NOW)
+        self.repo.claim_next_outbox(claim_token="claim_0001",now=NOW)
+        result=self.repo.recover_interrupted_tasks(now=NOW)
+        self.assertEqual(result[0]["unknown_invocation_ids"],["invocation_0001"])
+        self.assertEqual(self.conn.execute(
+            "SELECT status FROM skill_invocations").fetchone()[0],"unknown")
+        self.assertEqual(self.conn.execute(
+            "SELECT status FROM execution_outbox").fetchone()[0],"unknown")
+        self.assertEqual(self.conn.execute(
+            "SELECT status FROM task_steps WHERE step_id='step_0001'").fetchone()[0],"unknown")
+        self.assertIsNone(self.repo.claim_next_outbox(claim_token="claim_0002",now=NOW))
 
     def test_restart_recovery_pauses_task_and_marks_step_interrupted(self):
         self.conn.execute("UPDATE tasks SET status='running', version=4 WHERE task_id='task_0001'")
