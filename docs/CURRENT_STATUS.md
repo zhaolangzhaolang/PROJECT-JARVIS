@@ -30,6 +30,7 @@
 - `docs/CORE_REGISTRY_AND_SESSION_PERMISSIONS.md`：记录注册中心、权限账本和信任验证边界。
 - `jarvis_core/secure_file_access.py`：Windows 安全文件后端 Protocol、能力探测与句柄身份 fail-closed 校验；当前不执行文件打开。
 - `jarvis_core/windows_native_probe.py`：实验性 CreateFile3 原语探测与只读 no-redirect 打开，仅供 Windows CI 验证；明确不支持 root-relative open，不是完整安全后端。
+- `jarvis_core/windows_nt_relative_probe.py`：实验性 NtCreateFile + RootDirectory + OBJ_DONT_REPARSE 单目录组件相对打开探针；不做身份验证/最终文件读取，不是完整安全后端。
 - `docs/WINDOWS_SECURE_FILE_ACCESS_DESIGN.md`：Windows 句柄锚定、Reparse Point、TOCTOU、卷/文件身份、硬链接与 Windows CI 验收矩阵。
 - `jarvis_core/resource_scope.py`：文件系统/URL 资源规范化与 fail-closed scope containment。
   - 支持 workspace URI、POSIX、Windows drive、UNC 和 HTTP(S) URL。
@@ -62,8 +63,8 @@
 - Registry/Session Store 基础持久化已完成；尚无签名 manifest 校验、制品哈希信任链和启用工作流。
 - 尚未把审批 action snapshot 与 invocation 在数据库事务中绑定。
 - 尚无 Capability token 的签发、撤销、单次消费。
-- Windows Secure File Access 目前只有设计、接口契约和实验性 CreateFile3 no-redirect 原语；没有完整 native backend。CreateFile3 需要 Windows 11 24H2+（build 26100+）且 API 导出可用，但它不是 root-relative open。
-- `.github/workflows/tests.yml` 新增 `windows-2025` job，对普通文件、最终 symlink 和中间 symlink 执行 Windows 原生集成测试；不支持时显式 skip，不算通过。
+- Windows Secure File Access 目前只有设计、接口契约和实验性 CreateFile3 / NtCreateFile 原语；没有完整 native backend。CreateFile3 需要 Windows 11 24H2+（build 26100+）且 API 导出可用，但它不是 root-relative open。NtCreateFile + OBJ_DONT_REPARSE 在 Windows 11 build 26200 + 本地 NTFS 有 Microsoft Q&A 实测证据，但仍需项目自己的 Windows CI 验证，不能外推为通用安全保证。
+- `.github/workflows/tests.yml` 新增 `windows-2025` job，对 CreateFile3 普通文件/路径 symlink，以及 NtCreateFile 相对句柄普通子目录/最终 symlink 组件执行 Windows 原生集成测试；不支持时显式 skip，不算通过。
 - 模拟/契约测试和 CreateFile3 primitive 测试均不能替代完整 Windows 内核级 TOCTOU / root containment 验证。
 - 文件系统检查目前仅为词法身份判断；真实执行器尚未实现基于句柄的 symlink/junction/reparse point 防护及 TOCTOU 安全打开。
 - 尚无真实 Dispatcher、技能执行器、沙箱、结果回传、取消/心跳协议或外部核验。
