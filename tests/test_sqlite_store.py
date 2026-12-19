@@ -152,7 +152,8 @@ class SQLiteStoreTests(unittest.TestCase):
             expected_version=1,event=self.event(),audit=self.audit())
         with self.assertRaisesRegex(Exception,"TASK_VERSION_CONFLICT"):
             self.repo.transition(task_id="task_0001",target_state="planning",
-                expected_version=1,event=self.event(seq=2,state="planning"))
+                expected_version=1,event=self.event(seq=2,state="planning"),
+                audit=self.audit("audit_0002"))
 
     def test_approval_consumption_and_audit_are_atomic(self):
         self.conn.execute(
