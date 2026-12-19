@@ -302,3 +302,11 @@
 
 
 - The snapshot-call correction passed its initial runtime path but CI then exposed one remaining test assertion still pointing at the startup event instead of the check event. Corrected in test commit `44e3cca525c9d5df4cd58d7dd03dd43778bfce7d`; latest validation run `50520294269` is queued/in progress. Supervisor is not yet CI-green.
+
+
+## 2026-12-20 — Readiness adapters implemented; CI validation pending
+
+- Added `jarvis_core/readiness.py` with explicit-path, read-only database readiness and detached local policy-snapshot validation.
+- Database readiness delegates only to `check_database`; it does not initialize, create, discover, or mutate a database. Policy readiness uses a closed field allowlist and rejects malformed values and allow/block conflicts; it performs no filesystem or network access.
+- Added tests for healthy and missing databases, database byte/mtime preservation, explicit-path binding, policy snapshot detachment, malformed configuration and absence of filesystem side effects.
+- Code commit: `b66cfc33af6ce0ab6d0c99501d83477fc8aeaf90`; test commit: `4963f7ebf6d15e43ecacacad1e4a19caefd9c13b`. CI run lookup for the test commit has not yet returned a run; do not count this phase as CI-green until the workflow is located and all jobs pass.
