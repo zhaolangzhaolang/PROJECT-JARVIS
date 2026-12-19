@@ -106,8 +106,6 @@ def validate_root_identity(identity: HandleIdentity) -> None:
         _fail("SECURE_ROOT_NETWORK_UNSUPPORTED", "Network roots are disabled in the first release.")
     if identity.is_case_sensitive_directory:
         _fail("SECURE_ROOT_CASE_MODE_UNSUPPORTED", "Case-sensitive directories are not supported.")
-    if identity.link_count is None or identity.link_count != 1:
-        _fail("SECURE_ROOT_LINK_IDENTITY_UNKNOWN", "Root link count is unknown or ambiguous.")
 
 
 def validate_opened_file(
@@ -115,7 +113,7 @@ def validate_opened_file(
     evidence: OpenedFileEvidence,
 ) -> None:
     identity = evidence.identity
-    if evidence.access_mode != "read" or evidence.access_mode != "read":
+    if evidence.access_mode != "read":
         _fail("SECURE_ACCESS_MODE_DENIED", "Only read-only access is supported.")
     if not evidence.opened_relative_to_root_handle:
         _fail("SECURE_OPEN_NOT_ROOT_RELATIVE", "Target was not opened relative to the authorized root handle.")
