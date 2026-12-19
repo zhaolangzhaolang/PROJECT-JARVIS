@@ -69,3 +69,10 @@ Before any request dispatcher is added:
 - CreateNamedPipeW and PIPE_REJECT_REMOTE_CLIENTS: https://learn.microsoft.com/en-us/windows/win32/api/namedpipeapi/nf-namedpipeapi-createnamedpipew
 - Named Pipe Security and Access Rights: https://learn.microsoft.com/en-us/windows/win32/ipc/named-pipe-security-and-access-rights
 - Named Pipes overview: https://learn.microsoft.com/en-us/windows/win32/ipc/named-pipes
+
+## Logon-session DACL hardening
+
+- Replaced the broad current-user SID ACE with the current logon-session SID (TokenGroups entry carrying SE_GROUP_LOGON_ID), plus LocalSystem. This narrows the pipe ACL across separate logon sessions belonging to the same Windows account.
+- TokenGroups parsing honors native pointer alignment and validates the returned buffer length; missing/ambiguous logon SID fails closed.
+- Added a Windows-native test that obtains and validates the current logon SID. CI Run `50516950599`: Linux and Windows succeeded; 268 tests on each platform (18 Windows-only skips on Linux).
+- This does not authenticate the desktop executable or prevent same-session processes from attempting connection. A trusted launcher and process-handle pinning are still required.
