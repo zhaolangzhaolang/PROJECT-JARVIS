@@ -774,3 +774,4 @@
 - 对真实 `claimed` Outbox 且没有任何回执的 Invocation，启动门分类为 `DISPATCH_OUTCOME_UNKNOWN`，Runtime 保持 DEGRADED，Scheduler 入口不可用，数据库中不生成回执。
 - 集成测试仅使用内存 SQLite 和 Fake Worker 协议记录；不启动真实 Worker、进程、线程、IPC 或调度执行。
 - 本次提交：`0662a31b1f058d08e5ed3ac2b6d8c320949829f0`。GitHub Actions 尚待检查；在 runner 实际执行测试步骤前，不宣称测试通过。
+- CI 检查：Run #965（`50532917308`）的 `package-wheel`、`windows-native`、`test`、`windows-package-smoke`、`msix-manifest` 五个 jobs 均以 failure 结束，但每个 job 的 `steps=null` 且 `logs_url=null`；没有 runner step 或测试日志。因此这是 job/runner 初始化阶段失败，不能据此认定测试断言失败，也不能宣称测试通过。
