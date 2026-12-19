@@ -361,3 +361,12 @@
 
 
 - Diagnostic report schema v1 and CLI integration passed all three CI jobs in run 50521155991. Next proceed to review and design the migration-resource lookup contract for source checkout versus packaged runtime.
+
+
+## Next: validate packaged migration resources and wheel
+
+- Runtime migration discovery now uses `importlib.resources`; nine SQL resources have been copied into `jarvis_core/migrations/`, while the root `database/` copies remain for source-tree tooling.
+- A parity test compares source and package-resource migration inventories and checksums. A setuptools `pyproject.toml` defines package data and the CLI entry point.
+- A new CI job builds a wheel and verifies that every migration inside it is byte-identical to the canonical source-tree SQL.
+- First inspect the latest Linux, Windows-native and wheel-build CI results. Fix any packaging or resource API failures before proceeding.
+- If green, next validate an installed wheel in an isolated environment and inspect dependency/metadata behavior. Do not yet build/install MSIX, create Windows services/startup tasks, activate IPC, or enable skill/model execution.
