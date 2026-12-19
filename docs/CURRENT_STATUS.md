@@ -265,3 +265,12 @@
 - Added tests for successful init + subsequent read-only health, overwrite refusal, missing parent, failed-migration cleanup, and CLI argument requirements.
 - The new initialization commits are awaiting their own CI run; do not treat the earlier run as validation of these commits.
 - Initialization does not enroll an owner, store keys, enable skills, start IPC, launch Desktop, or create startup tasks.
+
+
+## 2026-12-20 — Core lifecycle state model
+
+- CI run `50519519293` completed successfully: Linux isolated tests, Windows-native suite, and MSIX structural gate all passed for the explicit database initializer regression correction.
+- Added `jarvis_core/lifecycle.py`: a side-effect-free in-memory lifecycle state machine covering stopped, starting, ready, degraded, stopping, and failed states; required readiness checks; invalid transition rejection; recovery from failed checks; and controlled restart after failure.
+- Added `tests/test_lifecycle.py` covering transitions, readiness gating, degraded recovery, defensive snapshots, and restart behavior.
+- Lifecycle model is not wired to database startup, owner enrollment, skills, IPC, model calls, desktop launch, background services, or machine startup.
+- Lifecycle code/test commits have their own CI runs pending; no claim of validation for those commits until the latest run is fully green.
