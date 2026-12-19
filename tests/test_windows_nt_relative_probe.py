@@ -1,6 +1,7 @@
 """Windows-only integration tests for the experimental NtCreateFile relative probe."""
 import os
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
@@ -171,6 +172,54 @@ class NtCreateFileRelativeProbeTests(unittest.TestCase):
                         (root / "child").rename(moved)
             self.assertTrue((root / "child").is_dir())
             self.assertFalse(moved.exists())
+
+    @unittest.skipUnless(os.name == "nt", "Windows-only concurrent replacement stress test")
+    def test_concurrent_child_replacement_never_changes_handle_relative_read(self):
+        if not probe_ntcreatefile_relative():
+            self.skipTest("CreateFile3 prerequisite unavailable")
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            root = base / "authorized"
+            outside = base / "outside"
+            root.mkdir()
+            outside.mkdir()
+            (root / "child").mkdir()
+            (root / "child" / "data.txt").write_bytes(b"AUTHORIZED")
+            (outside / "data.txt").write_bytes(b"OUTSIDE")
+            moved = root / "moved-child"
+            attacker_successes = []
+            start = threading.Event()
+
+            def attacker():
+                start.wait()
+                for _ in range(100):
+                    try:
+                        (root / "child").rename(moved)
+                        attacker_successes.append("rename")
+                        try:
+                            (root / "child").symlink_to(outside, target_is_directory=True)
+                            attacker_successes.append("symlink")
+                        except OSError:
+                            pass
+                        if moved.exists():
+                            try:
+                                moved.rename(root / "child")
+                            except OSError:
+                                pass
+                    except OSError:
+                        pass
+
+            with open_existing_no_redirect(str(root), directory=True) as root_handle:
+                worker = threading.Thread(target=attacker, daemon=True)
+                worker.start()
+                start.set()
+                for _ in range(25):
+                    with open_directory_component_no_reparse(root_handle, "child") as child_handle:
+                        with open_file_component_no_reparse(child_handle, "data.txt") as file_handle:
+                            self.assertEqual(read_file_handle(file_handle, max_bytes=128), b"AUTHORIZED")
+                worker.join(timeout=5)
+                self.assertFalse(worker.is_alive())
+                self.assertEqual(attacker_successes, [])
 
 if __name__ == "__main__":
     unittest.main()
