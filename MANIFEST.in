@@ -1,0 +1,5 @@
+recursive-include database *.sql
+recursive-include schemas *.json
+recursive-include scripts *.py
+recursive-include tests *.py
+recursive-include docs *.md
