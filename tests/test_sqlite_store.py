@@ -22,6 +22,7 @@ CAPABILITIES = (ROOT / "database" / "005_execution_capabilities.sql").read_text(
 PROVENANCE = (ROOT / "database" / "006_skill_provenance.sql").read_text(encoding="utf-8")
 REVOCATION = (ROOT / "database" / "007_trust_root_revocation.sql").read_text(encoding="utf-8")
 OWNER_IDENTITY = (ROOT / "database" / "009_owner_identity.sql").read_text(encoding="utf-8")
+SCHEDULING = (ROOT / "database" / "010_task_scheduling.sql").read_text(encoding="utf-8")
 OWNER_REVIEWS = (ROOT / "database" / "008_skill_owner_reviews.sql").read_text(encoding="utf-8")
 NOW = "2026-12-19T12:00:00Z"
 
@@ -42,6 +43,7 @@ class SQLiteStoreTests(unittest.TestCase):
             Migration(7, "007_trust_root_revocation.sql", REVOCATION),
             Migration(8, "008_skill_owner_reviews.sql", OWNER_REVIEWS),
             Migration(9, "009_owner_identity.sql", OWNER_IDENTITY),
+            Migration(10, "010_task_scheduling.sql", SCHEDULING),
         ])
         self.seed()
         self.repo = SQLiteTaskRepository(self.conn)
