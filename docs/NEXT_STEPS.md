@@ -90,3 +90,10 @@
 - 新增 `decide_approval`：pending 审批必须由明确 actor 决定 approved/rejected；过期票据自动转 expired 并审计。
 - 消费/决策时重算持久化快照摘要，并逐字段对比审批记录，防止仅靠保存的 digest 字符串而漏掉数据漂移。
 - 当前还未将 `decide/consume + prepare_invocation + outbox` 组合成单一原子执行事务。
+
+## 最新进展：审批消费与 Invocation/Outbox 原子事务
+- 新增 `consume_approval_and_prepare_invocation`：同一 `BEGIN IMMEDIATE` 事务中验证审批状态/期限、快照 digest、task/step/skill/version、参数摘要、任务运行/取消状态和 step ready 状态。
+- 在同一事务内把 approval 更新为 consumed，创建 prepared Invocation 和 pending Outbox，并追加 approval.consume 与 skill.invocation_prepared 审计记录。
+- deadline 必须为带时区的未来时间，且不能晚于审批过期时间；执行输入的 SHA-256 必须等于快照参数摘要。
+- 任何校验、唯一约束或审计失败都会回滚全部更改；此方法不调用执行器。
+- 新增成功与参数篡改回滚测试；等待 CI 矩阵验证。
