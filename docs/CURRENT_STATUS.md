@@ -441,3 +441,9 @@
 - Added assertions across normal close, timeout, signaled exit, exit-close failure, wait/exit-query cleanup failure, explicit retry and context-manager cleanup. The context-manager normal-exit test verifies deterministic HANDLE release.
 - Commits: `50e8631b3409a4a065c3bec14251a1ff952a3f5f`, `e2376f023892fc7ff49933cada04ca52bda41518`, `657427648acc1e5c7a167752b6f3e1d26052079b`.
 - No workflow run has been returned for the latest test commit. Validation is pending; run `50524990372` remains a pre-step failure with null steps and unavailable logs.
+
+
+## Latest CI retry — still failing before job steps
+- Commit `657427648acc1e5c7a167752b6f3e1d26052079b` triggered run `50525407239` (run 687). All five jobs initially completed as failure with `steps: null` and no downloadable logs.
+- A failed-job rerun was requested successfully. The rerun again showed immediate failures for `msix-manifest`, `windows-native`, and `windows-package-smoke`; `package-wheel` and `test` remained queued at the latest poll. No job exposed execution steps.
+- This remains an Actions execution/initialization blocker; it is not evidence of a test assertion failure. The code changes remain unvalidated.
