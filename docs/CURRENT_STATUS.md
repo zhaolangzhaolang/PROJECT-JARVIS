@@ -136,3 +136,15 @@
 - 测试 `tests/test_artifact_inspection.py` 覆盖路径穿越、Windows backslash、Unicode collision、symlink、local-header tamper、嵌套包、压缩比、扩展量、Manifest 篡改和签名身份错配。
 - CI Run `50511550343`：Linux 212 项通过（15 项 Windows 专项跳过），Windows 212 项通过。
 - **仍未实现**：上传接收器、Core-owned 文件隔离区、Windows ACL/安全文件落盘、持久化 provenance record + audit 原子事务、Registry verified/enable 工作流。当前 Inspector 只处理最大 32 MiB 的内存 bytes，不能视为安装或启用功能。
+
+## Core-owned Artifact Provenance Ingestion
+
+- Added `SQLiteTaskRepository.add_skill_trust_root`: schema/fingerprint validation and trust-root row + append-only event + mandatory audit in one transaction.
+- Added `get_skill_trust_root`: exact publisher/fingerprint lookup; revoked status remains visible to the verifier.
+- Added `ingest_verified_skill_artifact`: bounded in-memory archive inspection and Ed25519 signature verification, then an atomic transaction that re-reads the trust root, re-verifies the signature, creates or validates a staged Registry row, persists immutable provenance evidence, binds the artifact digest/provenance ID, and writes mandatory audit.
+- ZIP inspection runs outside the SQLite write lock. Signature is checked again inside `BEGIN IMMEDIATE`, preventing a concurrent trust-root revocation from racing the commit.
+- Rejections include trust-root absence/revocation/expiry, digest or identity mismatch, release replay, registry conflict and invalid state.
+- Audit failure rolls back the registry/provenance writes. Successful ingestion marks verification as `verified` but lifecycle remains `staged`; no enable API is added and enabled-skill lookup remains empty.
+- New tests: `tests/test_artifact_ingestion.py` covers successful atomic persistence, audit rollback, revoked key, byte tampering, replay, and trust-root audit rollback.
+- CI Run `50512015659`: Linux 218 passed (15 Windows-only tests skipped); Windows 218 passed.
+- **Still not implemented:** filesystem quarantine/ACLs/extraction, owner review UI/API, Registry enable flow, production Windows secure file backend, real dispatcher or worker.
