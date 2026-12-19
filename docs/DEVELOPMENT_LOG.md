@@ -526,3 +526,5 @@
 - Added a fault-injection regression test that fails during result-field initialization and proves the instance has no `_handle` at that point and does not close the caller-owned handle.
 - Commits: `6a1654091d038a82ee0c49a51a737fb2d0d2703e` (code), `11c23c05c53adeb57b8e418b396a3ae6ddc823de` (test).
 - Latest CI observations: run `50526291745` all five jobs failed with null steps/log URLs; run `50526302252` had three such failures and two jobs queued at last poll. This remains infrastructure-level evidence only; tests were not shown to execute.
+
+- Final poll of run `50526302252`: all five jobs completed/failure with null steps and null log URLs. No application-level test execution evidence is available.
