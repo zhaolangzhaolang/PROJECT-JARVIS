@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from unittest.mock import Mock
 
 import pytest
@@ -64,6 +64,13 @@ class FakeRepository:
         for receipt_id in ids:
             self.rows[receipt_id]["verification_status"] = kwargs["verification_status"]
 
+    def list_execution_reconciliation(self, *, limit=256, invocation_id=None):
+        if self.snapshot is None:
+            return []
+        if invocation_id != self.snapshot["invocation_id"]:
+            return []
+        return [dict(self.snapshot)]
+
 
 def test_bridge_persists_reloads_verifies_and_marks_both_receipts():
     envelope, ack, result = exchange()
@@ -113,4 +120,58 @@ def test_bridge_rejects_wrong_invocation_before_persistence():
                 result.output, result.completed_at,
             ),
         )
+    assert repository.calls == []
+
+def recovery_snapshot(envelope, ack, result, status="received"):
+    return {
+        "invocation_id": envelope.invocation_id,
+        "outbox_id": envelope.outbox_id,
+        "invocation_request": dict(envelope.request),
+        "ack_receipt_id": "ack-id",
+        "result_receipt_id": "result-id",
+        "ack_verification_status": status,
+        "result_verification_status": status,
+        "ack_payload": asdict(ack),
+        "result_payload": asdict(result),
+    }
+
+
+def test_recovery_verifies_persisted_pair_without_persisting_or_dispatching():
+    envelope, ack, result = exchange()
+    repository = FakeRepository()
+    repository.snapshot = recovery_snapshot(envelope, ack, result)
+    bridge = CoreReceiptVerificationBridge(
+        repository, FakeWorkerResultVerifier(clock=lambda: NOW),
+        clock=lambda: NOW,
+    )
+    verified = bridge.resume_verification(invocation_id=envelope.invocation_id)
+    assert verified.status == "dry_run_verified_not_executed"
+    assert repository.calls == [
+        ("batch_status", ("ack-id", "result-id"), "verified")
+    ]
+
+
+def test_recovery_is_idempotent_after_both_receipts_were_committed_verified():
+    envelope, ack, result = exchange()
+    repository = FakeRepository()
+    repository.snapshot = recovery_snapshot(envelope, ack, result, status="verified")
+    verifier = FakeWorkerResultVerifier(clock=lambda: NOW)
+    bridge = CoreReceiptVerificationBridge(repository, verifier, clock=lambda: NOW)
+    first = bridge.resume_verification(invocation_id=envelope.invocation_id)
+    second = bridge.resume_verification(invocation_id=envelope.invocation_id)
+    assert first == second
+    assert repository.calls == []
+
+
+def test_recovery_never_repairs_partial_or_unknown_receipt_state():
+    envelope, ack, result = exchange()
+    repository = FakeRepository()
+    repository.snapshot = recovery_snapshot(envelope, ack, result)
+    repository.snapshot["result_verification_status"] = None
+    bridge = CoreReceiptVerificationBridge(
+        repository, FakeWorkerResultVerifier(clock=lambda: NOW),
+        clock=lambda: NOW,
+    )
+    with pytest.raises(ReceiptBridgeError, match="RECOVERY_NOT_RESUMABLE"):
+        bridge.resume_verification(invocation_id=envelope.invocation_id)
     assert repository.calls == []
