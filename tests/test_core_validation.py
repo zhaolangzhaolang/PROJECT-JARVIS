@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 
 from jarvis_core.validation import (
     CoreValidationError, validate_invocation, validate_plan,
-    validate_request, validate_result,
+    validate_request, validate_result, validate_approval,
 )
 
 
