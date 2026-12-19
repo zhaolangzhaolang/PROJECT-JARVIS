@@ -15,7 +15,7 @@ class CoreSupervisorTests(unittest.TestCase):
         result = supervisor.start(correlation_id="startup_001")
         self.assertEqual(calls, ["database", "policy"])
         self.assertEqual(result.snapshot.state, CoreState.READY)
-        self.assertEqual(len(result.events), 3)
+        self.assertEqual(len(result.events), 4)
         self.assertEqual(result.events[-1]["details"]["outcome"], "ready")
 
     def test_failed_check_degrades_readiness_and_other_checks_still_run(self):
@@ -57,10 +57,19 @@ class CoreSupervisorTests(unittest.TestCase):
     def test_can_restart_after_explicit_stop(self):
         supervisor = CoreSupervisor({"database": lambda: True})
         supervisor.start(correlation_id="startup_007")
-        supervisor._lifecycle.begin_stop()
-        supervisor._lifecycle.mark_stopped()
+        supervisor.stop()
         result = supervisor.start(correlation_id="startup_008")
         self.assertEqual(result.snapshot.state, CoreState.READY)
+
+    def test_invalid_correlation_id_does_not_change_lifecycle(self):
+        supervisor = CoreSupervisor({"database": lambda: True})
+        with self.assertRaises(ValueError):
+            supervisor.start(correlation_id="invalid id")
+        self.assertEqual(supervisor.snapshot.state, CoreState.STOPPED)
+
+    def test_invalid_check_name_is_rejected(self):
+        with self.assertRaises(ValueError):
+            CoreSupervisor({"invalid check": lambda: True})
 
     def test_snapshot_is_read_only_from_callers_perspective(self):
         supervisor = CoreSupervisor({"database": lambda: True})
