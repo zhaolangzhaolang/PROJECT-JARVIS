@@ -5,12 +5,29 @@ Dependency: jsonschema (Draft 2020-12 support).
 """
 import json
 import unittest
+from datetime import datetime
 from pathlib import Path
 
 from jsonschema import Draft202012Validator, FormatChecker, ValidationError
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_PATH = ROOT / "schemas" / "protocol-v0.1.schema.json"
+
+
+def strict_format_checker():
+    checker = FormatChecker()
+
+    @checker.checks("date-time")
+    def is_valid_datetime(value):
+        if not isinstance(value, str):
+            return True
+        try:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            return parsed.tzinfo is not None and parsed.utcoffset() is not None
+        except ValueError:
+            return False
+
+    return checker
 
 
 class ProtocolSchemaTests(unittest.TestCase):
@@ -24,7 +41,7 @@ class ProtocolSchemaTests(unittest.TestCase):
             "$ref": "#/$defs/Request",
         }
         cls.validator = Draft202012Validator(
-            request_schema, format_checker=FormatChecker()
+            request_schema, format_checker=strict_format_checker()
         )
 
     def valid_request(self):
