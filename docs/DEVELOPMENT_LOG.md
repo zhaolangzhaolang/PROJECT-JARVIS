@@ -491,3 +491,11 @@
 ## 2026-12-20 — CI rerun still does not reach job steps
 - Run `50525407239` for commit `657427648acc1e5c7a167752b6f3e1d26052079b` initially reported all five jobs failed with no steps. The failed-job rerun was accepted; the latest poll showed three jobs already failed without steps while two remained queued.
 - No downloadable logs were available. Do not infer a code regression from this result, and do not claim validation. Continue to treat GitHub Actions initialization as an unresolved blocker.
+
+
+## 2026-12-20 — Clarify constructor ownership and context cleanup failures
+- Reordered monitor construction so the Win32 adapter and lock are ready before the handle field is assigned. The HANDLE transfers to the monitor only after successful construction; a platform/adapter initialization exception leaves it with the caller.
+- Updated context-manager exit behavior: when the body raises and cleanup also fails, the body exception remains primary and the sanitized monitor cleanup exception is chained as its cause (with the native close failure beneath it). Retained HANDLE ownership remains retryable.
+- Added tests covering adapter initialization failure, context-body exception plus failed cleanup, and failed-state ownership reporting.
+- Commits: 5aeea4fab7a0fb0169724f3cc13ce92924038760, b4e7c8f7fea73e9c47b5e170e5d55abd7c571860.
+- Run 50525506522 again showed all five jobs failing without steps or logs. The retry was accepted and all five jobs were queued at the latest poll; no test pass is claimed.
