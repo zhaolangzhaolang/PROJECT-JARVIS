@@ -194,3 +194,16 @@ memories、复杂 skill marketplace、模型供应商管理界面和多设备同
 - P1 是否需要独立 sessions 表，或先以轻量会话 ID 实现。
 
 以上均保持提案状态。完成 schema、原型和 Windows 实测后，再更新技术决策记录。
+
+## 9. Skill provenance and trust-root persistence (Migration 006)
+
+Migration `database/006_skill_provenance.sql` adds:
+
+- `skill_trust_roots`: publisher ID, Ed25519 public key, SHA-256 fingerprint, validity interval and trusted/revoked state. Private signing keys are never stored here.
+- `skill_trust_root_events`: append-only add/revoke history.
+- `skill_provenance_records`: immutable release statement, signature envelope, exact Manifest/artifact digests, signer key reference, verifier identity/version, decision, findings and evidence digest.
+- `skill_registry.artifact_digest` and `skill_registry.provenance_id`: optional bindings from a registered skill version to exact package bytes and evidence.
+
+Trust-root identity fields cannot be updated, roots cannot be deleted, event/evidence rows cannot be updated or deleted. Revocation is a controlled status transition with a corresponding event in the same future repository transaction. The migration establishes database constraints, not the authorization boundary: only a future Core-owned trust manager may write these tables.
+
+The V0.1 schema currently supports Ed25519 only. `jarvis_core/provenance.py` validates canonical JSON, Base64 encoding/length, public-key fingerprints and evidence digests. It does not perform signature verification, artifact acquisition, safe archive extraction, or activation. A row in these tables must not be treated as verified merely because its fields validate.
