@@ -186,5 +186,7 @@
 - Added privileged `record_skill_owner_review_as_owner`. It derives reviewer ID from the principal, requires matching user audit identity, checks principal expiry and rechecks current active owner key inside the review transaction.
 - Raw review persistence is now a private repository method. Owner key revocation immediately invalidates a principal for review.
 - Tests cover successful principal issuance, failed signature, expiry, forged actor and revocation.
-- CI Run `50513755078`: Linux 241 passed (15 Windows-only skips); Windows result pending final confirmation.
+- CI Run `50513755078`: Linux 241 passed (15 Windows-only skips); Windows 241 tests passed.
 - Not implemented: first-run bootstrap/enrollment, Windows Credential Manager/DPAPI private-key storage, recovery/key rotation, general request middleware, owner-authenticated UI/API. Principal is an in-process Core trust object only; do not expose to untrusted code.
+
+- Additional hardening: challenge redemption rejects attempts before `issued_at`; regression test added and CI is running.
