@@ -159,3 +159,14 @@
 - Tests cover approval without enable, terminal rejection, duplicate decision rejection, mismatched audit target and audit failure rollback.
 - CI Run `50512357134`: Linux 222 tests passed (15 Windows-only tests skipped); Windows 222 tests passed.
 - **Important remaining boundary:** `reviewer_id` is supplied by the Core caller. There is not yet a user-facing authenticated owner-review UI/API or an identity/role authorization subsystem. This repository method is not by itself proof that the caller is the owner.
+
+## Core Owner Identity Foundation
+
+- Added migration `009_owner_identity.sql`.
+- `core_owner_identities` stores one active Ed25519 owner public key and Core-computed fingerprint. Private keys are never stored in SQLite. Public-key material is immutable; revocation is irreversible; identity rows cannot be deleted.
+- `owner_auth_challenges` stores canonical domain-separated challenge JSON, nonce hash, issue/expiry timestamps and one-time consumption outcome. Challenge content is immutable and can only transition from unused to consumed once.
+- Added `jarvis_core/owner_identity.py`: strict Base64/key length checks, SHA-256 fingerprint, 32-byte random nonce, timezone-aware challenge with TTL capped at 180 seconds, fixed audience/domain, and Ed25519 signature verification.
+- Added tests for valid signatures, cross-challenge replay, wrong fingerprint, malformed keys/signatures, TTL/timezone, one-active-owner constraint, immutable keys, irreversible revocation and one-time challenge consumption.
+- CI Run `50512907437`: Linux 230 tests passed (15 Windows-only skips); Windows 230 tests passed.
+- **Not yet a complete login system:** no owner enrollment/bootstrap service, Windows Credential Manager/DPAPI private-key adapter, repository challenge issue/redeem transaction, authenticated principal/session, or authorization gate for owner review. Do not expose owner actions yet.
+- Full design: `docs/OWNER_IDENTITY_DESIGN.md`.
