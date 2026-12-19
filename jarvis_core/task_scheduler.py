@@ -161,6 +161,16 @@ class TaskScheduler:
                 return claim
             return None
 
+    def owns_active_claim(self, *, task_id: str, claim: ScheduledTaskLease) -> bool:
+        """Check lease object identity against the currently active queue entry."""
+        with self._lock:
+            entry = self._entries.get(task_id)
+            return bool(
+                entry is not None
+                and entry.state is ScheduledTaskState.ACTIVE
+                and entry.claim is claim
+            )
+
     def update_pending_priority(
         self, *, task_id: str, priority: int, task_version: int
     ) -> None:
