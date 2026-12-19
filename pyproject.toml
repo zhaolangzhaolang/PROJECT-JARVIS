@@ -20,4 +20,4 @@ jarvis-core = "jarvis_core.runtime:main"
 packages = ["jarvis_core"]
 
 [tool.setuptools.package-data]
-jarvis_core = ["migrations/*.sql"]
+jarvis_core = ["migrations/*.sql", "schemas/*.json"]
