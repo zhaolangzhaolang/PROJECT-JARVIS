@@ -53,6 +53,8 @@ class CoreRuntimeComposition:
         configuration: CoreConfiguration | None = None,
     ) -> None:
         self._lock = threading.RLock()
+        if configuration is not None and not isinstance(configuration, CoreConfiguration):
+            raise RuntimeCompositionError("RUNTIME_CONFIGURATION_TYPE_INVALID")
         self._readiness = CoreSupervisor(checks)
         self._module_registry = default_core_module_registry()
         self._configuration = configuration
