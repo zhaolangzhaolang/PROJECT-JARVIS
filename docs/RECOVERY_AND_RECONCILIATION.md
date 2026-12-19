@@ -36,3 +36,9 @@
 - Snapshot-bound approval 的消费、Invocation 创建、pending Outbox 入队与两条 Audit 已合并到 `consume_approval_and_prepare_invocation` 的同一事务。
 - 入队成功仅表示 Core 已持久化执行意图；Dispatcher 仍需在事务外领取并执行，ACK 仍不等于完成。
 - 失败回滚审批消费，避免出现审批已 consumed 但无 Invocation/Outbox 的孤儿状态。
+
+## Capability 生命周期补充
+- Migration 005 新增一次性 Capability ledger；token hash 入库，明文只返回一次。
+- Capability 绑定一个 consumed approval 与一个 prepared invocation，且只允许一次兑换。
+- 兑换阶段再次核验 Snapshot 和 Invocation，不信任签发后未验证的数据库字段。
+- 签发与审批消费/入队目前仍为两个事务；若进程在两者之间崩溃，Dispatcher 必须拒绝无 Capability 的 pending 项并进入人工/受控恢复流程。
