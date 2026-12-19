@@ -320,3 +320,8 @@
 - The command is explicit and read-only. It starts no services, creates no database, discovers no default paths, and activates no skills/plugins/models/IPC/desktop/workers.
 - Added tests for policy file size, duplicate keys, symlinks, healthy diagnostics, degraded missing-database behavior, explicit arguments, invalid policy and database byte/mtime preservation.
 - Diagnostic implementation/test CI is pending: latest test commit `accfdde395eae0dfd76d58cb9e0067dbb2f9a58b`, run `50520847810`. Earlier implementation commits have independent runs; only the final code+tests run should be treated as authoritative.
+
+
+- Follow-up CI exposed a Windows-only policy symlink rejection gap: Windows reparse metadata was not detected by the first implementation. The loader now rejects Path.is_symlink(), symbolic-link mode, reparse attributes and nonzero reparse tags, and verifies file identity before/after opening. Corrected code commit: 0a026a87da5e4ff8fdff45f2f13718fed961536d.
+- Authoritative diagnostics validation run 50520961278 (head commit 0a026a87da5e4ff8fdff45f2f13718fed961536d) completed successfully: Linux isolated tests, Windows-native tests and MSIX structural gate all passed.
+- Explicit read-only diagnostics CLI phase is now CI-green. Note: the MSIX job validates the prototype manifest and MakeAppx availability only; it is not a package build or installation test.
