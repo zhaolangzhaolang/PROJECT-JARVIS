@@ -123,3 +123,13 @@ CI Run `50512015659`: Linux 218 tests passed (15 Windows-only tests skipped); Wi
 ## 14. Remaining boundary
 
 This is Core-owned in-memory ingestion and database evidence persistence, not filesystem quarantine. No package bytes are written to disk, no ACL is established, no extraction occurs, and no worker can launch. The next milestone is owner-review state and immutable review decision persistence, still without activation. Production extraction remains blocked until the Windows handle-safe storage backend is production-ready.
+
+## 15. Immutable owner review record
+
+- Migration `008_skill_owner_reviews.sql` stores one review per provenance ID and binds it to skill/version, Manifest digest, artifact digest and provenance evidence digest.
+- The review row is append-only at the database level (UPDATE/DELETE triggers reject mutation).
+- `record_skill_owner_review` re-reads the Registry and provenance rows under `BEGIN IMMEDIATE`, rejects anything other than verified + staged evidence, checks exact audit target and atomically inserts review + audit.
+- Approval and rejection are both terminal for that exact evidence. A new release/evidence is required for another review.
+- Approval deliberately does not transition the Registry to enabled; no skill becomes executable from this API.
+- CI Run `50512357134`: Linux 222 passed (15 Windows-only skips); Windows 222 passed.
+- Security caveat: reviewer identity is currently a Core-supplied string. Authentication and role authorization must be implemented above this repository method before exposing a user-facing review endpoint.
