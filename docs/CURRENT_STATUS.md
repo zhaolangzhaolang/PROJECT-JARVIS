@@ -363,3 +363,5 @@
 - Windows 安装 smoke 在 checkout 外以 isolated target 安装 wheel，并执行 runtime/schema imports、显式 SQLite 初始化与只读 health 验证。
 - 这只证明纯 Python wheel 在 Linux/Windows CI 环境可安装和运行；不代表 MSIX 已构建、签名或安装，也未触碰用户电脑。
 - 新增 sdist 资源完整性校验脚本，并把 sdist 构建与验证加入 Linux package CI；该新 gate 尚待 CI 验证。
+
+- 进一步加入 sdist 重建验证：从已验证的 sdist 解包到临时目录，重新构建 wheel，验证其 9 个 migration + 2 个 schema 资源与 canonical source 一致，再安装到隔离 target 并运行完整 runtime smoke。该新 CI step 尚待验证。
