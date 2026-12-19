@@ -5,7 +5,6 @@ accepts package bytes supplied by a trusted Core-owned quarantine receiver.
 """
 from __future__ import annotations
 
-import hashlib
 import io
 import json
 import stat
@@ -13,11 +12,11 @@ import struct
 import unicodedata
 import zipfile
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Mapping
 
 from jsonschema import Draft202012Validator
 
-from jarvis_core.provenance import ProvenanceValidationError, canonical_json, sha256_digest
+from jarvis_core.provenance import canonical_json, sha256_digest, verify_release_signature
 from pathlib import Path
 
 
@@ -299,3 +298,33 @@ def inspect_skill_archive(
         expanded_bytes=expanded_total,
         file_count=file_count,
     )
+
+
+def verify_and_inspect_skill_archive(
+    package: bytes,
+    *,
+    trust_root: Mapping[str, Any],
+    signed_statement: Mapping[str, Any],
+    signature_b64: str,
+    limits: ArchiveLimits | None = None,
+) -> ArtifactInspection:
+    """Verify publisher signature, inspect exact package bytes, and bind Manifest identity.
+
+    The caller must obtain trust_root from the Core-owned trust store. This
+    function does not persist provenance, review policy, or enable the skill.
+    """
+    verify_release_signature(trust_root, signed_statement, signature_b64)
+    result = inspect_skill_archive(
+        package,
+        expected_artifact_digest=signed_statement["artifact_digest"],
+        expected_manifest_digest=signed_statement["manifest_digest"],
+        limits=limits,
+    )
+    manifest = result.manifest
+    if manifest["skill_id"] != signed_statement["skill_id"]:
+        _fail("PROVENANCE_SKILL_ID_MISMATCH", "Manifest skill_id differs from signed release statement.")
+    if manifest["skill_version"] != signed_statement["skill_version"]:
+        _fail("PROVENANCE_SKILL_VERSION_MISMATCH", "Manifest skill_version differs from signed release statement.")
+    if manifest["publisher"]["identity"] != signed_statement["publisher_id"]:
+        _fail("PROVENANCE_PUBLISHER_MISMATCH", "Manifest publisher identity differs from signed release statement.")
+    return result
