@@ -138,3 +138,12 @@ Trusted SQL migrations are now duplicated into `jarvis_core/migrations/` as pack
 The initial setuptools `pyproject.toml` declares the runtime dependencies, console entry point, and `jarvis_core/migrations/*.sql` package data. CI builds a wheel and runs `scripts/validate_wheel_resources.py` to confirm that all nine packaged migrations are present and byte-identical to the source-tree migrations. This validates wheel contents, not MSIX installation or a production desktop application.
 
 The runtime migration reader uses the Traversable resource API (`iterdir`, `joinpath`, `read_text`) and does not assume that package resources are ordinary filesystem paths. Database health remains read-only; initialization remains explicit and continues to use only the trusted packaged SQL resources by default.
+
+
+## 15. Packaged runtime resources (wheel smoke test validated)
+
+The installed Python distribution must carry every runtime resource that code loads. Runtime SQL migration lookup now uses importlib.resources and the wheel includes all nine migrations under jarvis_core/migrations/. Protocol and provenance JSON schemas are also package resources under jarvis_core/schemas/; the validation, provenance and artifact-inspection modules no longer resolve schemas relative to a source-checkout root.
+
+The canonical source-tree copies remain in database/ and schemas/. CI compares the packaged SQL and JSON resources byte-for-byte with those canonical copies. A separate smoke test installs the wheel into an isolated target directory, runs Python with isolated mode from a temporary working directory outside the checkout, imports the runtime and schema consumers, explicitly initializes a temporary SQLite database, and verifies it with the read-only health check.
+
+CI run 50522019855 passed Linux tests, Windows-native tests, the MSIX structural gate, wheel construction, package-resource parity, isolated wheel installation and the installed-runtime smoke test. This is validation of a pure-Python wheel, not an MSIX installer or production desktop application.
