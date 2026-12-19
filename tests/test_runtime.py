@@ -32,7 +32,9 @@ def create_database(path: Path) -> None:
 class RuntimeTests(unittest.TestCase):
     def test_version_does_not_touch_filesystem_or_database(self):
         with patch("jarvis_core.runtime.check_database", side_effect=AssertionError):
-            self.assertEqual(main(["version"]), 0)
+            with self.assertRaises(SystemExit) as caught:
+                main(["--version"])
+            self.assertEqual(caught.exception.code, 0)
 
     def test_health_requires_explicit_database_path(self):
         with self.assertRaises(SystemExit) as caught:
