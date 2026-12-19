@@ -280,3 +280,11 @@
 - Review read-only SQLite URI behavior on Windows and Linux, especially paths with spaces and Windows drive letters.
 - Only after health-check tests are green, design an explicit database initialization command with no owner enrollment or execution activation.
 - Keep IPC, skills, model calls, desktop launch, startup tasks, and MSIX installation disabled until their separate trust gates are implemented.
+
+ 
+## Current next step: validate explicit database initialization
+
+- The read-only runtime health-check correction passed CI run `50519208876` on Linux, Windows, and the MSIX structural job.
+- The explicit `init --database PATH` implementation and safety tests are now committed; wait for and inspect the CI run for the latest commit before proceeding.
+- If CI passes, inspect initialization behavior on Windows paths (including spaces and drive-letter paths) and consider tightening all-migrations atomicity; the current migration runner commits each version independently, while initializer cleanup removes the newly created DB on failure when its file identity still matches.
+- Next design Core lifecycle/readiness and structured security logging as separate, test-first components. Do not wire owner enrollment, skill execution, IPC, model calls, Desktop launch, startup tasks, or MSIX installation.
