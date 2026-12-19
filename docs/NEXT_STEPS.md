@@ -1,43 +1,55 @@
 # PROJECT JARVIS — 下一步工作
 
-## 当前阶段：P0 Core Policy 与 Capability 安全集成
+## 当前阶段：P0 Core Registry / 权限 / Policy 集成
 
-### 1. 建立可信 Core Registry / Session Context
-1. 将 Skill Manifest 版本、启用状态、来源、签名/哈希和输入 Schema 存入 Core Registry。
-2. 建立 Core-owned 会话权限与 privacy grant；模型和技能不能写入或扩大授权。
-3. 第三方技能默认禁用；如后续启用，先完成来源、依赖、签名、stdio 隔离和审批审查。
+### 已完成的基础层
+- Migration 003：Skill Registry 与 Session Permission Grants。
+- 技能登记只能进入 staged/pending_review；尚无验证/启用接口。
+- 会话授权支持精确 scope 授予、读取、撤销；授权/撤销与 Audit 同事务。
+- 92 项稳定基线之后，Registry 测试新增并正在 CI 验证；以最新 workflow 结果为准。
 
-### 2. 把 Policy 接入持久化执行路径
-1. prepare 阶段由 Core Registry 装配可信 manifest、session grants 和 privacy context。
-2. Policy 计算 canonical action snapshot：target、parameters、data scope、skill/version、operation。
-3. 审批必须绑定同一个 action snapshot；审批票据中的摘要不能由模型或调用方指定。
-4. Policy decision、action snapshot、approval reference、Invocation 与 Outbox 的创建必须在事务中一致提交。
-5. claim 阶段重新检查 task running、cancel_requested=0、manifest 版本、权限、审批有效期和 action digest。
-6. Policy/审批/审计任何一步失败，禁止领取和派发。
+### 1. Scope 类型化与资源规范化（下一项）
+1. 不同资源使用不同 canonicalizer：filesystem path、URL、应用资源 ID。
+2. 文件路径必须处理绝对路径、分隔符、`.`/`..`、大小写规则、符号链接和允许根目录 containment；不能用字符串前缀做权限判断。
+3. URL 必须规范化 scheme/host/port/path/query，并明确禁止或允许重定向；凭据和敏感 query 不进入审计摘要。
+4. 未识别资源类型、无法规范化、符号链接/重定向状态未知时 fail closed。
+5. 加入跨平台与 Windows 路径边界测试。
 
-### 3. Capability Token
-1. 设计短期、单次、最小权限凭据，绑定 invocation/task/step/skill/version/operation/target/digests/deadline。
-2. Token 只由 Core 签发；执行器只能获得短期引用或一次性凭据，不得访问 SQLite。
-3. 重复消费、过期、参数变化、目标变化、权限撤销均拒绝。
-4. 先做内存/数据库单元测试，不实现真实系统控制。
+### 2. Skill Manifest 信任验证
+1. 对内置技能采用固定信任根与构建制品哈希校验。
+2. 第三方技能后续采用签名/来源证明、依赖锁定、漏洞检查和人工审核。
+3. 验证证据、工具版本、签名 key ID、制品 digest 和验证时间必须记录。
+4. Manifest 声明字段不是身份凭据；未经 verifier 验证不得 enabled。
+5. 暂不提供手动把 verification_status 改为 verified 的通用 API。
 
-### 4. Dry-run 端到端闭环
-- 纯模拟技能，无文件、鼠标键盘、网络或外部账户访问。
-- 验证 Request → Plan → Validate → Policy → Approval → Capability → Invocation → Outbox → Dry-run → Verify → Audit。
-- 覆盖参数篡改、审批过期、重复 token、并发 claim、崩溃、取消、恢复和审计失败。
+### 3. Policy 与持久化执行路径集成
+1. Policy 只从 Registry 读取 enabled + verified Manifest。
+2. 授权只从当前 Session 的 active grants 读取，模型不能传 grants。
+3. prepare 阶段生成并保存不可变 action snapshot。
+4. 审批绑定 action snapshot 与风险等级；消费审批与 Invocation/Outbox 创建需同事务。
+5. claim 阶段再次检查 task 状态、取消标志、权限、manifest digest、审批有效期和 snapshot。
+6. 任何策略/审批/审计不可用都禁止派发。
+
+### 4. Capability Token
+1. Core 签发短期、一次性、最小权限 capability。
+2. 绑定 invocation/task/step/skill/version/operation/target/parameters/data-scope/deadline。
+3. 重复消费、过期、撤销、参数或目标变化全部拒绝。
+4. 凭据不进入普通日志或 Git；执行器拿不到 SQLite 连接。
+
+### 5. Dry-run 端到端闭环
+- 只使用模拟技能，不触碰真实文件、鼠标键盘、网络或外部账户。
+- 完成 Request → Plan → Validate → Registry → Session Grants → Policy → Approval → Capability → Outbox → Dry-run → Verify → Audit。
+- 完成并发、崩溃恢复、取消、审批过期、篡改、审计失败测试。
 
 ## 暂不做
 - 真实高影响 Windows 自动化。
-- 自动发送邮件/消息、付款、发布或删除重要数据。
+- 自动发送消息/邮件、付款、发布或删除重要数据。
 - 多 Agent 并行自主执行。
 - 常驻大型本地模型、复杂 HUD、语音唤醒和手机远程控制。
 
-## 本阶段禁止事项
+## 安全禁区
 - 不在用户电脑安装候选软件或运行未经审查脚本。
 - 不修改系统设置、启动项、防火墙或安全策略。
 - 不申请不必要的管理员权限。
-- 不让第三方 Agent 绕过 JARVIS Core 直接控制电脑。
+- 不允许第三方 Agent 绕过 JARVIS Core。
 - 不把 API Key、令牌或私人资料提交到仓库。
-
-## 交接说明
-新会话先读取 README.md、docs/CURRENT_STATUS.md、docs/NEXT_STEPS.md 和当前阶段设计文档。CI 失败必须先修复并重新验证，不得只更新文档宣称成功。
