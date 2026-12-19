@@ -36,4 +36,4 @@
 
 ## 交接说明
 新会话开始时，先读取 README.md、docs/CURRENT_STATUS.md、docs/NEXT_STEPS.md 和当前阶段设计文档。若聊天上下文与仓库记录冲突，先指出冲突并核实；不得默默覆盖已确认决定。
-\n## 新增恢复设计\n- 见 `docs/RECOVERY_AND_RECONCILIATION.md`。\n- 下阶段优先做 Core Policy 强制审计、执行器 invocation/outbox 与恢复核验；不自动重放未知副作用。\n
+\n## 新增恢复设计\n- 见 `docs/RECOVERY_AND_RECONCILIATION.md`。\n- 下阶段优先做 Core Policy 强制审计、执行器 invocation/outbox 与恢复核验；不自动重放未知副作用。\n\n## 下一项安全强化\n- 为技能执行建立持久化 invocation/outbox 记录；写入派发意图后再调用执行器，崩溃后将未确认派发标为 unknown，不自动重放。\n- 在执行器具备幂等确认与只读核验接口前，不接入真实副作用技能。\n
