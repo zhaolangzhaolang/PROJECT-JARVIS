@@ -112,6 +112,13 @@ class OwnerIdentitySchemaTests(unittest.TestCase):
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA foreign_keys=ON")
         apply_migrations(self.conn, migrations)
+        self.private = Ed25519PrivateKey.generate()
+        self.public_b64 = base64.b64encode(
+            self.private.public_key().public_bytes(
+                encoding=serialization.Encoding.Raw,
+                format=serialization.PublicFormat.Raw,
+            )
+        ).decode("ascii")
 
     def tearDown(self):
         self.conn.close()
