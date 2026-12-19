@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 from jarvis_core.windows_native_probe import (
-    REDIRECT_REJECTION_ERRORS,
+    ERROR_REPARSE_POINT_ENCOUNTERED,
     probe_createfile3,
     open_existing_no_redirect,
     WindowsNativeError,
@@ -47,7 +47,7 @@ class WindowsNativeProbeTests(unittest.TestCase):
                 self.skipTest(f"Symlink creation unavailable: {exc}")
             with self.assertRaises(WindowsNativeError) as raised:
                 open_existing_no_redirect(str(link))
-            self.assertIn(raised.exception.winerror, REDIRECT_REJECTION_ERRORS)
+            self.assertEqual(raised.exception.winerror, ERROR_REPARSE_POINT_ENCOUNTERED)
 
     @unittest.skipUnless(os.name == "nt", "Windows-only CreateFile3 integration test")
     def test_intermediate_symlink_is_not_followed_when_supported(self):
