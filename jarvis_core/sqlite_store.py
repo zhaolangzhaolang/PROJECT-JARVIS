@@ -998,7 +998,8 @@ class SQLiteTaskRepository:
         try:
             row = self.conn.execute(
                 """SELECT c.*, i.status AS invocation_status, o.status AS outbox_status,
-                          i.task_id, i.step_id,
+                          i.task_id, i.step_id, i.skill_id AS invocation_skill_id,
+                          i.skill_version AS invocation_skill_version, i.input_digest,
                           json_extract(i.request_json,'$.correlation_id') AS correlation_id
                    FROM execution_capabilities c
                    JOIN skill_invocations i ON i.invocation_id=c.invocation_id
@@ -1014,6 +1015,34 @@ class SQLiteTaskRepository:
             if row["invocation_status"] != "prepared" or row["outbox_status"] != "pending":
                 raise StorageError("CAPABILITY_INVOCATION_NOT_READY",
                                    "Invocation is no longer in its prepared/pending state.")
+            approval = self.conn.execute(
+                "SELECT * FROM approvals WHERE approval_id=?", (row["approval_id"],)
+            ).fetchone()
+            if (approval is None or approval["status"] != "consumed"
+                    or approval["snapshot_digest"] != row["snapshot_digest"]):
+                raise StorageError("CAPABILITY_APPROVAL_MISMATCH",
+                                   "Capability no longer matches its consumed approval.")
+            self._verify_bound_approval_snapshot(approval)
+            snapshot_row = self.conn.execute(
+                "SELECT snapshot_json, snapshot_digest FROM action_snapshots WHERE snapshot_id=?",
+                (approval["snapshot_id"],),
+            ).fetchone()
+            snapshot_payload = json.loads(snapshot_row["snapshot_json"])
+            stored_digest = snapshot_payload.pop("snapshot_digest", None)
+            if (stored_digest != snapshot_row["snapshot_digest"]
+                    or sha256_digest(snapshot_payload) != snapshot_row["snapshot_digest"]
+                    or row["snapshot_digest"] != snapshot_row["snapshot_digest"]
+                    or row["skill_id"] != snapshot_payload["skill_id"]
+                    or row["skill_version"] != snapshot_payload["skill_version"]
+                    or row["operation"] != snapshot_payload["operation"]
+                    or row["target_ref"] != snapshot_payload["target_ref"]
+                    or row["parameters_digest"] != snapshot_payload["parameters_digest"]
+                    or row["data_scope_digest"] != snapshot_payload["data_scope_digest"]
+                    or row["invocation_skill_id"] != snapshot_payload["skill_id"]
+                    or row["invocation_skill_version"] != snapshot_payload["skill_version"]
+                    or row["input_digest"] != snapshot_payload["parameters_digest"]):
+                raise StorageError("CAPABILITY_SNAPSHOT_MISMATCH",
+                                   "Capability, invocation and immutable snapshot bindings differ.")
             if (audit.get("task_id") != row["task_id"]
                     or audit.get("step_id") != row["step_id"]
                     or audit.get("action") != "capability.consume"
