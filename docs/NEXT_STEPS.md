@@ -238,3 +238,11 @@
 - Define a closed versioned IPC envelope and narrow operation allowlist; do not expose generic method dispatch.
 - Only after the desktop shell can render explicit confirmation should IPC be connected to `OwnerEnrollmentCoordinator`.
 - No remote enrollment, browser-origin enrollment, plugin enrollment or model-controlled confirmation.
+
+## Current next step: trusted desktop launcher prerequisites
+
+- Design is recorded in `docs/TRUSTED_DESKTOP_LAUNCHER_DESIGN.md`.
+- Before writing a launcher, establish a signed desktop build and protected installation/update chain. A hash check followed by path-based CreateProcess is vulnerable to replacement between verification and launch.
+- Then implement process creation with exact lpApplicationName, no shell, no caller arguments, bInheritHandles=FALSE, retained process handle and process-exit monitoring.
+- Supply expected pipe PID only from PROCESS_INFORMATION.dwProcessId while retaining that process handle for the entire session. Never reconnect by PID alone.
+- After that, add cancellable overlapped pipe I/O and a closed IPC request schema. No enrollment operation until a trusted UI and confirmation flow exist.
