@@ -424,3 +424,9 @@
 - The monitor contract suite passed in run `50523306227`. The next test-only increment adds an injected Kernel32 function-table seam and fake-kernel tests for ctypes signatures and HANDLE/timeout/output-pointer marshaling.
 - Validate CI run `50523548481` before adding any native child-process integration. The new tests must remain independent of actual process creation.
 - If green, review the adapter's Win32 error paths and ownership transitions. Only then decide whether a bounded test-owned Windows child is justified; production launch remains blocked on signed package trust and protected installation.
+
+
+## Next: validate Win32 adapter error paths
+- CI run `50523548481` is fully green across all five jobs, including the fake-Kernel32 binding test on Linux and Windows.
+- Additional fake-kernel tests now cover `WAIT_FAILED`, `GetExitCodeProcess` failure, `CloseHandle` failure, and last-error propagation. Validate the workflow triggered by commit `e196e04e6232b610b051b905b548fd978d071a8b` before any native child-process integration.
+- If these pass, review concurrency/close semantics and only then decide whether a bounded, test-owned Windows child integration test adds value. Production process creation remains blocked on signed package trust and protected installation.
