@@ -13,7 +13,6 @@ import struct
 import unicodedata
 import zipfile
 from dataclasses import dataclass
-from pathlib import PurePosixPath
 from typing import Any
 
 from jsonschema import Draft202012Validator
@@ -101,12 +100,27 @@ def _validate_entry_name(name: str, *, is_directory: bool, limits: ArchiveLimits
             len(stem) == 4 and stem[:3] in {"COM", "LPT"} and stem[3] in "123456789"
         ):
             _fail("ARCHIVE_WINDOWS_RESERVED_NAME", "Windows reserved device name.")
-    if candidate != "manifest.json" and not candidate.startswith("payload/"):
+    if candidate not in ("manifest.json", "payload") and not candidate.startswith("payload/"):
         _fail("ARCHIVE_LAYOUT_INVALID", "Only root manifest.json and payload/** are allowed.")
     normalized = unicodedata.normalize("NFC", candidate)
     collision_key = normalized.casefold()
     return candidate, collision_key
 
+
+
+def _has_zip64_extra(extra: bytes) -> bool:
+    offset = 0
+    while offset < len(extra):
+        if offset + 4 > len(extra):
+            _fail("ARCHIVE_EXTRA_FIELD_INVALID", "Truncated ZIP extra-field header.")
+        field_id, field_size = struct.unpack_from("<HH", extra, offset)
+        offset += 4
+        if offset + field_size > len(extra):
+            _fail("ARCHIVE_EXTRA_FIELD_INVALID", "Truncated ZIP extra-field payload.")
+        if field_id == 0x0001:
+            return True
+        offset += field_size
+    return False
 
 def _check_local_header(archive: zipfile.ZipFile, info: zipfile.ZipInfo) -> None:
     fp = archive.fp
@@ -168,6 +182,12 @@ def inspect_skill_archive(
         infos = archive.infolist()
         if not infos or len(infos) > limits.max_entries:
             _fail("ARCHIVE_ENTRY_COUNT", "Archive is empty or entry count exceeds limit.")
+        compressed_total = sum(info.compress_size for info in infos if not info.is_dir())
+        declared_expanded_total = sum(info.file_size for info in infos if not info.is_dir())
+        if declared_expanded_total > limits.max_total_bytes:
+            _fail("ARCHIVE_TOTAL_TOO_LARGE", "Declared expanded archive exceeds limit.")
+        if declared_expanded_total and (compressed_total == 0 or declared_expanded_total > compressed_total * limits.max_compression_ratio):
+            _fail("ARCHIVE_COMPRESSION_RATIO", "Aggregate compression ratio exceeds limit.")
         for info in infos:
             raw_name = info.orig_filename
             is_directory = info.is_dir()
