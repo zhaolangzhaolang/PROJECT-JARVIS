@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "jarvis-core-prototype"
+version = "0.1.0"
+description = "JARVIS Core runtime and security foundations prototype"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+  "cryptography>=42,<50",
+  "jsonschema>=4.20,<5",
+]
+
+[project.scripts]
+jarvis-core = "jarvis_core.runtime:main"
+
+[tool.setuptools]
+packages = ["jarvis_core"]
+
+[tool.setuptools.package-data]
+jarvis_core = ["migrations/*.sql"]
