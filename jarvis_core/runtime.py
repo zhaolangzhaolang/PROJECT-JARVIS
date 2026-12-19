@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+from importlib.resources import files as package_files
 import json
 import os
 import sqlite3
@@ -10,24 +11,24 @@ import sys
 import uuid
 from pathlib import Path
 from typing import Sequence
-
-
 from jarvis_core.sqlite_store import Migration, apply_migrations, connect_database
 
 VERSION = "0.1.0-dev"
-REPOSITORY_ROOT = Path(__file__).resolve().parent.parent
-MIGRATIONS_DIR = REPOSITORY_ROOT / "database"
+MIGRATIONS_DIR = package_files("jarvis_core").joinpath("migrations")
 
 
 class HealthError(RuntimeError):
     """A safe, user-displayable health-check failure."""
 
 
-def expected_migrations(directory: Path = MIGRATIONS_DIR) -> list[tuple[int, str, str]]:
+def expected_migrations(directory=MIGRATIONS_DIR) -> list[tuple[int, str, str]]:
     """Return ordered (version, filename, sha256) metadata from trusted SQL files."""
     if not directory.is_dir():
         raise HealthError("trusted migration directory is unavailable")
-    files = sorted(directory.glob("[0-9][0-9][0-9]_*.sql"))
+    files = sorted((item for item in directory.iterdir()
+                    if item.is_file() and len(item.name) >= 8
+                    and item.name[:3].isdigit() and item.name[3] == "_"
+                    and item.name.endswith(".sql")), key=lambda item: item.name)
     if not files:
         raise HealthError("no trusted migration files were found")
     result: list[tuple[int, str, str]] = []
@@ -43,7 +44,7 @@ def expected_migrations(directory: Path = MIGRATIONS_DIR) -> list[tuple[int, str
     return result
 
 
-def check_database(path: str | Path, *, migrations_dir: Path = MIGRATIONS_DIR) -> dict[str, object]:
+def check_database(path: str | Path, *, migrations_dir=MIGRATIONS_DIR) -> dict[str, object]:
     """Check an existing SQLite database without creating or modifying it."""
     db_path = Path(path).expanduser()
     try:
@@ -90,7 +91,7 @@ def check_database(path: str | Path, *, migrations_dir: Path = MIGRATIONS_DIR) -
 
 
 
-def initialize_database(path: str | Path, *, migrations_dir: Path = MIGRATIONS_DIR) -> dict[str, object]:
+def initialize_database(path: str | Path, *, migrations_dir=MIGRATIONS_DIR) -> dict[str, object]:
     """Explicitly create a new database and apply trusted migrations."""
     db_path = Path(path).expanduser()
     try:
