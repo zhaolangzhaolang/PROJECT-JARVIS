@@ -1,5 +1,12 @@
 # 开发日志
 
+## 2026-12-19 — NTFS Junction 与并发目录项替换验证
+- 新增 `mklink /J` 原生 NTFS Junction 测试；NtCreateFile + OBJ_DONT_REPARSE 返回 STATUS_REPARSE_POINT_ENCOUNTERED，未跟随 Junction。
+- 并发压力测试显示：持有根目录句柄并不能冻结根目录中的子目录项；攻击线程仍可尝试 rename/symlink swap。成功打开的子目录句柄不共享 DELETE，可阻止打开后的重命名；打开竞争期间的 STATUS_SHARING_VIOLATION、STATUS_OBJECT_NAME_NOT_FOUND、STATUS_REPARSE_POINT_ENCOUNTERED 均按 fail-closed 处理。
+- 测试改为在竞争期间验证每次成功读取都只返回授权目录标记内容；未把攻击者一定成功替换作为前提，避免把不确定调度误判为安全属性。
+- Windows CI run 50504408170：Linux 与 Windows job 均成功；Windows 149 项测试全部通过。
+- 仍需验证 Volume Mount Point、未知 Reparse Tag、文件系统类型与预先持有 DELETE 句柄等边界。
+
 ## 2026-12-19 — 并发目录替换压力测试
 - 新增 Windows 并发测试：攻击线程循环 100 次尝试将授权根下的 child 目录重命名并替换为指向根外目录的 symlink；执行线程同时进行 25 次父句柄相对目录打开、文件打开与只读读取。
 - 测试断言攻击线程没有一次成功替换，所有读取均严格返回授权目录中的标记内容，而不是根外文件内容。
