@@ -129,3 +129,5 @@
 ## Registry provenance trust model
 - 新增 `docs/REGISTRY_PROVENANCE_DESIGN.md`：明确 Manifest publisher 字段不能作为身份凭证；签名、artifact digest、source/provenance、信任根、密钥轮换/撤销、隔离区解析、验证与 enable 分离、owner review 和运行时撤销门禁。
 - 当前选择先形成安全契约，不仓促实现 `verified/enabled` 写入 API。签名格式、可信根配置、制品格式、安全解包、验证证明 schema 与用户审核 UI 仍需评审。未完成前 staged skill 继续不可执行。
+
+- 新增审批后 Manifest digest 漂移拒绝测试：即使 Registry 状态仍显示 verified/enabled，只要当前 Manifest 内容与登记 digest 不符，claim 就 fail-closed；Capability 保持 issued、Outbox 保持 pending。CI Run `50508150442` 双平台成功：Linux 181 项通过（15 项 Windows 专项跳过），Windows 181 项通过。
