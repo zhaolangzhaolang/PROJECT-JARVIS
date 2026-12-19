@@ -2,7 +2,7 @@
 
 最后更新：2026-12-20
 阶段：P0 — Core 安全执行边界
-最新完整 CI：run 50518777051 的 Linux test、Windows native、MSIX manifest 三个 job 全部成功；Windows 测试套件成功，MSIX 结构验证与 MakeAppx 可用性检查成功。
+最新完整 CI：run 50524152038 的五个 jobs 全部成功（Linux tests、Windows native、MSIX manifest、Linux wheel/sdist smoke、Windows wheel/sdist smoke）。
 
 ## 产品方向
 - 自研 JARVIS Core 管理任务、记忆、权限、审批、审计和模型路由；外部模型与工具是可替换能力。
@@ -403,3 +403,10 @@
 - CI run `50523548481` completed with all five jobs successful: Linux tests, Linux sdist/wheel rebuild and installed runtime smoke, Windows-native full suite, Windows sdist/wheel rebuild and installed runtime smoke, and MSIX manifest structural gate.
 - The fake-Kernel32 binding test passed on Linux and Windows, validating ctypes signatures and wait/exit-code/close marshaling without launching a process.
 - Added follow-up tests for `WAIT_FAILED`, `GetExitCodeProcess` failure, and `CloseHandle` failure, including last-error propagation. These are in commits `9c303f9` and `e196e04`; their CI validation is pending.
+
+
+## Process-handle ownership boundary — concurrency CI passed; cleanup retry test queued
+- CI run `50524152038` completed successfully across all five jobs. The added concurrent wait/close test passed: close cannot release a HANDLE while a blocking wait owns the monitor lock.
+- Added a further test in commit `419483c06d6e9d967c0b57b71c176c07c46b24e4`: when wait fails and best-effort CloseHandle also fails, the monitor retains HANDLE ownership; a later explicit close retry releases it exactly once.
+- CI run `50524275293` (run 663) is queued for this latest cleanup-retry test; do not treat it as validated until all jobs complete.
+- No process creation, PID reopening, arbitrary executable launch, IPC activation, or user-device changes are introduced.
