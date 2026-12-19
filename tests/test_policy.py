@@ -52,6 +52,23 @@ class PolicyTests(unittest.TestCase):
         self.assertEqual(decision.decision,"allowed")
         self.assertEqual(decision.risk_level,"L1")
 
+    def test_data_scope_must_match_registered_manifest_permissions(self):
+        with self.assertRaisesRegex(CoreValidationError,"POLICY_DATA_SCOPE_MISMATCH"):
+            evaluate_action(**self.context(data_scope=[]))
+
+    def test_core_blocked_operation_is_denied(self):
+        decision=evaluate_action(**self.context(
+            operation="delete",policy={"blocked_operations":["delete"]}))
+        self.assertEqual(decision.decision,"denied")
+        self.assertIn("operation_blocked_by_core_policy",decision.reasons)
+
+    def test_third_party_read_only_still_requires_approval(self):
+        args=self.context(
+            manifest=manifest(publisher="third_party"),
+            policy={"allow_third_party":True})
+        decision=evaluate_action(**args)
+        self.assertEqual(decision.decision,"approval_required")
+
     def test_missing_permission_is_denied(self):
         decision=evaluate_action(**self.context(granted_permissions=[]))
         self.assertEqual(decision.decision,"denied")
