@@ -274,7 +274,7 @@ class SQLiteTaskRepository:
         try:
             row = self.conn.execute(
                 """SELECT o.outbox_id, o.invocation_id, i.task_id, i.step_id,
-                          i.request_json, i.correlation_id
+                          i.request_json, json_extract(i.request_json,'$.correlation_id') AS correlation_id
                    FROM execution_outbox o
                    JOIN skill_invocations i ON i.invocation_id=o.invocation_id
                    WHERE o.status='pending'
@@ -398,18 +398,56 @@ class SQLiteTaskRepository:
                     raise StorageError("TASK_VERSION_CONFLICT",
                                        "Task changed while restart recovery was running.")
 
+                active_invocations = self.conn.execute(
+                    """SELECT invocation_id, step_id FROM skill_invocations
+                       WHERE task_id=? AND status IN ('dispatching','accepted','running')
+                       ORDER BY created_at""",
+                    (task_id,),
+                ).fetchall()
+                active_step_ids = {item["step_id"] for item in active_invocations}
+                unknown_invocation_ids = [item["invocation_id"] for item in active_invocations]
+                if unknown_invocation_ids:
+                    marks = ",".join("?" for _ in unknown_invocation_ids)
+                    self.conn.execute(
+                        f"UPDATE skill_invocations SET status='unknown', updated_at=? "
+                        f"WHERE invocation_id IN ({marks})",
+                        (recovery_time, *unknown_invocation_ids),
+                    )
+                    self.conn.execute(
+                        f"UPDATE execution_outbox SET status='unknown' "
+                        f"WHERE status='claimed' AND invocation_id IN ({marks})",
+                        tuple(unknown_invocation_ids),
+                    )
+
                 step_rows = self.conn.execute(
                     """SELECT step_id FROM task_steps
-                       WHERE task_id=? AND status IN ('running','verifying')
-                       ORDER BY ordinal""",
-                    (task_id,),
+                       WHERE task_id=? AND (
+                           status IN ('running','verifying')
+                           OR step_id IN (
+                               SELECT step_id FROM skill_invocations
+                               WHERE task_id=? AND status='unknown'
+                           )
+                       ) ORDER BY ordinal""",
+                    (task_id, task_id),
                 ).fetchall()
                 step_ids = [item["step_id"] for item in step_rows]
                 if step_ids:
                     self.conn.execute(
                         """UPDATE task_steps SET status='interrupted', updated_at=?
-                           WHERE task_id=? AND status IN ('running','verifying')""",
-                        (recovery_time, task_id),
+                           WHERE task_id=? AND status IN ('running','verifying')
+                             AND step_id NOT IN (
+                               SELECT step_id FROM skill_invocations
+                               WHERE task_id=? AND status='unknown'
+                             )""",
+                        (recovery_time, task_id, task_id),
+                    )
+                    self.conn.execute(
+                        """UPDATE task_steps SET status='unknown', updated_at=?
+                           WHERE task_id=? AND step_id IN (
+                               SELECT step_id FROM skill_invocations
+                               WHERE task_id=? AND status='unknown'
+                           )""",
+                        (recovery_time, task_id, task_id),
                     )
 
                 correlation_id = str(uuid.uuid4())
@@ -430,7 +468,9 @@ class SQLiteTaskRepository:
                         "to_state": "paused",
                         "recovery_required": True,
                         "reason": decision.reason,
-                        "interrupted_step_ids": step_ids,
+                        "interrupted_step_ids": [sid for sid in step_ids if sid not in active_step_ids],
+                        "unknown_step_ids": sorted(active_step_ids),
+                        "unknown_invocation_ids": unknown_invocation_ids,
                         "side_effects_reconciled": False,
                     },
                     "correlation_id": correlation_id,
@@ -457,7 +497,9 @@ class SQLiteTaskRepository:
                     "from_state": row["status"],
                     "state": "paused",
                     "version": decision.version,
-                    "interrupted_step_ids": step_ids,
+                    "interrupted_step_ids": [sid for sid in step_ids if sid not in active_step_ids],
+                    "unknown_step_ids": sorted(active_step_ids),
+                    "unknown_invocation_ids": unknown_invocation_ids,
                     "recovery_required": True,
                 })
             self.conn.commit()
