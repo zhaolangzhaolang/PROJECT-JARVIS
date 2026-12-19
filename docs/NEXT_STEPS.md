@@ -358,3 +358,6 @@
 - There is no dedicated config subsystem in the repository yet. Do not invent config persistence/defaults. Next inspect packaging/runtime resource boundaries, especially migration discovery currently tied to the source checkout's repository-root database directory.
 - Design a package-resource contract for trusted SQL migrations before adding packaging integration. Keep current source-checkout behavior explicit and tests cross-platform.
 - No service activation, model/plugin/skill execution, IPC, desktop, workers, startup tasks or installation.
+
+
+- Diagnostic report schema v1 and CLI integration passed all three CI jobs in run 50521155991. Next proceed to review and design the migration-resource lookup contract for source checkout versus packaged runtime.
