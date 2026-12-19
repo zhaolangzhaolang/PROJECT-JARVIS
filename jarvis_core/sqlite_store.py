@@ -726,8 +726,10 @@ class SQLiteTaskRepository:
         Receipt persistence is not task completion. A result must still pass the
         Core ResultVerifier; this method never advances task or step state.
         """
-        if (receipt_kind not in {"ack", "result"} or not invocation_id
-                or not claim_token or not isinstance(payload, Mapping)):
+        if (not isinstance(receipt_kind, str) or receipt_kind not in {"ack", "result"}
+                or not isinstance(invocation_id, str) or not invocation_id
+                or not isinstance(claim_token, str) or not claim_token
+                or not isinstance(payload, Mapping)):
             raise StorageError("WORKER_RECEIPT_INVALID", "Receipt identity, kind and payload are required.")
         try:
             payload_json = json.dumps(
@@ -762,6 +764,25 @@ class SQLiteTaskRepository:
             if payload.get("invocation_id") != invocation_id:
                 raise StorageError("WORKER_RECEIPT_INVOCATION_MISMATCH",
                                    "Receipt payload must bind to the claimed invocation.")
+            if receipt_kind == "result":
+                ack_row = self.conn.execute(
+                    """SELECT request_digest, payload_json FROM execution_receipts
+                       WHERE invocation_id=? AND receipt_kind='ack'""",
+                    (invocation_id,),
+                ).fetchone()
+                if ack_row is None:
+                    raise StorageError("WORKER_RECEIPT_ACK_REQUIRED",
+                                       "A matching durable ACK must be recorded before a result.")
+                try:
+                    ack_payload = json.loads(ack_row["payload_json"])
+                except (TypeError, ValueError) as exc:
+                    raise StorageError("WORKER_RECEIPT_ACK_CORRUPT",
+                                       "Stored ACK payload is not valid JSON.") from exc
+                if (ack_row["request_digest"] != request_digest
+                        or ack_payload.get("invocation_id") != invocation_id
+                        or ack_payload.get("accepted") is not True):
+                    raise StorageError("WORKER_RECEIPT_ACK_MISMATCH",
+                                       "Result requires an accepted ACK for the same request.")
             self.conn.execute(
                 """INSERT INTO execution_receipts
                    (receipt_id, invocation_id, receipt_kind, request_digest,
@@ -827,6 +848,7 @@ class SQLiteTaskRepository:
         step, invocation, outbox or resource state.
         """
         if (not isinstance(receipt_id, str) or not receipt_id
+                or not isinstance(verification_status, str)
                 or verification_status not in {"verified", "rejected", "unknown"}
                 or not isinstance(verifier_ref, str) or not verifier_ref):
             raise StorageError("WORKER_RECEIPT_VERIFICATION_INVALID",
