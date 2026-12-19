@@ -13,6 +13,7 @@ from pathlib import Path
 import threading
 from typing import Mapping
 
+from jarvis_core.configuration import CoreConfiguration
 from jarvis_core.lifecycle import CoreState, LifecycleSnapshot
 from jarvis_core.module_registry import ModuleStartupPlan, default_core_module_registry
 from jarvis_core.readiness import (
@@ -49,12 +50,36 @@ class CoreRuntimeComposition:
         checks: Mapping[str, ReadinessCheck],
         *,
         launch_coordinator: TrustedLaunchCoordinator | None = None,
+        configuration: CoreConfiguration | None = None,
     ) -> None:
         self._lock = threading.RLock()
         self._readiness = CoreSupervisor(checks)
         self._module_registry = default_core_module_registry()
+        self._configuration = configuration
         self._launch = launch_coordinator or TrustedLaunchCoordinator()
         self._session_supervisor: CoreSessionSupervisor | None = None
+
+    @classmethod
+    def from_configuration(cls, configuration: CoreConfiguration) -> "CoreRuntimeComposition":
+        """Compose readiness from a validated immutable Core configuration."""
+        if not isinstance(configuration, CoreConfiguration):
+            raise RuntimeCompositionError("RUNTIME_CONFIGURATION_TYPE_INVALID")
+        try:
+            policy = load_policy_configuration(configuration.policy_path)
+            checks = {
+                "database": database_readiness_check(configuration.database_path),
+                "policy": policy_readiness_check(policy),
+            }
+            runtime = cls(checks, configuration=configuration)
+            runtime.module_startup_plan()
+            return runtime
+        except Exception as exc:
+            raise RuntimeCompositionError("RUNTIME_CONFIGURATION_INVALID") from exc
+
+    @property
+    def configuration(self) -> CoreConfiguration | None:
+        """Return the immutable configuration snapshot, if explicitly supplied."""
+        return self._configuration
 
     @classmethod
     def from_explicit_paths(
@@ -88,7 +113,10 @@ class CoreRuntimeComposition:
         """Return a validated built-in plan; never imports or activates modules."""
         with self._lock:
             try:
-                return self._module_registry.plan(requested_modules)
+                selected = requested_modules
+                if selected is None and self._configuration is not None:
+                    selected = self._configuration.optional_modules
+                return self._module_registry.plan(selected)
             except ValueError as exc:
                 raise RuntimeCompositionError("RUNTIME_MODULE_PLAN_INVALID") from exc
 
