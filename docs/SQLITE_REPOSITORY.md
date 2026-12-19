@@ -56,3 +56,10 @@
 - 决策 Audit 绑定 actor、approval、task、step、snapshot 和 decision。
 - 决策及消费阶段都会重算 snapshot JSON digest，并对比审批字段，防止快照内容或审批行字段漂移。
 - 审批决策不等于执行授权；Invocation/Outbox 仍未与审批消费形成单事务。
+
+## 8. 原子审批消费与执行入队
+- `consume_approval_and_prepare_invocation` 是带审批动作进入执行队列的唯一新入口；只接受绑定 Snapshot 的 approved 且未过期票据。
+- 校验快照内容摘要、approval 行字段、task/step/skill/version、规范化 input digest、deadline、task running 且未取消、step ready 与幂等键一致。
+- 单个 SQLite 写事务依次消费审批、插入 Invocation、插入 pending Outbox、写入消费审计与 Invocation 准备审计。
+- 失败整体回滚；成功只表示已可靠入队，不表示已派发或执行完成。
+- 旧 `consume_approval` 与 `prepare_invocation` 为历史/低层接口，不能被新的审批型执行路径分别调用来替代此原子方法。
