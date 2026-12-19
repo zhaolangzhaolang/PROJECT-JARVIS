@@ -411,3 +411,10 @@
 - The first non-launching monitor implementation and fake-adapter contract tests are committed (`3ef0d120177d726d7682981c20583a965ef3baec`, `ccf660216d1b4918719b09d12f2aeb13e7867733`). Inspect the resulting Linux and Windows CI before treating the primitive as validated.
 - If green, add a Windows-native integration test only for a process handle acquired from a test-owned, bounded, non-shell child with inheritance disabled; otherwise keep the current no-launch boundary and add deeper adapter-level tests.
 - Before production process creation, complete signed package trust, protected install validation, exact-path CreateProcessW, retained process/thread handle cleanup, and a full IPC session teardown design. No arbitrary executable launch.
+
+
+## Process-handle monitor CI passed — next validation boundary
+- CI run `50523306227` is fully green across all five jobs, including Linux and Windows full test suites and both sdist-rebuilt isolated package smoke paths.
+- The monitor's fake-adapter contract is validated. Before any production launcher, the next narrow task is to strengthen the native adapter contract tests and review Win32 handle/error semantics; only then consider a Windows-CI-only integration test using a test-owned bounded child with no shell and no inherited handles.
+- Any native integration test must use a fixed test-owned executable, a bounded wait, deterministic cleanup, and must never accept a user-supplied path. If those guarantees cannot be demonstrated, retain the no-launch boundary.
+- Production CreateProcessW remains blocked on signed package trust, protected installation/update chain, exact-path launch policy, and full IPC session teardown. Do not activate IPC, enrollment, startup tasks, desktop UI, or skill/model execution.
