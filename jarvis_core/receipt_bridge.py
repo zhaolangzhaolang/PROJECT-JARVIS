@@ -1,0 +1,139 @@
+"""Core bridge for durable Fake Worker receipts and semantic verification.
+
+This module is test-only protocol plumbing. A verified dry-run is never task success.
+"""
+from __future__ import annotations
+
+from dataclasses import asdict
+from typing import Any, Callable, Mapping
+
+from jarvis_core.dispatcher import DispatchEnvelope
+from jarvis_core.fake_worker import DryRunResult, WorkerAck
+from jarvis_core.result_verifier import (
+    FakeWorkerResultVerifier,
+    ResultVerificationError,
+    VerifiedDryRunReceipt,
+)
+from jarvis_core.sqlite_store import SQLiteTaskRepository, StorageError, utc_now
+
+
+class ReceiptBridgeError(RuntimeError):
+    """Stable fail-closed durable receipt bridge error."""
+
+
+class CoreReceiptVerificationBridge:
+    """Persist, reload, type-check and verify one Fake Worker exchange.
+
+    Only trusted Core code should construct this bridge. It accepts a dispatch
+    envelope already issued by CoreDispatcher and never grants execution rights.
+    """
+
+    _ACK_FIELDS = frozenset({
+        "invocation_id", "request_digest", "accepted", "acknowledged_at",
+    })
+    _RESULT_FIELDS = frozenset({
+        "invocation_id", "skill_id", "skill_version", "request_digest",
+        "input_digest", "status", "output", "completed_at",
+    })
+
+    def __init__(
+        self,
+        repository: SQLiteTaskRepository,
+        verifier: FakeWorkerResultVerifier,
+        *,
+        clock: Callable[[], str] = utc_now,
+    ) -> None:
+        if not isinstance(repository, SQLiteTaskRepository):
+            raise ReceiptBridgeError("RECEIPT_BRIDGE_REPOSITORY_INVALID")
+        if not isinstance(verifier, FakeWorkerResultVerifier):
+            raise ReceiptBridgeError("RECEIPT_BRIDGE_VERIFIER_INVALID")
+        if not callable(clock):
+            raise ReceiptBridgeError("RECEIPT_BRIDGE_CLOCK_INVALID")
+        self._repository = repository
+        self._verifier = verifier
+        self._clock = clock
+
+    def persist_and_verify(
+        self, *, envelope: DispatchEnvelope, ack: WorkerAck,
+        result: DryRunResult,
+    ) -> VerifiedDryRunReceipt:
+        if not isinstance(envelope, DispatchEnvelope):
+            raise ReceiptBridgeError("RECEIPT_BRIDGE_ENVELOPE_INVALID")
+        if not isinstance(ack, WorkerAck) or not isinstance(result, DryRunResult):
+            raise ReceiptBridgeError("RECEIPT_BRIDGE_RECORD_TYPE_INVALID")
+        if envelope.invocation_id != ack.invocation_id or envelope.invocation_id != result.invocation_id:
+            raise ReceiptBridgeError("RECEIPT_BRIDGE_INVOCATION_MISMATCH")
+
+        try:
+            ack_id = self._repository.persist_worker_receipt(
+                invocation_id=envelope.invocation_id,
+                claim_token=envelope.claim_token,
+                receipt_kind="ack", payload=asdict(ack),
+                request_digest=ack.request_digest, now=self._clock(),
+            )
+            result_id = self._repository.persist_worker_receipt(
+                invocation_id=envelope.invocation_id,
+                claim_token=envelope.claim_token,
+                receipt_kind="result", payload=asdict(result),
+                request_digest=result.request_digest, now=self._clock(),
+            )
+            ack_row = self._repository.get_execution_receipt(receipt_id=ack_id)
+            result_row = self._repository.get_execution_receipt(receipt_id=result_id)
+            durable_ack = self._restore_ack(ack_row)
+            durable_result = self._restore_result(result_row)
+            verified = self._verifier.verify(
+                envelope=envelope, ack=durable_ack, result=durable_result,
+            )
+            self._repository.set_execution_receipt_verification(
+                receipt_id=ack_id, verification_status="verified",
+                verifier_ref="fake-worker-result-verifier-v0.1", now=self._clock(),
+            )
+            self._repository.set_execution_receipt_verification(
+                receipt_id=result_id, verification_status="verified",
+                verifier_ref="fake-worker-result-verifier-v0.1", now=self._clock(),
+            )
+            return verified
+        except ResultVerificationError as exc:
+            self._reject_if_pending(locals().get("ack_id"), locals().get("result_id"))
+            raise ReceiptBridgeError("RECEIPT_BRIDGE_SEMANTIC_REJECTED") from exc
+        except StorageError as exc:
+            raise ReceiptBridgeError("RECEIPT_BRIDGE_DURABLE_OPERATION_FAILED") from exc
+
+    def _reject_if_pending(self, ack_id: str | None, result_id: str | None) -> None:
+        for receipt_id in (ack_id, result_id):
+            if not receipt_id:
+                continue
+            try:
+                row = self._repository.get_execution_receipt(receipt_id=receipt_id)
+                if row["verification_status"] == "received":
+                    self._repository.set_execution_receipt_verification(
+                        receipt_id=receipt_id, verification_status="rejected",
+                        verifier_ref="fake-worker-result-verifier-v0.1",
+                        now=self._clock(),
+                    )
+            except StorageError:
+                # Preserve the original semantic rejection; durable audit failure
+                # leaves the receipt received and therefore visibly unresolved.
+                continue
+
+    @classmethod
+    def _restore_ack(cls, row: Mapping[str, Any]) -> WorkerAck:
+        if (row.get("receipt_kind") != "ack"
+                or row.get("verification_status") != "received"
+                or not isinstance(row.get("payload"), Mapping)
+                or set(row["payload"]) != cls._ACK_FIELDS):
+            raise ReceiptBridgeError("RECEIPT_BRIDGE_ACK_SCHEMA_INVALID")
+        payload = row["payload"]
+        if not isinstance(payload["accepted"], bool):
+            raise ReceiptBridgeError("RECEIPT_BRIDGE_ACK_SCHEMA_INVALID")
+        return WorkerAck(**dict(payload))
+
+    @classmethod
+    def _restore_result(cls, row: Mapping[str, Any]) -> DryRunResult:
+        if (row.get("receipt_kind") != "result"
+                or row.get("verification_status") != "received"
+                or not isinstance(row.get("payload"), Mapping)
+                or set(row["payload"]) != cls._RESULT_FIELDS
+                or not isinstance(row["payload"].get("output"), Mapping)):
+            raise ReceiptBridgeError("RECEIPT_BRIDGE_RESULT_SCHEMA_INVALID")
+        return DryRunResult(**dict(row["payload"]))
