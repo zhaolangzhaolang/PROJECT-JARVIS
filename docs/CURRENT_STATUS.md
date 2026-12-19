@@ -2,7 +2,7 @@
 
 最后更新：2026-12-19
 阶段：P0 — Core 安全执行边界
-最新代码 CI：run 50501273256 成功，92/92 项测试通过。
+最新代码 CI：run 50501679602 成功，92/92 项测试通过。
 
 ## 产品方向
 - 自研 JARVIS Core 管理任务、记忆、权限、审批、审计和模型路由；外部模型与工具是可替换能力。
@@ -24,6 +24,10 @@
   - 重启恢复：活动 invocation 转 unknown，不自动重放。
   - Invocation/Outbox 持久化、claim/ACK。
   - Outbox 领取仅允许 task 仍 running 且未请求取消；暂停/取消任务不能领取新动作。
+- Migration 003：`database/003_core_registry.sql`，新增 Skill Registry 与 Session Permission Grants。
+- `jarvis_core/sqlite_store.py`：新增 Core-owned skill manifest staging、会话权限授予/撤销/读取 API；登记与授权变更必须和审计同事务提交。
+- 技能注册 API 只能写入 staged/pending_review，尚无验证/启用接口；会话权限只读取未撤销 grant。
+- `docs/CORE_REGISTRY_AND_SESSION_PERMISSIONS.md`：记录注册中心、权限账本和信任验证边界。
 - `jarvis_core/policy.py`：纯函数 Core Policy 评估器。
   - Canonical JSON + SHA-256 参数/数据范围摘要。
   - 精确权限 type/scope 检查，通配符默认拒绝。
@@ -39,12 +43,12 @@
 - Policy 首版基础测试通过（run 50501056910）。
 - 修复 Outbox 查询：只有 task.status=running 且 cancel_requested=0 才能领取；暂停/取消任务不能派发新动作（run 50501156315 成功）。
 - 增加审批风险等级防降级校验；审批票据的 risk_level/reversibility 必须与 Core 重新计算结果一致。
-- 最新 CI run 50501273256：92/92 项测试通过。
+- 最新 CI run 50501679602：92/92 项测试通过，包含 Migration 003、技能 staged 登记、授权/撤销审计和审计失败回滚测试。
 - 不会把失败的 CI 隐去；以最新完整测试结果为准。
 
 ## 尚未实现 / 不可误认为已完成
 - Policy 目前是纯函数模块，尚未接入 prepare/claim 的权威执行路径。
-- 尚无权威 Skill Registry、会话权限持久化、签名 manifest 校验。
+- Registry/Session Store 基础持久化已完成；尚无签名 manifest 校验、制品哈希信任链和启用工作流。
 - 尚未把审批 action snapshot 与 invocation 在数据库事务中绑定。
 - 尚无 Capability token 的签发、撤销、单次消费。
 - 尚无真实 Dispatcher、技能执行器、沙箱、结果回传、取消/心跳协议或外部核验。
