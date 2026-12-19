@@ -91,3 +91,6 @@
 
 - `SQLiteTaskRepository.decide_approval`：新增明确批准/拒绝/过期处理；决策人、决策结果、精确审批和快照均写入 Audit，同一事务更新审批状态；拒绝/过期审批不可再次决策。
 - 消费审批时重新计算快照 JSON 的 SHA-256，并核对审批行的 task/step/skill/operation/target/参数/数据范围字段，阻止数据库记录与快照脱节。
+
+- `consume_approval_and_prepare_invocation`：新增单事务闭环；校验已批准且未过期的 Snapshot 审批、快照完整性、任务/步骤状态、技能身份、输入参数摘要和 deadline；同一事务消费审批、创建 Invocation、写入 pending Outbox，并写入两条 Audit。任何校验/插入/审计失败全部回滚。
+- 新增测试覆盖成功原子闭环，以及输入参数与审批快照不一致时审批保持 approved、Invocation/Outbox 均不落库。
