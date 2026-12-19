@@ -199,3 +199,11 @@
 - Skill activation remains a separate future action; owner review approval does not enable skills or allow dispatch.
 
 - Additional hardening: challenges are not valid before their recorded issue time; regression test passed on both platforms in CI Run `50513875349`.
+
+## Owner enrollment design completed; implementation next
+
+- Designed local-only first-run enrollment and Windows Credential Manager key storage in `docs/OWNER_ENROLLMENT_AND_KEY_STORAGE_DESIGN.md`.
+- No public/remote bootstrap endpoint. Preferred IPC is a current-user ACL-protected Windows named pipe. No plaintext private-key fallback.
+- Next implementation sequence: (1) narrow OS key-vault protocol + fake test vault, (2) Windows Credential Manager adapter and Windows-only integration tests, (3) Core-only enrollment coordinator with explicit local desktop authorization and compensating cleanup across vault/SQLite, (4) first-run desktop confirmation UI, (5) separately reviewed recovery/rotation.
+- Existing owner authentication only works for an already-enrolled public key. Do not claim first-run enrollment or a complete login experience.
+- Hardened principal construction with an in-process seal; CI for this latest change is pending.
