@@ -1,8 +1,8 @@
 # PROJECT JARVIS — 当前项目状态
 
-最后更新：2026-12-19
+最后更新：2026-12-20
 阶段：P0 — Core 安全执行边界
-最新完整 CI：run 50510727459 成功；Linux 192 项通过（15 项 Windows 专项跳过），Windows 192 项通过。新增 Ed25519 真签名验证、信任根有效期/撤销门禁与 Migration 007。
+最新完整 CI：run 50515989175 成功；Linux 与 Windows 各 267 项测试通过（Linux 跳过 17 项 Windows 专项测试）。新增 Windows Named Pipe IPC transport foundation。
 
 ## 产品方向
 - 自研 JARVIS Core 管理任务、记忆、权限、审批、审计和模型路由；外部模型与工具是可替换能力。
@@ -218,3 +218,11 @@
 - Vault cleanup is attempted on pre-commit failure; cleanup failure is reported explicitly. Audit failure rolls back the owner row.
 - CI Run `50515382163`: Linux and Windows jobs succeeded; 258 tests on each platform.
 - Still missing: actual trusted desktop confirmation gate, Windows named-pipe IPC, first-run UI, startup integration, credential health/recovery and key rotation. Do not expose the coordinator remotely or to untrusted modules.
+
+## Windows Named Pipe IPC foundation
+
+- Added `jarvis_core/windows_named_pipe.py`: fixed pipe name, explicit current-user + LocalSystem DACL, `PIPE_REJECT_REMOTE_CLIENTS`, `FILE_FLAG_FIRST_PIPE_INSTANCE`, message-mode transport, 64 KiB cap and expected client PID check.
+- Strict JSON parser rejects duplicate keys, non-finite numbers, invalid UTF-8 and non-object payloads. Protocol failures disconnect the client.
+- Windows-native smoke test validates pipe creation and first-instance exclusion. CI Run `50515989175`: Linux and Windows succeeded; 267 tests per platform.
+- Not production-ready: no trusted launcher, process-handle lifetime pinning, logon SID DACL, overlapped I/O/timeouts, request dispatcher, desktop UI or enrollment wiring. No enrollment operation is exposed.
+- Detailed design: `docs/WINDOWS_NAMED_PIPE_IPC_DESIGN.md`.
