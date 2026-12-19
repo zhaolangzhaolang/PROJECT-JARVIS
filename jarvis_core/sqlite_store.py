@@ -1363,6 +1363,14 @@ class SQLiteTaskRepository:
             if manifest_digest != inspection.manifest_digest:
                 raise StorageError("MANIFEST_DIGEST_INTERNAL_MISMATCH", "Inspector and Core canonical digests disagree.")
 
+            duplicate_release = self.conn.execute(
+                """SELECT provenance_id FROM skill_provenance_records
+                   WHERE signer_key_id=? AND release_id=?""",
+                (trust_root["key_id"], statement["release_id"]),
+            ).fetchone()
+            if duplicate_release is not None:
+                raise StorageError("PROVENANCE_RELEASE_REPLAY", "This signed release identity was already ingested.")
+
             registry = self.conn.execute(
                 """SELECT manifest_digest,verification_status,lifecycle_status,provenance_id
                    FROM skill_registry WHERE skill_id=? AND skill_version=?""",
@@ -1391,14 +1399,6 @@ class SQLiteTaskRepository:
                         or registry["provenance_id"] is not None):
                     raise StorageError("SKILL_REGISTRY_STATE_CONFLICT",
                                        "Only an unbound staged skill can receive initial provenance evidence.")
-
-            duplicate_release = self.conn.execute(
-                """SELECT provenance_id FROM skill_provenance_records
-                   WHERE signer_key_id=? AND release_id=?""",
-                (trust_root["key_id"], statement["release_id"]),
-            ).fetchone()
-            if duplicate_release is not None:
-                raise StorageError("PROVENANCE_RELEASE_REPLAY", "This signed release identity was already ingested.")
 
             verification_record = {
                 "schema_version": "0.1",
