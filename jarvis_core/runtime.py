@@ -188,30 +188,29 @@ def main(argv: Sequence[str] | None = None) -> int:
             load_policy_configuration, policy_readiness_check,
         )
         from jarvis_core.supervisor import CoreSupervisor
+        from jarvis_core.diagnostic_report import (
+            DiagnosticReportError, build_diagnostic_report, serialize_diagnostic_report,
+        )
         try:
             policy = load_policy_configuration(args.policy)
             supervisor = CoreSupervisor({
                 "database": database_readiness_check(args.database),
                 "policy": policy_readiness_check(policy),
             })
-            result = supervisor.start(correlation_id="diagnostic_" + uuid.uuid4().hex[:24])
-        except (HealthError, ReadinessConfigurationError, OSError, ValueError) as exc:
+            correlation_id = "diagnostic_" + uuid.uuid4().hex[:24]
+            result = supervisor.start(correlation_id=correlation_id)
+            report = build_diagnostic_report(
+                result.snapshot, result.events, correlation_id=correlation_id,
+            )
+            encoded_report = serialize_diagnostic_report(report)
+        except (HealthError, ReadinessConfigurationError, DiagnosticReportError, OSError, ValueError) as exc:
             print(json.dumps({
                 "status": "diagnostic_error",
                 "error": str(exc) if isinstance(exc, ReadinessConfigurationError) else "diagnostic inputs are invalid or unavailable",
             }, ensure_ascii=False), file=sys.stderr)
             return 3
-        snapshot = result.snapshot
-        output = {
-            "status": snapshot.state.value,
-            "checks": dict(snapshot.checks),
-            "reason": snapshot.reason,
-            "events": list(result.events),
-            "services_started": False,
-            "read_only": True,
-        }
-        print(json.dumps(output, ensure_ascii=False))
-        return 0 if snapshot.state.value == "ready" else 4
+        print(encoded_report)
+        return 0 if report["status"] == "ready" else 4
     if args.command == "health":
         try:
             result = check_database(args.database)
