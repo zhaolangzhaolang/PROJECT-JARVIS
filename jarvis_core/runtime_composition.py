@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+import threading
 from typing import Mapping
 
 from jarvis_core.lifecycle import CoreState, LifecycleSnapshot
@@ -48,6 +49,7 @@ class CoreRuntimeComposition:
         *,
         launch_coordinator: TrustedLaunchCoordinator | None = None,
     ) -> None:
+        self._lock = threading.RLock()
         self._readiness = CoreSupervisor(checks)
         self._launch = launch_coordinator or TrustedLaunchCoordinator()
         self._session_supervisor: CoreSessionSupervisor | None = None
@@ -73,11 +75,12 @@ class CoreRuntimeComposition:
 
     @property
     def snapshot(self) -> RuntimeCompositionSnapshot:
-        return RuntimeCompositionSnapshot(
-            core=self._readiness.snapshot,
-            launch_state=self._launch.snapshot.state,
-            process_session_created=self._session_supervisor is not None,
-        )
+        with self._lock:
+            return RuntimeCompositionSnapshot(
+                core=self._readiness.snapshot,
+                launch_state=self._launch.snapshot.state,
+                process_session_created=self._session_supervisor is not None,
+            )
 
     @property
     def launch_coordinator(self) -> TrustedLaunchCoordinator:
@@ -85,19 +88,21 @@ class CoreRuntimeComposition:
         return self._launch
 
     def start(self, *, correlation_id: str) -> SupervisorResult:
-        if self._readiness.snapshot.state is not CoreState.STOPPED:
-            raise RuntimeCompositionError("RUNTIME_START_STATE_INVALID")
-        return self._readiness.start(correlation_id=correlation_id)
+        with self._lock:
+            if self._readiness.snapshot.state is not CoreState.STOPPED:
+                raise RuntimeCompositionError("RUNTIME_START_STATE_INVALID")
+            return self._readiness.start(correlation_id=correlation_id)
 
     def stop(self) -> LifecycleSnapshot:
-        if self._session_supervisor is not None:
-            session_state = self._session_supervisor.snapshot.session.state
-            if session_state not in (ProcessSessionState.CLOSED, ProcessSessionState.EMPTY):
-                raise RuntimeCompositionError("RUNTIME_PROCESS_SESSION_NOT_CLOSED")
-        try:
-            return self._readiness.stop()
-        except Exception as exc:
-            raise RuntimeCompositionError("RUNTIME_STOP_STATE_INVALID") from exc
+        with self._lock:
+            if self._session_supervisor is not None:
+                session_state = self._session_supervisor.snapshot.session.state
+                if session_state not in (ProcessSessionState.CLOSED, ProcessSessionState.EMPTY):
+                    raise RuntimeCompositionError("RUNTIME_PROCESS_SESSION_NOT_CLOSED")
+            try:
+                return self._readiness.stop()
+            except Exception as exc:
+                raise RuntimeCompositionError("RUNTIME_STOP_STATE_INVALID") from exc
 
     def create_process_session_supervisor(self) -> CoreSessionSupervisor:
         """Create one session orchestrator only after Core and executable trust are ready.
@@ -106,16 +111,17 @@ class CoreRuntimeComposition:
         executable verification and advanced the coordinator accordingly.
         This method itself verifies no files and creates no process or pipe.
         """
-        if self._readiness.snapshot.state is not CoreState.READY:
-            raise RuntimeCompositionError("RUNTIME_CORE_NOT_READY")
-        if self._launch.snapshot.state is not LaunchState.EXECUTABLE_TRUSTED:
-            raise RuntimeCompositionError("RUNTIME_EXECUTABLE_NOT_TRUSTED")
-        if self._session_supervisor is not None:
-            raise RuntimeCompositionError("RUNTIME_SESSION_ALREADY_CREATED")
-        self._session_supervisor = CoreSessionSupervisor(
-            self._launch, TrustedProcessSession()
-        )
-        return self._session_supervisor
+        with self._lock:
+            if self._readiness.snapshot.state is not CoreState.READY:
+                raise RuntimeCompositionError("RUNTIME_CORE_NOT_READY")
+            if self._launch.snapshot.state is not LaunchState.EXECUTABLE_TRUSTED:
+                raise RuntimeCompositionError("RUNTIME_EXECUTABLE_NOT_TRUSTED")
+            if self._session_supervisor is not None:
+                raise RuntimeCompositionError("RUNTIME_SESSION_ALREADY_CREATED")
+            self._session_supervisor = CoreSessionSupervisor(
+                self._launch, TrustedProcessSession()
+            )
+            return self._session_supervisor
 
 
 # Imported late to keep the public state model explicit and avoid circular imports.
