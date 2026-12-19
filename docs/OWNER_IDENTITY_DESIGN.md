@@ -81,3 +81,12 @@ Until these exist, the owner-review repository method remains an internal storag
 ## 7. Next implementation step
 
 Implement the repository-level challenge issue/redeem transaction and mandatory audit, then a short-lived authenticated principal in the Core service. Only after those tests pass should the review API accept a Core-authenticated owner principal.
+
+## 8. Repository transaction layer implemented
+
+- `SQLiteTaskRepository.issue_owner_auth_challenge` verifies an active enrolled owner, persists a random challenge, and writes mandatory audit in one `BEGIN IMMEDIATE` transaction. The Core-generated challenge ID is inserted into the audit target by the repository; the caller cannot predict or choose it.
+- `SQLiteTaskRepository.redeem_owner_auth_challenge` re-reads challenge and owner state under the write transaction, verifies canonical JSON, fixed audience/domain, nonce hash, owner/challenge/time binding, active identity, expiry, public-key fingerprint and Ed25519 signature.
+- Valid, invalid-signature and expired attempts consume the challenge exactly once and append a matching audit record in the same transaction. A consumed challenge cannot be replayed.
+- Audit failure rolls back challenge insertion or consumption. A revoked owner cannot receive a new challenge.
+- CI Run `50513288569`: Linux 236 tests passed (15 Windows-only skips); Windows 236 tests passed.
+- The repository returns an authentication result, not yet a reusable authenticated session/principal. No endpoint or skill is authorized by this result automatically.
