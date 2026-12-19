@@ -220,7 +220,7 @@ class CoreRuntimeComposition:
             if self._dispatcher is not None:
                 raise RuntimeCompositionError("RUNTIME_DISPATCHER_ALREADY_CREATED")
             try:
-                dispatcher = CoreDispatcher(repository)
+                dispatcher = CoreDispatcher(repository, self._task_coordinator)
             except Exception as exc:
                 raise RuntimeCompositionError("RUNTIME_DISPATCHER_INVALID") from exc
             self._dispatcher = dispatcher
