@@ -2,7 +2,7 @@
 
 最后更新：2026-12-19
 阶段：P0 — Core 安全执行边界
-最新完整 CI：run 50504803524 成功；Linux 与 Windows 2025 两个 job 均通过，Windows 原生测试共 151 项。
+最新完整 CI：run 50505672320 成功；Linux 与 Windows 2025 两个 job 均通过。该轮验证 Windows 原生测试 155 项；Action Snapshot 新增测试正在由后续 CI 验证。
 
 ## 产品方向
 - 自研 JARVIS Core 管理任务、记忆、权限、审批、审计和模型路由；外部模型与工具是可替换能力。
@@ -47,6 +47,9 @@
 - `tests/`：目前包括 Policy 和 Outbox 状态门禁测试。
 - `docs/CORE_POLICY_ENGINE.md`：策略规则和集成边界。
 
+- `jarvis_core/action_snapshot.py`：新增不可变 ActionSnapshot，固定 task/step/session、skill/version、manifest digest、operation、target、参数摘要、数据范围摘要、隐私、风险、可逆性、Policy decision 与创建时间；SHA-256 快照摘要可重算验证；审批绑定必须精确匹配全部字段。
+- `tests/test_action_snapshot.py`：新增快照确定性、篡改拒绝、拒绝决策不可快照、审批字段篡改/缺失/多余字段拒绝及时间戳校验。
+
 ## 验证状态
 - 先前稳定基线：72/72 项通过（run 50500745395）。
 - Policy 首版基础测试通过（run 50501056910）。
@@ -57,12 +60,14 @@
 - 资源规范化 CI run 50502253974：118/118 项测试通过。
 - Windows Secure File Access 契约 CI run 50502535460：133/133 项测试通过；包含能力缺失、reparse/network/case-sensitive 根目录、越卷、越根、写入和硬链接拒绝测试。
 - Windows 原生探针 CI run 50504009259：Linux `test` 与 Windows `windows-native` 均成功；Windows 共 148 项测试通过，覆盖 CreateFile3 no-redirect、NtCreateFile RootDirectory 相对打开、多级目录句柄、根/文件/目录 symlink 拒绝、硬链接拒绝、句柄 volume/file ID/reparse 属性查询、最大 1 MiB 只读句柄读取、持有根/子目录句柄时重命名被阻止，以及 100 次并发替换尝试期间 25 次读取未越界。
+- Windows mount point / 未知 Reparse Tag 的显式拒绝规则已加入 `windows_nt_relative_probe.py`；run 50505672320 的 Windows/Linux job 均成功（155 项测试），但这轮尚未覆盖真实创建 Volume Mount Point 的内核级测试。
+- Action Snapshot 首版代码已提交；其新测试 CI 尚待完成。Snapshot 目前是纯函数对象，尚未持久化，也未与 Approval/Invocation 同事务绑定。
 - 不会把失败的 CI 隐去；以最新完整测试结果为准。
 
 ## 尚未实现 / 不可误认为已完成
 - Policy 与资源规范化目前仍是纯函数模块，尚未接入 prepare/claim 的权威执行路径。
 - Registry/Session Store 基础持久化已完成；尚无签名 manifest 校验、制品哈希信任链和启用工作流。
-- 尚未把审批 action snapshot 与 invocation 在数据库事务中绑定。
+- Action Snapshot 纯函数首版已实现；尚未将其与审批、Invocation/Outbox 在数据库事务中绑定。
 - 尚无 Capability token 的签发、撤销、单次消费。
 - Windows Secure File Access 目前只有设计、接口契约和实验性 CreateFile3 / NtCreateFile 原语；没有完整 native backend。CreateFile3 需要 Windows 11 24H2+（build 26100+）且 API 导出可用，但它不是 root-relative open。NtCreateFile + OBJ_DONT_REPARSE 在 Windows 11 build 26200 + 本地 NTFS 有 Microsoft Q&A 实测证据，但仍需项目自己的 Windows CI 验证，不能外推为通用安全保证。
 - `.github/workflows/tests.yml` 新增 `windows-2025` job，对 CreateFile3 普通文件/路径 symlink，以及 NtCreateFile 相对句柄普通子目录/最终 symlink 组件执行 Windows 原生集成测试；不支持时显式 skip，不算通过。
