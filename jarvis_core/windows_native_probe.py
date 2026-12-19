@@ -9,6 +9,7 @@ from __future__ import annotations
 import ctypes
 import os
 import sys
+import ntpath
 from dataclasses import dataclass
 from typing import Any
 
@@ -120,8 +121,13 @@ def open_existing_no_redirect(path: str, *, directory: bool = False) -> CreateFi
         raise WindowsNativeError("CreateFile3 unavailable or unsupported build", 127)
     if not isinstance(path, str) or not path or "\x00" in path:
         raise ValueError("A non-empty NUL-free absolute path is required")
-    if not os.path.isabs(path):
-        raise ValueError("Only absolute paths are accepted by this probe")
+    drive, tail = ntpath.splitdrive(path)
+    if not (len(drive) == 2 and drive[1] == ":" and tail.startswith(("\\\\", "/"))):
+        raise ValueError("Only local drive-letter paths are accepted by this probe")
+    if path.startswith(("\\\\\\\\?\\", "\\\\\\\\.\\", "\\\\?\\", "\\\\.\\")):
+        raise ValueError("Device namespace paths are not accepted by this probe")
+    if ":" in tail or any(part in (".", "..") for part in tail.replace("/", "\\\\").split("\\\\")):
+        raise ValueError("ADS and dot-segment paths are not accepted by this probe")
 
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     create_file3 = getattr(kernel32, "CreateFile3")
