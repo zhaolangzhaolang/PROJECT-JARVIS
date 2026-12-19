@@ -93,3 +93,13 @@ Do not implement a production activation API until all are decided and tested:
 - negative tests for altered manifest, altered artifact, wrong signer, revoked key, stale signature, path traversal, archive bombs, duplicate entries, and attempts to self-assert verified status.
 
 Until then, the safe behavior is intentional: staged skills remain non-executable and the Dispatcher rejects them.
+## 10. Implemented schema foundation (not a verifier)
+
+The repository now contains:
+
+- `schemas/provenance-v0.1.schema.json`: Draft 2020-12 contracts for TrustRoot, SignedReleaseStatement, and VerificationRecord. V0.1 fixes the supported signature profile to Ed25519; no alternative algorithm negotiation is accepted.
+- `database/006_skill_provenance.sql`: public trust-root records, append-only trust-root events, immutable provenance evidence records, and optional registry bindings to artifact digest/provenance ID. Private keys are explicitly not stored.
+- `jarvis_core/provenance.py`: canonical JSON encoding, SHA-256 digest construction, strict Base64 length/canonical checks, public-key fingerprint validation, and evidence digest validation.
+- `tests/test_provenance.py`: positive and tampering/shape rejection tests.
+
+This is a storage and validation foundation only. The current helper does **not** cryptographically verify Ed25519 signatures, inspect/download artifacts, safely unpack packages, establish publisher identity, or move registry rows to verified/enabled. A syntactically valid VerificationRecord is not proof that verification occurred. Do not expose a production activation API based on these helpers.
