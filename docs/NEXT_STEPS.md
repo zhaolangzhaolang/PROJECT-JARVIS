@@ -699,5 +699,5 @@
 - Duplicate receipt kind, stale claim, mismatched request digest and mismatched invocation are rejected. New receipts remain `received`, never implicitly verified.
 - Added tests in `tests/test_sqlite_store.py` for durable insert, uniqueness/idempotency and audit-failure rollback; migration 011 is included in its migration fixture.
 - Added `docs/DURABLE_EXECUTION_RECEIPTS.md`.
-- Commits: `860f3d2c4c25a10bf53557a4560941d76412e825` (database migration), `e6981376365b57b771a34319fe82bd59252211ca` (packaged migration), `701605835506a10ca87aaec8f620155f950aa97f` (repository API), `52c68782cc7c99485a8231c712bc3d27f3d23b57` (tests), `DURABLE_EXECUTION_RECEIPTS_DOC_COMMIT` (design).
+- Commits: `860f3d2c4c25a10bf53557a4560941d76412e825` (database migration), `e6981376365b57b771a34319fe82bd59252211ca` (packaged migration), `701605835506a10ca87aaec8f620155f950aa97f` (repository API), `52c68782cc7c99485a8231c712bc3d27f3d23b57` (tests), `3b44779adde1b2c0283ad777c03ae578eebb075b` (design).
 - This persists receipts only; it does not mark tasks/steps successful, mutate invocation/outbox states, authenticate a remote worker transport, or release resources. Explicit Core verification/status transition remains next.
