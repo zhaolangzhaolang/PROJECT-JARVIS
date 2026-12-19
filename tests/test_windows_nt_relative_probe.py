@@ -333,3 +333,33 @@ class CaseSensitivityGateTests(unittest.TestCase):
         for value in (-1, True, "0"):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 validate_case_sensitive_directory_flags(value)
+
+
+class ReparseTagGateTests(unittest.TestCase):
+    def test_accepts_plain_directory_metadata(self):
+        from jarvis_core.windows_nt_relative_probe import validate_no_reparse_tag
+        self.assertIsNone(validate_no_reparse_tag(0x10, 0))
+
+    def test_rejects_volume_mount_point_tag(self):
+        from jarvis_core.windows_nt_relative_probe import (
+            FILE_ATTRIBUTE_REPARSE_POINT, IO_REPARSE_TAG_MOUNT_POINT,
+            validate_no_reparse_tag,
+        )
+        with self.assertRaises(NtStatusError) as raised:
+            validate_no_reparse_tag(FILE_ATTRIBUTE_REPARSE_POINT, IO_REPARSE_TAG_MOUNT_POINT)
+        self.assertEqual(raised.exception.ntstatus, STATUS_REPARSE_POINT_ENCOUNTERED)
+
+    def test_rejects_unknown_reparse_tag_even_when_tag_is_not_recognized(self):
+        from jarvis_core.windows_nt_relative_probe import FILE_ATTRIBUTE_REPARSE_POINT, validate_no_reparse_tag
+        with self.assertRaises(NtStatusError):
+            validate_no_reparse_tag(FILE_ATTRIBUTE_REPARSE_POINT, 0xE1234567)
+
+    def test_rejects_reparse_attribute_without_tag(self):
+        from jarvis_core.windows_nt_relative_probe import FILE_ATTRIBUTE_REPARSE_POINT, validate_no_reparse_tag
+        with self.assertRaises(NtStatusError):
+            validate_no_reparse_tag(FILE_ATTRIBUTE_REPARSE_POINT, 0)
+
+    def test_rejects_tag_without_reparse_attribute(self):
+        from jarvis_core.windows_nt_relative_probe import validate_no_reparse_tag
+        with self.assertRaises(NtStatusError):
+            validate_no_reparse_tag(0, 0xE1234567)
