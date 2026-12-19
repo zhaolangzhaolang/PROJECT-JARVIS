@@ -474,3 +474,9 @@
 - Latest run `50525407239` has no exposed job steps or logs. Its failed-job rerun again failed for several jobs before steps; remaining jobs were still queued at the latest poll.
 - Check the rerun to completion and inspect job metadata/log availability. Do not change application code or workflow configuration without concrete diagnostic evidence.
 - After CI becomes operational, validate the new `handle_owned` property and its ownership assertions on Linux and Windows before any further native integration work.
+
+
+## Next: validate constructor ownership and context-manager exception contract
+- Latest implementation/test commits 5aeea4fab7a0fb0169724f3cc13ce92924038760 and b4e7c8f7fea73e9c47b5e170e5d55abd7c571860 ensure ownership transfers only after adapter/lock initialization succeeds and preserve a context-body exception while chaining failed cleanup.
+- Run 50525506522 had all five jobs fail before exposing steps/logs. A retry was accepted; all five jobs were queued at the latest poll. Recheck the run before validation claims.
+- Once CI initializes, validate the process monitor suite on Linux and Windows. Then review the remaining API contract (including initialization failure, exception chaining, state/ownership invariants) before considering any process-launch integration. Keep production launch, IPC server, enrollment and desktop startup disabled.
