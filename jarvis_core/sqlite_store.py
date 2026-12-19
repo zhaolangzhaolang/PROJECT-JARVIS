@@ -262,6 +262,111 @@ class SQLiteTaskRepository:
                 self.conn.rollback()
             raise
 
+    def pause_ready_task(
+        self, *, task_id: str, expected_version: int,
+        now: str, correlation_id: str,
+    ) -> int:
+        """Pause queued/ready work with an atomic state event and audit."""
+        return self._set_schedulable_task_state(
+            task_id=task_id, expected_version=expected_version,
+            target_state="paused", now=now, correlation_id=correlation_id,
+        )
+
+    def resume_paused_task(
+        self, *, task_id: str, expected_version: int,
+        now: str, correlation_id: str,
+    ) -> int:
+        """Resume only reconciled paused work with at least one ready step."""
+        return self._set_schedulable_task_state(
+            task_id=task_id, expected_version=expected_version,
+            target_state="ready", now=now, correlation_id=correlation_id,
+        )
+
+    def _set_schedulable_task_state(
+        self, *, task_id: str, expected_version: int, target_state: str,
+        now: str, correlation_id: str,
+    ) -> int:
+        if target_state not in {"paused", "ready"}:
+            raise StorageError("TASK_SCHEDULER_STATE_INVALID", "Unsupported scheduler state target.")
+        if not isinstance(task_id, str) or not task_id or not isinstance(correlation_id, str) or not correlation_id:
+            raise StorageError("TASK_SCHEDULER_STATE_INVALID", "task_id and correlation_id are required.")
+        self.conn.execute("BEGIN IMMEDIATE")
+        try:
+            row = self.conn.execute(
+                "SELECT status,version FROM tasks WHERE task_id=?", (task_id,)
+            ).fetchone()
+            if row is None:
+                raise StorageError("TASK_NOT_FOUND", "Task does not exist.")
+            expected_from = {"paused"} if target_state == "ready" else {"queued", "ready"}
+            if row["status"] not in expected_from:
+                raise StorageError("TASK_SCHEDULER_STATE_INVALID", "Task is not in a pausable/resumable state.")
+            if type(expected_version) is not int or expected_version != row["version"]:
+                raise StorageError("TASK_VERSION_CONFLICT", "Task version changed.")
+            if target_state == "ready":
+                uncertain = self.conn.execute(
+                    """SELECT 1 FROM task_steps WHERE task_id=?
+                       AND status IN ('running','verifying','unknown','interrupted') LIMIT 1""",
+                    (task_id,),
+                ).fetchone()
+                if uncertain is not None:
+                    raise StorageError("TASK_RECOVERY_REQUIRED",
+                                       "Interrupted or uncertain steps must be reconciled before resume.")
+                step = self.conn.execute(
+                    """SELECT step_id FROM task_steps
+                       WHERE task_id=? AND status='ready' ORDER BY ordinal LIMIT 1""",
+                    (task_id,),
+                ).fetchone()
+                if step is None:
+                    raise StorageError("TASK_NO_READY_STEP", "A paused task needs a ready step before resume.")
+                event_step_id = step["step_id"]
+            else:
+                step = self.conn.execute(
+                    """SELECT step_id FROM task_steps
+                       WHERE task_id=? AND status='ready' ORDER BY ordinal LIMIT 1""",
+                    (task_id,),
+                ).fetchone()
+                event_step_id = step["step_id"] if step else None
+            decision = transition_task(
+                row["status"], target_state,
+                expected_version=expected_version, current_version=row["version"],
+            )
+            changed = self.conn.execute(
+                """UPDATE tasks SET status=?,version=?,updated_at=?
+                   WHERE task_id=? AND status=? AND version=?""",
+                (target_state, decision.new_version, now, task_id,
+                 row["status"], expected_version),
+            )
+            if changed.rowcount != 1:
+                raise StorageError("TASK_VERSION_CONFLICT", "Task changed during scheduler state update.")
+            sequence = self.conn.execute(
+                "SELECT COALESCE(MAX(sequence),0)+1 FROM task_events WHERE task_id=?",
+                (task_id,),
+            ).fetchone()[0]
+            self._insert_task_event({
+                "schema_version": "0.1", "event_id": str(uuid.uuid4()),
+                "task_id": task_id, "step_id": event_step_id, "sequence": sequence,
+                "event_type": "task.state_changed",
+                "actor": {"type": "core", "id": "jarvis-core"},
+                "timestamp": now,
+                "payload": {"from_state": row["status"], "to_state": target_state,
+                            "version": decision.new_version},
+                "correlation_id": correlation_id,
+            }, task_id)
+            self._insert_audit({
+                "audit_id": str(uuid.uuid4()), "task_id": task_id,
+                "step_id": event_step_id, "actor_type": "core",
+                "actor_id": "jarvis-core", "action": "task.transition",
+                "target_ref": f"task:{task_id}", "policy_decision": "allowed",
+                "approval_ref": None, "result": "success", "error_code": None,
+                "timestamp": now, "correlation_id": correlation_id,
+            })
+            self.conn.commit()
+            return decision.new_version
+        except Exception:
+            if self.conn.in_transaction:
+                self.conn.rollback()
+            raise
+
     def claim_ready_task(
         self, *, task_id: str, expected_version: int,
         now: str, correlation_id: str,
