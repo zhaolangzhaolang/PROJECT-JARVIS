@@ -1,0 +1,102 @@
+"""Tests for the safe, read-only JARVIS Core runtime prototype."""
+import hashlib
+import json
+import os
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from jarvis_core.runtime import HealthError, VERSION, check_database, main
+from jarvis_core.sqlite_store import Migration, apply_migrations
+
+ROOT = Path(__file__).resolve().parents[1]
+MIGRATIONS_DIR = ROOT / "database"
+MIGRATION_FILES = sorted(MIGRATIONS_DIR.glob("[0-9][0-9][0-9]_*.sql"))
+
+
+def create_database(path: Path) -> None:
+    conn = sqlite3.connect(path, isolation_level=None)
+    try:
+        migrations = [
+            Migration(int(file.name.split("_", 1)[0]), file.name,
+                      file.read_text(encoding="utf-8"))
+            for file in MIGRATION_FILES
+        ]
+        apply_migrations(conn, migrations)
+    finally:
+        conn.close()
+
+
+class RuntimeTests(unittest.TestCase):
+    def test_version_does_not_touch_filesystem_or_database(self):
+        with patch("jarvis_core.runtime.check_database", side_effect=AssertionError):
+            self.assertEqual(main(["version"]), 0)
+
+    def test_health_requires_explicit_database_path(self):
+        with self.assertRaises(SystemExit) as caught:
+            main(["health"])
+        self.assertEqual(caught.exception.code, 2)
+
+    def test_missing_database_is_not_created(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "missing" / "jarvis.db"
+            with self.assertRaises(HealthError):
+                check_database(path)
+            self.assertFalse(path.exists())
+            self.assertFalse(path.parent.exists())
+
+    def test_healthy_database_is_checked_read_only(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "jarvis.db"
+            create_database(path)
+            before = (path.read_bytes(), path.stat().st_mtime_ns)
+            result = check_database(path)
+            after = (path.read_bytes(), path.stat().st_mtime_ns)
+            self.assertEqual(result["status"], "healthy")
+            self.assertTrue(result["read_only"])
+            self.assertEqual(result["migration_count"], len(MIGRATION_FILES))
+            self.assertEqual(before, after)
+
+    def test_migration_checksum_drift_fails_closed(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "jarvis.db"
+            create_database(path)
+            conn = sqlite3.connect(path)
+            conn.execute("UPDATE schema_migrations SET checksum=? WHERE version=1", ("0" * 64,))
+            conn.commit()
+            conn.close()
+            with self.assertRaises(HealthError):
+                check_database(path)
+
+    def test_missing_migration_table_fails_closed(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "empty.db"
+            sqlite3.connect(path).close()
+            with self.assertRaises(HealthError):
+                check_database(path)
+
+    def test_symlink_is_rejected(self):
+        if not hasattr(os, "symlink"):
+            self.skipTest("symlinks are unavailable")
+        with tempfile.TemporaryDirectory() as temp:
+            target = Path(temp) / "target.db"
+            create_database(target)
+            link = Path(temp) / "link.db"
+            try:
+                link.symlink_to(target)
+            except OSError:
+                self.skipTest("symlink creation is not permitted")
+            with self.assertRaises(HealthError):
+                check_database(link)
+
+    def test_cli_health_returns_nonzero_for_missing_database(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "missing.db"
+            self.assertEqual(main(["health", "--database", str(path)]), 3)
+            self.assertFalse(path.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()
