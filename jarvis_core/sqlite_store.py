@@ -1347,7 +1347,7 @@ class SQLiteTaskRepository:
             ).fetchone()
             if trust_row is None:
                 raise StorageError("TRUST_ROOT_NOT_FOUND", "No Core-owned trust root matches the signed publisher/key.")
-            trust_root = dict(trust_row)
+            trust_root = {"schema_version": "0.1", **dict(trust_row)}
             try:
                 inspection = verify_and_inspect_skill_archive(
                     package, trust_root=trust_root, signed_statement=statement,
@@ -1422,7 +1422,7 @@ class SQLiteTaskRepository:
                     signature_algorithm,signer_key_id,signed_statement_json,signature_b64,
                     release_id,source_uri,source_commit,dependency_lock_digest,attestation_digest,
                     verifier_id,verifier_version,decision,findings_json,evidence_digest,verified_at,created_at)
-                   VALUES(?,?,?,?,?,'ed25519',?,?,?,?,?,?,?,?,?,'verified','[]',?,?,?)""",
+                   VALUES(?,?,?,?,?,'ed25519',?,?,?,?,?,?,?,?,?,?,'verified','[]',?,?,?)""",
                 (provenance_id, manifest["skill_id"], manifest["skill_version"],
                  manifest_digest, inspection.artifact_digest, trust_root["key_id"],
                  statement_json, signature_b64, statement["release_id"],
