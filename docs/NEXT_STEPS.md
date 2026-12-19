@@ -6,7 +6,7 @@
 - Migration 003：Skill Registry 与 Session Permission Grants。
 - 技能登记只能进入 staged/pending_review；尚无验证/启用接口。
 - 会话授权支持精确 scope 授予、读取、撤销；授权/撤销与 Audit 同事务。
-- 92 项稳定基线之后，Registry 测试新增并正在 CI 验证；以最新 workflow 结果为准。
+- 最新 GitHub Actions run 50501778058：97/97 项测试通过。
 
 ### 1. Scope 类型化与资源规范化（下一项）
 1. 不同资源使用不同 canonicalizer：filesystem path、URL、应用资源 ID。
