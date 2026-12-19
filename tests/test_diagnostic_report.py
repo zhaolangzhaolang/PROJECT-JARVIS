@@ -97,6 +97,20 @@ class DiagnosticReportTests(unittest.TestCase):
         with self.assertRaises(DiagnosticReportError):
             serialize_diagnostic_report(mutated)
 
+
+    def test_rejects_mismatched_event_correlation_and_status(self):
+        report = build_diagnostic_report(
+            self.completed(), self.events(), correlation_id="diagnostic_123"
+        )
+        mismatched = dict(report)
+        mismatched["events"] = self.events("different_trace")
+        with self.assertRaises(DiagnosticReportError):
+            serialize_diagnostic_report(mismatched)
+        inconsistent = dict(report)
+        inconsistent["checks"] = {"database": False, "policy": True}
+        with self.assertRaises(DiagnosticReportError):
+            serialize_diagnostic_report(inconsistent)
+
     def test_rejects_oversized_event_list(self):
         with self.assertRaises(DiagnosticReportError):
             build_diagnostic_report(
