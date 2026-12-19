@@ -687,8 +687,7 @@ class SQLiteStoreTests(unittest.TestCase):
         dispatcher = CoreDispatcher(self.repo, coordinator, clock=lambda: NOW)
         envelope = dispatcher.prepare_and_claim(
             coordinator_claim=claim, approval_id=approval_id, invocation=invocation,
-            outbox_id="outbox_dispatcher", claim_token="dispatch_claim_token",
-            consume_audit=consume_audit, capability_id="cap_dispatcher",
+            outbox_id="outbox_dispatcher", consume_audit=consume_audit, capability_id="cap_dispatcher",
             capability_audit=issue_audit,
         )
         self.assertEqual(envelope.outbox_id, "outbox_dispatcher")
@@ -712,8 +711,7 @@ class SQLiteStoreTests(unittest.TestCase):
         with self.assertRaisesRegex(CoreDispatcherError, "DISPATCHER_COORDINATOR_CLAIM_INVALID"):
             dispatcher.prepare_and_claim(
                 coordinator_claim=forged_claim, approval_id=approval_id,
-                invocation=invocation, outbox_id="outbox_forged",
-                claim_token="dispatch_forged", consume_audit=consume_audit,
+                invocation=invocation, outbox_id="outbox_forged", consume_audit=consume_audit,
                 capability_id="cap_forged", capability_audit=issue_audit,
             )
         self.assertEqual(self.conn.execute(
@@ -727,8 +725,7 @@ class SQLiteStoreTests(unittest.TestCase):
         with self.assertRaisesRegex(CoreDispatcherError, "DISPATCHER_DURABLE_GATE_REJECTED"):
             dispatcher.prepare_and_claim(
                 coordinator_claim=claim, approval_id=approval_id, invocation=invocation,
-                outbox_id="outbox_version_drift", claim_token="dispatch_version_claim",
-                consume_audit=consume_audit, capability_id="cap_version_drift",
+                outbox_id="outbox_version_drift", consume_audit=consume_audit, capability_id="cap_version_drift",
                 capability_audit=issue_audit,
             )
         self.assertEqual(self.conn.execute(
