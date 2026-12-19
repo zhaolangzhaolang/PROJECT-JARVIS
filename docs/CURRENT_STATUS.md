@@ -202,3 +202,11 @@
 - Added `jarvis_core/key_vault.py` with a minimal Core-only OS vault protocol and an explicitly non-production in-memory test double.
 - CI Run `50514716885`: Linux 245 passed (15 Windows-only skips); Windows 245 passed.
 - Windows Credential Manager/DPAPI adapter, local first-run coordinator/UI, and recovery/rotation are not implemented.
+
+## Windows Credential Manager adapter
+
+- Implemented `jarvis_core/windows_credential_vault.py` with native `CredWriteW/CredReadW/CredDeleteW/CredFree` calls through ctypes. It uses current-user Generic Credentials, fingerprint-derived target names, 32-byte Ed25519 private-key blobs, and no plaintext fallback.
+- Same-key writes are idempotent; conflicting data, malformed fingerprint/key, missing/corrupt credentials and API failures fail closed.
+- Added fake-API contract tests and real Windows-runner current-user write/read/delete integration test.
+- CI Run `50515058601`: Linux and Windows jobs succeeded; 251 tests ran on each platform.
+- The adapter is not wired into application startup or enrollment. No first-run coordinator/UI, DB-vault compensation, recovery or rotation exists.
