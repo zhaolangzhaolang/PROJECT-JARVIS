@@ -105,3 +105,12 @@ Implement the repository-level challenge issue/redeem transaction and mandatory 
 
 - Redemption now rejects a challenge before its recorded `issued_at` time. A premature attempt is terminally consumed as rejected and audited, rather than leaving a reusable nonce.
 - Added a regression test for pre-issuance redemption. Regression test passed on Linux and Windows in CI Run `50513875349`.
+
+## 11. Enrollment and Windows key-storage design
+
+- Added `docs/OWNER_ENROLLMENT_AND_KEY_STORAGE_DESIGN.md` as a threat-modelled design for local-only first-run enrollment, Windows Credential Manager storage, explicit local confirmation, compensating cleanup, and recovery/rotation.
+- Bootstrap is explicitly not a remote registration endpoint. Preferred future transport is a current-user ACL-protected Windows named pipe; loopback HTTP is not trusted merely because it is local.
+- Private key material must never enter SQLite, audit, logs, model context, skills or workers. Core stores only the public key and fingerprint.
+- This is design only. No enrollment service, UI, Credential Manager adapter or recovery flow has been implemented.
+- Hardened `AuthenticatedPrincipal` with an in-process seal: ordinary caller-constructed dataclass instances do not pass `require_active_owner`. This is a defense against accidental construction, not an OS/process security boundary; untrusted code must not run inside the Core trust boundary.
+- The owner principal/review changes and documentation CI runs `50513981540` and adjacent runs succeeded. Principal-seal change is newer and its CI must be checked before claiming it passes.
