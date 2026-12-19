@@ -387,3 +387,12 @@
 - Added source/package inventory parity coverage, setuptools project metadata, explicit dependency declarations, a `jarvis-core` entry point and wheel package-data configuration.
 - Added a CI wheel build and a validator that compares packaged SQL bytes against the repository's canonical `database/` files. This is a wheel-content gate only; MSIX, installer and desktop runtime remain out of scope.
 - Final CI validation is pending.
+
+
+## 2026-12-20 — Complete package resources and installed-wheel smoke test
+
+- The first installed-wheel test failed safely and identified missing runtime schema assets: validation.py loaded the protocol JSON schema from the repository-level schemas/ directory. The same checkout-relative pattern existed in provenance and artifact inspection.
+- Copied the canonical protocol and provenance schemas into jarvis_core/schemas/, switched all three consumers to importlib.resources, and added both JSON schemas to setuptools package data.
+- Extended the wheel integrity validator to compare nine SQL migrations and two JSON schemas byte-for-byte against the canonical source-tree resources.
+- Added an isolated smoke test that imports the installed runtime/schema modules outside the checkout, creates a temporary database using explicit initialization, and verifies it using read-only health.
+- CI run 50522019855 passed all four jobs, including the installed-wheel smoke test. Next validate the same install/run flow on Windows, then test sdist completeness.
