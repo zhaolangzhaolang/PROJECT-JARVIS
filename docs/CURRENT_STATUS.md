@@ -378,3 +378,10 @@
 - Linux 与 Windows package job 均成功构建 sdist + wheel，从 sdist 解包重建 wheel，逐字节核对 9 个 SQL migrations 与 2 个 JSON schemas，隔离安装重建 wheel，并在 checkout 外运行 runtime/database smoke。
 - Windows 原生完整测试套件也成功；MSIX job 仍仅代表 manifest 结构与 MakeAppx 可用性检查，不代表实际 MSIX 构建/签名/安装。
 - 纯 Python wheel/sdist 跨平台分发验证阶段完成；没有在用户设备安装或运行程序。
+
+
+## Windows 进程句柄监督原语（CI 验证中）
+- 新增 `jarvis_core/windows_process_monitor.py`：只接管调用方转移的真实进程 HANDLE，不接收 PID、不调用 OpenProcess、不创建进程、不接受可执行路径。
+- 使用注入式 Win32 API seam；有限等待（最多 60 秒）、仅在 WAIT_OBJECT_0 后读取退出码、拒绝 STILL_ACTIVE 矛盾状态，并提供幂等 close 与上下文管理。
+- API 错误采用 fail-closed 状态并尽力清理；CloseHandle 失败时保留所有权状态，允许显式重试。当前尚无生产 launcher 或真实进程创建路径。
+- 新增 `tests/test_windows_process_monitor.py` 覆盖句柄/超时校验、退出、API 失败、清理和关闭语义。实现与测试提交：`3ef0d120177d726d7682981c20583a965ef3baec`、`ccf660216d1b4918719b09d12f2aeb13e7867733`；CI 待验证。
