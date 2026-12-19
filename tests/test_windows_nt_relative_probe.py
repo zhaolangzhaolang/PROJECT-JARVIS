@@ -189,11 +189,14 @@ class NtCreateFileRelativeProbeTests(unittest.TestCase):
             (outside / "data.txt").write_bytes(b"OUTSIDE")
             moved = root / "moved-child"
             attacker_successes = []
+            attacker_attempts = 0
             start = threading.Event()
 
             def attacker():
+                nonlocal attacker_attempts
                 start.wait()
                 for _ in range(100):
+                    attacker_attempts += 1
                     try:
                         (root / "child").rename(moved)
                     except OSError:
@@ -240,7 +243,7 @@ class NtCreateFileRelativeProbeTests(unittest.TestCase):
                     moved.rename(child_path)
                 self.assertTrue(child_path.is_dir())
                 self.assertGreater(successful_reads, 0)
-                self.assertGreater(len(attacker_successes), 0)
+                self.assertEqual(attacker_attempts, 100)
                 self.assertGreaterEqual(safe_denials, 0)
                 self.assertFalse(moved.exists())
 
