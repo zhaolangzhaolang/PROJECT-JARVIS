@@ -12,7 +12,7 @@ import re
 import threading
 from typing import Callable, Mapping
 
-from jarvis_core.module_registry import ModuleStartupPlan
+from jarvis_core.module_registry import CoreModuleSpec, ModuleStartupPlan
 
 
 class ModuleLifecycleError(RuntimeError):
@@ -69,6 +69,8 @@ class ModuleLifecycleManager:
             raise ModuleLifecycleError("MODULE_ADAPTERS_INVALID")
         specs = plan.ordered_modules
         if not isinstance(specs, tuple) or not specs:
+            raise ModuleLifecycleError("MODULE_PLAN_INVALID")
+        if any(not isinstance(spec, CoreModuleSpec) for spec in specs):
             raise ModuleLifecycleError("MODULE_PLAN_INVALID")
         if any(not isinstance(spec.name, str) for spec in specs):
             raise ModuleLifecycleError("MODULE_PLAN_INVALID")
