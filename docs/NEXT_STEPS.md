@@ -170,3 +170,13 @@
 - Next: design the Core owner identity and authorization boundary before any public review UI/API. The current method accepts `reviewer_id` from its caller and must only be called behind a trusted Core identity/role check. Define how the owner identity is provisioned, authenticated, revoked, and audited; avoid treating a caller-supplied string as authorization.
 - After owner identity, implement a read-only review package/details projection so the owner can inspect Manifest permissions, data handling, entrypoint, dependency metadata, publisher, signature/provenance, and artifact digests before deciding. Keep approve/reject bound to the same immutable snapshot.
 - A later activation phase must be separate and must re-check trust-root status, provenance, owner decision, Registry state, Manifest digest, and session grants at dispatch time. No enable/worker execution until the Windows secure file backend and dispatch revalidation are production-ready.
+
+## Owner identity foundation complete; authentication workflow next
+
+- Migration 009 and Ed25519 challenge primitives are in place. One active owner key is allowed; key material is immutable; revocation is irreversible; challenge records are one-time consumable.
+- CI Run `50512907437`: Linux 230 passed (15 Windows-only skips); Windows 230 passed.
+- Design details and explicit limitations: `docs/OWNER_IDENTITY_DESIGN.md`.
+- Next implement repository-level challenge issuance and redemption in atomic transactions with mandatory audit. Re-read active owner identity and challenge row inside the transaction; verify canonical payload, nonce hash, audience/domain, exact issue/expiry, signature and unused status; consume the challenge on every terminal attempt; ensure audit failure prevents authentication success.
+- Then create a short-lived Core-authenticated principal/session and integrate an owner-role gate into the owner-review API. Caller-supplied `reviewer_id` must never authorize an operation.
+- Before exposing first-run enrollment, implement local-only bootstrap with one-time high-entropy secret stored as a hash, explicit local confirmation, expiry and audit. Add Windows Credential Manager/DPAPI key storage and recovery/rotation design.
+- Do not enable skills or run workers yet. Filesystem extraction remains blocked until the Windows handle-relative secure backend is production-ready; dispatch-time Registry, trust-root, Manifest and session-grant revalidation is still required.
