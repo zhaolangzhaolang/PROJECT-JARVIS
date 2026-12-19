@@ -606,6 +606,16 @@ class SQLiteTaskRepository:
                     or snap.get("skill_id") != row["skill_id"]
                     or snap.get("skill_version") != row["skill_version"]):
                 raise StorageError("ACTION_SNAPSHOT_CORRUPT", "Persisted snapshot identity does not match its row.")
+            if snap.get("policy_decision") != "approval_required":
+                raise StorageError("APPROVAL_NOT_REQUIRED",
+                                   "Only actions whose Core policy requires approval can create a ticket.")
+            try:
+                expiry = datetime.fromisoformat(expires_at.replace("Z", "+00:00"))
+                created = datetime.fromisoformat(now.replace("Z", "+00:00"))
+            except ValueError as exc:
+                raise StorageError("APPROVAL_INVALID", "Approval timestamps must be ISO-8601.") from exc
+            if expiry.tzinfo is None or created.tzinfo is None or expiry <= created:
+                raise StorageError("APPROVAL_INVALID", "Approval expiry must be timezone-aware and in the future.")
             if (audit.get("task_id") != row["task_id"]
                     or audit.get("step_id") != row["step_id"]
                     or audit.get("action") != "approval.create"
