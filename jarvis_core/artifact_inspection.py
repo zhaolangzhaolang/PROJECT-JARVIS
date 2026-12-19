@@ -146,7 +146,7 @@ def _check_local_header(archive: zipfile.ZipFile, info: zipfile.ZipInfo) -> None
         _fail("ARCHIVE_FILENAME_ENCODING", "Entry name is not valid UTF-8.")
     if local_name != central_name:
         _fail("ARCHIVE_HEADER_MISMATCH", "Local and central entry names disagree.")
-    if any(local_extra[i:i+2] == b"\x01\x00" for i in range(max(0, len(local_extra)-3))):
+    if _has_zip64_extra(local_extra):
         _fail("ARCHIVE_ZIP64_UNSUPPORTED", "ZIP64 extra fields are not supported.")
     if flags & 0x0008:
         _fail("ARCHIVE_DATA_DESCRIPTOR_UNSUPPORTED", "Data descriptors are not supported.")
@@ -220,7 +220,7 @@ def inspect_skill_archive(
                 _fail("ARCHIVE_ZIP64_UNSUPPORTED", "ZIP64-sized entries are not supported.")
             if info.extract_version >= 45 or info.volume != 0:
                 _fail("ARCHIVE_ZIP64_UNSUPPORTED", "ZIP64 or multi-disk entries are not supported.")
-            if any(info.extra[i:i+2] == b"\x01\x00" for i in range(max(0, len(info.extra)-3))):
+            if _has_zip64_extra(info.extra):
                 _fail("ARCHIVE_ZIP64_UNSUPPORTED", "ZIP64 extra fields are not supported.")
 
             mode = (info.external_attr >> 16) & 0xFFFF
