@@ -508,3 +508,5 @@
 - Added explicit assertions for closing after WAIT_TIMEOUT: handle ownership is released, process_exited remains false, state becomes closed, and subsequent wait is rejected.
 - Added a repeated explicit CloseHandle failure test for a process not yet known to have exited: two failures preserve failed + handle_owned + process_exited false; the third successful cleanup moves to closed and releases ownership.
 - Commit: 41622949fa954b05855b636e793bc7c7a51795b0. Push and pull_request workflow lookups returned no run. No local execution or CI pass is claimed.
+
+- Checked the workflow definition and GitHub metadata: tests.yml is active, and push to main, pull_request to main, and workflow_dispatch triggers are configured. New docs commit 0efc2baaa50dd7e9a5675f3a94e01a32e373a394 triggered run 50525948268 (run 705), but all five jobs immediately completed failure with null steps. The test-job log request again returned 404 BlobNotFound. No evidence points to a workflow YAML syntax or disabled-workflow issue; the precise runner/provisioning cause remains unknown.
