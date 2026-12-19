@@ -1,5 +1,6 @@
 """Tests for explicit JARVIS Core runtime dependency composition."""
 import json
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -8,6 +9,7 @@ from jarvis_core.configuration import CoreConfiguration
 from jarvis_core.lifecycle import CoreState
 from jarvis_core.module_lifecycle import ModuleLifecycleAdapter, ModuleRuntimeState
 from jarvis_core.task_scheduler import TaskScheduleRequest
+from jarvis_core.sqlite_store import SQLiteTaskRepository
 from jarvis_core.runtime_composition import (
     CoreRuntimeComposition, RuntimeCompositionError,
 )
@@ -160,6 +162,20 @@ class RuntimeCompositionTests(unittest.TestCase):
         claim = scheduler.claim_next()
         scheduler.acknowledge_stopped(task_id=claim.task_id, claim=claim, stopped=True)
         self.assertEqual(runtime.stop().state, CoreState.STOPPED)
+
+    def test_task_coordinator_is_created_only_after_core_ready(self):
+        runtime = CoreRuntimeComposition({"database": lambda: True})
+        connection = sqlite3.connect(":memory:", isolation_level=None)
+        repository = SQLiteTaskRepository(connection)
+        with self.assertRaisesRegex(RuntimeCompositionError, "RUNTIME_CORE_NOT_READY"):
+            runtime.create_task_coordinator(repository)
+        runtime.start(correlation_id="runtime_coordinator_001")
+        coordinator = runtime.create_task_coordinator(repository)
+        self.assertIsNotNone(coordinator)
+        with self.assertRaisesRegex(RuntimeCompositionError, "RUNTIME_TASK_COORDINATOR_ALREADY_CREATED"):
+            runtime.create_task_coordinator(repository)
+        runtime.stop()
+        connection.close()
 
     def test_task_scheduler_is_core_owned_and_shares_resource_governor(self):
         runtime = CoreRuntimeComposition({"database": lambda: True})
