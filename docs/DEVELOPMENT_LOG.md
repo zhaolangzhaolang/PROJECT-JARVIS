@@ -301,3 +301,12 @@
 - Added packaging documentation clarifying that executable/assets are absent and no package is installable.
 - CI run `50518777051`: Linux `test`, Windows `windows-native`, and Windows `msix-manifest` jobs all completed successfully. The manifest job also confirmed Windows SDK MakeAppx availability.
 - Scope limitation: no real MSIX package build, pinned Microsoft manifest-schema validation, signing, installation, or startup registration occurred. No changes were made to the user's Windows machine.
+
+ 
+## 2026-12-20 — Explicit Core database initialization
+
+- Added `initialize_database()` and the opt-in `init --database PATH` CLI command.
+- Destination creation is exclusive; existing files and symlinks are refused, and the parent directory must already exist. Migration SQL is loaded from the trusted repository inventory and applied through the existing `Migration` / `apply_migrations` path.
+- On failure, cleanup checks the created file's device/inode identity before unlinking, avoiding deletion of a replacement file.
+- Added regression tests for successful initialization and health verification, no-overwrite behavior, missing parent, migration failure cleanup, and explicit CLI arguments.
+- CI for the initialization commits is pending. No owner enrollment, key creation, skill activation, IPC service, Desktop process, or machine installation is part of this change.
