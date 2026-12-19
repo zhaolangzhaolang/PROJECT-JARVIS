@@ -735,3 +735,14 @@
 
 
 - Receipt protocol integration hardening：发现 Worker/Verifier 使用带 sha256: 前缀的 canonical digest，而 migration 011 的 request_digest 列要求 64 位 hex。现已在持久化边界验证两种输入形式、统一存储无前缀 hex，并验证 typed payload 自身的 request_digest；ACK/Result 的数据库关联比较使用规范化值。没有修改已发布 migration 011 checksum。
+
+
+## Crash Recovery Verification V0.1（首版已实现）
+- Receipt Bridge 新增 resume_verification(invocation_id)：从 SQLite 只读快照恢复原始 invocation request、ACK 与 Result，不重新创建 invocation/outbox，不接触 Worker。
+- SQLite reconciliation snapshot 现在返回 canonical invocation request；重新计算 request SHA-256，并验证 ACK/Result 的 request_digest 与该请求一致。Receipt payload 仍会先校验自身 canonical SHA-256、invocation_id 与可选 request_digest。
+- 仅当 ACK 与 Result 同时存在且状态同为 received 时，才恢复语义验证并通过一个原子事务将两份回执标记 verified；若两份已 verified，则只读重建验证结果。
+- 缺失 Result、状态不一致、rejected、unknown 均不做自动修复、不重派、不重放。
+- 历史恢复只检查 Worker 的 ACK/Result 时间戳是否早于原始 deadline；Core 重启发生在 deadline 之后，不会单凭当前时间拒绝已在 deadline 前完成并持久化的回执。
+- Verifier 对完全相同的 ACK/Result 对支持进程内幂等重复验证；同一 invocation 的不同回执对仍拒绝。跨重启的持久化状态以 SQLite 为准。
+- 新增桥接测试覆盖恢复、已 verified 幂等读取、部分状态拒绝及 deadline 后恢复；新增 verifier 测试覆盖相同回执幂等与冲突回执拒绝。
+- 仍然不实现 Worker 重启/重派、真实执行、Exactly-once、task/step 完成或资源释放。后续应补充完整 SQLite→Bridge 恢复集成测试与 CI 验证。
