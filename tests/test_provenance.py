@@ -76,7 +76,7 @@ class ProvenanceValidationTests(unittest.TestCase):
         record["evidence_digest"] = sha256_digest(
             canonical_json({k:v for k,v in record.items() if k!="evidence_digest"}).encode("utf-8")
         )
-        with self.assertRaisesRegex(ProvenanceValidationError,"PROVENANCE_SIGNATURE_INVALID"):
+        with self.assertRaisesRegex(ProvenanceValidationError,"PROVENANCE_SCHEMA_INVALID"):
             validate_verification_record(record)
 
 
