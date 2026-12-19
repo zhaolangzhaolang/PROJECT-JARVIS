@@ -52,6 +52,24 @@ Microsoft 文档：
 - FILE_FLAG_OPEN_REPARSE_POINT 仅作为最终组件检查的一个机制，不能单独构成整条路径的安全保证。
 - 不允许静默降级到普通 CreateFile / pathlib / open()。
 
+## 4. 句柄相对打开候选：NtCreateFile + OBJ_DONT_REPARSE
+
+当前需要进一步验证的候选方案，是每次只打开一个相对路径组件：
+
+1. 先用 CreateFile3 + FILE_FLAG_DISALLOW_PATH_REDIRECTS 打开本地授权根目录，保留句柄；不共享 DELETE，阻止该目录在持有句柄期间被重命名/删除。
+2. 对每个子目录，调用 NtCreateFile，ObjectAttributes.RootDirectory 指向上一级已验证目录句柄，ObjectName 仅包含单个组件，Attributes 使用 OBJ_CASE_INSENSITIVE | OBJ_DONT_REPARSE。
+3. 子目录句柄打开后立即检查 FileAttributeTagInfo、FileIdInfo、FileStandardInfo；拒绝 Reparse Point、非目录、跨卷、硬链接/身份异常；句柄保持打开且不共享 DELETE。
+4. 最终文件同样相对父目录句柄打开，OBJ_DONT_REPARSE；检查最终句柄属性和身份后才允许读取。
+5. 任何 NTSTATUS、信息类、句柄访问权或文件系统语义不确定时 fail closed。
+
+重要文档差异：
+- Microsoft 的 OBJECT_ATTRIBUTES 文档定义 OBJ_DONT_REPARSE (0x1000)：路径解析遇到任何 reparse point 时失败，并返回 STATUS_REPARSE_POINT_ENCOUNTERED。
+- Microsoft 的用户态 NtCreateFile 页面没有明确列出 OBJ_DONT_REPARSE 为 Attributes 的允许值（页面仅列出 0 或 OBJ_CASE_INSENSITIVE）；因此存在文档契约不一致，不能直接把它当作跨版本稳定保证。
+- Microsoft Q&A 的后续技术验证报告称，在 Windows 11 build 26200 + 本地 NTFS 上，用户态 NtCreateFile 配合 RootDirectory 相对路径和 OBJ_DONT_REPARSE，可对最终与中间 junction 返回 STATUS_REPARSE_POINT_ENCOUNTERED。该结果是特定 build/filesystem 的实测证据，不是跨 Windows 版本、文件系统、过滤驱动或自定义 reparse tag 的正式兼容承诺。
+- FILE_OPEN_REPARSE_POINT 与 OBJ_DONT_REPARSE 不同：前者是打开最终 reparse 对象本身，不是“遇到任何 reparse 就拒绝”的替代品。
+
+因此该方案目前只列为候选，不实现为已可信能力。必须在 Windows CI 中按 build/filesystem 记录测试结果，并审查 RootDirectory 的访问权、句柄共享模式、祖先重命名竞态、最终文件硬链接、文件系统过滤驱动行为。若官方支持边界无法满足项目安全要求，则真实文件技能继续关闭。
+
 ## 5. 目标打开流程
 
 ### A. 建立授权根目录句柄
