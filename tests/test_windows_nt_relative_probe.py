@@ -128,5 +128,48 @@ class NtCreateFileRelativeProbeTests(unittest.TestCase):
                     with self.assertRaises(NtStatusError):
                         inspect_file_handle(file_handle)
 
+    @unittest.skipUnless(os.name == "nt", "Windows-only root admission test")
+    def test_root_directory_symlink_is_rejected(self):
+        if not probe_ntcreatefile_relative():
+            self.skipTest("CreateFile3 prerequisite unavailable")
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "real").mkdir()
+            try:
+                (root / "root-link").symlink_to(root / "real", target_is_directory=True)
+            except (OSError, NotImplementedError) as exc:
+                self.skipTest(f"Directory symlink creation unavailable: {exc}")
+            with self.assertRaises(Exception):
+                open_existing_no_redirect(str(root / "root-link"), directory=True)
+
+    @unittest.skipUnless(os.name == "nt", "Windows-only TOCTOU sharing test")
+    def test_retained_root_handle_blocks_root_rename(self):
+        if not probe_ntcreatefile_relative():
+            self.skipTest("CreateFile3 prerequisite unavailable")
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "authorized"
+            moved = Path(temp) / "moved"
+            root.mkdir()
+            with open_existing_no_redirect(str(root), directory=True):
+                with self.assertRaises(OSError):
+                    root.rename(moved)
+            self.assertTrue(root.is_dir())
+            self.assertFalse(moved.exists())
+
+    @unittest.skipUnless(os.name == "nt", "Windows-only TOCTOU sharing test")
+    def test_retained_child_handle_blocks_child_rename(self):
+        if not probe_ntcreatefile_relative():
+            self.skipTest("CreateFile3 prerequisite unavailable")
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "child").mkdir()
+            moved = root / "moved"
+            with open_existing_no_redirect(str(root), directory=True) as root_handle:
+                with open_directory_component_no_reparse(root_handle, "child"):
+                    with self.assertRaises(OSError):
+                        (root / "child").rename(moved)
+            self.assertTrue((root / "child").is_dir())
+            self.assertFalse(moved.exists())
+
 if __name__ == "__main__":
     unittest.main()
