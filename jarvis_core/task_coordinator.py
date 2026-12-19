@@ -81,6 +81,8 @@ class TaskCoordinator:
                     ))
                     added += 1
                 elif current.state in {ScheduledTaskState.QUEUED, ScheduledTaskState.PAUSED}:
+                    if current.state is ScheduledTaskState.PAUSED:
+                        self._scheduler.resume(row["task_id"])
                     if (current.priority != row["priority"]
                             or current.task_version != row["version"]):
                         self._scheduler.update_pending_priority(
