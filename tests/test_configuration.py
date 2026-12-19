@@ -60,6 +60,12 @@ class CoreConfigurationTests(unittest.TestCase):
             with self.subTest(override=override), self.assertRaises(CoreConfigurationError):
                 CoreConfiguration.from_mapping(values)
 
+    def test_direct_constructor_cannot_bypass_validation_or_retain_mutable_modules(self):
+        with self.assertRaises(CoreConfigurationError):
+            CoreConfiguration(1, "db", "policy", ["model_router"])
+        with self.assertRaises(CoreConfigurationError):
+            CoreConfiguration(1, "db", "policy", ("third_party_plugin",))
+
     def test_rejects_invalid_schema_and_log_level(self):
         cases = ({"schema_version": True}, {"schema_version": 2}, {"log_level": "TRACE"})
         for override in cases:
