@@ -137,6 +137,8 @@ def recovery_snapshot(envelope, ack, result, status="received"):
         "result_receipt_id": "result-id",
         "ack_verification_status": status,
         "result_verification_status": status,
+        "ack_received_at": ack.acknowledged_at,
+        "result_received_at": result.completed_at,
         "ack_payload": asdict(ack),
         "result_payload": asdict(result),
     }
@@ -231,3 +233,30 @@ def test_recovery_retries_verification_commit_without_replaying_worker():
         ("batch_status", ("ack-id", "result-id"), "verified"),
         ("batch_status", ("ack-id", "result-id"), "verified"),
     ]
+
+
+def test_recovery_rejects_receipts_first_persisted_after_deadline():
+    envelope, ack, result = exchange()
+    request = dict(envelope.request)
+    request["deadline"] = "2026-12-20T11:30:00Z"
+    envelope = DispatchEnvelope(
+        envelope.outbox_id, envelope.invocation_id, envelope.claim_token, request,
+    )
+    digest = sha256_digest(request)
+    ack = WorkerAck(envelope.invocation_id, digest, True, "2026-12-20T11:00:00Z")
+    result = DryRunResult(
+        envelope.invocation_id, "demo", "1.0", digest,
+        sha256_digest(request["input"]), "dry_run_not_executed",
+        {"mode": "dry_run", "executed": False}, "2026-12-20T11:01:00Z",
+    )
+    repository = FakeRepository()
+    repository.snapshot = recovery_snapshot(envelope, ack, result)
+    repository.snapshot["ack_received_at"] = NOW
+    repository.snapshot["result_received_at"] = NOW
+    bridge = CoreReceiptVerificationBridge(
+        repository, FakeWorkerResultVerifier(clock=lambda: NOW),
+        clock=lambda: NOW,
+    )
+    with pytest.raises(ReceiptBridgeError, match="RECOVERY_SEMANTIC_REJECTED"):
+        bridge.resume_verification(invocation_id=envelope.invocation_id)
+    assert repository.rows == {}
