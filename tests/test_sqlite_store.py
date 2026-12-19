@@ -672,6 +672,40 @@ class SQLiteStoreTests(unittest.TestCase):
             "SELECT status FROM skill_invocations WHERE invocation_id='inv_grant_gate'"
         ).fetchone()[0], "prepared")
 
+    def test_dispatch_rejects_manifest_digest_drift_after_approval(self):
+        approval_id = self._approved_snapshot_for_atomic_dispatch("manifest_drift")
+        invocation = {
+            "invocation_id":"inv_manifest_drift","task_id":"task_0001","step_id":"step_snap_1",
+            "skill_id":"jarvis.files.read","skill_version":"0.1",
+            "idempotency_key":"idem_snap_1","input":{"limit":1024},
+            "deadline":"2098-12-31T00:00:00Z","correlation_id":"trace_0001",
+        }
+        consume_audit = self.audit("audit_manifest_drift_consume")
+        consume_audit.update({"step_id":"step_snap_1","action":"approval.consume",
+            "approval_ref":approval_id,"target_ref":"action-snapshot:snapshot_manifest_drift",
+            "policy_decision":"approval_required"})
+        issue_audit = self.audit("audit_manifest_drift_issue")
+        issue_audit.update({"step_id":"step_snap_1","action":"capability.issue",
+            "approval_ref":approval_id,"target_ref":"capability:cap_manifest_drift"})
+        bundle = self.repo.consume_approval_and_prepare_invocation(
+            approval_id=approval_id,invocation=invocation,outbox_id="outbox_manifest_drift",
+            now=NOW,consume_audit=consume_audit,capability_id="cap_manifest_drift",
+            capability_audit=issue_audit)
+        self.seed_dispatch_trust()
+        self.conn.execute(
+            "UPDATE skill_registry SET manifest_json=? WHERE skill_id='jarvis.files.read'",
+            ('{"skill_id":"jarvis.files.read","skill_version":"0.1","permissions":[]}',))
+        with self.assertRaisesRegex(StorageError, "SKILL_MANIFEST_MISMATCH"):
+            self.repo.claim_next_outbox(
+                claim_token="claim_manifest_drift",now=NOW,outbox_id="outbox_manifest_drift",
+                capability_token=bundle["capability_token"])
+        self.assertEqual(self.conn.execute(
+            "SELECT status FROM execution_capabilities WHERE capability_id='cap_manifest_drift'"
+        ).fetchone()[0], "issued")
+        self.assertEqual(self.conn.execute(
+            "SELECT status FROM execution_outbox WHERE outbox_id='outbox_manifest_drift'"
+        ).fetchone()[0], "pending")
+
     def test_capability_is_hashed_bound_and_single_use(self):
         approval_id = self._approved_snapshot_for_atomic_dispatch("cap")
         invocation = {
