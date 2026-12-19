@@ -663,3 +663,5 @@
 - Dispatcher hardening follow-up: outbox claim tokens are now generated internally with `secrets.token_urlsafe(32)`. TaskCoordinator retains the exact issued CoordinatedTaskClaim object until confirmed stop; a copied/re-wrapped claim or modified running version is rejected before approval consumption. Added regression coverage for rewrapped claims.
 
 - CI Run `50529658212` (Run 855), including the claim-identity hardening tests, failed on all five jobs. Retried once; all five again failed before any step was provisioned (`steps=null`, `logs_url=null`). This is consistent with the recent Actions runner initialization failures; it does not provide test diagnostics. No CI pass is claimed.
+
+- Latest Actions Run `50529754964` (Run 860), after replacing fabricated test claims with actual TaskCoordinator-issued claims, again failed all five jobs before any steps/logs were provisioned. One retry was requested and produced the same no-step failures. This leaves the Dispatcher tests unexecuted in CI; code remains committed but not CI-verified.
