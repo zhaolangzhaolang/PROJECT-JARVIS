@@ -435,7 +435,7 @@ class SQLiteStoreTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             db_path=str(Path(directory) / "jarvis.db")
             setup=connect_database(db_path)
-            apply_migrations(setup,[Migration(1,"001_initial_schema.sql",INITIAL)])
+            apply_migrations(setup,[\n                Migration(1,"001_initial_schema.sql",INITIAL),\n                Migration(2,"002_execution_outbox.sql",OUTBOX),\n                Migration(3,"003_core_registry.sql",REGISTRY),\n                Migration(4,"004_action_snapshots.sql",SNAPSHOTS),\n            ])
             setup.execute("INSERT INTO sessions VALUES(?,?,?,?,?)",
                           ("session_0001","desktop_text","standard",NOW,NOW))
             setup.execute(
