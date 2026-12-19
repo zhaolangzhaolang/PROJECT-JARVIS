@@ -188,7 +188,6 @@ class NtCreateFileRelativeProbeTests(unittest.TestCase):
             (root / "child" / "data.txt").write_bytes(b"AUTHORIZED")
             (outside / "data.txt").write_bytes(b"OUTSIDE")
             moved = root / "moved-child"
-            attacker_successes = []
             attacker_attempts = 0
             start = threading.Event()
 
@@ -201,10 +200,8 @@ class NtCreateFileRelativeProbeTests(unittest.TestCase):
                         (root / "child").rename(moved)
                     except OSError:
                         continue
-                    attacker_successes.append("rename")
                     try:
                         (root / "child").symlink_to(outside, target_is_directory=True)
-                        attacker_successes.append("symlink")
                     except OSError:
                         pass
                     try:
@@ -221,7 +218,6 @@ class NtCreateFileRelativeProbeTests(unittest.TestCase):
                 worker.start()
                 start.set()
                 successful_reads = 0
-                safe_denials = 0
                 allowed_denials = {0xC0000043, 0xC000050B, 0xC0000034, 0xC000003A}
                 for _ in range(50):
                     try:
@@ -233,7 +229,6 @@ class NtCreateFileRelativeProbeTests(unittest.TestCase):
                     except NtStatusError as error:
                         if error.ntstatus not in allowed_denials:
                             raise
-                        safe_denials += 1
                 worker.join(timeout=5)
                 self.assertFalse(worker.is_alive())
                 child_path = root / "child"
@@ -244,7 +239,6 @@ class NtCreateFileRelativeProbeTests(unittest.TestCase):
                 self.assertTrue(child_path.is_dir())
                 self.assertGreater(successful_reads, 0)
                 self.assertEqual(attacker_attempts, 100)
-                self.assertGreaterEqual(safe_denials, 0)
                 self.assertFalse(moved.exists())
 
 
