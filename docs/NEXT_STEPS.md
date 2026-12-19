@@ -296,3 +296,10 @@
 - Side-effect-free lifecycle model and eight tests are committed; inspect CI for the latest lifecycle commit before further changes.
 - After CI passes, design structured security/event logging with redaction and bounded fields, then define a Core supervisor contract that composes health checks without starting privileged subsystems.
 - Keep lifecycle model disconnected from owner enrollment, skill dispatch, IPC listeners, model calls, Desktop launch, startup tasks, and MSIX installation.
+
+
+## Current next step: structured operational logging design
+
+- The side-effect-free lifecycle foundation is implemented and validated: run `50519660007` passed Linux, Windows-native, and MSIX structural jobs; lifecycle tests also passed in run `50519671995`.
+- Next define structured operational logging separately from immutable security audit records. Specify an allowlist of event fields, strict size bounds, secret/PII redaction, correlation IDs, and failure behavior before implementing a logger.
+- Then design a Core supervisor that composes readiness checks but does not activate owner enrollment, skills, IPC, model calls, Desktop launch, background workers, startup tasks, or installation.
