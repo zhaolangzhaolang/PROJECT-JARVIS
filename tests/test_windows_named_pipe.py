@@ -86,6 +86,17 @@ class WindowsNamedPipeTransportTests(unittest.TestCase):
             server.write_message(b"x" * (64 * 1024 + 1))
         server.close()
 
+    def test_protocol_read_failure_disconnects_client(self):
+        api = FakePipeApi(message=b"x" * (64 * 1024 + 1))
+        server = WindowsNamedPipeServer(expected_client_pid=4242, api=api)
+        server.accept()
+        with self.assertRaisesRegex(OwnerEnrollmentError, "OWNER_IPC_MESSAGE_TOO_LARGE"):
+            server.read_message()
+        self.assertTrue(api.disconnected)
+        with self.assertRaisesRegex(OwnerEnrollmentError, "OWNER_IPC_NOT_CONNECTED"):
+            server.read_message()
+        server.close()
+
     def test_strict_json_parser_accepts_object(self):
         self.assertEqual(parse_ipc_json_message(b'{"version":1,"payload":{}}'),
                          {"version": 1, "payload": {}})
