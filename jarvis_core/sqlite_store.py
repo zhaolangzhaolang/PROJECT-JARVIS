@@ -102,9 +102,9 @@ def apply_migrations(conn: sqlite3.Connection, migrations: Iterable[Migration]) 
                 maximum = conn.execute("SELECT COALESCE(MAX(version), 0) FROM schema_migrations").fetchone()[0]
             else:
                 maximum = 0
-            if migration.version <= maximum:
+            if migration.version != maximum + 1:
                 raise StorageError("MIGRATION_HISTORY_GAP",
-                                   "An older migration is missing from the supplied migration set.")
+                                   "Migrations must be applied contiguously with no skipped version.")
             for statement in _statements(migration.sql):
                 conn.execute(statement)
             # Initial migration creates this table; later migrations must not recreate it.
