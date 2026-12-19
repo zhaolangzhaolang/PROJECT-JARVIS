@@ -9,7 +9,6 @@ from dataclasses import dataclass
 from typing import Callable
 import uuid
 
-from jarvis_core.resource_governor import ResourceGovernorError
 from jarvis_core.sqlite_store import SQLiteTaskRepository, StorageError, utc_now
 from jarvis_core.task_scheduler import (
     ScheduledTaskLease, ScheduledTaskState, TaskScheduleRequest, TaskScheduler,
