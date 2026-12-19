@@ -14,7 +14,7 @@
 - 路径 containment 按组件计算，防止 `Reports` 与 `Reports-old` 前缀混淆。
 - Policy 要求 target 位于技能声明 scope 内，且 Session grant 覆盖技能完整声明 scope。
 - URL 凭据/fragment 拒绝；host、默认端口、路径、query 规范化；网络资源精确匹配。
-- 新增资源与 Policy 边界测试。
+- 新增资源与 Policy 边界测试；最新 CI run 50502253974：118/118 项通过。
 - 重要限制：尚未解析 Windows symlink/junction/reparse point、mount point 或 TOCTOU；真实执行器必须在打开时做基于句柄的物理路径验证。URL 连接层仍需 DNS/私网地址/重定向防护。
 
 ### 2. 下一项：Windows 物理路径与 reparse-point 安全设计
