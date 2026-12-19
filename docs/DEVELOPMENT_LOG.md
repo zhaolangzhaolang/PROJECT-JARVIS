@@ -321,3 +321,13 @@
 
 
 - Lifecycle implementation validation: CI run `50519660007` completed successfully across Linux isolated tests, Windows-native suite, and MSIX structural gate. The separate lifecycle test commit passed run `50519671995`.
+
+
+## 2026-12-20 — Bounded operational event serializer
+
+- Added `jarvis_core/operational_log.py` as a side-effect-free JSON event envelope builder and serializer.
+- Event metadata includes timestamp, severity, event name, component and correlation ID. Details use a closed allowlist and bounded token/duration values; arbitrary free-form text, user content, paths and secret-like fields are rejected.
+- Serialized envelope is capped at 2048 UTF-8 bytes. Serializer revalidates caller-supplied/mutated records.
+- Added eight focused tests for serialization, field privacy, limits, timestamp/severity/correlation validation and sink absence.
+- Deliberately no logging handler or file/network sink is installed. Operational telemetry remains separate from append-only security audit records.
+- CI runs 50519915415 (module commit) and 50519919384 (test commit) were queued when this log entry was written.
