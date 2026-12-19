@@ -428,6 +428,37 @@ class WindowsProcessMonitorTests(unittest.TestCase):
         self.assertFalse(monitor.handle_owned)
         self.assertEqual(monitor.state, "closed")
 
+    def test_supervisor_can_observe_exit_without_releasing_handle(self):
+        api = FakeProcessApi([WAIT_OBJECT_0], code=23)
+        monitor = WindowsProcessHandleMonitor(121, api=api)
+        result = monitor.wait(10, release_on_exit=False, release_on_error=False)
+        self.assertEqual(result.status, ProcessWaitStatus.EXITED)
+        self.assertEqual(result.exit_code, 23)
+        self.assertTrue(monitor.process_exited)
+        self.assertTrue(monitor.handle_owned)
+        self.assertEqual(monitor.state, "exited_handle_owned")
+        self.assertEqual(api.closed, [])
+        self.assertEqual(
+            monitor.wait(0, release_on_exit=False, release_on_error=False), result
+        )
+        self.assertEqual(api.closed, [])
+        monitor.close()
+        self.assertFalse(monitor.handle_owned)
+        self.assertEqual(api.closed, [121])
+
+    def test_supervisor_observation_error_does_not_release_handle(self):
+        api = FakeProcessApi([OSError("wait failed")])
+        monitor = WindowsProcessHandleMonitor(122, api=api)
+        with self.assertRaisesRegex(WindowsProcessMonitorError, "PROCESS_MONITOR_API_FAILED"):
+            monitor.wait(10, release_on_exit=False, release_on_error=False)
+        self.assertFalse(monitor.process_exited)
+        self.assertTrue(monitor.handle_owned)
+        self.assertEqual(monitor.state, "failed")
+        self.assertEqual(api.closed, [])
+        monitor.close()
+        self.assertFalse(monitor.handle_owned)
+        self.assertEqual(api.closed, [122])
+
     def test_context_manager_releases_handle_on_normal_exit(self):
         api = FakeProcessApi()
         with WindowsProcessHandleMonitor(19, api=api) as monitor:
