@@ -407,3 +407,10 @@
 
 - 随后新增 `MANIFEST.in`，明确把根 `database/`、`schemas/`、scripts、tests 和 docs 纳入 sdist。第一次 sdist gate 因 setuptools 默认未收录根目录 canonical copies 而按预期失败；这确认了真实分发缺口。加入 manifest 后 run `50522452873` 的 sdist resource validation 和 wheel smoke steps 均成功。
 - 将 `jarvis_core.migrations` 与 `jarvis_core.schemas` 明确声明为 Python 子包，消除 setuptools namespace/package discovery 歧义。另新增从 sdist 临时重建 wheel、验证资源 parity、隔离安装并运行 runtime smoke 的 CI 流程；最终验证待新 run 完成。
+
+
+## 2026-12-20 — Source distribution rebuild validated on Linux
+
+- CI run `50522530683` 的五个 jobs 全部成功，包括 Windows-native tests 和 Windows installed-wheel smoke。
+- Linux package job 完成 sdist 内容校验、从 sdist 解包重建 wheel、资源逐字节 parity 检查、隔离安装及 runtime/database smoke。证明源分发包本身能够重建出可运行的 wheel，而不只是包含资源文件。
+- 为避免平台差异仅在 Linux 被覆盖，进一步将 Windows package job 改为同时构建 sdist + wheel，并执行相同的 sdist 重建、隔离安装和 runtime smoke。该扩展提交 `76661f9ecbe451ffdf41f25a0d49dc90e4e38cc8` 等待 CI。
