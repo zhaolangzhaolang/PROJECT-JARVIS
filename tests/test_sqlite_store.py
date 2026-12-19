@@ -10,9 +10,9 @@ from pathlib import Path
 
 from jarvis_core.action_snapshot import create_action_snapshot
 from jarvis_core.dispatcher import CoreDispatcher, CoreDispatcherError
-from jarvis_core.task_coordinator import CoordinatedTaskClaim, TaskCoordinator
+from jarvis_core.task_coordinator import TaskCoordinator
 from jarvis_core.resource_governor import ResourceGovernor
-from jarvis_core.task_scheduler import TaskScheduleRequest, TaskScheduler
+from jarvis_core.task_scheduler import TaskScheduler
 from jarvis_core.policy import sha256_digest
 from jarvis_core.sqlite_store import (
     Migration, SQLiteTaskRepository, StorageError, apply_migrations, connect_database,
