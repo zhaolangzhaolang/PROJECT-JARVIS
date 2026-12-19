@@ -501,3 +501,10 @@
 - Run 50525506522 again showed all five jobs failing without steps or logs. The retry was accepted and all five jobs were queued at the latest poll; no test pass is claimed.
 
 - Follow-up poll confirmed all five rerun jobs completed as failure with no steps. The test-job log endpoint returned 404 BlobNotFound, so the retry yielded no actionable runner/test output.
+
+
+## 2026-12-20 — Close the remaining unexited cleanup transition tests
+- Reviewed the monitor transition table across owned, exited_handle_owned, exited, failed and closed, independently tracking process_exited and handle_owned.
+- Added explicit assertions for closing after WAIT_TIMEOUT: handle ownership is released, process_exited remains false, state becomes closed, and subsequent wait is rejected.
+- Added a repeated explicit CloseHandle failure test for a process not yet known to have exited: two failures preserve failed + handle_owned + process_exited false; the third successful cleanup moves to closed and releases ownership.
+- Commit: 41622949fa954b05855b636e793bc7c7a51795b0. Push and pull_request workflow lookups returned no run. No local execution or CI pass is claimed.
