@@ -229,3 +229,12 @@
 - CI Run `50515382163`: Linux and Windows jobs succeeded; 258 tests on each platform.
 - Next: implement the actual trusted local desktop boundary. Prefer a Windows named pipe with a restrictive current-user DACL and process/session checks; only the trusted desktop first-run screen may invoke the confirmation gate. Do not add a public or browser-callable enrollment endpoint.
 - Then integrate the coordinator into first-run UI/startup and add a startup credential health check. Recovery and key rotation remain separate security-reviewed work.
+
+## Current next step: complete trusted desktop IPC boundary
+
+- Transport foundation is implemented and tested, but must not be exposed yet.
+- Implement trusted launcher ownership of the desktop child process and retain its process handle; derive expected PID from that handle and monitor process lifetime to prevent PID-reuse assumptions.
+- Add logon SID isolation to the DACL and use overlapped I/O with explicit connect/read/write deadlines and cancellation.
+- Define a closed versioned IPC envelope and narrow operation allowlist; do not expose generic method dispatch.
+- Only after the desktop shell can render explicit confirmation should IPC be connected to `OwnerEnrollmentCoordinator`.
+- No remote enrollment, browser-origin enrollment, plugin enrollment or model-controlled confirmation.
