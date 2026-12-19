@@ -12,816 +12,144 @@
     },
     "Timestamp": {
       "type": "string",
-      "format": "date-time"
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$"
     },
     "Privacy": {
       "type": "string",
-      "enum": [
-        "standard",
-        "private",
-        "local_only"
-      ]
+      "enum": ["standard", "private", "local_only"]
     },
     "Request": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "schema_version",
-        "request_id",
-        "session_id",
-        "source",
-        "user_goal",
-        "constraints",
-        "attachments",
-        "created_at"
-      ],
+      "required": ["schema_version", "request_id", "session_id", "source", "user_goal", "constraints", "attachments", "created_at"],
       "properties": {
-        "schema_version": {
-          "const": "0.1"
-        },
-        "request_id": {
-          "$ref": "#/$defs/Id"
-        },
-        "session_id": {
-          "$ref": "#/$defs/Id"
-        },
-        "source": {
-          "type": "string",
-          "enum": [
-            "desktop_text",
-            "desktop_voice",
-            "mobile",
-            "api"
-          ]
-        },
-        "user_goal": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 20000
-        },
+        "schema_version": {"const": "0.1"},
+        "request_id": {"$ref": "#/$defs/Id"},
+        "session_id": {"$ref": "#/$defs/Id"},
+        "source": {"type": "string", "enum": ["desktop_text", "desktop_voice", "mobile", "api"]},
+        "user_goal": {"type": "string", "minLength": 1, "maxLength": 20000},
         "constraints": {
           "type": "object",
           "additionalProperties": false,
-          "required": [
-            "allowed_scopes",
-            "deadline",
-            "privacy",
-            "max_steps",
-            "max_runtime_seconds"
-          ],
+          "required": ["allowed_scopes", "deadline", "privacy", "max_steps", "max_runtime_seconds"],
           "properties": {
-            "allowed_scopes": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 256
-              },
-              "maxItems": 64,
-              "uniqueItems": true
-            },
-            "deadline": {
-              "oneOf": [
-                {
-                  "$ref": "#/$defs/Timestamp"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "privacy": {
-              "$ref": "#/$defs/Privacy"
-            },
-            "max_steps": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 100
-            },
-            "max_runtime_seconds": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 86400
-            }
+            "allowed_scopes": {"type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 256}, "maxItems": 64, "uniqueItems": true},
+            "deadline": {"oneOf": [{"$ref": "#/$defs/Timestamp"}, {"type": "null"}]},
+            "privacy": {"$ref": "#/$defs/Privacy"},
+            "max_steps": {"type": "integer", "minimum": 1, "maximum": 100},
+            "max_runtime_seconds": {"type": "integer", "minimum": 1, "maximum": 86400}
           }
         },
         "attachments": {
-          "type": "array",
-          "maxItems": 32,
+          "type": "array", "maxItems": 32,
           "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "artifact_id",
-              "sha256"
-            ],
+            "type": "object", "additionalProperties": false, "required": ["artifact_id", "sha256"],
             "properties": {
-              "artifact_id": {
-                "$ref": "#/$defs/Id"
-              },
-              "sha256": {
-                "type": "string",
-                "pattern": "^[a-fA-F0-9]{64}$"
-              },
-              "source_label": {
-                "type": "string",
-                "maxLength": 256
-              }
+              "artifact_id": {"$ref": "#/$defs/Id"},
+              "sha256": {"type": "string", "pattern": "^[a-fA-F0-9]{64}$"},
+              "source_label": {"type": "string", "maxLength": 256}
             }
           }
         },
-        "created_at": {
-          "$ref": "#/$defs/Timestamp"
-        }
+        "created_at": {"$ref": "#/$defs/Timestamp"}
       }
     },
     "PlanStep": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "step_id",
-        "description",
-        "skill_id",
-        "skill_version",
-        "input",
-        "depends_on",
-        "expected_effect",
-        "verification"
-      ],
+      "type": "object", "additionalProperties": false,
+      "required": ["step_id", "description", "skill_id", "skill_version", "input", "depends_on", "expected_effect", "verification"],
       "properties": {
-        "step_id": {
-          "$ref": "#/$defs/Id"
-        },
-        "description": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 2000
-        },
-        "skill_id": {
-          "type": "string",
-          "pattern": "^[a-z][a-z0-9_.-]{2,127}$"
-        },
-        "skill_version": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 64
-        },
-        "input": {
-          "type": "object"
-        },
-        "depends_on": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/Id"
-          },
-          "uniqueItems": true,
-          "maxItems": 100
-        },
-        "expected_effect": {
-          "type": "string",
-          "enum": [
-            "read_only",
-            "local_write",
-            "external_write",
-            "unknown"
-          ]
-        },
+        "step_id": {"$ref": "#/$defs/Id"},
+        "description": {"type": "string", "minLength": 1, "maxLength": 2000},
+        "skill_id": {"type": "string", "pattern": "^[a-z][a-z0-9_.-]{2,127}$"},
+        "skill_version": {"type": "string", "minLength": 1, "maxLength": 64},
+        "input": {"type": "object"},
+        "depends_on": {"type": "array", "items": {"$ref": "#/$defs/Id"}, "uniqueItems": true, "maxItems": 100},
+        "expected_effect": {"type": "string", "enum": ["read_only", "local_write", "external_write", "unknown"]},
         "verification": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "type"
-          ],
+          "type": "object", "additionalProperties": false, "required": ["type"],
           "properties": {
-            "type": {
-              "type": "string",
-              "enum": [
-                "result_schema_valid",
-                "file_hash",
-                "state_check",
-                "manual_review"
-              ]
-            },
-            "required_fields": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              },
-              "maxItems": 32
-            }
+            "type": {"type": "string", "enum": ["result_schema_valid", "file_hash", "state_check", "manual_review"]},
+            "required_fields": {"type": "array", "items": {"type": "string"}, "maxItems": 32}
           }
         }
       }
     },
     "Plan": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "schema_version",
-        "plan_id",
-        "request_id",
-        "summary",
-        "steps"
-      ],
+      "type": "object", "additionalProperties": false,
+      "required": ["schema_version", "plan_id", "request_id", "summary", "steps"],
       "properties": {
-        "schema_version": {
-          "const": "0.1"
-        },
-        "plan_id": {
-          "$ref": "#/$defs/Id"
-        },
-        "request_id": {
-          "$ref": "#/$defs/Id"
-        },
-        "summary": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 4000
-        },
-        "steps": {
-          "type": "array",
-          "minItems": 1,
-          "maxItems": 100,
-          "items": {
-            "$ref": "#/$defs/PlanStep"
-          }
-        }
+        "schema_version": {"const": "0.1"},
+        "plan_id": {"$ref": "#/$defs/Id"},
+        "request_id": {"$ref": "#/$defs/Id"},
+        "summary": {"type": "string", "minLength": 1, "maxLength": 4000},
+        "steps": {"type": "array", "minItems": 1, "maxItems": 100, "items": {"$ref": "#/$defs/PlanStep"}}
       }
     },
     "SkillManifest": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "manifest_version",
-        "skill_id",
-        "skill_version",
-        "provider",
-        "description",
-        "entrypoint",
-        "input_schema",
-        "output_schema_ref",
-        "permissions",
-        "behavior",
-        "data_handling",
-        "verification_methods",
-        "publisher"
-      ],
+      "type": "object", "additionalProperties": false,
+      "required": ["manifest_version", "skill_id", "skill_version", "provider", "description", "entrypoint", "input_schema", "output_schema_ref", "permissions", "behavior", "data_handling", "verification_methods", "publisher"],
       "properties": {
-        "manifest_version": {
-          "const": "0.1"
-        },
-        "skill_id": {
-          "type": "string",
-          "pattern": "^[a-z][a-z0-9_.-]{2,127}$"
-        },
-        "skill_version": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 64
-        },
-        "provider": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128
-        },
-        "description": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 2000
-        },
-        "entrypoint": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "transport",
-            "protocol_version"
-          ],
-          "properties": {
-            "transport": {
-              "type": "string",
-              "enum": [
-                "in_process",
-                "stdio"
-              ]
-            },
-            "protocol_version": {
-              "const": "0.1"
-            }
-          }
-        },
-        "input_schema": {
-          "type": "object"
-        },
-        "output_schema_ref": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 256
-        },
-        "permissions": {
-          "type": "array",
-          "maxItems": 32,
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "type",
-              "scope"
-            ],
-            "properties": {
-              "type": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 128
-              },
-              "scope": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 256
-              }
-            }
-          }
-        },
-        "behavior": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "read_only",
-            "has_side_effects",
-            "reversible",
-            "supports_cancel",
-            "idempotent",
-            "max_timeout_seconds",
-            "max_concurrency"
-          ],
-          "properties": {
-            "read_only": {
-              "type": "boolean"
-            },
-            "has_side_effects": {
-              "type": "boolean"
-            },
-            "reversible": {
-              "type": "boolean"
-            },
-            "supports_cancel": {
-              "type": "boolean"
-            },
-            "idempotent": {
-              "type": "boolean"
-            },
-            "max_timeout_seconds": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 86400
-            },
-            "max_concurrency": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 32
-            }
-          }
-        },
-        "data_handling": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "network_access",
-            "sends_data_to_external_services"
-          ],
-          "properties": {
-            "network_access": {
-              "type": "boolean"
-            },
-            "sends_data_to_external_services": {
-              "type": "boolean"
-            },
-            "external_services": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              },
-              "maxItems": 16
-            }
-          }
-        },
-        "verification_methods": {
-          "type": "array",
-          "items": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128
-          },
-          "maxItems": 32
-        },
-        "publisher": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "kind",
-            "identity"
-          ],
-          "properties": {
-            "kind": {
-              "type": "string",
-              "enum": [
-                "builtin",
-                "third_party"
-              ]
-            },
-            "identity": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 256
-            }
-          }
-        }
+        "manifest_version": {"const": "0.1"},
+        "skill_id": {"type": "string", "pattern": "^[a-z][a-z0-9_.-]{2,127}$"},
+        "skill_version": {"type": "string", "minLength": 1, "maxLength": 64},
+        "provider": {"type": "string", "minLength": 1, "maxLength": 128},
+        "description": {"type": "string", "minLength": 1, "maxLength": 2000},
+        "entrypoint": {"type": "object", "additionalProperties": false, "required": ["transport", "protocol_version"], "properties": {"transport": {"type": "string", "enum": ["in_process", "stdio"]}, "protocol_version": {"const": "0.1"}}},
+        "input_schema": {"type": "object"},
+        "output_schema_ref": {"type": "string", "minLength": 1, "maxLength": 256},
+        "permissions": {"type": "array", "maxItems": 32, "items": {"type": "object", "additionalProperties": false, "required": ["type", "scope"], "properties": {"type": {"type": "string", "minLength": 1, "maxLength": 128}, "scope": {"type": "string", "minLength": 1, "maxLength": 256}}}},
+        "behavior": {"type": "object", "additionalProperties": false, "required": ["read_only", "has_side_effects", "reversible", "supports_cancel", "idempotent", "max_timeout_seconds", "max_concurrency"], "properties": {"read_only": {"type": "boolean"}, "has_side_effects": {"type": "boolean"}, "reversible": {"type": "boolean"}, "supports_cancel": {"type": "boolean"}, "idempotent": {"type": "boolean"}, "max_timeout_seconds": {"type": "integer", "minimum": 1, "maximum": 86400}, "max_concurrency": {"type": "integer", "minimum": 1, "maximum": 32}}},
+        "data_handling": {"type": "object", "additionalProperties": false, "required": ["network_access", "sends_data_to_external_services"], "properties": {"network_access": {"type": "boolean"}, "sends_data_to_external_services": {"type": "boolean"}, "external_services": {"type": "array", "items": {"type": "string"}, "maxItems": 16}}},
+        "verification_methods": {"type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 128}, "maxItems": 32},
+        "publisher": {"type": "object", "additionalProperties": false, "required": ["kind", "identity"], "properties": {"kind": {"type": "string", "enum": ["builtin", "third_party"]}, "identity": {"type": "string", "minLength": 1, "maxLength": 256}}}
       }
     },
     "SkillInvocation": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "schema_version",
-        "invocation_id",
-        "task_id",
-        "step_id",
-        "skill_id",
-        "skill_version",
-        "input",
-        "capability_token_ref",
-        "idempotency_key",
-        "deadline",
-        "trace_id"
-      ],
+      "type": "object", "additionalProperties": false,
+      "required": ["schema_version", "invocation_id", "task_id", "step_id", "skill_id", "skill_version", "input", "capability_token_ref", "idempotency_key", "deadline", "trace_id"],
       "properties": {
-        "schema_version": {
-          "const": "0.1"
-        },
-        "invocation_id": {
-          "$ref": "#/$defs/Id"
-        },
-        "task_id": {
-          "$ref": "#/$defs/Id"
-        },
-        "step_id": {
-          "$ref": "#/$defs/Id"
-        },
-        "skill_id": {
-          "type": "string",
-          "pattern": "^[a-z][a-z0-9_.-]{2,127}$"
-        },
-        "skill_version": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 64
-        },
-        "input": {
-          "type": "object"
-        },
-        "capability_token_ref": {
-          "type": "string",
-          "minLength": 8,
-          "maxLength": 256
-        },
-        "idempotency_key": {
-          "type": "string",
-          "minLength": 8,
-          "maxLength": 256
-        },
-        "deadline": {
-          "$ref": "#/$defs/Timestamp"
-        },
-        "trace_id": {
-          "$ref": "#/$defs/Id"
-        }
+        "schema_version": {"const": "0.1"},
+        "invocation_id": {"$ref": "#/$defs/Id"}, "task_id": {"$ref": "#/$defs/Id"}, "step_id": {"$ref": "#/$defs/Id"},
+        "skill_id": {"type": "string", "pattern": "^[a-z][a-z0-9_.-]{2,127}$"},
+        "skill_version": {"type": "string", "minLength": 1, "maxLength": 64},
+        "input": {"type": "object"}, "capability_token_ref": {"type": "string", "minLength": 8, "maxLength": 256},
+        "idempotency_key": {"type": "string", "minLength": 8, "maxLength": 256}, "deadline": {"$ref": "#/$defs/Timestamp"}, "trace_id": {"$ref": "#/$defs/Id"}
       }
     },
     "SkillResult": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "schema_version",
-        "invocation_id",
-        "status",
-        "output",
-        "evidence",
-        "side_effects",
-        "error",
-        "started_at",
-        "finished_at"
-      ],
+      "type": "object", "additionalProperties": false,
+      "required": ["schema_version", "invocation_id", "status", "output", "evidence", "side_effects", "error", "started_at", "finished_at"],
       "properties": {
-        "schema_version": {
-          "const": "0.1"
-        },
-        "invocation_id": {
-          "$ref": "#/$defs/Id"
-        },
-        "status": {
-          "type": "string",
-          "enum": [
-            "success",
-            "failure",
-            "timeout",
-            "cancelled",
-            "unknown"
-          ]
-        },
-        "output": {
-          "type": [
-            "object",
-            "array",
-            "string",
-            "number",
-            "boolean",
-            "null"
-          ]
-        },
-        "evidence": {
-          "type": "array",
-          "maxItems": 100,
-          "items": {
-            "type": "object"
-          }
-        },
-        "side_effects": {
-          "type": "array",
-          "maxItems": 100,
-          "items": {
-            "type": "object"
-          }
-        },
-        "error": {
-          "oneOf": [
-            {
-              "type": "null"
-            },
-            {
-              "type": "object",
-              "additionalProperties": false,
-              "required": [
-                "code",
-                "category",
-                "message_key",
-                "retryable",
-                "details_ref"
-              ],
-              "properties": {
-                "code": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 64
-                },
-                "category": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 64
-                },
-                "message_key": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 128
-                },
-                "retryable": {
-                  "type": "boolean"
-                },
-                "details_ref": {
-                  "oneOf": [
-                    {
-                      "$ref": "#/$defs/Id"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                }
-              }
-            }
-          ]
-        },
-        "started_at": {
-          "$ref": "#/$defs/Timestamp"
-        },
-        "finished_at": {
-          "$ref": "#/$defs/Timestamp"
-        }
+        "schema_version": {"const": "0.1"}, "invocation_id": {"$ref": "#/$defs/Id"},
+        "status": {"type": "string", "enum": ["success", "failure", "timeout", "cancelled", "unknown"]},
+        "output": {"type": ["object", "array", "string", "number", "boolean", "null"]},
+        "evidence": {"type": "array", "maxItems": 100, "items": {"type": "object"}},
+        "side_effects": {"type": "array", "maxItems": 100, "items": {"type": "object"}},
+        "error": {"oneOf": [{"type": "null"}, {"type": "object", "additionalProperties": false, "required": ["code", "category", "message_key", "retryable", "details_ref"], "properties": {"code": {"type": "string", "minLength": 1, "maxLength": 64}, "category": {"type": "string", "minLength": 1, "maxLength": 64}, "message_key": {"type": "string", "minLength": 1, "maxLength": 128}, "retryable": {"type": "boolean"}, "details_ref": {"oneOf": [{"$ref": "#/$defs/Id"}, {"type": "null"}]}}}]},
+        "started_at": {"$ref": "#/$defs/Timestamp"}, "finished_at": {"$ref": "#/$defs/Timestamp"}
       }
     },
     "ApprovalTicket": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "schema_version",
-        "approval_id",
-        "task_id",
-        "step_id",
-        "action",
-        "risk_assessment",
-        "display",
-        "expires_at",
-        "status"
-      ],
+      "type": "object", "additionalProperties": false,
+      "required": ["schema_version", "approval_id", "task_id", "step_id", "action", "risk_assessment", "display", "expires_at", "status"],
       "properties": {
-        "schema_version": {
-          "const": "0.1"
-        },
-        "approval_id": {
-          "$ref": "#/$defs/Id"
-        },
-        "task_id": {
-          "$ref": "#/$defs/Id"
-        },
-        "step_id": {
-          "$ref": "#/$defs/Id"
-        },
-        "action": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "skill_id",
-            "operation",
-            "target_ref",
-            "parameters_digest",
-            "data_scope_digest"
-          ],
-          "properties": {
-            "skill_id": {
-              "type": "string"
-            },
-            "operation": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 128
-            },
-            "target_ref": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 1024
-            },
-            "parameters_digest": {
-              "type": "string",
-              "pattern": "^sha256:[a-fA-F0-9]{64}$"
-            },
-            "data_scope_digest": {
-              "type": "string",
-              "pattern": "^sha256:[a-fA-F0-9]{64}$"
-            }
-          }
-        },
-        "risk_assessment": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "level",
-            "reasons",
-            "reversibility"
-          ],
-          "properties": {
-            "level": {
-              "type": "string",
-              "enum": [
-                "L1",
-                "L2",
-                "L3"
-              ]
-            },
-            "reasons": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              },
-              "maxItems": 32
-            },
-            "reversibility": {
-              "type": "string",
-              "enum": [
-                "reversible",
-                "partially_reversible",
-                "irreversible",
-                "unknown"
-              ]
-            }
-          }
-        },
-        "display": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "title",
-            "summary",
-            "target_label"
-          ],
-          "properties": {
-            "title": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 256
-            },
-            "summary": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 2000
-            },
-            "target_label": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 512
-            }
-          }
-        },
-        "expires_at": {
-          "$ref": "#/$defs/Timestamp"
-        },
-        "status": {
-          "type": "string",
-          "enum": [
-            "pending",
-            "approved",
-            "rejected",
-            "expired",
-            "revoked",
-            "consumed"
-          ]
-        }
+        "schema_version": {"const": "0.1"}, "approval_id": {"$ref": "#/$defs/Id"}, "task_id": {"$ref": "#/$defs/Id"}, "step_id": {"$ref": "#/$defs/Id"},
+        "action": {"type": "object", "additionalProperties": false, "required": ["skill_id", "operation", "target_ref", "parameters_digest", "data_scope_digest"], "properties": {"skill_id": {"type": "string"}, "operation": {"type": "string", "minLength": 1, "maxLength": 128}, "target_ref": {"type": "string", "minLength": 1, "maxLength": 1024}, "parameters_digest": {"type": "string", "pattern": "^sha256:[a-fA-F0-9]{64}$"}, "data_scope_digest": {"type": "string", "pattern": "^sha256:[a-fA-F0-9]{64}$"}}},
+        "risk_assessment": {"type": "object", "additionalProperties": false, "required": ["level", "reasons", "reversibility"], "properties": {"level": {"type": "string", "enum": ["L1", "L2", "L3"]}, "reasons": {"type": "array", "items": {"type": "string"}, "maxItems": 32}, "reversibility": {"type": "string", "enum": ["reversible", "partially_reversible", "irreversible", "unknown"]}}},
+        "display": {"type": "object", "additionalProperties": false, "required": ["title", "summary", "target_label"], "properties": {"title": {"type": "string", "minLength": 1, "maxLength": 256}, "summary": {"type": "string", "minLength": 1, "maxLength": 2000}, "target_label": {"type": "string", "minLength": 1, "maxLength": 512}}},
+        "expires_at": {"$ref": "#/$defs/Timestamp"}, "status": {"type": "string", "enum": ["pending", "approved", "rejected", "expired", "revoked", "consumed"]}
       }
     },
     "TaskEvent": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "schema_version",
-        "event_id",
-        "task_id",
-        "step_id",
-        "sequence",
-        "event_type",
-        "actor",
-        "timestamp",
-        "payload",
-        "correlation_id"
-      ],
+      "type": "object", "additionalProperties": false,
+      "required": ["schema_version", "event_id", "task_id", "step_id", "sequence", "event_type", "actor", "timestamp", "payload", "correlation_id"],
       "properties": {
-        "schema_version": {
-          "const": "0.1"
-        },
-        "event_id": {
-          "$ref": "#/$defs/Id"
-        },
-        "task_id": {
-          "$ref": "#/$defs/Id"
-        },
-        "step_id": {
-          "oneOf": [
-            {
-              "$ref": "#/$defs/Id"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "sequence": {
-          "type": "integer",
-          "minimum": 1
-        },
-        "event_type": {
-          "type": "string",
-          "pattern": "^[a-z][a-z0-9_.]{2,127}$"
-        },
-        "actor": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "type",
-            "id"
-          ],
-          "properties": {
-            "type": {
-              "type": "string",
-              "enum": [
-                "user",
-                "core",
-                "model",
-                "skill",
-                "system"
-              ]
-            },
-            "id": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 128
-            }
-          }
-        },
-        "timestamp": {
-          "$ref": "#/$defs/Timestamp"
-        },
-        "payload": {
-          "type": "object"
-        },
-        "correlation_id": {
-          "$ref": "#/$defs/Id"
-        }
+        "schema_version": {"const": "0.1"}, "event_id": {"$ref": "#/$defs/Id"}, "task_id": {"$ref": "#/$defs/Id"},
+        "step_id": {"oneOf": [{"$ref": "#/$defs/Id"}, {"type": "null"}]},
+        "sequence": {"type": "integer", "minimum": 1}, "event_type": {"type": "string", "pattern": "^[a-z][a-z0-9_.]{2,127}$"},
+        "actor": {"type": "object", "additionalProperties": false, "required": ["type", "id"], "properties": {"type": {"type": "string", "enum": ["user", "core", "model", "skill", "system"]}, "id": {"type": "string", "minLength": 1, "maxLength": 128}}},
+        "timestamp": {"$ref": "#/$defs/Timestamp"}, "payload": {"type": "object"}, "correlation_id": {"$ref": "#/$defs/Id"}
       }
     }
   }
