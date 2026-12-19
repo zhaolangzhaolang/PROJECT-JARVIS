@@ -24,6 +24,7 @@ class SQLiteStoreTests(unittest.TestCase):
         apply_migrations(self.conn, [
             Migration(1, "001_initial_schema.sql", INITIAL),
             Migration(2, "002_execution_outbox.sql", OUTBOX),
+            Migration(3, "003_core_registry.sql", REGISTRY),
         ])
         self.seed()
         self.repo = SQLiteTaskRepository(self.conn)
