@@ -1,0 +1,83 @@
+# Core Owner Identity and Authentication Design
+
+Status: cryptographic and schema foundation implemented; enrollment and runtime authentication workflow are not yet implemented.
+
+## 1. Security objective
+
+JARVIS must distinguish the human owner from a caller that merely supplies an owner ID. A string such as `reviewer_id="owner"` is an audit label, not proof of identity and not authorization.
+
+The owner identity boundary must be enforced inside the trusted Core service. Models, skills, workers, browser content and remote plugins never receive owner authority.
+
+## 2. Selected first version
+
+Use one active local owner identity backed by an Ed25519 public/private key pair.
+
+- SQLite stores only the public key, its Core-computed SHA-256 fingerprint, identity status and lifecycle timestamps.
+- The private key is never stored in SQLite, project files, logs, Git or skill processes.
+- On Windows, private-key protection must use Windows Credential Manager / DPAPI (or another reviewed OS-backed vault). The exact storage adapter remains to be implemented and tested on the user's Windows host.
+- The database permits only one active owner key at a time. Revocation is irreversible. A replacement key is a new identity and requires a deliberate local recovery/enrollment procedure.
+- The first owner enrollment must happen through a trusted local first-run/bootstrap flow, not an unauthenticated HTTP endpoint. Bootstrap material must be generated locally, shown once, stored only as a hash, expire, and be consumed once. The bootstrap service and UX are not implemented yet.
+
+## 3. Authentication protocol
+
+1. Core confirms that the requested owner identity exists and is active.
+2. Core generates a cryptographically random 32-byte nonce and a unique challenge ID.
+3. Challenge payload is canonical JSON with a fixed domain and audience:
+   - `domain = JARVIS_OWNER_AUTH_CHALLENGE`
+   - `audience = jarvis-core-owner-auth-v1`
+   - owner ID, challenge ID, nonce, issue time and expiry.
+4. The owner device signs the exact payload bytes with its Ed25519 private key.
+5. Core verifies the signature against the enrolled public key and recomputes the public-key fingerprint.
+6. Core consumes the challenge exactly once in a database transaction. Expired, already consumed, revoked-owner, mismatched or invalid challenges fail closed.
+7. A successful proof may create a short-lived in-memory authenticated principal in the Core process. A future persistent session/token design must use opaque random tokens, store only hashes, enforce expiry/revocation, and never treat a caller-provided owner ID as authentication.
+
+Challenge TTL is capped at 180 seconds. Payloads are domain-separated to prevent signatures from being reused for other JARVIS protocols or audiences.
+
+## 4. Schema and code foundation now present
+
+- `database/009_owner_identity.sql`
+  - `core_owner_identities`: immutable public-key identity; one active identity; revocation cannot be reversed; rows cannot be deleted.
+  - `owner_auth_challenges`: canonical challenge record, nonce hash, expiry and one-time consumption outcome. Challenge content is immutable; only the first consumption transition is permitted.
+- `jarvis_core/owner_identity.py`
+  - strict canonical Base64 and length checks;
+  - SHA-256 public-key fingerprint;
+  - bounded, timezone-aware challenge creation;
+  - canonical, domain-separated challenge payload;
+  - Ed25519 signature verification.
+- `tests/test_owner_identity.py`
+  - signature success and cross-challenge replay rejection;
+  - fingerprint mismatch;
+  - malformed key/signature;
+  - bounded TTL and timezone validation;
+  - single-active-owner schema;
+  - immutable key material and irreversible revocation;
+  - one-time challenge consumption.
+
+## 5. Explicitly not implemented
+
+This foundation is not yet a complete login or access-control system.
+
+- No owner enrollment/bootstrap service or user-facing setup flow.
+- No Windows Credential Manager / DPAPI private-key adapter.
+- No repository API to persist, consume and audit authentication challenges.
+- No authenticated principal/session object or request middleware.
+- No role/permission authorization gate integrated with `record_skill_owner_review`.
+- No recovery or key-rotation workflow.
+- No user-facing review screen.
+
+Until these exist, the owner-review repository method remains an internal storage primitive and must not be exposed as a public endpoint or treated as proof of owner authorization.
+
+## 6. Required security tests before exposing owner actions
+
+- Bootstrap is available only on first-run local setup; token is high entropy, hashed at rest, one-time and short-lived.
+- Two concurrent bootstrap or challenge redemption attempts cannot both succeed.
+- Invalid signature, expired challenge, revoked identity, wrong audience/domain and replay all fail closed and are audited.
+- Challenge is consumed on every terminal attempt so invalid signatures cannot be tried repeatedly against the same nonce.
+- Audit failure prevents authenticated session creation.
+- Owner key rotation/revocation invalidates active sessions.
+- Remote clients cannot reach bootstrap-only operations.
+- No private key, bootstrap token, raw challenge nonce or bearer token appears in logs or audit payloads.
+
+## 7. Next implementation step
+
+Implement the repository-level challenge issue/redeem transaction and mandatory audit, then a short-lived authenticated principal in the Core service. Only after those tests pass should the review API accept a Core-authenticated owner principal.
