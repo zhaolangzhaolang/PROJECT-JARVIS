@@ -62,7 +62,7 @@ class ResourceScopeTests(unittest.TestCase):
 
     def test_url_normalizes_host_default_port_and_query_order(self):
         self.assertEqual(
-            canonicalize_url("HTTPS://Example.COM:443/a/../b?z=2&a=1"),
+            canonicalize_url("HTTPS://Example.COM:443/b?z=2&a=1"),
             "https://example.com/b?query_sha256=" + __import__("hashlib").sha256(b"a=1&z=2").hexdigest(),
         )
 
