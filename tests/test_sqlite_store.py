@@ -134,6 +134,15 @@ class SQLiteStoreTests(unittest.TestCase):
                          ("queued",1))
         self.assertEqual(self.conn.execute("SELECT count(*) FROM task_events").fetchone()[0],0)
 
+    def test_transition_rejects_unbound_audit(self):
+        bad=self.audit()
+        bad["correlation_id"]="another_trace"
+        with self.assertRaisesRegex(StorageError,"AUDIT_TRANSITION_MISMATCH"):
+            self.repo.transition(task_id="task_0001",target_state="understanding",
+                expected_version=1,event=self.event(),audit=bad)
+        self.assertEqual(self.conn.execute(
+            "SELECT status FROM tasks WHERE task_id='task_0001'").fetchone()[0],"queued")
+
     def test_required_audit_missing_blocks_transition(self):
         with self.assertRaisesRegex(StorageError,"AUDIT_REQUIRED"):
             self.repo.transition(task_id="task_0001",target_state="understanding",
@@ -232,6 +241,28 @@ class SQLiteStoreTests(unittest.TestCase):
                 self.assertEqual(verify.execute("SELECT count(*) FROM audit_events").fetchone()[0],1)
             finally:
                 verify.close()
+
+    def test_approval_rejects_audit_for_wrong_step(self):
+        self.conn.execute(
+            """INSERT INTO task_steps(step_id,task_id,ordinal,skill_id,skill_version,status,
+               input_json,idempotency_key,created_at,updated_at)
+               VALUES(?,?,?,?,?,?,?,?,?,?)""",
+            ("step_0001","task_0001",0,"demo","0.1","pending","{}","idem_0001",NOW,NOW))
+        self.conn.execute(
+            """INSERT INTO approvals(approval_id,task_id,step_id,skill_id,operation,target_ref,
+               target_digest,parameters_digest,data_scope_digest,expires_at,status,approved_by,
+               approved_at,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            ("approval_0001","task_0001","step_0001","demo","dry_run","demo:target",
+             "sha256:"+"a"*64,"sha256:"+"a"*64,"sha256:"+"a"*64,
+             "2099-01-01T00:00:00Z","approved","user",NOW,NOW))
+        bad=self.audit()
+        bad.update({"step_id":None,"action":"approval.consume",
+                    "approval_ref":"approval_0001"})
+        with self.assertRaisesRegex(StorageError,"APPROVAL_AUDIT_MISMATCH"):
+            self.repo.consume_approval(approval_id="approval_0001",now=NOW,audit=bad)
+        self.assertEqual(self.conn.execute(
+            "SELECT status FROM approvals WHERE approval_id='approval_0001'"
+        ).fetchone()[0],"approved")
 
     def test_approval_audit_failure_rolls_back_consumption(self):
         self.conn.execute(
