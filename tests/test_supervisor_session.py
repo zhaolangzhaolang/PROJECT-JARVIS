@@ -123,6 +123,37 @@ class CoreSessionSupervisorTests(unittest.TestCase):
         self.assertEqual(pipe.close_calls, 1)
         self.assertEqual(session.snapshot.state, ProcessSessionState.CLOSED)
 
+    def test_process_exit_before_client_connect_still_tears_down_safely(self):
+        coordinator = trusted_coordinator()
+        session = TrustedProcessSession()
+        supervisor = CoreSessionSupervisor(coordinator, session)
+        supervisor.record_process_created(4242)
+        api = FakeProcessApi([WAIT_OBJECT_0], code=0)
+        monitor = WindowsProcessHandleMonitor(104, api=api)
+        supervisor.attach_process_monitor(monitor)
+        pipe = FakePipe()
+        supervisor.attach_pipe(pipe, 4242)
+        supervisor.poll_process(10)
+        self.assertEqual(coordinator.snapshot.state, LaunchState.STOPPING)
+        supervisor.cleanup_after_exit()
+        self.assertEqual(pipe.close_calls, 1)
+        self.assertEqual(api.closed, [104])
+        self.assertEqual(coordinator.snapshot.state, LaunchState.STOPPED)
+
+    def test_exit_without_pipe_closes_only_process_handle(self):
+        coordinator = trusted_coordinator()
+        session = TrustedProcessSession()
+        supervisor = CoreSessionSupervisor(coordinator, session)
+        supervisor.record_process_created(4242)
+        api = FakeProcessApi([WAIT_OBJECT_0], code=0)
+        monitor = WindowsProcessHandleMonitor(105, api=api)
+        supervisor.attach_process_monitor(monitor)
+        supervisor.poll_process(10)
+        result = supervisor.cleanup_after_exit()
+        self.assertEqual(api.closed, [105])
+        self.assertFalse(result.session.pipe_owned)
+        self.assertEqual(result.session.state, ProcessSessionState.CLOSED)
+
     def test_cleanup_is_refused_before_process_exit(self):
         supervisor, _, _, _, _, _ = self._active()
         with self.assertRaisesRegex(CoreSessionSupervisorError, "SESSION_PROCESS_EXIT_NOT_CONFIRMED"):
