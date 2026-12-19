@@ -105,7 +105,7 @@ class WindowsProcessMonitorTests(unittest.TestCase):
         kernel = FakeKernel32()
         kernel.CloseHandle = FakeWin32Function(lambda handle: 0)
         adapter = _WindowsProcessApi(kernel=kernel)
-        with patch("jarvis_core.windows_process_monitor.ctypes.get_last_error", return_value=6):
+        with patch("jarvis_core.windows_process_monitor.ctypes.get_last_error", return_value=6, create=True):
             with self.assertRaises(OSError) as raised:
                 adapter.close(0x1234)
         self.assertEqual(raised.exception.errno, 6)
