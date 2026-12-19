@@ -1,5 +1,14 @@
 # 开发日志
 
+## 2026-12-19 — Typed Resource Scope 与权限边界
+- 新增 `jarvis_core/resource_scope.py`：workspace URI、POSIX、Windows drive、UNC、HTTP(S) 资源身份规范化。
+- 文件路径拒绝相对路径、`..`、NUL、ADS、Windows 保留设备名和末尾点/空格歧义；路径 containment 按组件计算，避免相似前缀越权。
+- Policy 集成资源边界：目标必须在技能声明 scope 内；Session grant 必须覆盖技能声明的完整 scope；目标身份规范化后再写入审批摘要。
+- URL 只接受 HTTP(S)，拒绝 userinfo 凭据、fragment 和解码后的路径穿越；规范化 host/IDNA/默认端口；query 排序后以 SHA-256 摘要表示，原始 query 值不进入审批/审计身份。
+- 新增资源和 Policy 测试；最新 GitHub Actions run 50502253974：118/118 项测试通过。
+- 安全限制：当前是词法规范化，不解析 symlink/junction/reparse point、mount point 或 TOCTOU；URL 也未执行 DNS 私网地址/重定向验证。真实执行器必须在打开/连接时再次实施物理安全检查。
+- CI 过程中发现并修复 Windows reserved device regex 与 URL traversal 测试期望；最终完整测试通过。
+
 ## 2026-12-19 — Core Skill Registry 与 Session Permission Store
 - 新增 `database/003_core_registry.sql`：技能注册表、Manifest digest、来源声明、验证状态/生命周期状态；会话权限 grant 表与撤销字段。
 - 新增 `stage_skill_manifest`：校验 Manifest 并由 Core 计算摘要，所有注册强制进入 staged/pending_review，不能自动启用。
