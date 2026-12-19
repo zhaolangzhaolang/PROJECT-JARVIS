@@ -758,3 +758,11 @@
 - 新增 `tests/test_recovery_coordinator.py`，覆盖正常恢复、已验证跳过、缺失/部分/unknown/rejected 隔离、单条失败继续、扫描失败及 limit 校验。
 - 新增 `docs/CORE_RECOVERY_COORDINATOR_DESIGN.md`。
 - 此版本尚未接入 Runtime 自动启动，不启动线程、不启动 Worker、不重派、不重放、不更改 Task/Step/Invocation/Outbox 状态、不释放资源，也不提供 exactly-once。CI 仍需有效执行后才能确认测试结果。
+
+## Startup Recovery Gate V0.1（启动就绪门已接入，可显式启用）
+- `CoreRuntimeComposition.configure_startup_recovery(coordinator)` 可在首次 start 前安装强制 readiness check；检查同步发生在 Core READY 之前。
+- 成功恢复/已验证的回执对可通过；无回执且 Outbox 未跨 dispatch boundary 的 invocation 不阻塞。
+- claimed/delivered/unknown Outbox 缺少回执被明确分类为 `DISPATCH_OUTCOME_UNKNOWN`；缺失/部分/不一致/拒绝/unknown 回执及 deferred 验证均阻止 READY。
+- 扫描或协调异常 fail-closed，异常细节不暴露；Core DEGRADED 时现有 scheduler、Task Coordinator、Dispatcher、模块和进程会话入口继续因 READY 检查而不可用。
+- 更新 `jarvis_core/recovery_coordinator.py`、`jarvis_core/runtime_composition.py`；新增 Runtime Gate 测试及未知 dispatch 分类测试；新增 `docs/STARTUP_RECOVERY_GATE_DESIGN.md`。
+- Gate 是 opt-in，必须首次启动前配置，不会隐式打开数据库或创建 Worker，也不重试/重派/改变任务状态。CI 尚待有效执行。
