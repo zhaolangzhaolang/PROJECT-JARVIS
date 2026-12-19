@@ -1,10 +1,12 @@
 """Transactional SQLite repository and migration runner tests."""
 import sqlite3
+import tempfile
+import threading
 import unittest
 from pathlib import Path
 
 from jarvis_core.sqlite_store import (
-    Migration, SQLiteTaskRepository, StorageError, apply_migrations,
+    Migration, SQLiteTaskRepository, StorageError, apply_migrations, connect_database,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -171,6 +173,64 @@ class SQLiteStoreTests(unittest.TestCase):
         self.assertEqual(self.conn.execute("SELECT count(*) FROM audit_events").fetchone()[0],1)
         with self.assertRaisesRegex(StorageError,"APPROVAL_NOT_CONSUMABLE"):
             self.repo.consume_approval(approval_id="approval_0001",now=NOW,audit=audit)
+
+    def test_two_connections_cannot_consume_same_approval(self):
+        with tempfile.TemporaryDirectory() as directory:
+            db_path=str(Path(directory) / "jarvis.db")
+            setup=connect_database(db_path)
+            apply_migrations(setup,[Migration(1,"001_initial_schema.sql",INITIAL)])
+            setup.execute("INSERT INTO sessions VALUES(?,?,?,?,?)",
+                          ("session_0001","desktop_text","standard",NOW,NOW))
+            setup.execute(
+                "INSERT INTO requests(request_id,session_id,user_goal,constraints_json,created_at) VALUES(?,?,?,?,?)",
+                ("request_0001","session_0001","Test","{}",NOW))
+            setup.execute(
+                "INSERT INTO tasks(task_id,request_id,status,created_at,updated_at,version) VALUES(?,?,?,?,?,?)",
+                ("task_0001","request_0001","ready",NOW,NOW,1))
+            setup.execute(
+                """INSERT INTO task_steps(step_id,task_id,ordinal,skill_id,skill_version,status,
+                   input_json,idempotency_key,created_at,updated_at)
+                   VALUES(?,?,?,?,?,?,?,?,?,?)""",
+                ("step_0001","task_0001",0,"demo","0.1","ready","{}","idem_0001",NOW,NOW))
+            digest="sha256:"+"a"*64
+            setup.execute(
+                """INSERT INTO approvals(approval_id,task_id,step_id,skill_id,operation,target_ref,
+                   target_digest,parameters_digest,data_scope_digest,expires_at,status,approved_by,
+                   approved_at,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                ("approval_0001","task_0001","step_0001","demo","dry_run","demo:target",
+                 digest,digest,digest,"2099-01-01T00:00:00Z","approved","user",NOW,NOW))
+            setup.close()
+
+            barrier=threading.Barrier(2)
+            def consume(audit_id):
+                conn=connect_database(db_path)
+                try:
+                    barrier.wait(timeout=3)
+                    audit=self.audit(audit_id)
+                    audit.update({"step_id":"step_0001","action":"approval.consume",
+                                  "approval_ref":"approval_0001"})
+                    SQLiteTaskRepository(conn).consume_approval(
+                        approval_id="approval_0001",now=NOW,audit=audit)
+                    return "success"
+                except StorageError as exc:
+                    return exc.code
+                finally:
+                    conn.close()
+
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                results=list(pool.map(consume,["audit_race_1","audit_race_2"]))
+            self.assertEqual(results.count("success"),1)
+            self.assertEqual(results.count("APPROVAL_NOT_CONSUMABLE"),1)
+
+            verify=connect_database(db_path)
+            try:
+                self.assertEqual(verify.execute(
+                    "SELECT status FROM approvals WHERE approval_id='approval_0001'"
+                ).fetchone()[0],"consumed")
+                self.assertEqual(verify.execute("SELECT count(*) FROM audit_events").fetchone()[0],1)
+            finally:
+                verify.close()
 
     def test_approval_audit_failure_rolls_back_consumption(self):
         self.conn.execute(
