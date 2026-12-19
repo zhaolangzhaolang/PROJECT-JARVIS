@@ -110,6 +110,12 @@ class WindowsProcessHandleMonitor:
         with self._lock:
             return self._process_exited
 
+    @property
+    def handle_owned(self) -> bool:
+        """Whether this monitor still owns the HANDLE and must release it."""
+        with self._lock:
+            return self._handle is not None
+
     def wait(self, timeout_ms: int) -> ProcessWaitResult:
         if (isinstance(timeout_ms, bool) or not isinstance(timeout_ms, int)
                 or not 0 <= timeout_ms <= MAX_WAIT_MS):
