@@ -67,12 +67,21 @@ def test_rejects_forged_execution_success():
         )
 
 
-def test_rejects_duplicate_result_submission():
+def test_identical_receipt_pair_can_be_reverified_idempotently():
+    env, (ack, result) = records()
+    verifier = FakeWorkerResultVerifier(clock=lambda: NOW)
+    first = verifier.verify(envelope=env, ack=ack, result=result)
+    second = verifier.verify(envelope=env, ack=ack, result=result)
+    assert second == first
+
+
+def test_rejects_conflicting_duplicate_result_submission():
     env, (ack, result) = records()
     verifier = FakeWorkerResultVerifier(clock=lambda: NOW)
     verifier.verify(envelope=env, ack=ack, result=result)
+    forged = replace(result, output={"mode": "dry_run", "executed": True})
     with pytest.raises(ResultVerificationError, match="DUPLICATE"):
-        verifier.verify(envelope=env, ack=ack, result=result)
+        verifier.verify(envelope=env, ack=ack, result=forged)
 
 
 def test_rejects_result_after_deadline():
