@@ -65,3 +65,19 @@ def test_claim_without_receipt_is_unknown_after_dispatch_boundary():
         Repository([row("dispatching", "claimed")])
     ).snapshot()[0]
     assert result["outcome_state"] == "dispatch_outcome_unknown"
+
+
+def test_explicit_interrupted_or_unknown_outbox_is_quarantined():
+    results = ExecutionOutcomeReconciler(Repository([
+        row("interrupted", "claimed"),
+        row("dispatching", "unknown"),
+    ])).snapshot()
+    assert [item["outcome_state"] for item in results] == ["unknown", "unknown"]
+    assert all(item["automatic_retry_allowed"] is False for item in results)
+
+
+def test_result_without_ack_requires_manual_review():
+    result = ExecutionOutcomeReconciler(
+        Repository([row(result="received")])
+    ).snapshot()[0]
+    assert result["outcome_state"] == "manual_review_required"
