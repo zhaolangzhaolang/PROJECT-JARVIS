@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from jarvis_core.runtime import HealthError, VERSION, check_database, main
+from jarvis_core.runtime import HealthError, VERSION, check_database, initialize_database, main
 from jarvis_core.sqlite_store import Migration, apply_migrations
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -92,6 +92,57 @@ class RuntimeTests(unittest.TestCase):
                 self.skipTest("symlink creation is not permitted")
             with self.assertRaises(HealthError):
                 check_database(link)
+
+
+    def test_explicit_init_creates_and_verifies_database(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "new" / "jarvis.db"
+            path.parent.mkdir()
+            result = initialize_database(path)
+            self.assertEqual(result["status"], "initialized")
+            self.assertEqual(result["migration_count"], len(MIGRATION_FILES))
+            self.assertTrue(path.is_file())
+            health = check_database(path)
+            self.assertEqual(health["status"], "healthy")
+
+    def test_init_refuses_to_overwrite_existing_file(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "existing.db"
+            path.write_bytes(b"keep-this-file")
+            before = path.read_bytes()
+            with self.assertRaises(HealthError):
+                initialize_database(path)
+            self.assertEqual(path.read_bytes(), before)
+
+    def test_init_does_not_create_missing_parent_directory(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "missing" / "jarvis.db"
+            with self.assertRaises(HealthError):
+                initialize_database(path)
+            self.assertFalse(path.parent.exists())
+            self.assertFalse(path.exists())
+
+    def test_init_cleans_up_new_database_when_migration_fails(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            migrations = root / "migrations"
+            migrations.mkdir()
+            (migrations / "001_broken.sql").write_text("CREATE TABLE broken(id);\\nINVALID SQL;\\n", encoding="utf-8")
+            path = root / "jarvis.db"
+            with self.assertRaises(HealthError):
+                initialize_database(path, migrations_dir=migrations)
+            self.assertFalse(path.exists())
+
+    def test_init_cli_requires_explicit_database_path(self):
+        with self.assertRaises(SystemExit) as caught:
+            main(["init"])
+        self.assertEqual(caught.exception.code, 2)
+
+    def test_init_cli_creates_database(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "jarvis.db"
+            self.assertEqual(main(["init", "--database", str(path)]), 0)
+            self.assertTrue(path.is_file())
 
     def test_cli_health_returns_nonzero_for_missing_database(self):
         with tempfile.TemporaryDirectory() as temp:
