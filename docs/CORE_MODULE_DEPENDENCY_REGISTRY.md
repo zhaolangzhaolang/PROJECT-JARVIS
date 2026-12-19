@@ -57,3 +57,5 @@ A failed start is retained in teardown order because the adapter may have partia
 `jarvis_core.resource_governor.ResourceGovernor` provides thread-safe in-memory admission reservations for worker slots and declared memory budgets. A lease must be released using the original lease object. Reservations cannot exceed the configured worker or memory budget.
 
 This is not an OS resource governor: it does not measure actual process memory, enforce CPU quotas, kill tasks, create worker threads, or prevent native allocations. The configured memory value is an accounting budget, not a promise about Windows working-set usage. No background worker is started by creating the governor.
+
+Required-module failure is distinguished from optional degradation: a failed/blocked required module makes the module runtime FAILED; optional-only failures leave it DEGRADED. A health failure in a required module, or degradation of a required dependent, also makes the module runtime FAILED. In either case, reverse-order teardown remains available and Core shutdown stays blocked until cleanup succeeds.
