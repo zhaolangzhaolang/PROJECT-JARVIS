@@ -354,3 +354,11 @@
 - No implicit config discovery, database initialization, file writes, network calls, remote policy, logging sink or service activation.
 - Added regression tests for read-only database invariance, missing-path fail-closed behavior, explicit path binding, policy validation/snapshot isolation and side-effect absence.
 - Commits: implementation `b66cfc33af6ce0ab6d0c99501d83477fc8aeaf90`; tests `4963f7ebf6d15e43ecacacad1e4a19caefd9c13b`. CI run association is not yet visible through commit-run lookup; validation remains pending.
+
+
+## 2026-12-20 — Explicit diagnostics composition
+
+- Readiness adapters were validated by CI run `50520652185` (Linux, Windows-native and MSIX structural jobs all passed).
+- Added explicit bounded policy JSON file loading and a `diagnose` CLI path requiring caller-supplied database and policy paths. The CLI composes only trusted Core checks, returns structured lifecycle status and does not start services or write to the database.
+- Added regression coverage for duplicate keys, oversize policy files, symlink rejection, successful ready state, degraded missing database, explicit CLI inputs and read-only database invariance.
+- Current validation run for the final diagnostics tests: `50520847810` (commit `accfdde395eae0dfd76d58cb9e0067dbb2f9a58b`), pending at log update.
