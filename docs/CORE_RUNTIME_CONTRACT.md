@@ -147,3 +147,10 @@ The installed Python distribution must carry every runtime resource that code lo
 The canonical source-tree copies remain in database/ and schemas/. CI compares the packaged SQL and JSON resources byte-for-byte with those canonical copies. A separate smoke test installs the wheel into an isolated target directory, runs Python with isolated mode from a temporary working directory outside the checkout, imports the runtime and schema consumers, explicitly initializes a temporary SQLite database, and verifies it with the read-only health check.
 
 CI run 50522019855 passed Linux tests, Windows-native tests, the MSIX structural gate, wheel construction, package-resource parity, isolated wheel installation and the installed-runtime smoke test. This is validation of a pure-Python wheel, not an MSIX installer or production desktop application.
+
+
+## 16. Source distribution runtime resources (validation gate added)
+
+The Linux packaging CI job now builds both the wheel and source distribution. Before validating the wheel, `scripts/validate_sdist_resources.py` opens the generated sdist and requires all nine canonical SQL migration files from the repository's `database/` directory and both canonical JSON schemas from `schemas/` to be present and byte-identical. This catches source-archive omissions that a wheel built directly from the checkout would not reveal.
+
+The sdist gate has been added after the Linux and Windows installed-wheel smoke tests passed in CI run 50522159656. The new sdist gate itself is pending its first CI result. A successful resource check does not yet prove that a wheel rebuilt from the sdist is equivalent; that is the next packaging validation step. No MSIX package is built or installed by this contract.
