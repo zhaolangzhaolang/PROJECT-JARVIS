@@ -104,3 +104,8 @@
 - 到期时间取 approval expiry 与 invocation deadline 的较早者。
 - 兑换时重验 consumed approval、snapshot digest/内容、skill/version、operation、target、参数/数据范围摘要和 invocation input digest；只允许 issued → consumed 一次。
 - 当前签发与审批消费/入队分属两个事务；崩溃后缺少 token 的 pending outbox 必须停住，不得猜测或自动重发。后续应合并签发步骤并实现 dispatcher 的强制 token gate。
+
+## 最新：授权链合并为单事务
+- 扩展 `consume_approval_and_prepare_invocation`：可选传入 capability_id 与 capability_audit，在原有事务内生成随机 bearer token、写入 token hash 和 snapshot 绑定，并记录 capability.issue 审计。
+- 返回明文 token 仅发生在整个事务成功提交之后；事务回滚时 token 不返回，数据库也不留下审批消费、Invocation、Outbox 或 Capability 半成品。
+- 新增完整事务成功测试和 Capability 审计绑定失败时的整体回滚测试；最新 CI 正在验证。
