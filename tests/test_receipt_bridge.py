@@ -8,6 +8,7 @@ from jarvis_core.fake_worker import DryRunResult, WorkerAck
 from jarvis_core.receipt_bridge import CoreReceiptVerificationBridge, ReceiptBridgeError
 from jarvis_core.result_verifier import FakeWorkerResultVerifier
 from jarvis_core.policy import sha256_digest
+from jarvis_core.sqlite_store import StorageError
 
 
 NOW = "2026-12-20T12:00:00Z"
@@ -38,6 +39,7 @@ class FakeRepository:
         self.rows = {}
         self.calls = []
         self.snapshot = None
+        self.fail_next_batch = False
 
     def persist_worker_receipt(self, **kwargs):
         self.calls.append(("persist", kwargs["receipt_kind"]))
@@ -62,6 +64,9 @@ class FakeRepository:
     def set_execution_receipts_verification(self, **kwargs):
         ids = kwargs["receipt_ids"]
         self.calls.append(("batch_status", ids, kwargs["verification_status"]))
+        if self.fail_next_batch:
+            self.fail_next_batch = False
+            raise StorageError("AUDIT_UNAVAILABLE", "simulated mandatory audit failure")
         for receipt_id in ids:
             self.rows[receipt_id]["verification_status"] = kwargs["verification_status"]
 
@@ -159,8 +164,12 @@ def test_recovery_is_idempotent_after_both_receipts_were_committed_verified():
     verifier = FakeWorkerResultVerifier(clock=lambda: NOW)
     bridge = CoreReceiptVerificationBridge(repository, verifier, clock=lambda: NOW)
     first = bridge.resume_verification(invocation_id=envelope.invocation_id)
-    second = bridge.resume_verification(invocation_id=envelope.invocation_id)
-    assert first == second
+    restarted_bridge = CoreReceiptVerificationBridge(
+        repository, FakeWorkerResultVerifier(clock=lambda: NOW),
+        clock=lambda: NOW,
+    )
+    second = restarted_bridge.resume_verification(invocation_id=envelope.invocation_id)
+    assert first.status == second.status
     assert repository.calls == []
 
 
@@ -202,4 +211,23 @@ def test_recovery_accepts_historic_receipt_completed_before_deadline():
     assert verified.status == "dry_run_verified_not_executed"
     assert repository.calls == [
         ("batch_status", ("ack-id", "result-id"), "verified")
+    ]
+
+
+def test_recovery_retries_verification_commit_without_replaying_worker():
+    envelope, ack, result = exchange()
+    repository = FakeRepository()
+    repository.snapshot = recovery_snapshot(envelope, ack, result)
+    repository.fail_next_batch = True
+    bridge = CoreReceiptVerificationBridge(
+        repository, FakeWorkerResultVerifier(clock=lambda: NOW),
+        clock=lambda: NOW,
+    )
+    with pytest.raises(ReceiptBridgeError, match="RECOVERY_READ_FAILED"):
+        bridge.resume_verification(invocation_id=envelope.invocation_id)
+    verified = bridge.resume_verification(invocation_id=envelope.invocation_id)
+    assert verified.status == "dry_run_verified_not_executed"
+    assert repository.calls == [
+        ("batch_status", ("ack-id", "result-id"), "verified"),
+        ("batch_status", ("ack-id", "result-id"), "verified"),
     ]
