@@ -25,9 +25,12 @@ class NtCreateFileRelativeProbeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             (root / "child").mkdir()
+            (root / "child" / "grandchild").mkdir()
             with open_existing_no_redirect(str(root), directory=True) as root_handle:
                 with open_directory_component_no_reparse(root_handle, "child") as child_handle:
                     self.assertGreater(child_handle.value, 0)
+                    with open_directory_component_no_reparse(child_handle, "grandchild") as grandchild_handle:
+                        self.assertGreater(grandchild_handle.value, 0)
 
     @unittest.skipUnless(os.name == "nt", "Windows-only NtCreateFile integration test")
     def test_rejects_final_directory_symlink_component(self):
@@ -46,7 +49,7 @@ class NtCreateFileRelativeProbeTests(unittest.TestCase):
                 self.assertEqual(raised.exception.ntstatus, STATUS_REPARSE_POINT_ENCOUNTERED)
 
     @unittest.skipUnless(os.name == "nt", "Windows-only NtCreateFile integration test")
-    def test_rejects_intermediate_junction_component(self):
+    def test_rejects_intermediate_directory_symlink_component(self):
         if not probe_ntcreatefile_relative():
             self.skipTest("CreateFile3 prerequisite unavailable")
         with tempfile.TemporaryDirectory() as temp:
