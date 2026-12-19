@@ -112,3 +112,14 @@ The capability-gated claim now requires an explicit `outbox_id`; it never choose
 CI run `50507995014` passed on both platforms: Linux 180 tests passed (15 Windows-only tests skipped); Windows 180 tests passed.
 
 Important limitation: the repository still has no trusted provenance-verification and activation workflow for moving a staged skill into `verified + enabled`. Do not manually flip registry flags in production or connect a real Worker until that trust workflow exists and is audited.
+
+
+## Core Dispatcher V0.2 implementation
+
+Added `jarvis_core/dispatcher.py` and a Core-owned factory in `CoreRuntimeComposition`. The dispatcher can be created only after the TaskCoordinator and must share the exact same SQLite repository instance. It accepts only a `CoordinatedTaskClaim` whose scheduler lease object identity is still active in that coordinator; copying or fabricating a lookalike lease is rejected.
+
+The dispatcher checks that invocation task/step IDs equal the coordinator claim, then calls `consume_approval_and_prepare_invocation` with the claim's running task version. The repository checks that version inside the same transaction that validates the approved snapshot and step, consumes approval, creates Invocation + Outbox, issues the one-time Capability hash, and writes audits. The bearer token exists only in the dispatch call's memory.
+
+It then calls `claim_next_outbox` for that exact Outbox ID. That existing transaction revalidates Capability, Approval, Snapshot, verified/enabled Registry Manifest digest, and current Session Permission grants; consumes the Capability; marks Outbox claimed, Invocation dispatching, Step running; and writes audit. A failure between prepare and claim loses the in-memory bearer token and leaves a non-replayable pending item for explicit reconciliation. No token reconstruction or automatic retry is permitted.
+
+A successful call returns a recursively immutable `DispatchEnvelope` containing only outbox ID, invocation ID, claim token, and the exact invocation request. It does not launch a process, open a pipe, call a skill, or start a background worker. Worker transport and result verification remain future stages. The Core scheduler reservation remains active until the trusted process owner confirms stop; a dispatch claim is not proof of completion.
