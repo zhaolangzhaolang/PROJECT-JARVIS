@@ -9,14 +9,13 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from pathlib import Path
+from importlib.resources import files as package_files
 from typing import Any, Mapping
 
 from jsonschema import Draft202012Validator, FormatChecker, ValidationError as SchemaError
 
 
-ROOT = Path(__file__).resolve().parents[1]
-SCHEMA_PATH = ROOT / "schemas" / "protocol-v0.1.schema.json"
+SCHEMA_PATH = package_files("jarvis_core").joinpath("schemas", "protocol-v0.1.schema.json")
 _SCHEMA = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
 _FORMAT_CHECKER = FormatChecker()
 
