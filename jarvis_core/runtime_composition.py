@@ -25,6 +25,7 @@ from jarvis_core.task_scheduler import TaskScheduler
 from jarvis_core.sqlite_store import SQLiteTaskRepository
 from jarvis_core.task_coordinator import TaskCoordinator
 from jarvis_core.dispatcher import CoreDispatcher
+from jarvis_core.recovery_coordinator import CoreRecoveryCoordinator, RecoveryBatchReport
 from jarvis_core.readiness import (
     ReadinessCheck, database_readiness_check, load_policy_configuration,
     policy_readiness_check,
@@ -64,7 +65,12 @@ class CoreRuntimeComposition:
         self._lock = threading.RLock()
         if configuration is not None and not isinstance(configuration, CoreConfiguration):
             raise RuntimeCompositionError("RUNTIME_CONFIGURATION_TYPE_INVALID")
-        self._readiness = CoreSupervisor(checks)
+        self._readiness_checks = dict(checks)
+        self._readiness = CoreSupervisor(self._readiness_checks)
+        self._startup_recovery: CoreRecoveryCoordinator | None = None
+        self._startup_recovery_limit = 256
+        self._startup_recovery_report: RecoveryBatchReport | None = None
+        self._startup_recovery_error: str | None = None
         self._module_registry = default_core_module_registry()
         self._configuration = configuration
         self._launch = launch_coordinator or TrustedLaunchCoordinator()
@@ -230,6 +236,50 @@ class CoreRuntimeComposition:
     def launch_coordinator(self) -> TrustedLaunchCoordinator:
         """Core-internal coordinator for trusted adapters; not a trust proof API."""
         return self._launch
+
+    @property
+    def startup_recovery_report(self) -> RecoveryBatchReport | None:
+        with self._lock:
+            return self._startup_recovery_report
+
+    @property
+    def startup_recovery_error(self) -> str | None:
+        with self._lock:
+            return self._startup_recovery_error
+
+    def configure_startup_recovery(
+        self, coordinator: CoreRecoveryCoordinator, *, limit: int = 256,
+    ) -> None:
+        """Install a mandatory recovery readiness check before the first start."""
+        with self._lock:
+            if self._readiness.snapshot.state is not CoreState.STOPPED:
+                raise RuntimeCompositionError("RUNTIME_RECOVERY_GATE_MUST_BE_CONFIGURED_BEFORE_START")
+            if self._startup_recovery is not None:
+                raise RuntimeCompositionError("RUNTIME_RECOVERY_GATE_ALREADY_CONFIGURED")
+            if not isinstance(coordinator, CoreRecoveryCoordinator):
+                raise RuntimeCompositionError("RUNTIME_RECOVERY_COORDINATOR_INVALID")
+            if type(limit) is not int or not 1 <= limit <= 1024:
+                raise RuntimeCompositionError("RUNTIME_RECOVERY_LIMIT_INVALID")
+            self._startup_recovery = coordinator
+            self._startup_recovery_limit = limit
+
+            def recovery_check() -> bool:
+                try:
+                    report = coordinator.recover_pending_verifications(limit=limit)
+                    self._startup_recovery_report = report
+                    self._startup_recovery_error = None
+                    unresolved = any(
+                        item.reason != "NO_RECEIPTS"
+                        for item in report.quarantined_invocations
+                    )
+                    return not unresolved and not report.deferred_invocations
+                except Exception:
+                    self._startup_recovery_report = None
+                    self._startup_recovery_error = "STARTUP_RECOVERY_FAILED"
+                    return False
+
+            self._readiness_checks["startup_recovery"] = recovery_check
+            self._readiness = CoreSupervisor(self._readiness_checks)
 
     def start(self, *, correlation_id: str) -> SupervisorResult:
         with self._lock:
