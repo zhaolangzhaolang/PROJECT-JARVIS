@@ -1,0 +1,111 @@
+"""Tests for explicit JARVIS Core runtime dependency composition."""
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from jarvis_core.lifecycle import CoreState
+from jarvis_core.runtime_composition import (
+    CoreRuntimeComposition, RuntimeCompositionError,
+)
+from jarvis_core.trusted_launch import LaunchEvent, LaunchState
+
+
+class RuntimeCompositionTests(unittest.TestCase):
+    def test_composes_explicit_paths_and_starts_readiness_only(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            database = root / "jarvis.db"
+            policy = root / "policy.json"
+            policy.write_text(json.dumps({"require_approval_for_all": True}), encoding="utf-8")
+            from jarvis_core.runtime import initialize_database
+            initialize_database(database)
+            runtime = CoreRuntimeComposition.from_explicit_paths(
+                database_path=database, policy_path=policy
+            )
+            result = runtime.start(correlation_id="runtime_001")
+            self.assertEqual(result.snapshot.state, CoreState.READY)
+            self.assertEqual(runtime.snapshot.launch_state, LaunchState.STOPPED)
+            self.assertFalse(runtime.snapshot.process_session_created)
+            self.assertTrue(result.events)
+
+    def test_missing_readiness_input_degrades_without_implicit_creation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            database = root / "missing.db"
+            policy = root / "policy.json"
+            policy.write_text("{}", encoding="utf-8")
+            runtime = CoreRuntimeComposition.from_explicit_paths(
+                database_path=database, policy_path=policy
+            )
+            result = runtime.start(correlation_id="runtime_002")
+            self.assertEqual(result.snapshot.state, CoreState.DEGRADED)
+            self.assertFalse(database.exists())
+            self.assertEqual(runtime.snapshot.launch_state, LaunchState.STOPPED)
+
+    def test_invalid_policy_fails_composition_before_startup(self):
+        with tempfile.TemporaryDirectory() as directory:
+            policy = Path(directory) / "policy.json"
+            policy.write_text('{"unsupported": true}', encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeCompositionError, "RUNTIME_CONFIGURATION_INVALID"):
+                CoreRuntimeComposition.from_explicit_paths(
+                    database_path=Path(directory) / "db.sqlite",
+                    policy_path=policy,
+                )
+
+    def test_session_creation_requires_core_ready(self):
+        runtime = CoreRuntimeComposition({"database": lambda: True})
+        with self.assertRaisesRegex(RuntimeCompositionError, "RUNTIME_CORE_NOT_READY"):
+            runtime.create_process_session_supervisor()
+
+    def test_session_creation_requires_separate_executable_trust(self):
+        runtime = CoreRuntimeComposition({"database": lambda: True})
+        runtime.start(correlation_id="runtime_003")
+        self.assertEqual(runtime.snapshot.core.state, CoreState.READY)
+        self.assertEqual(runtime.snapshot.launch_state, LaunchState.STOPPED)
+        with self.assertRaisesRegex(RuntimeCompositionError, "RUNTIME_EXECUTABLE_NOT_TRUSTED"):
+            runtime.create_process_session_supervisor()
+
+    def test_session_creation_only_after_trust_and_only_once(self):
+        runtime = CoreRuntimeComposition({"database": lambda: True})
+        runtime.start(correlation_id="runtime_004")
+        coordinator = runtime.launch_coordinator
+        coordinator.advance(LaunchEvent.BEGIN)
+        coordinator.advance(LaunchEvent.INSTALLATION_VERIFIED)
+        coordinator.advance(LaunchEvent.EXECUTABLE_VERIFIED)
+        session = runtime.create_process_session_supervisor()
+        self.assertIsNotNone(session)
+        self.assertTrue(runtime.snapshot.process_session_created)
+        with self.assertRaisesRegex(RuntimeCompositionError, "RUNTIME_SESSION_ALREADY_CREATED"):
+            runtime.create_process_session_supervisor()
+
+    def test_core_stop_refuses_live_process_session(self):
+        runtime = CoreRuntimeComposition({"database": lambda: True})
+        runtime.start(correlation_id="runtime_005")
+        coordinator = runtime.launch_coordinator
+        coordinator.advance(LaunchEvent.BEGIN)
+        coordinator.advance(LaunchEvent.INSTALLATION_VERIFIED)
+        coordinator.advance(LaunchEvent.EXECUTABLE_VERIFIED)
+        session = runtime.create_process_session_supervisor()
+        session.record_process_created(4242)
+        with self.assertRaisesRegex(RuntimeCompositionError, "RUNTIME_PROCESS_SESSION_NOT_CLOSED"):
+            runtime.stop()
+
+    def test_stop_after_readiness_only_is_explicit_and_restartable(self):
+        runtime = CoreRuntimeComposition({"database": lambda: True})
+        runtime.start(correlation_id="runtime_006")
+        self.assertEqual(runtime.stop().state, CoreState.STOPPED)
+        self.assertEqual(
+            runtime.start(correlation_id="runtime_007").snapshot.state,
+            CoreState.READY,
+        )
+
+    def test_rejects_implicit_or_empty_paths(self):
+        with self.assertRaisesRegex(RuntimeCompositionError, "RUNTIME_DATABASE_PATH_REQUIRED"):
+            CoreRuntimeComposition.from_explicit_paths(database_path="", policy_path="policy.json")
+        with self.assertRaisesRegex(RuntimeCompositionError, "RUNTIME_POLICY_PATH_REQUIRED"):
+            CoreRuntimeComposition.from_explicit_paths(database_path="jarvis.db", policy_path="")
+
+
+if __name__ == "__main__":
+    unittest.main()
