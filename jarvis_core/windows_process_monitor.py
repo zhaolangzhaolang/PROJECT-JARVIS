@@ -79,11 +79,12 @@ class ProcessWaitResult:
 
 
 class WindowsProcessHandleMonitor:
-    """Takes exclusive ownership of an already-created process HANDLE.
+    """Own an already-created process HANDLE; never create or open a process.
 
     The caller must transfer a real process handle with SYNCHRONIZE and
-    PROCESS_QUERY_LIMITED_INFORMATION rights. This class never accepts a PID,
-    opens a process, launches an executable, or starts IPC.
+    PROCESS_QUERY_LIMITED_INFORMATION rights. Ownership transfers only when
+    construction succeeds. This class never accepts a PID, launches an
+    executable, or starts IPC.
     """
 
     def __init__(self, handle: int, *, api: _ProcessApi | None = None) -> None:
@@ -91,9 +92,12 @@ class WindowsProcessHandleMonitor:
                 or handle <= 0 or handle == _INVALID_HANDLE_VALUE
                 or handle > (1 << (ctypes.sizeof(ctypes.c_void_p) * 8)) - 1):
             raise WindowsProcessMonitorError("PROCESS_HANDLE_INVALID")
+        # Complete fallible dependency setup before accepting HANDLE ownership.
+        process_api = api if api is not None else _WindowsProcessApi()
+        lock = threading.Lock()
+        self._api = process_api
+        self._lock = lock
         self._handle: int | None = handle
-        self._api = api if api is not None else _WindowsProcessApi()
-        self._lock = threading.Lock()
         self._state = "owned"
         self._process_exited = False
         self._exit_code: int | None = None
@@ -199,4 +203,11 @@ class WindowsProcessHandleMonitor:
         return self
 
     def __exit__(self, exc_type, exc, tb) -> None:
-        self.close()
+        try:
+            self.close()
+        except WindowsProcessMonitorError as close_error:
+            if exc is not None:
+                # Keep the body exception primary and preserve cleanup failure
+                # as its explicit cause.
+                raise exc.with_traceback(tb) from close_error
+            raise
