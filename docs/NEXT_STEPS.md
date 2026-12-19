@@ -125,3 +125,7 @@
 - Registry 或 grant 检查失败时整个 claim 回滚，Capability 不被消费。
 - CI Run `50507995014`：Linux 180 项通过（15 项 Windows 专项跳过），Windows 180 项通过。
 - 下一步：增加 Manifest digest 漂移/审批后禁用/并发兑换等针对性测试；设计可信的 Registry provenance verifier（不能由调用方传一个 `verified=true`）；然后才做无 OS 权限的 Fake Worker。
+
+## Registry provenance trust model
+- 新增 `docs/REGISTRY_PROVENANCE_DESIGN.md`：明确 Manifest publisher 字段不能作为身份凭证；签名、artifact digest、source/provenance、信任根、密钥轮换/撤销、隔离区解析、验证与 enable 分离、owner review 和运行时撤销门禁。
+- 当前选择先形成安全契约，不仓促实现 `verified/enabled` 写入 API。签名格式、可信根配置、制品格式、安全解包、验证证明 schema 与用户审核 UI 仍需评审。未完成前 staged skill 继续不可执行。
