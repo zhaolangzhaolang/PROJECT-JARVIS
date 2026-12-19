@@ -1185,10 +1185,11 @@ class SQLiteStoreTests(unittest.TestCase):
             invocation_id="inv_receipt",claim_token="claim_receipt",
             receipt_kind="ack",payload=payload,request_digest=digest,now=NOW)
         row=self.conn.execute(
-            "SELECT verification_status,payload_json FROM execution_receipts WHERE receipt_id=?",
+            "SELECT verification_status,payload_json,request_digest FROM execution_receipts WHERE receipt_id=?",
             (receipt_id,)).fetchone()
         self.assertEqual(row["verification_status"],"received")
         self.assertEqual(json.loads(row["payload_json"]),payload)
+        self.assertEqual(row["request_digest"], digest.removeprefix("sha256:"))
         self.assertEqual(self.conn.execute(
             "SELECT count(*) FROM audit_events WHERE action='worker.receipt.ack'"
         ).fetchone()[0],1)
