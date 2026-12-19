@@ -30,6 +30,7 @@ FILE_SUPPORTS_REPARSE_POINTS = 0x00000080
 STATUS_NOT_SUPPORTED = 0xC00000BB
 FILE_ATTRIBUTE_DIRECTORY = 0x00000010
 FILE_ATTRIBUTE_REPARSE_POINT = 0x00000400
+IO_REPARSE_TAG_MOUNT_POINT = 0xA0000003
 FILE_INFO_CLASS_STANDARD = 1
 FILE_INFO_CLASS_ATTRIBUTE_TAG = 9
 FILE_INFO_CLASS_ID = 18
@@ -128,8 +129,7 @@ def inspect_directory_handle(handle: CreateFile3Handle) -> HandleIdentity:
         if not query(handle.value, info_class, ctypes.byref(info), ctypes.sizeof(info)):
             raise WindowsNativeError("GetFileInformationByHandleEx", ctypes.get_last_error())
 
-    if tag_info.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT or tag_info.ReparseTag:
-        raise NtStatusError("Handle is a reparse point", STATUS_REPARSE_POINT_ENCOUNTERED)
+    validate_no_reparse_tag(int(tag_info.FileAttributes), int(tag_info.ReparseTag))
     if not (tag_info.FileAttributes & FILE_ATTRIBUTE_DIRECTORY) or not standard_info.Directory:
         raise NtStatusError("Handle is not a directory", 0xC0000103)
     # FileCaseSensitiveInfo is queried on the already-open handle. If the
@@ -378,8 +378,7 @@ def inspect_file_handle(handle: CreateFile3Handle) -> HandleIdentity:
     ):
         if not query(handle.value, info_class, ctypes.byref(info), ctypes.sizeof(info)):
             raise WindowsNativeError("GetFileInformationByHandleEx", ctypes.get_last_error())
-    if tag_info.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT or tag_info.ReparseTag:
-        raise NtStatusError("File handle is a reparse point", STATUS_REPARSE_POINT_ENCOUNTERED)
+    validate_no_reparse_tag(int(tag_info.FileAttributes), int(tag_info.ReparseTag))
     if tag_info.FileAttributes & FILE_ATTRIBUTE_DIRECTORY or standard_info.Directory:
         raise NtStatusError("Expected a regular file, got a directory", STATUS_FILE_IS_A_DIRECTORY)
     if standard_info.DeletePending:
@@ -442,3 +441,13 @@ def validate_case_sensitive_directory_flags(flags: int) -> None:
     # Unknown future bits are not silently accepted.
     if flags & ~FILE_CS_FLAG_CASE_SENSITIVE_DIR:
         raise NtStatusError("Unknown case-sensitivity flags", STATUS_NOT_SUPPORTED)
+
+
+def validate_no_reparse_tag(attributes: int, reparse_tag: int) -> None:
+    """Reject every reparse point, including mount points and unknown future tags."""
+    if (not isinstance(attributes, int) or isinstance(attributes, bool) or attributes < 0
+            or not isinstance(reparse_tag, int) or isinstance(reparse_tag, bool) or reparse_tag < 0):
+        raise ValueError("reparse metadata must contain non-negative integers")
+    if attributes & FILE_ATTRIBUTE_REPARSE_POINT or reparse_tag != 0:
+        category = "volume mount point" if reparse_tag == IO_REPARSE_TAG_MOUNT_POINT else "reparse point"
+        raise NtStatusError(f"Handle is a {category}; all reparse tags are unsupported", STATUS_REPARSE_POINT_ENCOUNTERED)
