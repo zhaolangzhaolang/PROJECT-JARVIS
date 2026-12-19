@@ -2,7 +2,7 @@
 
 最后更新：2026-12-19
 阶段：P0 — Core 安全执行边界
-最新完整 CI：run 50508150442 成功；Linux 181 项通过（15 项 Windows 专项跳过），Windows 181 项通过。新增审批后 Manifest digest 漂移拒绝测试。
+最新完整 CI：run 50510373354 成功；Linux 188 项通过（15 项 Windows 专项跳过），Windows 188 项通过。新增 Skill Provenance schema、Migration 006 与规范化证据校验测试。
 
 ## 产品方向
 - 自研 JARVIS Core 管理任务、记忆、权限、审批、审计和模型路由；外部模型与工具是可替换能力。
@@ -110,3 +110,11 @@
 - 当前仍没有可信的 Registry verifier/enable 工作流；Registry 行必须由可信审核流程进入 verified/enabled。当前没有生产技能可因此自动启用，也没有真实 Dispatcher/Worker。
 
 - CI Run `50508150442`：Linux 181 项通过（15 项 Windows 专项跳过），Windows 181 项通过；验证 Manifest 在审批后被篡改时 Dispatcher 拒绝领取，Capability/Outbox 保持未消费状态。
+
+## Skill Provenance foundation
+- 新增 `schemas/provenance-v0.1.schema.json`：TrustRoot、SignedReleaseStatement、VerificationRecord；V0.1 固定 Ed25519，不接受算法协商。
+- Migration 006：公开信任根、追加式信任根事件、不可变 Provenance Record，以及 Registry 的 artifact digest/provenance ID 绑定字段。
+- `jarvis_core/provenance.py`：规范化 JSON、SHA-256、严格 Base64 长度/编码、公钥指纹和证据摘要校验。
+- `tests/test_provenance.py`：信任根指纹、证据篡改、签名编码长度等测试。
+- CI Run `50510373354`：Linux 188 项通过（15 项 Windows 专项跳过），Windows 188 项通过。
+- **关键限制**：当前没有执行 Ed25519 密码学验签、制品下载/安全解包、来源验证或可信激活流程。结构验证通过不等于签名有效，更不等于技能可信；Registry 仍不应开放 verified/enabled 写入 API。
