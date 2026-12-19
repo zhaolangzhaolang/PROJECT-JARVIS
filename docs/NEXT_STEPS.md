@@ -85,3 +85,8 @@
 - `consume_approval` 对新式绑定票据重新核验快照记录与 digest；审计失败仍回滚。
 - 新增事务测试：正常持久化与审批绑定、审计失败回滚、会话归属不匹配拒绝。
 - 当前尚未把审批消费、Invocation 与 Outbox 合并成一个原子事务；也没有在 claim 前重新验证 registry、session grants、manifest digest 或签发 capability。
+
+### 审批决策补充
+- 新增 `decide_approval`：pending 审批必须由明确 actor 决定 approved/rejected；过期票据自动转 expired 并审计。
+- 消费/决策时重算持久化快照摘要，并逐字段对比审批记录，防止仅靠保存的 digest 字符串而漏掉数据漂移。
+- 当前还未将 `decide/consume + prepare_invocation + outbox` 组合成单一原子执行事务。
