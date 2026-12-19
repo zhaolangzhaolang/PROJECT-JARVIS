@@ -196,6 +196,10 @@ class TaskCoordinator:
         except TaskSchedulerError as exc:
             raise TaskCoordinatorError("TASK_COORDINATOR_PRIORITY_REFRESH_FAILED") from exc
 
+    def owns_repository(self, repository: SQLiteTaskRepository) -> bool:
+        """Require all Core execution components to share one repository object."""
+        return self._repository is repository
+
     def validate_active_claim(self, claim: CoordinatedTaskClaim) -> bool:
         """Return true only for the exact active lease issued by this coordinator."""
         if not isinstance(claim, CoordinatedTaskClaim):
