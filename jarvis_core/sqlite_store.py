@@ -182,6 +182,156 @@ class SQLiteTaskRepository:
                 self.conn.rollback()
             raise
 
+    def list_schedulable_tasks(self, *, limit: int = 256) -> list[dict[str, Any]]:
+        """Read durable ready tasks with a ready step in deterministic priority order."""
+        if type(limit) is not int or not 1 <= limit <= 4096:
+            raise StorageError("TASK_SCHEDULE_LIMIT_INVALID", "limit must be between 1 and 4096.")
+        rows = self.conn.execute(
+            """SELECT t.task_id, t.status, t.version, t.priority,
+                      t.estimated_memory_mb, t.created_at,
+                      (SELECT s.step_id FROM task_steps s
+                       WHERE s.task_id=t.task_id AND s.status='ready'
+                       ORDER BY s.ordinal LIMIT 1) AS next_step_id
+               FROM tasks t
+               WHERE t.status='ready' AND t.cancel_requested=0
+                 AND EXISTS (SELECT 1 FROM task_steps s
+                             WHERE s.task_id=t.task_id AND s.status='ready')
+               ORDER BY t.priority DESC, t.created_at, t.task_id
+               LIMIT ?""",
+            (limit,),
+        ).fetchall()
+        return [dict(row) for row in rows]
+
+    def set_task_priority(
+        self, *, task_id: str, priority: int, expected_version: int,
+        now: str, correlation_id: str,
+    ) -> int:
+        """Persist a queued task priority change with event and audit atomically."""
+        if type(priority) is not int or not 0 <= priority <= 100:
+            raise StorageError("TASK_PRIORITY_INVALID", "priority must be an integer from 0 through 100.")
+        if not isinstance(task_id, str) or not task_id or not isinstance(correlation_id, str) or not correlation_id:
+            raise StorageError("TASK_PRIORITY_INVALID", "task_id and correlation_id are required.")
+        self.conn.execute("BEGIN IMMEDIATE")
+        try:
+            row = self.conn.execute(
+                "SELECT status, version, priority FROM tasks WHERE task_id=?", (task_id,)
+            ).fetchone()
+            if row is None:
+                raise StorageError("TASK_NOT_FOUND", "Task does not exist.")
+            if row["status"] not in {"queued", "ready", "paused"}:
+                raise StorageError("TASK_PRIORITY_STATE_INVALID", "Priority can change only before execution.")
+            if type(expected_version) is not int or expected_version != row["version"]:
+                raise StorageError("TASK_VERSION_CONFLICT", "Task version changed.")
+            if row["priority"] == priority:
+                self.conn.commit()
+                return row["version"]
+            new_version = row["version"] + 1
+            changed = self.conn.execute(
+                """UPDATE tasks SET priority=?, version=?, updated_at=?
+                   WHERE task_id=? AND version=? AND status=?""",
+                (priority, new_version, now, task_id, expected_version, row["status"]),
+            )
+            if changed.rowcount != 1:
+                raise StorageError("TASK_VERSION_CONFLICT", "Task changed during priority update.")
+            sequence = self.conn.execute(
+                "SELECT COALESCE(MAX(sequence),0)+1 FROM task_events WHERE task_id=?",
+                (task_id,),
+            ).fetchone()[0]
+            self._insert_task_event({
+                "schema_version": "0.1", "event_id": str(uuid.uuid4()),
+                "task_id": task_id, "step_id": None, "sequence": sequence,
+                "event_type": "task.priority_changed",
+                "actor": {"type": "core", "id": "jarvis-core"},
+                "timestamp": now,
+                "payload": {"from_priority": row["priority"], "to_priority": priority,
+                            "version": new_version},
+                "correlation_id": correlation_id,
+            }, task_id)
+            self._insert_audit({
+                "audit_id": str(uuid.uuid4()), "task_id": task_id, "step_id": None,
+                "actor_type": "core", "actor_id": "jarvis-core",
+                "action": "task.priority.set", "target_ref": f"task:{task_id}",
+                "policy_decision": "not_applicable", "approval_ref": None,
+                "result": "success", "error_code": None, "timestamp": now,
+                "correlation_id": correlation_id,
+            })
+            self.conn.commit()
+            return new_version
+        except Exception:
+            if self.conn.in_transaction:
+                self.conn.rollback()
+            raise
+
+    def claim_ready_task(
+        self, *, task_id: str, expected_version: int,
+        now: str, correlation_id: str,
+    ) -> dict[str, Any]:
+        """Atomically revalidate and move a ready task to running with event/audit."""
+        if (not isinstance(task_id, str) or not task_id
+                or not isinstance(correlation_id, str) or not correlation_id):
+            raise StorageError("TASK_CLAIM_INVALID", "task_id and correlation_id are required.")
+        self.conn.execute("BEGIN IMMEDIATE")
+        try:
+            row = self.conn.execute(
+                """SELECT status, version, cancel_requested FROM tasks
+                   WHERE task_id=?""", (task_id,)
+            ).fetchone()
+            if row is None:
+                raise StorageError("TASK_NOT_FOUND", "Task does not exist.")
+            if row["status"] != "ready" or row["cancel_requested"] != 0:
+                raise StorageError("TASK_NOT_SCHEDULABLE", "Task is no longer ready for scheduling.")
+            if type(expected_version) is not int or row["version"] != expected_version:
+                raise StorageError("TASK_VERSION_CONFLICT", "Task changed after scheduler hydration.")
+            step = self.conn.execute(
+                """SELECT step_id FROM task_steps
+                   WHERE task_id=? AND status='ready'
+                   ORDER BY ordinal LIMIT 1""", (task_id,)
+            ).fetchone()
+            if step is None:
+                raise StorageError("TASK_NO_READY_STEP", "Task has no ready step.")
+            decision = transition_task(
+                "ready", "running",
+                expected_version=expected_version, current_version=row["version"],
+            )
+            changed = self.conn.execute(
+                """UPDATE tasks SET status='running', version=?, updated_at=?
+                   WHERE task_id=? AND status='ready' AND version=? AND cancel_requested=0""",
+                (decision.new_version, now, task_id, expected_version),
+            )
+            if changed.rowcount != 1:
+                raise StorageError("TASK_VERSION_CONFLICT", "Task changed during scheduling claim.")
+            sequence = self.conn.execute(
+                "SELECT COALESCE(MAX(sequence),0)+1 FROM task_events WHERE task_id=?",
+                (task_id,),
+            ).fetchone()[0]
+            self._insert_task_event({
+                "schema_version": "0.1", "event_id": str(uuid.uuid4()),
+                "task_id": task_id, "step_id": step["step_id"], "sequence": sequence,
+                "event_type": "task.state_changed",
+                "actor": {"type": "core", "id": "jarvis-core"},
+                "timestamp": now,
+                "payload": {"from_state": "ready", "to_state": "running",
+                            "version": decision.new_version, "scheduler_claim": True},
+                "correlation_id": correlation_id,
+            }, task_id)
+            self._insert_audit({
+                "audit_id": str(uuid.uuid4()), "task_id": task_id,
+                "step_id": step["step_id"], "actor_type": "core",
+                "actor_id": "jarvis-core", "action": "task.transition",
+                "target_ref": f"task:{task_id}", "policy_decision": "allowed",
+                "approval_ref": None, "result": "success", "error_code": None,
+                "timestamp": now, "correlation_id": correlation_id,
+            })
+            self.conn.commit()
+            return {
+                "task_id": task_id, "state": "running",
+                "version": decision.new_version, "step_id": step["step_id"],
+            }
+        except Exception:
+            if self.conn.in_transaction:
+                self.conn.rollback()
+            raise
+
     def prepare_invocation(
         self,
         *,
