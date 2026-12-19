@@ -11,7 +11,7 @@ from jarvis_core.owner_identity import (
     OwnerIdentityError, create_owner_challenge, owner_key_fingerprint,
     verify_owner_signature,
 )
-from jarvis_core.sqlite_store import Migration, apply_migrations
+from jarvis_core.sqlite_store import Migration, SQLiteTaskRepository, StorageError, apply_migrations
 
 
 class OwnerIdentityTests(unittest.TestCase):
@@ -112,6 +112,7 @@ class OwnerIdentitySchemaTests(unittest.TestCase):
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA foreign_keys=ON")
         apply_migrations(self.conn, migrations)
+        self.repo = SQLiteTaskRepository(self.conn)
         self.private = Ed25519PrivateKey.generate()
         self.public_b64 = base64.b64encode(
             self.private.public_key().public_bytes(
@@ -183,6 +184,132 @@ class OwnerIdentitySchemaTests(unittest.TestCase):
                    WHERE challenge_id=?""",
                 ("2026-12-20T12:00:02Z", challenge["challenge_id"]),
             )
+
+
+    def audit(self, action, *, target=None, decision="allowed",
+              result="success", error=None):
+        import uuid
+        return {
+            "audit_id": str(uuid.uuid4()),
+            "task_id": None,
+            "step_id": None,
+            "actor_type": "core",
+            "actor_id": "jarvis-core",
+            "action": action,
+            "target_ref": target,
+            "policy_decision": decision,
+            "approval_ref": None,
+            "result": result,
+            "error_code": error,
+            "timestamp": "2026-12-20T12:00:01Z",
+            "correlation_id": str(uuid.uuid4()),
+        }
+
+    def issue(self):
+        return self.repo.issue_owner_auth_challenge(
+            owner_id="owner-1", now="2026-12-20T12:00:00Z",
+            audit=self.audit("owner.auth.challenge.issue"),
+        )
+
+    def redeem(self, challenge, signature, *, now="2026-12-20T12:00:02Z",
+               result="authenticated", decision="allowed", error=None):
+        return self.repo.redeem_owner_auth_challenge(
+            challenge_id=challenge["challenge_id"],
+            signature_b64=signature, now=now,
+            audit=self.audit(
+                "owner.auth.challenge.redeem",
+                target=f"owner:owner-1#challenge:{challenge['challenge_id']}",
+                decision=decision, result=result, error=error,
+            ),
+        )
+
+    def test_repository_issues_and_redeems_signed_challenge_atomically(self):
+        self.add_owner("owner-1", self.public_b64)
+        challenge = self.issue()
+        self.assertEqual(self.conn.execute(
+            "SELECT count(*) FROM owner_auth_challenges").fetchone()[0], 1)
+        payload = base64.b64decode(challenge["payload_b64"], validate=True)
+        signature = base64.b64encode(self.private.sign(payload)).decode("ascii")
+        result = self.redeem(challenge, signature)
+        self.assertTrue(result["authenticated"])
+        self.assertEqual(result["outcome"], "authenticated")
+        row = self.conn.execute(
+            "SELECT consumed_at,outcome FROM owner_auth_challenges WHERE challenge_id=?",
+            (challenge["challenge_id"],),
+        ).fetchone()
+        self.assertIsNotNone(row["consumed_at"])
+        self.assertEqual(row["outcome"], "authenticated")
+        self.assertEqual(self.conn.execute(
+            "SELECT count(*) FROM audit_events WHERE action LIKE 'owner.auth.%'").fetchone()[0], 2)
+
+    def test_invalid_signature_is_consumed_and_audited(self):
+        self.add_owner("owner-1", self.public_b64)
+        challenge = self.issue()
+        result = self.redeem(
+            challenge, base64.b64encode(b"x" * 64).decode("ascii"),
+            result="rejected", decision="denied", error="OWNER_AUTH_REJECTED",
+        )
+        self.assertFalse(result["authenticated"])
+        self.assertEqual(result["outcome"], "rejected")
+        with self.assertRaisesRegex(StorageError, "OWNER_AUTH_CHALLENGE_REPLAY"):
+            self.redeem(
+                challenge, "bad", result="rejected",
+                decision="denied", error="OWNER_AUTH_REJECTED",
+            )
+        self.assertEqual(self.conn.execute(
+            "SELECT count(*) FROM audit_events WHERE action='owner.auth.challenge.redeem'").fetchone()[0], 1)
+
+    def test_expired_challenge_is_consumed_and_audited(self):
+        self.add_owner("owner-1", self.public_b64)
+        challenge = self.issue()
+        result = self.redeem(
+            challenge, "malformed", now="2026-12-20T12:02:00Z",
+            result="expired", decision="denied", error="OWNER_AUTH_EXPIRED",
+        )
+        self.assertEqual(result["outcome"], "expired")
+        self.assertFalse(result["authenticated"])
+
+    def test_revoked_owner_cannot_issue_challenge(self):
+        self.add_owner("owner-1", self.public_b64)
+        self.conn.execute(
+            """UPDATE core_owner_identities SET status='revoked',
+               revoked_at='2026-12-20T12:00:01Z',revoked_by='local-admin'
+               WHERE owner_id='owner-1'"""
+        )
+        with self.assertRaisesRegex(StorageError, "OWNER_IDENTITY_NOT_ACTIVE"):
+            self.issue()
+        self.assertEqual(self.conn.execute(
+            "SELECT count(*) FROM owner_auth_challenges").fetchone()[0], 0)
+
+    def test_audit_failure_rolls_back_challenge_issue(self):
+        self.add_owner("owner-1", self.public_b64)
+        self.conn.execute("""CREATE TRIGGER fail_owner_issue_audit
+            BEFORE INSERT ON audit_events
+            WHEN NEW.action='owner.auth.challenge.issue'
+            BEGIN SELECT RAISE(ABORT,'audit unavailable'); END""")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.issue()
+        self.assertEqual(self.conn.execute(
+            "SELECT count(*) FROM owner_auth_challenges").fetchone()[0], 0)
+
+    def test_audit_failure_rolls_back_challenge_consumption(self):
+        self.add_owner("owner-1", self.public_b64)
+        challenge = self.issue()
+        signature = base64.b64encode(self.private.sign(
+            base64.b64decode(challenge["payload_b64"], validate=True)
+        )).decode("ascii")
+        self.conn.execute("""CREATE TRIGGER fail_owner_redeem_audit
+            BEFORE INSERT ON audit_events
+            WHEN NEW.action='owner.auth.challenge.redeem'
+            BEGIN SELECT RAISE(ABORT,'audit unavailable'); END""")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.redeem(challenge, signature)
+        row = self.conn.execute(
+            "SELECT consumed_at,outcome FROM owner_auth_challenges WHERE challenge_id=?",
+            (challenge["challenge_id"],),
+        ).fetchone()
+        self.assertIsNone(row["consumed_at"])
+        self.assertIsNone(row["outcome"])
 
 if __name__ == "__main__":
     unittest.main()
