@@ -203,6 +203,50 @@ class WindowsProcessMonitorTests(unittest.TestCase):
         with self.assertRaisesRegex(WindowsProcessMonitorError, "PROCESS_HANDLE_NOT_OWNED"):
             monitor.wait(1)
 
+    def test_explicit_close_after_timeout_releases_handle_without_claiming_exit(self):
+        api = FakeProcessApi([WAIT_TIMEOUT])
+        monitor = WindowsProcessHandleMonitor(93, api=api)
+        self.assertEqual(monitor.wait(5).status, ProcessWaitStatus.TIMEOUT)
+        self.assertFalse(monitor.process_exited)
+        self.assertTrue(monitor.handle_owned)
+
+        monitor.close()
+
+        self.assertEqual(monitor.state, "closed")
+        self.assertFalse(monitor.process_exited)
+        self.assertFalse(monitor.handle_owned)
+        self.assertEqual(api.closed, [93])
+        with self.assertRaisesRegex(WindowsProcessMonitorError, "PROCESS_HANDLE_NOT_OWNED"):
+            monitor.wait(0)
+
+    def test_repeated_explicit_close_failure_preserves_failed_state(self):
+        class CloseFailsTwice(FakeProcessApi):
+            def __init__(self):
+                super().__init__()
+                self.close_attempts = 0
+
+            def close(self, handle):
+                self.close_attempts += 1
+                if self.close_attempts <= 2:
+                    raise OSError("close still failing")
+                self.closed.append(handle)
+
+        api = CloseFailsTwice()
+        monitor = WindowsProcessHandleMonitor(94, api=api)
+        for attempt in (1, 2):
+            with self.subTest(attempt=attempt):
+                with self.assertRaisesRegex(WindowsProcessMonitorError, "PROCESS_HANDLE_CLOSE_FAILED"):
+                    monitor.close()
+                self.assertEqual(monitor.state, "failed")
+                self.assertFalse(monitor.process_exited)
+                self.assertTrue(monitor.handle_owned)
+                self.assertEqual(api.closed, [])
+        monitor.close()
+        self.assertEqual(api.close_attempts, 3)
+        self.assertEqual(api.closed, [94])
+        self.assertEqual(monitor.state, "closed")
+        self.assertFalse(monitor.handle_owned)
+
     def test_rejects_unbounded_or_invalid_timeouts(self):
         api = FakeProcessApi()
         monitor = WindowsProcessHandleMonitor(9, api=api)
