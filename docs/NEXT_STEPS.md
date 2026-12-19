@@ -418,3 +418,9 @@
 - The monitor's fake-adapter contract is validated. Before any production launcher, the next narrow task is to strengthen the native adapter contract tests and review Win32 handle/error semantics; only then consider a Windows-CI-only integration test using a test-owned bounded child with no shell and no inherited handles.
 - Any native integration test must use a fixed test-owned executable, a bounded wait, deterministic cleanup, and must never accept a user-supplied path. If those guarantees cannot be demonstrated, retain the no-launch boundary.
 - Production CreateProcessW remains blocked on signed package trust, protected installation/update chain, exact-path launch policy, and full IPC session teardown. Do not activate IPC, enrollment, startup tasks, desktop UI, or skill/model execution.
+
+
+## Next: validate Win32 process adapter bindings
+- The monitor contract suite passed in run `50523306227`. The next test-only increment adds an injected Kernel32 function-table seam and fake-kernel tests for ctypes signatures and HANDLE/timeout/output-pointer marshaling.
+- Validate CI run `50523548481` before adding any native child-process integration. The new tests must remain independent of actual process creation.
+- If green, review the adapter's Win32 error paths and ownership transitions. Only then decide whether a bounded test-owned Windows child is justified; production launch remains blocked on signed package trust and protected installation.
