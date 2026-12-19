@@ -4,6 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from jarvis_core.configuration import CoreConfiguration
 from jarvis_core.lifecycle import CoreState
 from jarvis_core.runtime_composition import (
     CoreRuntimeComposition, RuntimeCompositionError,
@@ -121,6 +122,31 @@ class RuntimeCompositionTests(unittest.TestCase):
         self.assertNotIn("desktop_shell", names)
         self.assertEqual(runtime.snapshot.core.state, CoreState.STOPPED)
         self.assertFalse(runtime.snapshot.process_session_created)
+
+    def test_from_configuration_binds_paths_and_optional_plan(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from jarvis_core.runtime import initialize_database
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            database = root / "jarvis.sqlite"
+            policy = root / "policy.json"
+            initialize_database(database)
+            policy.write_text(json.dumps({"require_approval_for_all": True}), encoding="utf-8")
+            config = CoreConfiguration.from_mapping({
+                "database_path": str(database),
+                "policy_path": str(policy),
+                "optional_modules": ["model_router"],
+                "max_background_workers": 0,
+            })
+            runtime = CoreRuntimeComposition.from_configuration(config)
+            self.assertIs(runtime.configuration, config)
+            names = tuple(item.name for item in runtime.module_startup_plan().ordered_modules)
+            self.assertIn("model_router", names)
+            self.assertNotIn("skill_runtime", names)
+            self.assertEqual(runtime.snapshot.core.state, CoreState.STOPPED)
+            self.assertEqual(runtime.start(correlation_id="runtime_config_001").snapshot.state, CoreState.READY)
 
     def test_rejects_implicit_or_empty_paths(self):
         with self.assertRaisesRegex(RuntimeCompositionError, "RUNTIME_DATABASE_PATH_REQUIRED"):
