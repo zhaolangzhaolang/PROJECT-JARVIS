@@ -35,7 +35,7 @@ def _safe_segments(path: str) -> list[str]:
             raise _fail("Parent traversal segments are not allowed.")
         if part.endswith((".", " ")):
             raise _fail("Windows ambiguous trailing dots or spaces are not allowed.")
-        if re.match(r"^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\\.|$)", part, re.I):
+        if re.match(r"^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:[.]|$)", part, re.I):
             raise _fail("Windows reserved device names are not allowed.")
         segments.append(part)
     return segments
