@@ -97,11 +97,14 @@ class WindowsProcessHandleMonitor:
         lock = threading.Lock()
         self._api = process_api
         self._lock = lock
-        self._handle: int | None = handle
         self._state = "owned"
         self._process_exited = False
         self._exit_code: int | None = None
         self._result: ProcessWaitResult | None = None
+        # Make ownership assignment the final initialization operation: even
+        # an unexpected failure while setting up monitor state cannot leave a
+        # partially constructed instance claiming the caller's HANDLE.
+        self._handle: int | None = handle
 
     @property
     def state(self) -> str:
