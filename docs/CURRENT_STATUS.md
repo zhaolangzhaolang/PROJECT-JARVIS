@@ -310,3 +310,13 @@
 - Database readiness delegates only to `check_database`; it does not initialize, create, discover, or mutate a database. Policy readiness uses a closed field allowlist and rejects malformed values and allow/block conflicts; it performs no filesystem or network access.
 - Added tests for healthy and missing databases, database byte/mtime preservation, explicit-path binding, policy snapshot detachment, malformed configuration and absence of filesystem side effects.
 - Code commit: `b66cfc33af6ce0ab6d0c99501d83477fc8aeaf90`; test commit: `4963f7ebf6d15e43ecacacad1e4a19caefd9c13b`. CI run lookup for the test commit has not yet returned a run; do not count this phase as CI-green until the workflow is located and all jobs pass.
+
+
+## 2026-12-20 — Explicit read-only diagnostics CLI implemented
+
+- Confirmed readiness-adapter CI run `50520652185`: Linux isolated tests, Windows-native tests and MSIX structural gate all succeeded.
+- Added a bounded explicit policy-file loader: no-follow open where supported, regular-file requirement, 64 KiB limit, strict UTF-8 JSON, duplicate-key rejection, finite JSON validation and closed policy schema.
+- Added `jarvis-core diagnose --database PATH --policy PATH`. It composes the two Core-owned readiness adapters through the supervisor, outputs lifecycle state and sanitized events, and uses exit codes 0 (ready), 4 (degraded), 3 (invalid/unavailable inputs).
+- The command is explicit and read-only. It starts no services, creates no database, discovers no default paths, and activates no skills/plugins/models/IPC/desktop/workers.
+- Added tests for policy file size, duplicate keys, symlinks, healthy diagnostics, degraded missing-database behavior, explicit arguments, invalid policy and database byte/mtime preservation.
+- Diagnostic implementation/test CI is pending: latest test commit `accfdde395eae0dfd76d58cb9e0067dbb2f9a58b`, run `50520847810`. Earlier implementation commits have independent runs; only the final code+tests run should be treated as authoritative.
