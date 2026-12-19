@@ -340,3 +340,6 @@
 - Correlation ID and check names are validated before lifecycle mutation. Explicit stop is limited to the in-memory state transition.
 - Added ten tests. An early test revision exposed an incorrect event-index assertion; corrected in commit `57874c16c660396d062105d7c7e0fbadb6094c08`. CI run `50520154027` was in progress at the time of this entry.
 - No skill/plugin/model execution, subprocess, network, IPC, desktop, worker or persistent log sink was enabled.
+
+
+- CI review caught a method-call defect in the readiness completion check (`snapshot` was referenced rather than invoked). Fixed in `7feb838b320ce39455ee019029fd410dd125d7ff`; authoritative CI run `50520233103` was still running at this entry. Earlier supervisor runs failed and are not treated as green.
