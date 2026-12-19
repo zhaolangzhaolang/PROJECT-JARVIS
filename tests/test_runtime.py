@@ -1,5 +1,6 @@
 """Tests for the safe, read-only JARVIS Core runtime prototype."""
 import hashlib
+import io
 import json
 import os
 import sqlite3
@@ -149,6 +150,59 @@ class RuntimeTests(unittest.TestCase):
             path = Path(temp) / "missing.db"
             self.assertEqual(main(["health", "--database", str(path)]), 3)
             self.assertFalse(path.exists())
+
+
+    def test_diagnose_cli_is_explicit_read_only_and_starts_no_services(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            database = root / "jarvis.db"
+            policy = root / "policy.json"
+            initialize_database(database)
+            policy.write_text('{"require_approval_for_all": true}', encoding="utf-8")
+            before = (database.read_bytes(), database.stat().st_mtime_ns)
+            output = io.StringIO()
+            with patch("sys.stdout", output):
+                code = main(["diagnose", "--database", str(database), "--policy", str(policy)])
+            self.assertEqual(code, 0)
+            result = json.loads(output.getvalue())
+            self.assertEqual(result["status"], "ready")
+            self.assertEqual(result["checks"], {"database": True, "policy": True})
+            self.assertTrue(result["read_only"])
+            self.assertFalse(result["services_started"])
+            self.assertEqual(before, (database.read_bytes(), database.stat().st_mtime_ns))
+
+    def test_diagnose_missing_database_degrades_without_creating_it(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            database = root / "missing.db"
+            policy = root / "policy.json"
+            policy.write_text("{}", encoding="utf-8")
+            output = io.StringIO()
+            with patch("sys.stdout", output):
+                code = main(["diagnose", "--database", str(database), "--policy", str(policy)])
+            self.assertEqual(code, 4)
+            result = json.loads(output.getvalue())
+            self.assertEqual(result["status"], "degraded")
+            self.assertFalse(database.exists())
+            self.assertFalse(result["services_started"])
+
+    def test_diagnose_requires_explicit_database_and_policy_paths(self):
+        with self.assertRaises(SystemExit) as caught:
+            main(["diagnose", "--database", "jarvis.db"])
+        self.assertEqual(caught.exception.code, 2)
+
+    def test_diagnose_invalid_policy_file_fails_without_startup(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            database = root / "missing.db"
+            policy = root / "policy.json"
+            policy.write_text('{"unknown": true}', encoding="utf-8")
+            errors = io.StringIO()
+            with patch("sys.stderr", errors):
+                code = main(["diagnose", "--database", str(database), "--policy", str(policy)])
+            self.assertEqual(code, 3)
+            self.assertIn("diagnostic_error", errors.getvalue())
+            self.assertFalse(database.exists())
 
 
 if __name__ == "__main__":
