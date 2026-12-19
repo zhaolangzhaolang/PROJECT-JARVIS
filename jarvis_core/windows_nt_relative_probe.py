@@ -1,0 +1,133 @@
+"""Experimental NtCreateFile directory-relative probe; not a trusted backend.
+
+Uses a retained parent directory handle and opens exactly one child component
+with OBJ_DONT_REPARSE. This is for Windows CI compatibility experiments only.
+"""
+from __future__ import annotations
+
+import ctypes
+import os
+from typing import Any
+
+from jarvis_core.windows_native_probe import CreateFile3Handle, WindowsNativeError, probe_createfile3
+
+OBJ_CASE_INSENSITIVE = 0x00000040
+OBJ_DONT_REPARSE = 0x00001000
+STATUS_SUCCESS = 0x00000000
+STATUS_REPARSE_POINT_ENCOUNTERED = 0xC000050B
+FILE_LIST_DIRECTORY = 0x00000001
+FILE_READ_ATTRIBUTES = 0x00000080
+SYNCHRONIZE = 0x00100000
+FILE_SHARE_READ = 0x00000001
+FILE_OPEN = 0x00000001
+FILE_DIRECTORY_FILE = 0x00000001
+FILE_SYNCHRONOUS_IO_NONALERT = 0x00000020
+
+
+class NtStatusError(OSError):
+    def __init__(self, operation: str, status: int):
+        self.operation = operation
+        self.ntstatus = status & 0xFFFFFFFF
+        super().__init__(self.ntstatus, f"{operation} failed with NTSTATUS 0x{self.ntstatus:08X}")
+
+
+class _UNICODE_STRING(ctypes.Structure):
+    _fields_ = [
+        ("Length", ctypes.c_ushort),
+        ("MaximumLength", ctypes.c_ushort),
+        ("Buffer", ctypes.c_void_p),
+    ]
+
+
+class _OBJECT_ATTRIBUTES(ctypes.Structure):
+    _fields_ = [
+        ("Length", ctypes.c_ulong),
+        ("RootDirectory", ctypes.c_void_p),
+        ("ObjectName", ctypes.POINTER(_UNICODE_STRING)),
+        ("Attributes", ctypes.c_ulong),
+        ("SecurityDescriptor", ctypes.c_void_p),
+        ("SecurityQualityOfService", ctypes.c_void_p),
+    ]
+
+
+class _IO_STATUS_BLOCK(ctypes.Structure):
+    _fields_ = [
+        ("Status", ctypes.c_long),
+        ("Information", ctypes.c_size_t),
+    ]
+
+
+def probe_ntcreatefile_relative() -> bool:
+    """Return whether this is Windows with the CreateFile3 prerequisite."""
+    return os.name == "nt" and probe_createfile3().redirect_block_flag_eligible
+
+
+def open_directory_component_no_reparse(
+    parent: CreateFile3Handle,
+    component: str,
+) -> CreateFile3Handle:
+    """Open one directory name relative to an already-open parent handle.
+
+    Does not accept a path. Caller must retain parent and verify the returned
+    handle's identity and attributes. This probe does not do that verification.
+    """
+    if not probe_ntcreatefile_relative():
+        raise WindowsNativeError("NtCreateFile relative probe unsupported", 127)
+    if not isinstance(component, str) or not component or "\x00" in component:
+        raise ValueError("A non-empty NUL-free single component is required")
+    if component in (".", "..") or any(ch in component for ch in ("\\", "/", ":")):
+        raise ValueError("Path separators, dot segments and ADS are forbidden")
+
+    name_buffer = ctypes.create_unicode_buffer(component)
+    name_bytes = len(component.encode("utf-16-le"))
+    unicode_name = _UNICODE_STRING(
+        name_bytes,
+        name_bytes + 2,
+        ctypes.cast(name_buffer, ctypes.c_void_p),
+    )
+    attributes = _OBJECT_ATTRIBUTES(
+        ctypes.sizeof(_OBJECT_ATTRIBUTES),
+        ctypes.c_void_p(parent.value),
+        ctypes.pointer(unicode_name),
+        OBJ_CASE_INSENSITIVE | OBJ_DONT_REPARSE,
+        None,
+        None,
+    )
+    io_status = _IO_STATUS_BLOCK()
+    output_handle = ctypes.c_void_p()
+
+    ntdll = ctypes.WinDLL("ntdll", use_last_error=True)
+    nt_create_file = ntdll.NtCreateFile
+    nt_create_file.argtypes = [
+        ctypes.POINTER(ctypes.c_void_p),
+        ctypes.c_uint32,
+        ctypes.POINTER(_OBJECT_ATTRIBUTES),
+        ctypes.POINTER(_IO_STATUS_BLOCK),
+        ctypes.c_void_p,
+        ctypes.c_uint32,
+        ctypes.c_uint32,
+        ctypes.c_uint32,
+        ctypes.c_uint32,
+        ctypes.c_void_p,
+        ctypes.c_uint32,
+    ]
+    nt_create_file.restype = ctypes.c_long
+
+    status = nt_create_file(
+        ctypes.byref(output_handle),
+        FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES | SYNCHRONIZE,
+        ctypes.byref(attributes),
+        ctypes.byref(io_status),
+        None,
+        0,
+        FILE_SHARE_READ,
+        FILE_OPEN,
+        FILE_DIRECTORY_FILE | FILE_SYNCHRONOUS_IO_NONALERT,
+        None,
+        0,
+    )
+    if status != STATUS_SUCCESS:
+        raise NtStatusError("NtCreateFile", status)
+    if not output_handle.value:
+        raise NtStatusError("NtCreateFile returned success without a handle", STATUS_SUCCESS)
+    return CreateFile3Handle(int(output_handle.value))
