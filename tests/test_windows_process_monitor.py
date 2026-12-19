@@ -4,6 +4,7 @@ import unittest
 from jarvis_core.windows_process_monitor import (
     MAX_WAIT_MS, STILL_ACTIVE, WAIT_OBJECT_0, WAIT_TIMEOUT,
     ProcessWaitStatus, WindowsProcessHandleMonitor, WindowsProcessMonitorError,
+    _WindowsProcessApi,
 )
 
 
@@ -32,7 +33,55 @@ class FakeProcessApi:
         self.closed.append(handle)
 
 
+class FakeWin32Function:
+    def __init__(self, callback):
+        self.callback = callback
+        self.argtypes = None
+        self.restype = None
+
+    def __call__(self, *args):
+        return self.callback(*args)
+
+
+class FakeKernel32:
+    def __init__(self, exit_code=37):
+        self.calls = []
+        self.exit_code_value = exit_code
+        self.WaitForSingleObject = FakeWin32Function(self._wait)
+        self.GetExitCodeProcess = FakeWin32Function(self._get_exit_code)
+        self.CloseHandle = FakeWin32Function(self._close)
+
+    def _wait(self, handle, timeout_ms):
+        self.calls.append(("wait", handle.value, timeout_ms))
+        return WAIT_TIMEOUT
+
+    def _get_exit_code(self, handle, output):
+        self.calls.append(("exit_code", handle.value))
+        import ctypes
+        ctypes.cast(output, ctypes.POINTER(ctypes.c_uint32))[0] = self.exit_code_value
+        return 1
+
+    def _close(self, handle):
+        self.calls.append(("close", handle.value))
+        return 1
+
+
 class WindowsProcessMonitorTests(unittest.TestCase):
+    def test_win32_adapter_binds_and_marshals_kernel_calls(self):
+        kernel = FakeKernel32(exit_code=41)
+        adapter = _WindowsProcessApi(kernel=kernel)
+        self.assertEqual(adapter.wait(0x1234, 321), WAIT_TIMEOUT)
+        self.assertEqual(adapter.exit_code(0x1234), 41)
+        adapter.close(0x1234)
+        self.assertEqual(kernel.calls, [
+            ("wait", 0x1234, 321),
+            ("exit_code", 0x1234),
+            ("close", 0x1234),
+        ])
+        self.assertIsNotNone(kernel.WaitForSingleObject.argtypes)
+        self.assertIsNotNone(kernel.GetExitCodeProcess.argtypes)
+        self.assertIsNotNone(kernel.CloseHandle.argtypes)
+
     def test_rejects_invalid_handles(self):
         for handle in (0, -1, True, False, "42", None):
             with self.subTest(handle=handle):
