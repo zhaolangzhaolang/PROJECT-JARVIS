@@ -1,5 +1,13 @@
 # 开发日志
 
+## 2026-12-19 — 数据模型与存储设计 V0.1
+- 新建《JARVIS 数据模型与存储设计 V0.1》提案。
+- 将持久化内容划分为运行状态、任务事件、安全审计、授权/能力目录、记忆来源和文件产物索引。
+- 定义 sessions、requests、tasks、task_steps、task_events、approvals、skills、skill_versions、model_provider_refs、memories、memory_sources、artifacts、audit_events、schema_migrations 等逻辑表。
+- 明确 task_events 与 audit_events 分离；记忆正文与来源分离；附件实际内容与数据库元数据分离。
+- 设计事务边界、审批原子消费、幂等约束、崩溃恢复、unknown 结果处理、密钥安全、备份/迁移和隐私删除原则。
+- SQLite 维持首选候选 Proposed；没有实现数据库、没有安装软件、没有修改用户 Windows 设备。
+
 ## 2026-12-19 — 内部协议设计 V0.1
 - 新建《JARVIS 内部协议设计 V0.1》。
 - 定义 Request、模型 Plan、Skill Manifest、单步 Skill Invocation/Result、逐动作 Approval Ticket、Task Event 和统一错误对象。
