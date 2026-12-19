@@ -375,3 +375,6 @@
 - Added a versioned diagnostic report envelope and integrated it into the explicit diagnose CLI. Report serialization is bounded, validates exact fields, status/check consistency, stable reason codes, event correlation, event schema, and fixed read-only/no-service-activation assertions.
 - Reports are emitted to stdout only. No file sink, background worker or audit substitution was introduced.
 - Tests cover report construction, version rejection, malformed/mismatched events, correlation binding, size bounds and lifecycle state consistency. CI pending for final report test commit d86fcd33451bd9adce9b373667e441c6d25d8be1.
+
+
+- Final report-schema validation run 50521155991 completed successfully across Linux isolated tests, Windows-native tests and MSIX structural gate. Diagnostic report schema v1 and CLI integration are CI-green.
