@@ -69,3 +69,10 @@
 - 不申请不必要的管理员权限。
 - 不允许第三方 Agent 绕过 JARVIS Core。
 - 不把 API Key、令牌或私人资料提交到仓库。
+
+
+## 2026-12-19 最新进展：Action Snapshot 首版
+- 新增 `jarvis_core/action_snapshot.py`：冻结 task/step/session、skill/version、Manifest digest、operation、target、parameters digest、data-scope digest、privacy、risk、reversibility、policy decision 和 timestamp。
+- Snapshot 由 Core 规范化 JSON 后计算 SHA-256；审批绑定覆盖全部关键字段，缺失/额外/篡改字段均拒绝。
+- 新增 `tests/test_action_snapshot.py`，覆盖确定性、篡改、拒绝动作、审批绑定精确性和时间戳。
+- 目前仍是纯函数，不持久化、不消费审批、不创建 invocation；下一步实现数据库 Action Snapshot 持久化及审批原子绑定。
