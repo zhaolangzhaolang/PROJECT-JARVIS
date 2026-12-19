@@ -9,10 +9,11 @@ import hashlib
 import json
 import sqlite3
 import uuid
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from typing import Iterable, Mapping, Any
 
+from jarvis_core.action_snapshot import verify_action_snapshot
 from jarvis_core.event_log import validate_audit_record, validate_task_event
 from jarvis_core.task_state import recover_after_restart, transition_task
 
@@ -534,6 +535,99 @@ class SQLiteTaskRepository:
                 raise StorageError("AUDIT_WRITE_FAILED", "Required audit record did not commit.")
             raise
 
+    def persist_action_snapshot(self, *, snapshot: Any, snapshot_id: str,
+                                audit: Mapping[str, Any]) -> None:
+        """Persist a verified immutable action snapshot and its audit atomically."""
+        verify_action_snapshot(snapshot)
+        payload = snapshot.payload()
+        if not snapshot_id:
+            raise StorageError("ACTION_SNAPSHOT_INVALID", "snapshot_id is required.")
+        if (audit.get("task_id") != snapshot.task_id
+                or audit.get("step_id") != snapshot.step_id
+                or audit.get("action") != "action_snapshot.persist"
+                or audit.get("target_ref") != f"action-snapshot:{snapshot_id}"
+                or audit.get("correlation_id") is None):
+            raise StorageError("ACTION_SNAPSHOT_AUDIT_MISMATCH",
+                               "Snapshot audit must bind to the exact task, step and snapshot.")
+        snapshot_json = json.dumps(
+            {**payload, "snapshot_digest": snapshot.snapshot_digest},
+            sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False,
+        )
+        self.conn.execute("BEGIN IMMEDIATE")
+        try:
+            step = self.conn.execute(
+                """SELECT t.session_id FROM task_steps s
+                   JOIN tasks k ON k.task_id=s.task_id
+                   JOIN requests r ON r.request_id=k.request_id
+                   JOIN sessions t ON t.session_id=r.session_id
+                   WHERE s.step_id=? AND s.task_id=?""",
+                (snapshot.step_id, snapshot.task_id),
+            ).fetchone()
+            if step is None or step["session_id"] != snapshot.session_id:
+                raise StorageError("ACTION_SNAPSHOT_CONTEXT_MISMATCH",
+                                   "Snapshot task, step and session must match persisted ownership.")
+            self.conn.execute(
+                """INSERT INTO action_snapshots
+                   (snapshot_id,task_id,step_id,session_id,skill_id,skill_version,
+                    manifest_digest,snapshot_digest,snapshot_json,created_at)
+                   VALUES(?,?,?,?,?,?,?,?,json(?),?)""",
+                (snapshot_id, snapshot.task_id, snapshot.step_id, snapshot.session_id,
+                 snapshot.skill_id, snapshot.skill_version, snapshot.manifest_digest,
+                 snapshot.snapshot_digest, snapshot_json, snapshot.created_at),
+            )
+            self._insert_audit(audit)
+            self.conn.commit()
+        except Exception:
+            if self.conn.in_transaction:
+                self.conn.rollback()
+            raise
+
+    def create_bound_approval(self, *, approval_id: str, snapshot_id: str,
+                              expires_at: str, now: str,
+                              audit: Mapping[str, Any]) -> None:
+        """Create a pending approval ticket bound to one persisted snapshot."""
+        if not approval_id or not snapshot_id or not expires_at:
+            raise StorageError("APPROVAL_INVALID", "Approval identity and expiry are required.")
+        self.conn.execute("BEGIN IMMEDIATE")
+        try:
+            row = self.conn.execute(
+                "SELECT * FROM action_snapshots WHERE snapshot_id=?", (snapshot_id,)
+            ).fetchone()
+            if row is None:
+                raise StorageError("ACTION_SNAPSHOT_NOT_FOUND", "Cannot approve a missing action snapshot.")
+            snap = json.loads(row["snapshot_json"])
+            if (snap.get("snapshot_digest") != row["snapshot_digest"]
+                    or snap.get("task_id") != row["task_id"]
+                    or snap.get("step_id") != row["step_id"]
+                    or snap.get("skill_id") != row["skill_id"]
+                    or snap.get("skill_version") != row["skill_version"]):
+                raise StorageError("ACTION_SNAPSHOT_CORRUPT", "Persisted snapshot identity does not match its row.")
+            if (audit.get("task_id") != row["task_id"]
+                    or audit.get("step_id") != row["step_id"]
+                    or audit.get("action") != "approval.create"
+                    or audit.get("approval_ref") != approval_id
+                    or audit.get("target_ref") != f"action-snapshot:{snapshot_id}"):
+                raise StorageError("APPROVAL_AUDIT_MISMATCH",
+                                   "Approval audit must bind to this exact snapshot and ticket.")
+            from jarvis_core.policy import sha256_digest
+            self.conn.execute(
+                """INSERT INTO approvals
+                   (approval_id,task_id,step_id,skill_id,operation,target_ref,
+                    target_digest,parameters_digest,data_scope_digest,expires_at,status,
+                    created_at,snapshot_id,snapshot_digest)
+                   VALUES(?,?,?,?,?,?,?,?,?,?,'pending',?,?,?)""",
+                (approval_id, row["task_id"], row["step_id"], row["skill_id"],
+                 snap["operation"], snap["target_ref"], sha256_digest(snap["target_ref"]),
+                 snap["parameters_digest"], snap["data_scope_digest"], expires_at,
+                 now, snapshot_id, row["snapshot_digest"]),
+            )
+            self._insert_audit(audit)
+            self.conn.commit()
+        except Exception:
+            if self.conn.in_transaction:
+                self.conn.rollback()
+            raise
+
     def consume_approval(
         self,
         *,
@@ -545,12 +639,24 @@ class SQLiteTaskRepository:
         self.conn.execute("BEGIN IMMEDIATE")
         try:
             approval = self.conn.execute(
-                "SELECT task_id, step_id FROM approvals WHERE approval_id=?",
+                "SELECT task_id, step_id, snapshot_id, snapshot_digest FROM approvals WHERE approval_id=?",
                 (approval_id,),
             ).fetchone()
             if approval is None:
                 raise StorageError("APPROVAL_NOT_CONSUMABLE",
                                    "Approval is missing, expired, or already consumed.")
+            if approval["snapshot_id"] is not None:
+                snap = self.conn.execute(
+                    "SELECT snapshot_digest, snapshot_json FROM action_snapshots WHERE snapshot_id=?",
+                    (approval["snapshot_id"],),
+                ).fetchone()
+                if (snap is None or snap["snapshot_digest"] != approval["snapshot_digest"]):
+                    raise StorageError("APPROVAL_SNAPSHOT_MISMATCH",
+                                       "Approval snapshot binding is missing or inconsistent.")
+                stored = json.loads(snap["snapshot_json"])
+                if stored.get("snapshot_digest") != approval["snapshot_digest"]:
+                    raise StorageError("APPROVAL_SNAPSHOT_MISMATCH",
+                                       "Persisted action snapshot digest does not match approval.")
             if (audit.get("approval_ref") != approval_id
                     or audit.get("task_id") != approval["task_id"]
                     or audit.get("step_id") != approval["step_id"]
