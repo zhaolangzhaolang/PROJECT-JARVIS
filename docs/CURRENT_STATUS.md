@@ -10,7 +10,6 @@
 - JARVIS 自有核心管理记忆、任务、权限和审计；开源项目作为可替换能力来源，而非系统底座。
 - 核心引擎采用显式、可恢复的控制循环；模型只提出理解和计划，不拥有权限、不直接执行系统操作。
 - 高影响操作必须确认；审批绑定具体任务、步骤、动作、目标、参数和有效期。
-- 规划八大中心：大脑、语音、记忆、任务、技能、安全、主动监控、系统面板。
 
 ## 目标电脑基线
 - Windows 11；Intel Core i7-10700F，8 核 16 线程。
@@ -21,16 +20,22 @@
 - 创建 GitHub 私有仓库和项目资料库。
 - 建立核心引擎、内部协议、数据模型与存储设计 V0.1 提案。
 - 新增 schemas/protocol-v0.1.schema.json，覆盖八类内部协议对象；JSON 文本解析验证通过。
-- 新增 docs/PROTOCOL_SCHEMAS_V0.1.md，说明 schema 与 Core 额外校验的边界。
-- 新增 database/001_initial_schema.sql，形成 SQLite 初始结构草案；本轮修正请求正文列、审批目标与摘要字段、批准人和批准时间；仍未在 SQLite 引擎执行。
-- 第一轮静态一致性审查发现并修复：Request.user_goal 与 SQL requests.user_goal_ref 不匹配；ApprovalTicket.action.target_ref 与 SQL 仅存 target_digest 不匹配；摘要前缀格式不一致；缺少批准人/批准时间字段；迁移脚本事务与 migration 元数据写入边界不清。
-- JSON Schema Draft 2020-12、SQLite 和初始 SQL 均保持 Proposed。
-- 没有安装软件、没有修改 Windows、没有创建实际数据库。
+- 新增 database/001_initial_schema.sql，形成 SQLite 初始结构草案；尚未在 SQLite 引擎执行。
+- 完成第一轮静态一致性审查，修正请求正文、审批目标/摘要、批准人/批准时间及迁移事务边界。
+- 新增 tests/test_protocol_schema.py 与 tests/test_database_schema.py。
+- 修复协议测试脚本的两个缺陷：错误地把待验证实例包装成 $ref 对象，以及过宽的异常断言；新增枚举和时间格式负例。
+- 新增 .github/workflows/tests.yml，配置 GitHub Actions 在 main 推送、PR 和手动触发时运行隔离测试。
+
+## 验证状态
+- JSON Schema 文件此前通过 JSON 语法解析；本轮尚未在运行时执行 Draft 2020-12 完整校验。
+- SQL 和 SQLite 测试脚手架尚未在 SQLite 引擎运行。
+- GitHub Actions workflow 文件已写入仓库，但查询 Actions runs 返回 0 条记录；目前没有可报告的 CI 通过/失败结果。
+- 因此，当前没有任何协议/数据库自动测试被标记为通过。
 
 ## 未完成 / 风险
-- Schema 尚未使用正式验证库执行正反例与 format 测试。
-- SQL 尚未在 SQLite 引擎执行，外键、事务、JSON 函数和并发行为未实测。
-- 当前 SQL 以迁移运行器为事务所有者；运行器必须逐条执行语句并在同一事务写入 checksum 元数据，尚未实现。
+- 确认 GitHub Actions 是否已启用并实际触发；若未触发，排查仓库 Actions 设置/权限。
+- SQL 测试还需补充迁移失败回滚、摘要格式负例、审批过期、批准参数绑定和事件/审计追加约束。
+- 迁移运行器尚未实现；必须逐条执行 SQL，并在同一事务写入 migration checksum 元数据。
 - 审批原子消费、事件顺序、幂等和崩溃恢复尚未实现。
 - 跨字段业务校验仍由未来 Core 实现。
 - Python 与其他运行时、进程通信方式、SQLite 参数仍未决定。
@@ -38,9 +43,9 @@
 - 数据库加密、Windows 安全存储、备份保留和隐私删除期限仍需决策。
 
 ## 重要限制
-机器可读 schema 和 SQL 草案不等于已通过验证，更不等于已实现功能。静态审查不等于运行测试。未在用户 Windows 设备执行的测试不得标记为通过。
+机器可读 schema 和 SQL 草案不等于已通过验证，更不等于已实现功能。静态审查不等于运行测试。未在用户 Windows 设备执行的测试不得标记为通过。未看到 CI 运行记录前，不得声称 CI 已执行。
 
 ## 2026-12-19 本轮补充
-- 第一轮静态一致性审查已修正 SQL 请求正文、审批目标/摘要、批准人/批准时间及迁移事务边界。
-- 新增 tests/test_protocol_schema.py 与 tests/test_database_schema.py 测试脚手架。
-- 注意：测试脚手架尚未执行；Schema/SQL 均未宣称通过运行测试。
+- 修复 tests/test_protocol_schema.py 的测试逻辑，增加五项协议契约测试。
+- 新增 GitHub Actions 自动测试 workflow。
+- 查询 GitHub Actions runs 暂无记录，等待确认触发与权限状态。
