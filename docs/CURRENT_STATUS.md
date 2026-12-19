@@ -2,7 +2,7 @@
 
 最后更新：2026-12-19
 阶段：P0 — Core 安全执行边界
-最新完整 CI：run 50505672320 成功；Linux 与 Windows 2025 两个 job 均通过。该轮验证 Windows 原生测试 155 项；Action Snapshot 新增测试正在由后续 CI 验证。
+最新完整 CI：run 50507995014 成功；Linux 180 项通过（15 项 Windows 专项跳过），Windows 180 项通过。该轮验证 Capability-gated Outbox claim、Registry Manifest digest 与 Session Permission 实时重验。
 
 ## 产品方向
 - 自研 JARVIS Core 管理任务、记忆、权限、审批、审计和模型路由；外部模型与工具是可替换能力。
