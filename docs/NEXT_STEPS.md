@@ -659,3 +659,5 @@
 - Next: implement fake in-process dry-run worker with a strict request/result schema and no OS access. It must accept only a DispatchEnvelope, return a bounded deterministic result bound to invocation ID, skill/version and input digest, and never access SQLite or hold capability tokens. Add explicit ACK/result/timeout/unknown-outcome and crash-recovery tests before any real worker or subprocess.
 
 - CI Run `50529479914` (Run 846), associated with Dispatcher tests, failed across all five jobs. One retry was requested; the latest job inspection again shows `steps=null` and `logs_url=null` for every job. No test process output was produced, so Dispatcher correctness remains unverified by CI. No CI pass is claimed.
+
+- Dispatcher hardening follow-up: outbox claim tokens are now generated internally with `secrets.token_urlsafe(32)`. TaskCoordinator retains the exact issued CoordinatedTaskClaim object until confirmed stop; a copied/re-wrapped claim or modified running version is rejected before approval consumption. Added regression coverage for rewrapped claims.
