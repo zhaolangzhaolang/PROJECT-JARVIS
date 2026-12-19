@@ -1,5 +1,13 @@
 # 开发日志
 
+## 2026-12-19 — Windows Secure File Access 设计与接口契约
+- 新增 `docs/WINDOWS_SECURE_FILE_ACCESS_DESIGN.md`：威胁模型、授权根句柄锚定、逐级相对打开、Reparse Point / TOCTOU 防护、卷与文件身份、硬链接限制、Windows CI 验收矩阵。
+- 研究 Microsoft Win32 文档后明确：不能把 FILE_FLAG_OPEN_REPARSE_POINT 当成整条路径所有中间组件的保护；CreateFile3 的 FILE_FLAG_DISALLOW_PATH_REDIRECTS 需要按目标 Windows build / 文件系统实测；NtCreateFile 相对 RootDirectory 能力也需单独审查。
+- 新增 `jarvis_core/secure_file_access.py`：Windows backend Protocol、硬性能力探测、根句柄身份检查、目标句柄 ancestry / volume / reparse / read-only / hard-link 证据校验。
+- 新增 `tests/test_secure_file_access.py`：能力不足、非 Windows、reparse 根、网络根、大小写敏感根、越卷、越根、写入、硬链接和未知身份均 fail closed。
+- 当前接口不打开真实文件；没有实现 Windows native backend，真实文件技能仍关闭。
+- GitHub Actions run 50502535460：133/133 项测试通过。
+
 ## 2026-12-19 — Typed Resource Scope 与权限边界
 - 新增 `jarvis_core/resource_scope.py`：workspace URI、POSIX、Windows drive、UNC、HTTP(S) 资源身份规范化。
 - 文件路径拒绝相对路径、`..`、NUL、ADS、Windows 保留设备名和末尾点/空格歧义；路径 containment 按组件计算，避免相似前缀越权。
