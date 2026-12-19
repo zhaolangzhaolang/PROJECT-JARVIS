@@ -5,7 +5,7 @@
 - 新增 `stage_skill_manifest`：校验 Manifest 并由 Core 计算摘要，所有注册强制进入 staged/pending_review，不能自动启用。
 - 新增会话权限 grant/revoke/read API；重复活动授权被数据库唯一索引拒绝，授权/撤销与 Audit 同事务提交。
 - 审计失败时注册或权限变更回滚；新增相关测试。
-- GitHub Actions run 50501679602：92/92 项测试通过。
+- GitHub Actions run 50501778058：97/97 项测试通过。
 - 信任边界：Manifest publisher 字段只是声明；尚无签名/来源/制品验证器，也没有启用 API。权限 Repository 是 Core 内部接口，尚无用户确认 UI；Registry 目前不能向真实执行路径提供可执行技能。
 
 ## 2026-12-19 — Core Policy Engine 与 Outbox 安全门禁
