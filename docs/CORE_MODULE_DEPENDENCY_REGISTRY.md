@@ -44,3 +44,16 @@ This registry is not the Skill Registry, package verifier, permission store, dep
 `jarvis_core.configuration.CoreConfiguration` provides a strict, immutable schema-v1 value object for explicit database/policy paths, optional built-in module names, log level, and bounded resource-budget settings. It rejects unknown keys, unsupported versions, missing paths, non-optional/unknown module names, duplicate selections, booleans masquerading as integers, and out-of-range resource limits. Direct dataclass construction is validated too, so mutable module lists cannot bypass the parser.
 
 The configuration is inert: resource budgets are recorded but no worker pool, memory governor, logger, model, skill, desktop, or voice service is created. `CoreRuntimeComposition.from_configuration()` binds readiness checks to the explicit paths and uses the configured optional-module selection only to produce a metadata plan. Configuration does not grant capabilities or activate modules.
+
+## Module lifecycle manager
+`jarvis_core.module_lifecycle.ModuleLifecycleManager` executes only the adapter callables explicitly supplied by trusted Core composition code for one validated dependency-closed plan. The adapter set must match the plan exactly. Startup is dependency ordered; a failed dependency blocks its dependents, while independent modules can still start. A failure produces DEGRADED state rather than granting a false all-ready result.
+
+A failed start is retained in teardown order because the adapter may have partially acquired resources. Shutdown runs in reverse startup order. A failed stop remains FAILED and keeps the manager DEGRADED so the Core can retry cleanup; Core readiness shutdown is refused until module teardown succeeds. Module callback exceptions and non-literal-True results fail closed and are represented by stable failure codes rather than exception text.
+
+## Health monitor
+`jarvis_core.module_health.ModuleHealthMonitor` is explicit polling only. It creates no thread or timer. A caller invokes `check_once()`; only currently RUNNING modules are probed. An unhealthy module is marked FAILED, and its dependent modules are degraded, while unrelated modules remain running. The caller remains responsible for scheduling polls and initiating orderly shutdown.
+
+## Resource governor
+`jarvis_core.resource_governor.ResourceGovernor` provides thread-safe in-memory admission reservations for worker slots and declared memory budgets. A lease must be released using the original lease object. Reservations cannot exceed the configured worker or memory budget.
+
+This is not an OS resource governor: it does not measure actual process memory, enforce CPU quotas, kill tasks, create worker threads, or prevent native allocations. The configured memory value is an accounting budget, not a promise about Windows working-set usage. No background worker is started by creating the governor.
