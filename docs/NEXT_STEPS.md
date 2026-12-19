@@ -1,7 +1,7 @@
 # 下一步工作
 
 ## 当前优先级：P0 技术验证与核心设计
-1. 等待并检查最新 GitHub Actions run 50498596633；读取测试逐项输出，修复真实失败项。
+1. 扩展七类非 Request 协议对象的代表性正反例，并验证 Core 层跨字段约束。
 2. 为 Plan、PlanStep、SkillManifest、SkillInvocation、SkillResult、ApprovalTicket、TaskEvent 增加代表性正反例，不能只验证定义存在。
 3. 扩展数据库测试：审批过期、审批参数/目标摘要绑定、并发重复消费、审批消费与审计事件同事务提交。
 4. 实现生产级 SQLite migration runner：逐条执行 SQL、同一事务写入 migration checksum 元数据；禁止用会隐式提交的 executescript 代替事务控制。
