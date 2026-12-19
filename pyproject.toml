@@ -17,7 +17,7 @@ dependencies = [
 jarvis-core = "jarvis_core.runtime:main"
 
 [tool.setuptools]
-packages = ["jarvis_core"]
+packages = ["jarvis_core", "jarvis_core.migrations", "jarvis_core.schemas"]
 
 [tool.setuptools.package-data]
 jarvis_core = ["migrations/*.sql", "schemas/*.json"]
