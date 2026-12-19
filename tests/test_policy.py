@@ -1,0 +1,135 @@
+"""Deterministic Core policy and canonical action digest tests."""
+import copy
+import unittest
+from datetime import datetime, timezone
+
+from jarvis_core.policy import canonical_json, evaluate_action, sha256_digest
+from jarvis_core.validation import CoreValidationError
+
+
+NOW = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc)
+
+
+def manifest(*, read_only=True, side_effects=False, reversible=True, idempotent=True,
+             network=False, external=False, publisher="builtin", transport="stdio"):
+    return {
+        "manifest_version":"0.1","skill_id":"demo.skill","skill_version":"0.1",
+        "provider":"jarvis-core","description":"Test skill",
+        "entrypoint":{"transport":transport,"protocol_version":"0.1"},
+        "input_schema":{"type":"object"},"output_schema_ref":"demo.output.v1",
+        "permissions":[{"type":"filesystem.read","scope":"workspace:/reports"}],
+        "behavior":{"read_only":read_only,"has_side_effects":side_effects,
+            "reversible":reversible,"supports_cancel":True,"idempotent":idempotent,
+            "max_timeout_seconds":30,"max_concurrency":1},
+        "data_handling":{"network_access":network,
+            "sends_data_to_external_services":external,"external_services":["example.test"] if external else []},
+        "verification_methods":["result_schema"],
+        "publisher":{"kind":publisher,"identity":"test-publisher"},
+    }
+
+
+class PolicyTests(unittest.TestCase):
+    def context(self, **kwargs):
+        args = {
+            "manifest":manifest(), "operation":"read", "target_ref":"workspace:/reports",
+            "parameters":{"query":"quarterly"}, "data_scope":[{"type":"filesystem.read","scope":"workspace:/reports"}],
+            "granted_permissions":[{"type":"filesystem.read","scope":"workspace:/reports"}],
+            "privacy":"standard", "policy":{}, "now":NOW,
+        }
+        args.update(kwargs)
+        return args
+
+    def test_canonical_json_is_key_order_independent(self):
+        self.assertEqual(canonical_json({"b":2,"a":1}), canonical_json({"a":1,"b":2}))
+        self.assertEqual(sha256_digest({"b":2,"a":1}), sha256_digest({"a":1,"b":2}))
+
+    def test_non_finite_parameters_are_rejected(self):
+        with self.assertRaisesRegex(CoreValidationError,"POLICY_INPUT_INVALID"):
+            evaluate_action(**self.context(parameters={"value":float("nan")}))
+
+    def test_read_only_local_action_is_allowed_without_approval(self):
+        decision=evaluate_action(**self.context())
+        self.assertEqual(decision.decision,"allowed")
+        self.assertEqual(decision.risk_level,"L1")
+
+    def test_missing_permission_is_denied(self):
+        decision=evaluate_action(**self.context(granted_permissions=[]))
+        self.assertEqual(decision.decision,"denied")
+        self.assertIn("permission_missing",decision.reasons[0])
+
+    def test_wildcard_permission_is_denied_by_default(self):
+        decision=evaluate_action(**self.context(
+            granted_permissions=[{"type":"filesystem.read","scope":"*"}]))
+        self.assertEqual(decision.decision,"denied")
+
+    def test_explicit_wildcard_policy_can_grant_scope(self):
+        decision=evaluate_action(**self.context(
+            granted_permissions=[{"type":"filesystem.read","scope":"*"}],
+            policy={"allow_wildcard_scopes":True}))
+        self.assertEqual(decision.decision,"allowed")
+
+    def test_local_only_denies_network(self):
+        decision=evaluate_action(**self.context(
+            manifest=manifest(network=True),privacy="local_only"))
+        self.assertEqual(decision.decision,"denied")
+
+    def test_private_denies_external_data_transfer(self):
+        decision=evaluate_action(**self.context(
+            manifest=manifest(read_only=False,side_effects=True,external=True),
+            privacy="private",policy={"allow_l3_with_approval":True}))
+        self.assertEqual(decision.decision,"denied")
+
+    def test_reversible_side_effect_requires_approval(self):
+        decision=evaluate_action(**self.context(
+            manifest=manifest(read_only=False,side_effects=True),
+            operation="write",policy={}))
+        self.assertEqual(decision.decision,"approval_required")
+        self.assertEqual(decision.risk_level,"L2")
+
+    def test_l3_denied_without_explicit_policy(self):
+        decision=evaluate_action(**self.context(
+            manifest=manifest(read_only=False,side_effects=True,reversible=False,idempotent=False),
+            operation="delete",policy={}))
+        self.assertEqual(decision.decision,"denied")
+        self.assertIn("L3_requires_explicit_policy_enablement",decision.reasons)
+
+    def test_third_party_skill_denied_by_default(self):
+        decision=evaluate_action(**self.context(manifest=manifest(publisher="third_party")))
+        self.assertEqual(decision.decision,"denied")
+
+    def test_third_party_requires_stdio_even_when_enabled(self):
+        decision=evaluate_action(**self.context(
+            manifest=manifest(publisher="third_party",transport="in_process"),
+            policy={"allow_third_party":True}))
+        self.assertEqual(decision.decision,"denied")
+
+    def test_approval_must_match_exact_action_digests(self):
+        args=self.context(manifest=manifest(read_only=False,side_effects=True),operation="write")
+        initial=evaluate_action(**args)
+        approval={
+            "schema_version":"0.1","approval_id":"approval_0001","task_id":"task_0001",
+            "step_id":"step_0001","action":dict(initial.action),
+            "risk_assessment":{"level":"L2","reasons":["side effect"],"reversibility":"reversible"},
+            "display":{"title":"Write","summary":"Write one file","target_label":"workspace"},
+            "expires_at":"2026-12-20T12:00:00Z","status":"approved",
+        }
+        args.update({"approval":approval,"task_id":"task_0001","step_id":"step_0001"})
+        self.assertEqual(evaluate_action(**args).decision,"allowed")
+        changed=copy.deepcopy(approval)
+        changed["action"]["parameters_digest"]=sha256_digest({"different":True})
+        args["approval"]=changed
+        self.assertEqual(evaluate_action(**args).decision,"denied")
+
+    def test_approval_expires(self):
+        args=self.context(manifest=manifest(read_only=False,side_effects=True),operation="write")
+        initial=evaluate_action(**args)
+        approval={
+            "schema_version":"0.1","approval_id":"approval_0001","task_id":"task_0001",
+            "step_id":"step_0001","action":dict(initial.action),
+            "risk_assessment":{"level":"L2","reasons":[],"reversibility":"reversible"},
+            "display":{"title":"Write","summary":"Write one file","target_label":"workspace"},
+            "expires_at":"2026-12-18T12:00:00Z","status":"approved",
+        }
+        args.update({"approval":approval,"task_id":"task_0001","step_id":"step_0001"})
+        self.assertEqual(evaluate_action(**args).decision,"denied")
+
