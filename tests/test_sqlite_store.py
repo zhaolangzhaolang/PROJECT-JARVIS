@@ -1471,6 +1471,13 @@ class SQLiteStoreTests(unittest.TestCase):
         self.assertEqual(snapshot[0]["result_payload"]["status"], "dry_run_not_executed")
         self.assertEqual(self.conn.total_changes, before)
 
+    def test_execution_reconciliation_snapshot_rejects_tampered_receipt(self):
+        self._seed_ack_result_receipts()
+        self.conn.execute(
+            "UPDATE execution_receipts SET payload_json='{}' WHERE receipt_kind='ack'")
+        with self.assertRaisesRegex(StorageError, "DIGEST_MISMATCH"):
+            self.repo.list_execution_reconciliation(limit=10)
+
 
 if __name__ == "__main__":
     unittest.main()
