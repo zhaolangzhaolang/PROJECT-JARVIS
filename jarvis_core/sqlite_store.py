@@ -1480,6 +1480,164 @@ class SQLiteTaskRepository:
             raise
 
 
+
+    def issue_owner_auth_challenge(
+        self, *, owner_id: str, now: str, audit: Mapping[str, Any],
+        ttl_seconds: int = 90,
+    ) -> dict[str, str]:
+        """Create a persisted one-time owner challenge and audit it atomically."""
+        from jarvis_core.owner_identity import create_owner_challenge
+
+        challenge = create_owner_challenge(
+            owner_id=owner_id, now=now, ttl_seconds=ttl_seconds,
+        )
+        target = f"owner:{owner_id}#challenge:{challenge['challenge_id']}"
+        if (audit.get("task_id") is not None or audit.get("step_id") is not None
+                or audit.get("actor_type") != "core"
+                or audit.get("action") != "owner.auth.challenge.issue"
+                or audit.get("target_ref") != target
+                or audit.get("policy_decision") != "allowed"
+                or audit.get("result") != "success"):
+            raise StorageError("OWNER_AUTH_AUDIT_MISMATCH",
+                               "Challenge issue audit must bind the exact owner and challenge.")
+        self.conn.execute("BEGIN IMMEDIATE")
+        try:
+            owner = self.conn.execute(
+                "SELECT status FROM core_owner_identities WHERE owner_id=?",
+                (owner_id,),
+            ).fetchone()
+            if owner is None or owner["status"] != "active":
+                raise StorageError("OWNER_IDENTITY_NOT_ACTIVE",
+                                   "Only an active enrolled owner can receive an authentication challenge.")
+            self.conn.execute(
+                """INSERT INTO owner_auth_challenges
+                   (challenge_id,owner_id,nonce_sha256,challenge_json,issued_at,expires_at)
+                   VALUES(?,?,?,?,?,?)""",
+                (challenge["challenge_id"], owner_id, challenge["nonce_sha256"],
+                 challenge["challenge_json"], challenge["issued_at"], challenge["expires_at"]),
+            )
+            self._insert_audit(audit)
+            self.conn.commit()
+            return challenge
+        except Exception:
+            if self.conn.in_transaction:
+                self.conn.rollback()
+            raise
+
+    def redeem_owner_auth_challenge(
+        self, *, challenge_id: str, signature_b64: str, now: str,
+        audit: Mapping[str, Any],
+    ) -> dict[str, Any]:
+        """Verify and consume a challenge once; terminal result and audit are atomic."""
+        from datetime import datetime, timezone
+        from jarvis_core.owner_identity import (
+            OwnerIdentityError, canonical_owner_challenge,
+            owner_key_fingerprint, verify_owner_signature,
+        )
+
+        try:
+            instant = datetime.fromisoformat(now.replace("Z", "+00:00"))
+        except (AttributeError, TypeError, ValueError) as exc:
+            raise StorageError("OWNER_AUTH_TIME_INVALID", "Authentication time must be ISO-8601.") from exc
+        if instant.tzinfo is None or instant.utcoffset() is None:
+            raise StorageError("OWNER_AUTH_TIME_INVALID", "Authentication time must include a timezone.")
+        now_utc = instant.astimezone(timezone.utc)
+        self.conn.execute("BEGIN IMMEDIATE")
+        try:
+            row = self.conn.execute(
+                """SELECT c.challenge_id,c.owner_id,c.nonce_sha256,c.challenge_json,
+                          c.issued_at,c.expires_at,c.consumed_at,c.outcome,
+                          o.public_key_b64,o.key_fingerprint,o.status AS owner_status
+                   FROM owner_auth_challenges c
+                   JOIN core_owner_identities o ON o.owner_id=c.owner_id
+                   WHERE c.challenge_id=?""",
+                (challenge_id,),
+            ).fetchone()
+            if row is None:
+                raise StorageError("OWNER_AUTH_CHALLENGE_NOT_FOUND", "Authentication challenge does not exist.")
+            target = f"owner:{row['owner_id']}#challenge:{challenge_id}"
+            if (audit.get("task_id") is not None or audit.get("step_id") is not None
+                    or audit.get("actor_type") != "core"
+                    or audit.get("actor_id") != "jarvis-core"
+                    or audit.get("action") != "owner.auth.challenge.redeem"
+                    or audit.get("target_ref") != target):
+                raise StorageError("OWNER_AUTH_AUDIT_MISMATCH",
+                                   "Challenge redemption audit must bind the exact owner and challenge.")
+            if row["consumed_at"] is not None:
+                raise StorageError("OWNER_AUTH_CHALLENGE_REPLAY",
+                                   "Authentication challenge has already been consumed.")
+
+            outcome = "rejected"
+            valid = False
+            try:
+                payload = json.loads(row["challenge_json"])
+                if set(payload) != {"audience", "domain", "owner_id", "challenge_id",
+                                     "nonce_b64", "issued_at", "expires_at"}:
+                    raise ValueError("unexpected challenge fields")
+                canonical = canonical_owner_challenge(
+                    owner_id=payload["owner_id"],
+                    challenge_id=payload["challenge_id"],
+                    nonce_b64=payload["nonce_b64"],
+                    issued_at=payload["issued_at"],
+                    expires_at=payload["expires_at"],
+                )
+                if (canonical.decode("utf-8") != row["challenge_json"]
+                        or payload["owner_id"] != row["owner_id"]
+                        or payload["challenge_id"] != challenge_id
+                        or payload["issued_at"] != row["issued_at"]
+                        or payload["expires_at"] != row["expires_at"]
+                        or payload["audience"] != "jarvis-core-owner-auth-v1"
+                        or payload["domain"] != "JARVIS_OWNER_AUTH_CHALLENGE"
+                        or hashlib.sha256(__import__("base64").b64decode(
+                            payload["nonce_b64"], validate=True
+                        )).hexdigest() != row["nonce_sha256"]):
+                    raise ValueError("challenge binding mismatch")
+                expiry = datetime.fromisoformat(row["expires_at"].replace("Z", "+00:00"))
+                if expiry.tzinfo is None or expiry.utcoffset() is None:
+                    raise ValueError("challenge expiry timezone missing")
+                if now_utc >= expiry.astimezone(timezone.utc):
+                    outcome = "expired"
+                elif row["owner_status"] == "active":
+                    valid = verify_owner_signature(
+                        public_key_b64=row["public_key_b64"],
+                        payload_b64=__import__("base64").b64encode(canonical).decode("ascii"),
+                        signature_b64=signature_b64,
+                        expected_fingerprint=row["key_fingerprint"],
+                    )
+                    outcome = "authenticated" if valid else "rejected"
+            except (ValueError, KeyError, TypeError, OwnerIdentityError):
+                valid = False
+                outcome = "rejected"
+
+            consumed_at = now_utc.isoformat().replace("+00:00", "Z")
+            updated = self.conn.execute(
+                """UPDATE owner_auth_challenges
+                   SET consumed_at=?,outcome=?
+                   WHERE challenge_id=? AND consumed_at IS NULL""",
+                (consumed_at, outcome, challenge_id),
+            )
+            if updated.rowcount != 1:
+                raise StorageError("OWNER_AUTH_CHALLENGE_REPLAY",
+                                   "Challenge was concurrently consumed.")
+            if (audit.get("policy_decision") != ("allowed" if valid else "denied")
+                    or audit.get("result") != outcome
+                    or audit.get("error_code") != (None if valid else f"OWNER_AUTH_{outcome.upper()}")):
+                raise StorageError("OWNER_AUTH_AUDIT_MISMATCH",
+                                   "Audit outcome must match the verified authentication result.")
+            self._insert_audit(audit)
+            self.conn.commit()
+            return {
+                "owner_id": row["owner_id"],
+                "challenge_id": challenge_id,
+                "authenticated": valid,
+                "outcome": outcome,
+                "authenticated_at": consumed_at if valid else None,
+            }
+        except Exception:
+            if self.conn.in_transaction:
+                self.conn.rollback()
+            raise
+
     def record_skill_owner_review(
         self, *, provenance_id: str, reviewer_id: str,
         decision: str, reason: str, now: str,
