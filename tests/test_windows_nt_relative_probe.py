@@ -16,6 +16,11 @@ from jarvis_core.windows_nt_relative_probe import (
     inspect_file_handle,
     read_file_handle,
     probe_ntcreatefile_relative,
+    inspect_volume,
+    VolumeIdentity,
+    validate_supported_volume,
+    FILE_SUPPORTS_REPARSE_POINTS,
+    STATUS_NOT_SUPPORTED,
 )
 
 
@@ -37,6 +42,10 @@ class NtCreateFileRelativeProbeTests(unittest.TestCase):
                     self.assertGreater(child_handle.value, 0)
                     root_identity = inspect_directory_handle(root_handle)
                     child_identity = inspect_directory_handle(child_handle)
+                    root_volume = inspect_volume(root_handle)
+                    child_volume = inspect_volume(child_handle)
+                    self.assertEqual(root_volume.filesystem_name.upper(), "NTFS")
+                    self.assertEqual(root_volume.volume_serial_32, child_volume.volume_serial_32)
                     self.assertTrue(root_identity.is_directory)
                     self.assertTrue(child_identity.is_directory)
                     self.assertEqual(root_identity.volume_serial, child_identity.volume_serial)
@@ -258,6 +267,18 @@ class NtCreateFileRelativeProbeTests(unittest.TestCase):
                 with self.assertRaises(NtStatusError) as raised:
                     open_directory_component_no_reparse(root_handle, "junction")
                 self.assertEqual(raised.exception.ntstatus, STATUS_REPARSE_POINT_ENCOUNTERED)
+
+
+    def test_volume_gate_accepts_ntfs_and_rejects_other_filesystems(self):
+        valid = VolumeIdentity("test-volume", "NTFS", 1234, 255, FILE_SUPPORTS_REPARSE_POINTS)
+        self.assertEqual(validate_supported_volume(valid), valid)
+        unsupported = VolumeIdentity("test-volume", "ReFS", 1234, 255, FILE_SUPPORTS_REPARSE_POINTS)
+        with self.assertRaises(NtStatusError) as raised:
+            validate_supported_volume(unsupported)
+        self.assertEqual(raised.exception.ntstatus, STATUS_NOT_SUPPORTED)
+        no_reparse = VolumeIdentity("test-volume", "NTFS", 1234, 255, 0)
+        with self.assertRaises(NtStatusError):
+            validate_supported_volume(no_reparse)
 
 if __name__ == "__main__":
     unittest.main()
