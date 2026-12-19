@@ -172,6 +172,10 @@ class RuntimeCompositionTests(unittest.TestCase):
         runtime.start(correlation_id="runtime_coordinator_001")
         coordinator = runtime.create_task_coordinator(repository)
         self.assertIsNotNone(coordinator)
+        dispatcher = runtime.create_dispatcher(repository)
+        self.assertIsNotNone(dispatcher)
+        with self.assertRaisesRegex(RuntimeCompositionError, "RUNTIME_DISPATCHER_ALREADY_CREATED"):
+            runtime.create_dispatcher(repository)
         with self.assertRaisesRegex(RuntimeCompositionError, "RUNTIME_TASK_COORDINATOR_ALREADY_CREATED"):
             runtime.create_task_coordinator(repository)
         runtime.stop()
