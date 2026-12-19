@@ -633,7 +633,7 @@ class SQLiteTaskRepository:
 
     def _verify_bound_approval_snapshot(self, approval: Mapping[str, Any]) -> None:
         """Recompute persisted snapshot integrity and compare every approval binding field."""
-        snapshot_id = approval.get("snapshot_id")
+        approval = dict(approval)\n        snapshot_id = approval.get("snapshot_id")
         if snapshot_id is None:
             return
         snap = self.conn.execute(
@@ -655,7 +655,7 @@ class SQLiteTaskRepository:
             "skill_id": payload["skill_id"],
             "operation": payload["operation"],
             "target_ref": payload["target_ref"],
-            "target_digest": digest(payload["target_ref"]),
+            "target_digest": sha256_digest(payload["target_ref"]),
             "parameters_digest": payload["parameters_digest"],
             "data_scope_digest": payload["data_scope_digest"],
         }
