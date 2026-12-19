@@ -161,3 +161,12 @@
 - CI Run `50512015659`: Linux 218 passed (15 Windows-only skips); Windows 218 passed.
 - Next: design and implement an explicit owner-review record/state transition. It must bind reviewer, exact skill/version, manifest digest, artifact digest and provenance evidence digest; review and audit must commit atomically. Rejection must be terminal for that evidence and require a new release to retry. Approval must not itself enable or dispatch the skill.
 - Do not build filesystem extraction or enable/dispatch until the Windows handle-safe storage backend and dispatch-time Registry/Manifest/Session-grant revalidation are production-ready.
+
+## Immutable owner review complete
+- Migration 008 and Core repository methods now persist one immutable approved/rejected review per exact provenance evidence digest.
+- Review + mandatory audit are atomic. Database triggers prevent review alteration/deletion. Rejection or approval cannot be overwritten for that evidence.
+- Approval leaves the skill `staged`; it does not enable or dispatch anything.
+- CI Run `50512357134`: Linux 222 passed (15 Windows-only skips); Windows 222 passed.
+- Next: design the Core owner identity and authorization boundary before any public review UI/API. The current method accepts `reviewer_id` from its caller and must only be called behind a trusted Core identity/role check. Define how the owner identity is provisioned, authenticated, revoked, and audited; avoid treating a caller-supplied string as authorization.
+- After owner identity, implement a read-only review package/details projection so the owner can inspect Manifest permissions, data handling, entrypoint, dependency metadata, publisher, signature/provenance, and artifact digests before deciding. Keep approve/reject bound to the same immutable snapshot.
+- A later activation phase must be separate and must re-check trust-root status, provenance, owner decision, Registry state, Manifest digest, and session grants at dispatch time. No enable/worker execution until the Windows secure file backend and dispatch revalidation are production-ready.
