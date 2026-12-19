@@ -126,7 +126,7 @@ def open_existing_no_redirect(path: str, *, directory: bool = False) -> CreateFi
         raise ValueError("Only local drive-letter paths are accepted by this probe")
     if path.startswith(("\\\\\\\\?\\", "\\\\\\\\.\\", "\\\\?\\", "\\\\.\\")):
         raise ValueError("Device namespace paths are not accepted by this probe")
-    if ":" in tail or any(part in (".", "..") for part in tail.replace("/", chr(92)).split(chr(92)):
+    if ":" in tail or any(part in (".", "..") for part in tail.replace("/", chr(92)).split(chr(92))):
         raise ValueError("ADS and dot-segment paths are not accepted by this probe")
 
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
