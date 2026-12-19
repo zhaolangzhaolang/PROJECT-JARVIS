@@ -157,6 +157,9 @@ class CoreReceiptVerificationBridge:
             verified = self._verifier.verify(
                 envelope=envelope, ack=ack, result=result,
                 allow_expired_deadline=True,
+                recovery_received_at=(
+                    row.get("ack_received_at"), row.get("result_received_at"),
+                ),
             )
             if ack_status == "received":
                 self._repository.set_execution_receipts_verification(
