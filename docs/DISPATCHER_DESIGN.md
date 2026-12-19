@@ -1,0 +1,101 @@
+# JARVIS Dispatcher Design V0.1
+
+## 1. Purpose and non-goals
+
+The Dispatcher is the only component allowed to hand a validated, authorized single-step invocation to a Skill Worker. It is not an agent, planner, policy engine, or general-purpose shell. It must never accept free-form model instructions as executable commands.
+
+V0.1 is a design contract only. No production Dispatcher or real Skill Worker is implemented by this document.
+
+## 2. Trust boundaries
+
+- Core owns task state, policy, approval, capability issuance, outbox, and audit.
+- Dispatcher is a narrow transport coordinator. It cannot grant permissions or alter the approved action.
+- Skill Worker receives one immutable invocation envelope and one short-lived capability for that exact action.
+- Worker has no SQLite connection, no Core signing key, no general user credential store access, and no ability to mint capabilities.
+- Model output, skill output, browser content, and worker stderr/stdout are untrusted data.
+- The OS sandbox is a separate enforcement boundary; a capability token alone is not an OS sandbox.
+
+## 3. Required dispatch gate
+
+Before a worker process is started, Core must atomically verify:
+
+1. Outbox is pending and Invocation is prepared.
+2. Task is running and cancel_requested is false.
+3. Step is ready and its skill/version/idempotency identity matches the Invocation.
+4. Capability token hash matches exactly one issued capability for that Invocation.
+5. Capability has not expired, been revoked, or been consumed.
+6. Consumed approval remains bound to the same Snapshot.
+7. Snapshot JSON digest and every capability binding field still match.
+8. Invocation input digest equals Snapshot parameters digest.
+9. Skill registry entry remains verified + enabled and its Manifest digest/version still match the approved Snapshot.
+10. Session permission grants remain active and still cover the Manifest's full declared scope.
+11. Audit storage is available and the dispatch claim audit can commit.
+
+Any failure is fail-closed. No process is spawned.
+
+The atomic claim operation must consume the one-time capability, mark Outbox claimed, Invocation dispatching, and Step running, and append the claim audit in one transaction. It returns only the minimum immutable invocation envelope required by the worker.
+
+## 4. Process and transport model
+
+- Start with one worker at a time; no parallel autonomous agents.
+- Prefer a pinned executable and stdio JSON protocol; do not invoke a shell or concatenate user-controlled command strings.
+- Worker executable, version, package digest, and launch policy come from a verified Registry record, not from the model.
+- Pass one bounded request over stdin; accept one bounded response over stdout. Stderr is diagnostic and must be size-limited/redacted.
+- Enforce a wall-clock deadline, bounded output size, bounded memory/CPU where supported, and explicit cancellation.
+- The worker must not inherit unnecessary environment variables, handles, credentials, or writable directories.
+- Network and filesystem access are denied by default at the OS boundary. A skill receives only the specific handles/resources needed for its action.
+- No worker can access the Core database or modify task/approval/capability records.
+
+## 5. Capability lifecycle
+
+The approved execution bundle creates the Invocation, Outbox, Capability hash, and audit records in one SQLite transaction. The bearer token is returned once to the in-memory Core caller.
+
+The next operation must be an atomic claim-and-redeem gate:
+- hash the in-memory bearer token;
+- revalidate Capability, Approval, Snapshot, Invocation, Registry and Session Grants;
+- consume the Capability exactly once;
+- claim Outbox and transition Invocation/Step;
+- write audit and commit.
+
+The raw token is never persisted or logged. If the process crashes before the atomic claim, the raw token is lost and the pending item is not dispatched. Recovery must not reconstruct or replay it. The item is quarantined for explicit reconciliation and, if necessary, a fresh approval. If the process crashes after claim or worker launch, execution outcome is unknown and must never be automatically replayed.
+
+## 6. Acknowledgement and result protocol
+
+- A worker launch is not success.
+- A transport ACK means only that the worker accepted the request.
+- A result must include invocation ID, skill/version, request digest, status, bounded output, evidence references, side-effect declaration, and timestamps.
+- Core verifies response schema, invocation binding, deadline, evidence, and declared side effects before committing a step result.
+- A malformed, missing, late, duplicate, or mismatched result is rejected or marked unknown; it is never treated as success.
+- A worker that reports success without required evidence cannot complete the task.
+
+## 7. Failure and recovery rules
+
+| Failure point | Required state | Automatic retry |
+| --- | --- | --- |
+| Before atomic claim commit | pending / prepared, capability may be lost | No; reconcile/re-authorize |
+| Claim committed, worker not confirmed | unknown after restart | No |
+| Worker accepted, no verified result | unknown | No |
+| Timeout or forced termination | unknown unless proven no side effect | No |
+| Verified read-only result | verifying, then completed/failed | Only Core state transition |
+| Audit unavailable | do not claim or launch | No |
+
+Cancellation prevents new claims immediately. A running worker must acknowledge cancellation or be terminated; the final state remains unknown until possible side effects are reconciled.
+
+## 8. Implementation sequence
+
+1. Add claim-and-redeem as one SQLite transaction; prohibit the legacy uncredentialed claim path from production use.
+2. Add Registry and Session Grant revalidation to that gate.
+3. Add an in-process fake worker with no OS access; exercise only deterministic dry-run operations.
+4. Add strict stdio framing, schema validation, size/time limits, and cancellation.
+5. Add a subprocess sandbox prototype and verify its actual Windows enforcement.
+6. Add result verification and crash/restart reconciliation tests.
+7. Only after all above pass, consider one narrowly scoped read-only Windows Skill.
+
+## 9. Explicitly out of scope
+
+- General shell, PowerShell, arbitrary Python execution, unrestricted browser automation.
+- Mouse/keyboard control or arbitrary filesystem writes.
+- Email/message sending, payments, purchases, publishing, or deletion.
+- Third-party skills without provenance verification and review.
+- Multi-agent parallel execution.
+- Treating the experimental Windows native file probes as a production sandbox.
