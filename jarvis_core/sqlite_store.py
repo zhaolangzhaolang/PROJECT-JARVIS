@@ -1641,6 +1641,30 @@ class SQLiteTaskRepository:
                 self.conn.rollback()
             raise
 
+
+    def record_skill_owner_review_as_owner(
+        self, *, principal: Any, provenance_id: str, decision: str,
+        reason: str, now: str, audit: Mapping[str, Any],
+    ) -> dict[str, Any]:
+        """Privileged Core entry point; caller identity comes only from principal."""
+        from jarvis_core.owner_auth import require_active_owner
+
+        owner_id = getattr(principal, "owner_id", None)
+        require_active_owner(principal, owner_id=owner_id, now=now)
+        if (audit.get("actor_type") != "user"
+                or audit.get("actor_id") != owner_id
+                or audit.get("action") != "skill.owner_review"):
+            raise StorageError("OWNER_REVIEW_PRINCIPAL_AUDIT_MISMATCH",
+                               "Review audit must identify the authenticated owner principal.")
+        return self.record_skill_owner_review(
+            provenance_id=provenance_id,
+            reviewer_id=owner_id,
+            decision=decision,
+            reason=reason,
+            now=now,
+            audit=audit,
+        )
+
     def record_skill_owner_review(
         self, *, provenance_id: str, reviewer_id: str,
         decision: str, reason: str, now: str,
