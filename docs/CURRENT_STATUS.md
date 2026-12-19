@@ -104,3 +104,7 @@
 
 - 新增 capability-gated `claim_next_outbox` 路径：生产默认拒绝无 Capability 的待执行项；持有一次性 bearer token 时，在同一事务内验证 consumed approval、Snapshot digest/字段、Invocation 输入摘要与有效期，消费 Capability、领取 Outbox、推进 Invocation/Step，并写入审计。旧无凭证路径仅可由显式 `allow_legacy_test_only=True` 调用。
 - 当前尚未在 claim 事务中重验 Registry verified/enabled Manifest digest 和 Session grants；在完成这项校验前仍不能连接真实技能执行器。
+
+- Capability-gated Outbox claim 已增加 Registry 与 Session Grant 的实时重验：必须找到当前 `verified + enabled` 的精确 skill/version；重新计算 Manifest JSON digest 并与 Action Snapshot 的 manifest_digest 比较；读取 Snapshot 所属 session 的活动 grants，逐项确认 grants 覆盖 Manifest 完整权限 scope，且目标位于声明 scope 内。任一检查失败，Capability 保持 issued、Outbox 保持 pending、Invocation 保持 prepared（事务回滚）。
+- CI Run `50507995014` 双平台成功：Linux 180 项通过（15 项 Windows 专项跳过），Windows 180 项通过。
+- 当前仍没有可信的 Registry verifier/enable 工作流；Registry 行必须由可信审核流程进入 verified/enabled。当前没有生产技能可因此自动启用，也没有真实 Dispatcher/Worker。
