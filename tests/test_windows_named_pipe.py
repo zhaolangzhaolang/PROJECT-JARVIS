@@ -31,6 +31,10 @@ class FakePipeApi:
 
     def read_message(self, handle, maximum):
         self.asserted_maximum = maximum
+        if len(self.message) > maximum:
+            raise OwnerEnrollmentError(
+                "OWNER_IPC_MESSAGE_TOO_LARGE", "fake oversized message"
+            )
         return self.message
 
     def write_message(self, handle, payload):
