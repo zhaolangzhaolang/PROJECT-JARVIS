@@ -156,3 +156,10 @@ The Linux packaging CI job now builds both the wheel and source distribution. Be
 The sdist gate has been added after the Linux and Windows installed-wheel smoke tests passed in CI run 50522159656. The new sdist gate itself is pending its first CI result. A successful resource check does not yet prove that a wheel rebuilt from the sdist is equivalent; that is the next packaging validation step. No MSIX package is built or installed by this contract.
 
 The follow-on CI step now extracts the validated sdist into a temporary directory, rebuilds a wheel from that extracted source tree, re-runs the canonical SQL/JSON wheel parity check against the rebuilt artifact, installs it into an isolated target, and executes the installed-wheel runtime smoke test. This closes the gap between “sdist contains files” and “sdist can actually reproduce a working runtime wheel.” The new end-to-end step is awaiting CI validation.
+
+
+## 17. Cross-platform source-distribution rebuild gate
+
+The Linux package CI run 50522530683 completed the full source-distribution path successfully: validate canonical SQL/JSON resources in the sdist, extract it into a temporary directory, rebuild a wheel from that extracted tree, compare all packaged runtime resources byte-for-byte with canonical source files, install the rebuilt wheel into an isolated target, and run the installed runtime/database smoke test. The same run's Windows-native tests and direct Windows installed-wheel smoke also passed.
+
+The Windows package job has now been extended to perform the sdist build and the same rebuild/install smoke, not merely build and install a wheel directly from the checkout. This is an additional cross-platform gate; its first CI result is pending. Passing Linux does not imply Windows sdist rebuild has passed. No MSIX executable/package is created or installed by these checks.
