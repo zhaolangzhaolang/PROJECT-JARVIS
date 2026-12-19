@@ -12,7 +12,8 @@ class TrustedLaunchCoordinatorTests(unittest.TestCase):
         expected = [
             (LaunchEvent.BEGIN, LaunchState.VERIFYING_INSTALLATION),
             (LaunchEvent.INSTALLATION_VERIFIED, LaunchState.EXECUTABLE_TRUSTED),
-            (LaunchEvent.EXECUTABLE_VERIFIED, LaunchState.PROCESS_CREATED),
+            (LaunchEvent.EXECUTABLE_VERIFIED, LaunchState.EXECUTABLE_TRUSTED),
+            (LaunchEvent.PROCESS_CREATED, LaunchState.PROCESS_CREATED),
             (LaunchEvent.PROCESS_HANDLE_RETAINED, LaunchState.PROCESS_HANDLE_RETAINED),
             (LaunchEvent.IPC_BOUND, LaunchState.IPC_BOUND),
             (LaunchEvent.SESSION_ESTABLISHED, LaunchState.SESSION_ACTIVE),
@@ -82,6 +83,7 @@ class TrustedLaunchCoordinatorTests(unittest.TestCase):
                 sequence = [
                     LaunchEvent.INSTALLATION_VERIFIED,
                     LaunchEvent.EXECUTABLE_VERIFIED,
+                    LaunchEvent.PROCESS_CREATED,
                     LaunchEvent.PROCESS_HANDLE_RETAINED,
                     LaunchEvent.IPC_BOUND,
                     LaunchEvent.SESSION_ESTABLISHED,
