@@ -766,3 +766,11 @@
 - 扫描或协调异常 fail-closed，异常细节不暴露；Core DEGRADED 时现有 scheduler、Task Coordinator、Dispatcher、模块和进程会话入口继续因 READY 检查而不可用。
 - 更新 `jarvis_core/recovery_coordinator.py`、`jarvis_core/runtime_composition.py`；新增 Runtime Gate 测试及未知 dispatch 分类测试；新增 `docs/STARTUP_RECOVERY_GATE_DESIGN.md`。
 - Gate 是 opt-in，必须首次启动前配置，不会隐式打开数据库或创建 Worker，也不重试/重派/改变任务状态。CI 尚待有效执行。
+
+## Startup Recovery Gate — SQLite 端到端集成覆盖
+- 在 `tests/test_sqlite_store.py` 增加真实 SQLite Repository → Receipt Bridge → Recovery Coordinator → Runtime 启动门集成场景。
+- 完整 ACK/Result 以 `received` 持久化后，Runtime 启动前恢复验证并原子标记双回执 `verified`，随后进入 READY。
+- 使用同一 SQLite Repository 重建 Bridge、Verifier、Coordinator 与 Runtime，第二次启动只报告 `already_verified`；审计记录数量不增加，证明重启恢复不会重复写入验证结果。
+- 对真实 `claimed` Outbox 且没有任何回执的 Invocation，启动门分类为 `DISPATCH_OUTCOME_UNKNOWN`，Runtime 保持 DEGRADED，Scheduler 入口不可用，数据库中不生成回执。
+- 集成测试仅使用内存 SQLite 和 Fake Worker 协议记录；不启动真实 Worker、进程、线程、IPC 或调度执行。
+- 本次提交：`0662a31b1f058d08e5ed3ac2b6d8c320949829f0`。GitHub Actions 尚待检查；在 runner 实际执行测试步骤前，不宣称测试通过。
