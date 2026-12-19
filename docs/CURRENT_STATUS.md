@@ -252,4 +252,7 @@
 - Added `scripts/validate_msix_manifest.py` to fail closed on unexpected identity, application declarations, startup-task state, and capability additions.
 - Added a Windows CI job to run structural validation and confirm the Windows SDK MakeAppx tool is available.
 - Added packaging README documenting non-installing status and signing boundaries.
-- CI result is pending. No executable, package, certificate, installation, startup registration, or Windows-device change was created.
+- CI run `50518777051`: Linux `test`, Windows `windows-native`, and Windows `msix-manifest` jobs all passed. This is structural validation only; no MSIX package was built or schema-validated.
+- Added `jarvis_core/runtime.py` and `jarvis_core/__main__.py`: `python -m jarvis_core --version` and explicit-path, read-only `health --database PATH`. Health checks reject missing paths and symlinks, enforce SQLite query-only mode, run quick_check, and compare the complete migration history against trusted repository SQL.
+- Added `tests/test_runtime.py` for no-side-effect version/missing-path behavior, read-only health checks, migration drift, missing schema, symlink rejection, and stable exit codes. The new runtime changes are committed but their CI run is pending.
+- No database initializer, skill dispatch, network listener, named-pipe server, startup task, installer, certificate, or Windows-device change was created.
