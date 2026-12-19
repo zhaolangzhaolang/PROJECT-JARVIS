@@ -20,6 +20,7 @@ class LaunchCoordinatorError(RuntimeError):
 class LaunchState(str, Enum):
     STOPPED = "stopped"
     VERIFYING_INSTALLATION = "verifying_installation"
+    INSTALLATION_VERIFIED = "installation_verified"
     EXECUTABLE_TRUSTED = "executable_trusted"
     PROCESS_CREATED = "process_created"
     PROCESS_HANDLE_RETAINED = "process_handle_retained"
@@ -53,7 +54,8 @@ class LaunchSnapshot:
 
 _TRANSITIONS: dict[tuple[LaunchState, LaunchEvent], LaunchState] = {
     (LaunchState.STOPPED, LaunchEvent.BEGIN): LaunchState.VERIFYING_INSTALLATION,
-    (LaunchState.VERIFYING_INSTALLATION, LaunchEvent.INSTALLATION_VERIFIED): LaunchState.EXECUTABLE_TRUSTED,
+    (LaunchState.VERIFYING_INSTALLATION, LaunchEvent.INSTALLATION_VERIFIED): LaunchState.INSTALLATION_VERIFIED,
+    (LaunchState.INSTALLATION_VERIFIED, LaunchEvent.EXECUTABLE_VERIFIED): LaunchState.EXECUTABLE_TRUSTED,
     (LaunchState.EXECUTABLE_TRUSTED, LaunchEvent.PROCESS_CREATED): LaunchState.PROCESS_CREATED,
     (LaunchState.PROCESS_CREATED, LaunchEvent.PROCESS_HANDLE_RETAINED): LaunchState.PROCESS_HANDLE_RETAINED,
     (LaunchState.PROCESS_HANDLE_RETAINED, LaunchEvent.IPC_BOUND): LaunchState.IPC_BOUND,
@@ -62,7 +64,8 @@ _TRANSITIONS: dict[tuple[LaunchState, LaunchEvent], LaunchState] = {
     (LaunchState.STOPPING, LaunchEvent.STOP_COMPLETED): LaunchState.STOPPED,
 }
 _ACTIVE_STATES = frozenset({
-    LaunchState.VERIFYING_INSTALLATION, LaunchState.EXECUTABLE_TRUSTED,
+    LaunchState.VERIFYING_INSTALLATION, LaunchState.INSTALLATION_VERIFIED,
+    LaunchState.EXECUTABLE_TRUSTED,
     LaunchState.PROCESS_CREATED, LaunchState.PROCESS_HANDLE_RETAINED,
     LaunchState.IPC_BOUND, LaunchState.SESSION_ACTIVE,
 })
