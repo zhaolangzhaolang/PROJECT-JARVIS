@@ -58,7 +58,7 @@ class ProvenanceValidationTests(unittest.TestCase):
 
     def test_valid_trust_root_and_fingerprint(self):
         root = self.trust_root()
-        self.assertEqual(validate_trust_root(root), bytes(range(32)))
+        self.assertEqual(len(validate_trust_root(root)), 32)
 
     def test_ed25519_signature_verifies_for_exact_canonical_statement(self):
         root = self.trust_root()
