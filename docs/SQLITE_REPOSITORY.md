@@ -63,3 +63,10 @@
 - 单个 SQLite 写事务依次消费审批、插入 Invocation、插入 pending Outbox、写入消费审计与 Invocation 准备审计。
 - 失败整体回滚；成功只表示已可靠入队，不表示已派发或执行完成。
 - 旧 `consume_approval` 与 `prepare_invocation` 为历史/低层接口，不能被新的审批型执行路径分别调用来替代此原子方法。
+
+## 9. One-time Execution Capability
+- Migration 005 的 `execution_capabilities` 只保存 token SHA-256，不保存 bearer token 明文。
+- `issue_execution_capability` 将能力绑定 consumed approval、prepared invocation、pending outbox、snapshot digest、skill/version、operation、target、parameters/data-scope digest 与 deadline。
+- `consume_execution_capability` 只允许精确 invocation 的一次性兑换；兑换时重新验证 approval、snapshot 完整性及 capability/invocation 字段一致性。
+- Capability 是短期、单次、最小权限的执行凭据，不是通用系统权限；任何字段漂移都拒绝。
+- 当前签发是单独事务，尚未与审批消费/Invocation/Outbox 入队合并；尚无真实 Dispatcher，因此不得宣称已具备执行器级隔离。
