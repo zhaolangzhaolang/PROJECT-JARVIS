@@ -189,4 +189,4 @@
 - CI Run `50513755078`: Linux 241 passed (15 Windows-only skips); Windows 241 tests passed.
 - Not implemented: first-run bootstrap/enrollment, Windows Credential Manager/DPAPI private-key storage, recovery/key rotation, general request middleware, owner-authenticated UI/API. Principal is an in-process Core trust object only; do not expose to untrusted code.
 
-- Additional hardening: challenge redemption rejects attempts before `issued_at`; regression test added and CI is running.
+- Additional hardening: challenge redemption rejects attempts before `issued_at`; regression test passed on both platforms in CI Run `50513875349`.
