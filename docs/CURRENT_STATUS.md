@@ -337,3 +337,12 @@
 
 
 - Final report-schema validation run 50521155991 completed successfully: Linux isolated tests, Windows-native tests and MSIX structural gate all passed. The versioned diagnostic report phase is CI-green.
+
+
+## 2026-12-20 — Package-resource migration lookup
+
+- Added all nine trusted SQL migrations under `jarvis_core/migrations/`; runtime discovery now uses `importlib.resources.files("jarvis_core")` rather than assuming the repository-root `database/` directory exists after installation.
+- Kept the root `database/` copies for repository tooling and test fixtures. Added a regression test that compares the ordered migration metadata/checksums from packaged resources against the source-tree copy.
+- Added setuptools `pyproject.toml` metadata, explicit runtime dependencies, a `jarvis-core` console entry point, and package-data inclusion for SQL migrations.
+- Added a wheel-content validator and a dedicated CI job to build a wheel and prove that all nine packaged SQL files are present and byte-identical to the source-tree copies.
+- The wheel/Windows/Linux validation is pending; do not treat this phase as complete until the latest workflow run is inspected and green.
