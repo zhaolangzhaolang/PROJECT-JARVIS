@@ -226,3 +226,11 @@
 - Windows-native smoke test validates pipe creation and first-instance exclusion. CI Run `50515989175`: Linux and Windows succeeded; 267 tests per platform.
 - Not production-ready: no trusted launcher, process-handle lifetime pinning, logon SID DACL, overlapped I/O/timeouts, request dispatcher, desktop UI or enrollment wiring. No enrollment operation is exposed.
 - Detailed design: `docs/WINDOWS_NAMED_PIPE_IPC_DESIGN.md`.
+
+## Windows IPC hardening update
+
+- Named-pipe DACL now grants the current logon-session SID plus LocalSystem, rather than the broad account SID. TokenGroups parsing uses native alignment and strict bounds checks.
+- Added Windows native logon SID extraction test and retained native pipe creation/first-instance test.
+- CI Run `50516950599`: Linux 268 tests (18 Windows-only skipped), Windows 268 tests; both jobs passed.
+- Added `docs/TRUSTED_DESKTOP_LAUNCHER_DESIGN.md`: launcher must only start a signed binary from a protected installation, use CreateProcessW with exact application path/no shell/no inherited handles, retain PROCESS_INFORMATION.hProcess, and never re-adopt a process by PID after losing the handle.
+- No trusted launcher, signed package, desktop binary, process supervisor, or UI exists yet. The named-pipe server remains transport primitives only and must not expose owner enrollment.
