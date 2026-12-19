@@ -1345,6 +1345,47 @@ class SQLiteStoreTests(unittest.TestCase):
             self.repo.get_execution_receipt(receipt_id=receipt_id)
 
 
+    def test_result_receipt_requires_matching_accepted_ack(self):
+        self.conn.execute(
+            """INSERT INTO task_steps
+               (step_id,task_id,ordinal,skill_id,skill_version,status,input_json,
+                idempotency_key,created_at,updated_at)
+               VALUES(?,?,?,?,?,?,?,?,?,?)""",
+            ("step_receipt","task_0001",0,"demo","1.0","running","{}",
+             "idem_receipt",NOW,NOW))
+        request={"invocation_id":"inv_receipt","correlation_id":"receipt_trace"}
+        self.conn.execute(
+            """INSERT INTO skill_invocations
+               (invocation_id,task_id,step_id,skill_id,skill_version,idempotency_key,
+                request_json,input_digest,status,deadline,created_at,updated_at)
+               VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
+            ("inv_receipt","task_0001","step_receipt","demo","1.0",
+             "idem_receipt",json.dumps(request),"sha256:"+"a"*64,"dispatching",
+             "2099-01-01T00:00:00Z",NOW,NOW))
+        self.conn.execute(
+            """INSERT INTO execution_outbox
+               (outbox_id,invocation_id,status,attempts,claim_token,created_at,claimed_at)
+               VALUES(?,?,?,?,?,?,?)""",
+            ("out_receipt","inv_receipt","claimed",1,"claim_receipt",NOW,NOW))
+        digest=sha256_digest(request)
+        with self.assertRaisesRegex(StorageError,"ACK_REQUIRED"):
+            self.repo.persist_worker_receipt(
+                invocation_id="inv_receipt",claim_token="claim_receipt",
+                receipt_kind="result",payload={"invocation_id":"inv_receipt"},
+                request_digest=digest,now=NOW)
+        self.repo.persist_worker_receipt(
+            invocation_id="inv_receipt",claim_token="claim_receipt",
+            receipt_kind="ack",payload={"invocation_id":"inv_receipt","accepted":True},
+            request_digest=digest,now=NOW)
+        result_id=self.repo.persist_worker_receipt(
+            invocation_id="inv_receipt",claim_token="claim_receipt",
+            receipt_kind="result",payload={"invocation_id":"inv_receipt","status":"dry_run_not_executed"},
+            request_digest=digest,now=NOW)
+        self.assertEqual(
+            self.repo.get_execution_receipt(receipt_id=result_id)["receipt_kind"],
+            "result")
+
+
 
 if __name__ == "__main__":
     unittest.main()
