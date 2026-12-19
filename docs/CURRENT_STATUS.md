@@ -416,3 +416,12 @@
 - CI run `50524275293` completed successfully across all five jobs. The new wait-failure + cleanup-close-failure test passed, verifying the HANDLE remains owned for an explicit retry.
 - Review identified a subtle edge: if the final CloseHandle itself fails after a signaled wait, the generic wait error handler could call CloseHandle a second time immediately. The implementation now handles wait/exit-query failures separately from CloseHandle failure; a failed final close is reported as `PROCESS_HANDLE_CLOSE_FAILED` without an implicit second close attempt, and ownership remains recorded for an explicit retry.
 - Added test commit `8d77ab5d96d79eb79577b6d10cf87cf2de729a7d` to verify this behavior. CI for this change is pending.
+
+
+
+## Process monitor exit/handle state refinement — CI queued
+- Added regression coverage for exit-code query failure combined with cleanup-close failure, including retained ownership and explicit retry; also verifies that wait is rejected while the monitor is in a failed ownership state.
+- Added coverage for repeated CloseHandle failure after process exit. The implementation now preserves the distinct `exited_handle_owned` state across explicit close retries instead of collapsing a confirmed-exited process into generic `failed`.
+- Relevant commits: `46b25a1b78be916a5f241b20e265734f587647de`, `1a77fbe994037b8e97a1cf8444703f4e22ea876b`, `67b6672d30149f82051ac5a07ee9a0873a03506e`.
+- CI run `50524990372` (run 676) is queued. The preceding runs `50524507588`, `50524520368`, `50524789810`, and `50524797906` failed before any job steps were exposed; no logs were available, so those runs do not establish a code/test failure or success.
+- No process creation, arbitrary executable launch, IPC server, enrollment, desktop startup, or user-device modification has been introduced.
