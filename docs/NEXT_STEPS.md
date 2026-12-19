@@ -583,3 +583,12 @@
 - GitHub Actions validation must be inspected independently; source commits are not test evidence.
 
 - Default-plan hardening: calling `plan()` now includes required Core foundations only; optional model/skill/desktop/voice adapters require explicit opt-in by name. This prevents a generic startup-plan request from implicitly selecting optional capabilities. Commits: `617d57aac7c1732a280074917e6975f356a70ad7` / `85fae134699062996c68279aec600d989a314eef`.
+
+
+## Strict Core Configuration added
+- Added `jarvis_core/configuration.py`: immutable schema-v1 configuration for explicit database/policy paths, explicitly selected optional built-in modules, log level, and bounded worker/memory budget settings.
+- Configuration rejects unknown fields, unsupported schema versions, missing paths, duplicate/unknown/non-optional module selections, invalid log levels, Boolean-as-integer values, and out-of-range resource limits. Direct dataclass construction also validates and refuses mutable module lists.
+- Added `CoreRuntimeComposition.from_configuration()` to bind readiness checks to configured explicit paths and to use the configured optional module list for plan inspection.
+- Resource limits are currently inert configuration values. No worker pool, memory governor, logging sink, model, skill, desktop, or voice service is started. No permission or capability is granted by configuration.
+- Tests: `tests/test_configuration.py` and extended `tests/test_runtime_composition.py`.
+- Commits: `ed9f56cf5aeec6028aecbfe43ae85411b11f889e` (configuration), `fff8816d8ccfb67a6e8c60f50e5a0f331e0518d4` (tests), `7b3abbbc3c8b813e3cdb15a91b9149ebb3c668dd` (runtime integration), `b9498580ab2406aaea5d44f181b044a3cfec5ea7` (integration test), `2e10851d786485626356a8b6f54d9f593c371a04` / `a553a4fffbb3e26d9fcacb99b216fbb9657e29e4` (constructor validation), `534e7780753acd21c38e60e306ac70d51050eaf5` (composition boundary validation), `6b86013ed401a15d21bb5ce73ccb3da9c5c313d8` (design update).
