@@ -311,3 +311,12 @@
 - Validate CI runs 50519915415 and 50519919384 before wiring any caller.
 - Next design a side-effect-controlled Core supervisor that composes database health, policy/configuration and lifecycle readiness checks. It must report structured status without starting privileged subsystems or creating files implicitly.
 - Keep owner enrollment, skills, IPC listeners, model calls, Desktop launch, background workers, startup tasks and MSIX installation disconnected.
+
+
+## Current next step: trusted readiness adapters and diagnostic command
+
+- CoreSupervisor now composes fixed, trusted readiness callables with lifecycle and bounded operational events; it is not a service manager and has no external side effects.
+- First confirm the corrected supervisor test commit's full Linux/Windows/MSIX CI run is green.
+- Then implement narrowly scoped, read-only Core-owned adapters for database health and local policy/configuration integrity, with explicit input paths/configuration and sanitized error codes. Keep adapters separate from the supervisor so tests can prove no implicit path discovery or writes.
+- Add a diagnostic composition entry point only after those adapters are stable. It must remain opt-in and read-only.
+- Do not connect owner enrollment, skills, plugins, model calls, IPC listeners, desktop launch, background workers, startup tasks or MSIX installation.
