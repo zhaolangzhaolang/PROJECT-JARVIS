@@ -98,10 +98,10 @@ Implement the repository-level challenge issue/redeem transaction and mandatory 
 - Added `record_skill_owner_review_as_owner` as the privileged repository entry point. It requires a live principal, derives reviewer identity from that principal (not a caller-supplied reviewer string), requires the audit actor to match, and rechecks the active owner identity inside the same write transaction as the review.
 - Raw persistence was made a private repository primitive. Revoking the owner key invalidates an existing principal for privileged review immediately, even before its five-minute expiry.
 - Tests cover successful principal creation, no principal on invalid signature, expiry, forged audit actor and key revocation invalidating a principal.
-- CI Run `50513755078`: Linux 241 tests passed (15 Windows-only skips); Windows 241 tests passed.
+- CI Run `50513755078`: Linux 242 tests passed (15 Windows-only skips); Windows 242 tests passed.
 - Trust boundary: the principal is an in-process Core object. Do not expose constructors or repository internals to untrusted plugins, models, workers, or remote callers. No network/API session middleware exists yet.
 
 ## 10. Challenge time-window hardening
 
 - Redemption now rejects a challenge before its recorded `issued_at` time. A premature attempt is terminally consumed as rejected and audited, rather than leaving a reusable nonce.
-- Added a regression test for pre-issuance redemption. Its cross-platform CI is running separately.
+- Added a regression test for pre-issuance redemption. Regression test passed on Linux and Windows in CI Run `50513875349`.
