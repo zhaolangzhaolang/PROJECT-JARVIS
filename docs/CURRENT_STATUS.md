@@ -2,7 +2,7 @@
 
 最后更新：2026-12-19
 阶段：P0 — Core 安全执行边界
-最新完整 CI：run 50510373354 成功；Linux 188 项通过（15 项 Windows 专项跳过），Windows 188 项通过。新增 Skill Provenance schema、Migration 006 与规范化证据校验测试。
+最新完整 CI：run 50510727459 成功；Linux 192 项通过（15 项 Windows 专项跳过），Windows 192 项通过。新增 Ed25519 真签名验证、信任根有效期/撤销门禁与 Migration 007。
 
 ## 产品方向
 - 自研 JARVIS Core 管理任务、记忆、权限、审批、审计和模型路由；外部模型与工具是可替换能力。
@@ -118,3 +118,8 @@
 - `tests/test_provenance.py`：信任根指纹、证据篡改、签名编码长度等测试。
 - CI Run `50510373354`：Linux 188 项通过（15 项 Windows 专项跳过），Windows 188 项通过。
 - **关键限制**：当前没有执行 Ed25519 密码学验签、制品下载/安全解包、来源验证或可信激活流程。结构验证通过不等于签名有效，更不等于技能可信；Registry 仍不应开放 verified/enabled 写入 API。
+
+- Ed25519 验签现已通过成熟 `cryptography` 库执行：验证 canonical statement 签名、publisher/key fingerprint 绑定、trust root status 和有效期；无 crypto 依赖时 fail-closed。
+- Migration 007 让信任根撤销不可逆，替换密钥必须登记为新 key identity；并限制公钥/签名 Base64 编码长度。
+- CI Run `50510727459`：Linux 192 项通过（15 项 Windows 专项跳过），Windows 192 项通过。
+- **仍未实现**：隔离区制品接收/哈希/安全解包、Manifest 与制品内容比对、可信来源验证工作流、provenance record 原子写入与审计、用户审核和技能 enable API。当前没有生产技能可启用。
