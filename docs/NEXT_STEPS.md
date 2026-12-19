@@ -118,3 +118,10 @@
 
 - 已开始实现 Dispatcher 的安全领取门禁：生产默认无 token 拒绝 claim；有效一次性 Capability 在领取 Outbox 的同一事务内消费，Invocation/Step 状态和审计同步更新。仅旧仓库单元测试允许显式 test-only bypass。
 - 下一步必须把 Registry 与 Session Permission grant 的实时重验并入该事务，并覆盖撤销/Manifest digest 漂移测试；之后才允许构建 fake dry-run worker。
+
+## Dispatcher 门禁最新进展
+- `claim_next_outbox` 生产路径要求一次性 Capability，并要求显式指定目标 `outbox_id`；无凭证在查询任务前即 fail-closed。
+- claim 事务中重验 Registry 的 verified/enabled 状态、Manifest canonical SHA-256 与快照绑定；重查 session 当前 grants，确认其覆盖技能完整声明 scope，且 action target 落在声明 scope 内。
+- Registry 或 grant 检查失败时整个 claim 回滚，Capability 不被消费。
+- CI Run `50507995014`：Linux 180 项通过（15 项 Windows 专项跳过），Windows 180 项通过。
+- 下一步：增加 Manifest digest 漂移/审批后禁用/并发兑换等针对性测试；设计可信的 Registry provenance verifier（不能由调用方传一个 `verified=true`）；然后才做无 OS 权限的 Fake Worker。
