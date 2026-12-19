@@ -396,3 +396,11 @@
 - Extended the wheel integrity validator to compare nine SQL migrations and two JSON schemas byte-for-byte against the canonical source-tree resources.
 - Added an isolated smoke test that imports the installed runtime/schema modules outside the checkout, creates a temporary database using explicit initialization, and verifies it using read-only health.
 - CI run 50522019855 passed all four jobs, including the installed-wheel smoke test. Next validate the same install/run flow on Windows, then test sdist completeness.
+
+
+## 2026-12-20 — Windows installed-wheel smoke test passed; sdist gate added
+
+- CI run `50522159656` 的五个 jobs 全部完成并成功：Linux isolated tests、Windows-native tests、MSIX structural validation、Linux wheel package smoke、Windows installed-wheel smoke。
+- Windows job 成功构建 wheel、安装到独立 target，并从 checkout 外以 isolated Python 执行已安装 runtime/schema imports、显式数据库初始化及只读 health 检查。
+- 新增 `scripts/validate_sdist_resources.py`，检查 sdist 是否包含根 `database/` 的九个 canonical SQL migrations 和根 `schemas/` 的两个 canonical JSON schemas，并逐字节比对。
+- `.github/workflows/tests.yml` 的 Linux packaging job 现在同时构建 sdist + wheel，并在 wheel gate 前验证 sdist runtime resources。新 gate 的 CI 尚待完成；不提前宣称通过。
