@@ -304,6 +304,8 @@ def open_file_component_no_reparse(
     """Open one regular file relative to an already-open parent directory."""
     if not probe_ntcreatefile_relative():
         raise WindowsNativeError("NtCreateFile relative probe unsupported", 127)
+    # Validate the parent handle before the filesystem performs name lookup.
+    inspect_directory_handle(parent)
     if not isinstance(component, str) or not component or "\x00" in component:
         raise ValueError("A non-empty NUL-free single component is required")
     if component in (".", "..") or any(ch in component for ch in ("\\", "/", ":")):
