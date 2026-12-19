@@ -2,9 +2,13 @@
 import base64
 import unittest
 
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
 from jarvis_core.provenance import (
     ProvenanceValidationError, canonical_json, sha256_digest,
-    validate_trust_root, validate_verification_record,
+    signed_statement_bytes, validate_trust_root, validate_verification_record,
+    verify_release_signature,
 )
 
 
@@ -13,13 +17,16 @@ NOW = "2026-12-19T12:00:00Z"
 
 class ProvenanceValidationTests(unittest.TestCase):
     def trust_root(self):
-        public_key = bytes(range(32))
+        private_key = Ed25519PrivateKey.from_private_bytes(bytes(range(32)))
+        public_key = private_key.public_key().public_bytes(
+            encoding=serialization.Encoding.Raw, format=serialization.PublicFormat.Raw
+        )
         return {
             "schema_version":"0.1","key_id":"publisher-key-1",
             "publisher_id":"publisher.example","algorithm":"ed25519",
             "public_key_b64":base64.b64encode(public_key).decode("ascii"),
             "key_fingerprint":sha256_digest(public_key),
-            "valid_from":NOW,"valid_until":None,
+            "valid_from":NOW,"valid_until":None,"status":"trusted",
         }
 
     def statement(self):
@@ -52,6 +59,48 @@ class ProvenanceValidationTests(unittest.TestCase):
     def test_valid_trust_root_and_fingerprint(self):
         root = self.trust_root()
         self.assertEqual(validate_trust_root(root), bytes(range(32)))
+
+    def test_ed25519_signature_verifies_for_exact_canonical_statement(self):
+        root = self.trust_root()
+        private_key = Ed25519PrivateKey.from_private_bytes(bytes(range(32)))
+        statement = self.statement()
+        statement["publisher_id"] = root["publisher_id"]
+        statement["key_fingerprint"] = root["key_fingerprint"]
+        signature = base64.b64encode(
+            private_key.sign(signed_statement_bytes(statement))
+        ).decode("ascii")
+        verify_release_signature(root, statement, signature)
+
+    def test_ed25519_rejects_tampered_statement(self):
+        root = self.trust_root()
+        private_key = Ed25519PrivateKey.from_private_bytes(bytes(range(32)))
+        statement = self.statement()
+        statement["publisher_id"] = root["publisher_id"]
+        statement["key_fingerprint"] = root["key_fingerprint"]
+        signature = base64.b64encode(
+            private_key.sign(signed_statement_bytes(statement))
+        ).decode("ascii")
+        statement["artifact_digest"] = "sha256:"+"e"*64
+        with self.assertRaisesRegex(ProvenanceValidationError,"PROVENANCE_SIGNATURE_INVALID"):
+            verify_release_signature(root, statement, signature)
+
+    def test_ed25519_rejects_revoked_trust_root(self):
+        root = self.trust_root()
+        root["status"] = "revoked"
+        statement = self.statement()
+        statement["publisher_id"] = root["publisher_id"]
+        statement["key_fingerprint"] = root["key_fingerprint"]
+        with self.assertRaisesRegex(ProvenanceValidationError,"TRUST_ROOT_NOT_ACTIVE"):
+            verify_release_signature(root, statement, base64.b64encode(b"x"*64).decode("ascii"))
+
+    def test_ed25519_rejects_expired_trust_root(self):
+        root = self.trust_root()
+        root["valid_until"] = "2026-12-19T11:59:59Z"
+        statement = self.statement()
+        statement["publisher_id"] = root["publisher_id"]
+        statement["key_fingerprint"] = root["key_fingerprint"]
+        with self.assertRaisesRegex(ProvenanceValidationError,"TRUST_ROOT_EXPIRED"):
+            verify_release_signature(root, statement, base64.b64encode(b"x"*64).decode("ascii"))
 
     def test_trust_root_fingerprint_mismatch_is_rejected(self):
         root = self.trust_root()
