@@ -12,6 +12,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from jarvis_core.provenance import canonical_json, sha256_digest, signed_statement_bytes
 from jarvis_core.owner_auth import AuthenticatedPrincipal, OwnerAuthorizationError
+from jarvis_core.owner_identity import owner_key_fingerprint
 from jarvis_core.sqlite_store import (
     Migration, SQLiteTaskRepository, StorageError, apply_migrations,
 )
@@ -184,6 +185,16 @@ class ArtifactIngestionTests(unittest.TestCase):
 
     def test_privileged_owner_review_requires_live_authenticated_principal(self):
         self.ingest()
+        owner_private=Ed25519PrivateKey.generate()
+        owner_public=owner_private.public_key().public_bytes(
+            encoding=serialization.Encoding.Raw,format=serialization.PublicFormat.Raw)
+        owner_public_b64=base64.b64encode(owner_public).decode("ascii")
+        self.conn.execute(
+            """INSERT INTO core_owner_identities
+               (owner_id,algorithm,public_key_b64,key_fingerprint,status,created_at,created_by)
+               VALUES('owner','ed25519',?,?,'active',?,'test-bootstrap')""",
+            (owner_public_b64,owner_key_fingerprint(owner_public_b64),NOW),
+        )
         principal=AuthenticatedPrincipal(
             owner_id="owner",session_id="in_memory_session",
             authenticated_at=NOW,expires_at="2026-12-20T13:00:00Z",
