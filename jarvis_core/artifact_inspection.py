@@ -130,13 +130,15 @@ def _check_local_header(archive: zipfile.ZipFile, info: zipfile.ZipInfo) -> None
     header = fp.read(30)
     if len(header) != 30:
         _fail("ARCHIVE_LOCAL_HEADER_INVALID", "Truncated local file header.")
-    signature, _version, flags, method, _mtime, _mdate, _crc, _csize, _usize, name_len, extra_len = struct.unpack(
+    signature, _version, flags, method, _mtime, _mdate, local_crc, local_csize, local_usize, name_len, extra_len = struct.unpack(
         "<IHHHHHIIIHH", header
     )
     if signature != 0x04034B50:
         _fail("ARCHIVE_LOCAL_HEADER_INVALID", "Invalid local file header signature.")
     if flags != info.flag_bits or method != info.compress_type:
         _fail("ARCHIVE_HEADER_MISMATCH", "Local and central flags/compression disagree.")
+    if (local_crc, local_csize, local_usize) != (info.CRC, info.compress_size, info.file_size):
+        _fail("ARCHIVE_HEADER_MISMATCH", "Local and central CRC/size metadata disagree.")
     local_name = fp.read(name_len)
     local_extra = fp.read(extra_len)
     try:
@@ -227,8 +229,8 @@ def inspect_skill_archive(
 
             _check_local_header(archive, info)
             if is_directory:
-                if info.file_size != 0:
-                    _fail("ARCHIVE_DIRECTORY_NOT_EMPTY", "Directory entries must have zero content.")
+                if info.file_size != 0 or info.compress_size != 0:
+                    _fail("ARCHIVE_DIRECTORY_NOT_EMPTY", "Directory entries must have zero content and no compressed payload.")
                 continue
 
             file_count += 1
@@ -271,7 +273,7 @@ def inspect_skill_archive(
         )
     except ArtifactInspectionError:
         raise
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
         _fail("MANIFEST_JSON_INVALID", str(exc))
     if not isinstance(manifest, dict):
         _fail("MANIFEST_SCHEMA_INVALID", "Manifest root must be a JSON object.")
