@@ -1,5 +1,11 @@
 # 开发日志
 
+## Windows CI 反馈 — CreateFile3 重定向拒绝码
+- Windows 2025 runner 已成功加载并调用 CreateFile3；普通文件路径测试通过，最终 symlink 和中间 symlink 均被拒绝。
+- 实际 GetLastError 返回 4395（ERROR_REPARSE_POINT_ENCOUNTERED），而 Microsoft CreateFile3 页面描述的错误名称为 ERROR_PATH_REDIRECTED。测试已调整为接受文档描述码或 Windows runner 实测码，同时保留原始错误值。
+- Windows CI 曾另外暴露盘符根路径解析条件和路径过滤表达式语法问题，已逐项修正；最新代码再次触发完整 Windows + Linux CI，等待结果。
+- 该实验仅证明 CreateFile3 对固定测试路径中的 symlink 拒绝行为；不证明 root-relative containment、目录替换竞态或完整文件执行安全。
+
 ## 2026-12-19 — NtCreateFile 相对句柄候选审查
 - 研究 Microsoft OBJECT_ATTRIBUTES 与用户态 NtCreateFile 文档，发现 OBJ_DONT_REPARSE 的文档契约存在差异：OBJECT_ATTRIBUTES 定义该标志可在解析遇到 reparse 时返回 STATUS_REPARSE_POINT_ENCOUNTERED，但用户态 NtCreateFile 页面未明确列入允许 Attributes。
 - Microsoft Q&A 技术验证报告描述 Windows 11 build 26200 + 本地 NTFS 下，RootDirectory 相对打开并使用 OBJ_DONT_REPARSE 时，最终/中间 junction 均被拒绝；此为特定配置实测，不是普遍兼容承诺。
