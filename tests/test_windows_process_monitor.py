@@ -256,5 +256,35 @@ class WindowsProcessMonitorTests(unittest.TestCase):
         self.assertEqual(api.closed, [14])
 
 
+    def test_wait_failure_and_cleanup_close_failure_retains_handle_for_retry(self):
+        class CleanupCloseFailsOnce(FakeProcessApi):
+            def __init__(self):
+                super().__init__([OSError("wait failed")])
+                self.close_attempts = 0
+
+            def close(self, handle):
+                self.close_attempts += 1
+                if self.close_attempts == 1:
+                    raise OSError("cleanup close failed")
+                self.closed.append(handle)
+
+        api = CleanupCloseFailsOnce()
+        monitor = WindowsProcessHandleMonitor(15, api=api)
+        with self.assertRaisesRegex(WindowsProcessMonitorError, "PROCESS_MONITOR_API_FAILED"):
+            monitor.wait(10)
+
+        # Failed automatic cleanup must not discard the still-owned HANDLE.
+        self.assertEqual(monitor.state, "failed")
+        self.assertEqual(api.closed, [])
+        self.assertEqual(api.close_attempts, 1)
+
+        # An explicit retry may release the retained handle exactly once.
+        monitor.close()
+        monitor.close()
+        self.assertEqual(api.closed, [15])
+        self.assertEqual(api.close_attempts, 2)
+        self.assertEqual(monitor.state, "closed")
+
+
 if __name__ == "__main__":
     unittest.main()
