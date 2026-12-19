@@ -158,7 +158,11 @@ class WindowsProcessHandleMonitor:
                     self._api.close(handle)
                     self._handle = None
                 except Exception:
-                    pass
+                    # Keep the primary wait/query failure as the cause, but do
+                    # not hide that cleanup failed and ownership was retained.
+                    exc.add_note(
+                        "PROCESS_HANDLE_CLOSE_FAILED: HANDLE ownership retained for explicit retry"
+                    )
                 if isinstance(exc, WindowsProcessMonitorError):
                     raise
                 raise WindowsProcessMonitorError("PROCESS_MONITOR_API_FAILED") from exc
