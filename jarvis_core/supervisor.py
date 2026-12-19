@@ -88,7 +88,7 @@ class CoreSupervisor:
                 details=details,
             ))
 
-        if all(self._lifecycle.snapshot.checks.get(name) is True for name in self._checks):
+        if all(self._lifecycle.snapshot().checks.get(name) is True for name in self._checks):
             snapshot = self._lifecycle.mark_ready()
         else:
             snapshot = self._lifecycle.snapshot()
