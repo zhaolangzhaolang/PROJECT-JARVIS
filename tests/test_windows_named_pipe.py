@@ -1,11 +1,12 @@
 """Contract tests for restrictive named-pipe transport and strict JSON parsing."""
 import os
+import re
 import sys
 import unittest
 
 from jarvis_core.owner_enrollment import OwnerEnrollmentError
 from jarvis_core.windows_named_pipe import (
-    PIPE_NAME, WindowsNamedPipeServer, parse_ipc_json_message,
+    PIPE_NAME, WindowsNamedPipeServer, parse_ipc_json_message, _WindowsPipeApi,
 )
 
 
@@ -126,6 +127,10 @@ class WindowsNamedPipeTransportTests(unittest.TestCase):
 
 @unittest.skipUnless(sys.platform == "win32", "native named-pipe integration only")
 class WindowsNamedPipeNativeIntegrationTests(unittest.TestCase):
+    def test_current_token_has_a_valid_logon_session_sid(self):
+        sid = _WindowsPipeApi()._current_logon_sid()
+        self.assertRegex(sid, r"^S-1-5-5-\\d+-\\d+$")
+
     def test_real_pipe_creation_acl_and_first_instance_exclusion(self):
         server = WindowsNamedPipeServer(expected_client_pid=os.getpid())
         try:
