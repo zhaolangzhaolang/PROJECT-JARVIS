@@ -10,6 +10,9 @@ from pathlib import Path
 
 from jarvis_core.action_snapshot import create_action_snapshot
 from jarvis_core.dispatcher import CoreDispatcher, CoreDispatcherError
+from jarvis_core.fake_worker import DryRunResult, WorkerAck
+from jarvis_core.receipt_bridge import CoreReceiptVerificationBridge
+from jarvis_core.result_verifier import FakeWorkerResultVerifier
 from jarvis_core.task_coordinator import TaskCoordinator
 from jarvis_core.resource_governor import ResourceGovernor
 from jarvis_core.task_scheduler import TaskScheduler
@@ -1420,11 +1423,19 @@ class SQLiteStoreTests(unittest.TestCase):
         digest=sha256_digest(request)
         ack_id=self.repo.persist_worker_receipt(
             invocation_id="inv_pair",claim_token="claim_pair",receipt_kind="ack",
-            payload={"invocation_id":"inv_pair","accepted":True},
+            payload={
+                "invocation_id":"inv_pair", "request_digest":digest,
+                "accepted":True, "acknowledged_at":NOW,
+            },
             request_digest=digest,now=NOW)
         result_id=self.repo.persist_worker_receipt(
             invocation_id="inv_pair",claim_token="claim_pair",receipt_kind="result",
-            payload={"invocation_id":"inv_pair","status":"dry_run_not_executed"},
+            payload={
+                "invocation_id":"inv_pair", "skill_id":"demo", "skill_version":"1.0",
+                "request_digest":digest, "input_digest":request["input_digest"],
+                "status":"dry_run_not_executed",
+                "output":{"mode":"dry_run","executed":False}, "completed_at":NOW,
+            },
             request_digest=digest,now=NOW)
         return ack_id, result_id
 
@@ -1478,6 +1489,23 @@ class SQLiteStoreTests(unittest.TestCase):
             "UPDATE execution_receipts SET payload_json='{}' WHERE receipt_kind='ack'")
         with self.assertRaisesRegex(StorageError, "DIGEST_MISMATCH"):
             self.repo.list_execution_reconciliation(limit=10)
+
+    def test_receipt_bridge_recovers_complete_pair_from_real_sqlite_repository(self):
+        self._seed_ack_result_receipts()
+        bridge = CoreReceiptVerificationBridge(
+            self.repo,
+            FakeWorkerResultVerifier(clock=lambda: NOW),
+            clock=lambda: NOW,
+        )
+        verified = bridge.resume_verification(invocation_id="inv_pair")
+        self.assertEqual(verified.status, "dry_run_verified_not_executed")
+        statuses = self.conn.execute(
+            "SELECT verification_status FROM execution_receipts ORDER BY receipt_kind"
+        ).fetchall()
+        self.assertEqual([row[0] for row in statuses], ["verified", "verified"])
+        self.assertEqual(self.conn.execute(
+            "SELECT count(*) FROM audit_events WHERE action='worker.receipt.verification'"
+        ).fetchone()[0], 2)
 
 
 if __name__ == "__main__":
