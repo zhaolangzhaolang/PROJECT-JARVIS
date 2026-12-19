@@ -299,3 +299,6 @@
 
 
 - Follow-up CI review found a supervisor implementation defect: the lifecycle snapshot method was referenced without calling it. Corrected in commit `7feb838b320ce39455ee019029fd410dd125d7ff`; CI run `50520233103` is the authoritative validation run and was still in progress at this update. Earlier supervisor CI runs failed and are not counted as successful.
+
+
+- The snapshot-call correction passed its initial runtime path but CI then exposed one remaining test assertion still pointing at the startup event instead of the check event. Corrected in test commit `44e3cca525c9d5df4cd58d7dd03dd43778bfce7d`; latest validation run `50520294269` is queued/in progress. Supervisor is not yet CI-green.
