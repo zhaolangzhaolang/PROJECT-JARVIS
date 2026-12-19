@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  IgnorableNamespaces="uap">
+  <!-- Identity values are deliberate placeholders; replace only after publisher identity is approved. -->
+  <Identity
+    Name="PROJECTJARVIS_PLACEHOLDER"
+    Publisher="CN=JARVIS-PUBLISHER-NOT-SELECTED"
+    Version="0.1.0.0"
+    ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>PROJECT JARVIS (Prototype)</DisplayName>
+    <PublisherDisplayName>JARVIS Publisher Placeholder</PublisherDisplayName>
+    <Description>Non-installing packaging prototype. Publisher identity is not configured.</Description>
+    <Logo>Assets\\StoreLogo.png</Logo>
+  </Properties>
+  <Dependencies>
+    <TargetDeviceFamily
+      Name="Windows.Desktop"
+      MinVersion="10.0.19041.0"
+      MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+  <Applications>
+    <Application
+      Id="JarvisCore"
+      Executable="Jarvis.Core.exe"
+      EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="JARVIS Core"
+        Description="JARVIS background coordinator"
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\\Square150x150Logo.png"
+        Square44x44Logo="Assets\\Square44x44Logo.png" />
+      <Extensions>
+        <uap:Extension
+          Category="windows.startupTask"
+          Executable="Jarvis.Core.exe"
+          EntryPoint="Windows.FullTrustApplication">
+          <uap:StartupTask
+            TaskId="JarvisCoreStartup"
+            Enabled="false"
+            DisplayName="JARVIS" />
+        </uap:Extension>
+      </Extensions>
+    </Application>
+    <Application
+      Id="JarvisDesktop"
+      Executable="Jarvis.Desktop.exe"
+      EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="JARVIS"
+        Description="JARVIS desktop interface"
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\\Square150x150Logo.png"
+        Square44x44Logo="Assets\\Square44x44Logo.png" />
+    </Application>
+  </Applications>
+</Package>
