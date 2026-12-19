@@ -131,3 +131,11 @@
 - 当前选择先形成安全契约，不仓促实现 `verified/enabled` 写入 API。签名格式、可信根配置、制品格式、安全解包、验证证明 schema 与用户审核 UI 仍需评审。未完成前 staged skill 继续不可执行。
 
 - 新增审批后 Manifest digest 漂移拒绝测试：即使 Registry 状态仍显示 verified/enabled，只要当前 Manifest 内容与登记 digest 不符，claim 就 fail-closed；Capability 保持 issued、Outbox 保持 pending。CI Run `50508150442` 双平台成功：Linux 181 项通过（15 项 Windows 专项跳过），Windows 181 项通过。
+
+## Provenance foundation complete; cryptographic verifier remains blocked
+- 已提交 Migration 006、Provenance Draft 2020-12 schema、规范化证据校验 helper 与单元测试。
+- CI Run `50510373354` 双平台成功：Linux 188 项通过（15 项 Windows 专项跳过），Windows 188 项通过。
+- 现阶段只验证结构、Base64 编码/长度、SHA-256 指纹与 evidence digest；尚未执行 Ed25519 验签，也未验证 artifact bytes/source provenance。
+- 下一步应先审查并固定签名消息的 canonicalization 与 trust-root lifecycle API，再引入成熟的 Ed25519 库并加入真实密钥对测试（有效签名、错误签名、错误 key、key revoked/expired、签名 statement digest/版本错配）。
+- 然后实现隔离区 artifact ingestion 与安全归档检查；只有完整证据通过 Core verifier 后，才可在单事务内写入不可变 provenance record、审核事件，并把精确 skill version 置为 verified/disabled。显式 owner enable 是独立操作。
+- 在这些步骤完成前，不实现生产 enable API、不把任意 Registry 行标为可信、不启动真实 Worker。
