@@ -76,7 +76,7 @@ class ResourceGovernor:
             raise ResourceGovernorError("RESOURCE_LEASE_INVALID")
         with self._lock:
             current = self._leases.get(lease.lease_id)
-            if current != lease:
+            if current is not lease:
                 raise ResourceGovernorError("RESOURCE_LEASE_NOT_OWNED")
             del self._leases[lease.lease_id]
             return self.snapshot
