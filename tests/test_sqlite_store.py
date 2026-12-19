@@ -117,7 +117,7 @@ class SQLiteStoreTests(unittest.TestCase):
 
     def test_transition_and_event_commit_together(self):
         version=self.repo.transition(task_id="task_0001",target_state="understanding",
-            expected_version=1,event=self.event(),audit=self.audit(),audit_required=True)
+            expected_version=1,event=self.event(),audit=self.audit())
         self.assertEqual(version,2)
         self.assertEqual(tuple(self.conn.execute("SELECT status,version FROM tasks").fetchone()),
                          ("understanding",2))
@@ -137,7 +137,7 @@ class SQLiteStoreTests(unittest.TestCase):
     def test_required_audit_missing_blocks_transition(self):
         with self.assertRaisesRegex(StorageError,"AUDIT_REQUIRED"):
             self.repo.transition(task_id="task_0001",target_state="understanding",
-                expected_version=1,event=self.event(),audit_required=True)
+                expected_version=1,event=self.event())
         self.assertEqual(self.conn.execute("SELECT status FROM tasks").fetchone()[0],"queued")
 
     def test_duplicate_event_id_and_sequence_are_rejected(self):
@@ -149,7 +149,7 @@ class SQLiteStoreTests(unittest.TestCase):
 
     def test_optimistic_version_conflict(self):
         self.repo.transition(task_id="task_0001",target_state="understanding",
-            expected_version=1,event=self.event())
+            expected_version=1,event=self.event(),audit=self.audit())
         with self.assertRaisesRegex(Exception,"TASK_VERSION_CONFLICT"):
             self.repo.transition(task_id="task_0001",target_state="planning",
                 expected_version=1,event=self.event(seq=2,state="planning"))
