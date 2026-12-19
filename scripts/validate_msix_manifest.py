@@ -43,7 +43,7 @@ def main() -> int:
     if matches[0].get("Enabled") != "false":
         raise SystemExit("Startup task must be disabled by default")
 
-    capabilities = root.findall("p:Capabilities/*")
+    capabilities = root.findall(f"{{{NS['p']}}}Capabilities/*")
     unexpected = [node.tag for node in capabilities]
     if unexpected:
         raise SystemExit(f"Capabilities require explicit review; found: {unexpected}")
