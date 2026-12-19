@@ -264,3 +264,13 @@
 - Next, add a pinned manifest-schema validation mechanism and a package inventory contract. Only after real reviewed Core/Desktop binaries and logo assets exist should MakeAppx packaging be enabled.
 - Keep identity/publisher placeholders, no capabilities, startup disabled, no signing secrets, and no installation on the user's machine.
 - In parallel, define a minimal Core/Desktop executable prototype contract; do not create fake executable placeholders or claim an installable app exists.
+
+
+## Next phase: minimal Core runtime contract
+
+- The MSIX CI gate is green (run `50518777051`); do not spend further time repeating this check unless the manifest/workflow changes.
+- Inspect and document the existing Python package, SQLite repository, migrations, and test conventions before adding a runnable entry point. Keep the Core independent of any single model provider and do not add an always-on local model.
+- Define a minimal, safe CLI runtime: `--version`, `--health`, and explicit database-path selection; initialization must be opt-in, use a per-user data directory, and never enroll an owner or start IPC/desktop processes implicitly.
+- Add lifecycle and configuration tests first. Health checks must be read-only and must not create files or mutate the database.
+- Keep all real actions disabled: no skill dispatch, no network listener, no named-pipe server, no startup task, no installer, and no changes to the user's Windows machine.
+- Only after the CLI contract and tests are stable, implement the smallest executable Core entry point and run the full Linux/Windows CI matrix.
