@@ -175,7 +175,7 @@ class ArtifactIngestionTests(unittest.TestCase):
                 f"#artifact:{evidence['artifact_digest']}"
                 f"#provenance:provenance-001"
                 f"#evidence:{evidence['evidence_digest']}")
-        return self.repo.record_skill_owner_review(
+        return self.repo._record_skill_owner_review(
             provenance_id="provenance-001",reviewer_id="owner",
             decision=decision,reason=reason,now=NOW,
             audit=self.audit("skill.owner_review",target,"audit_review_"+decision),
@@ -279,7 +279,7 @@ class ArtifactIngestionTests(unittest.TestCase):
                f"#provenance:provenance-001"
                f"#evidence:{evidence['evidence_digest']}")
         with self.assertRaisesRegex(StorageError,"OWNER_REVIEW_AUDIT_MISMATCH"):
-            self.repo.record_skill_owner_review(
+            self.repo._record_skill_owner_review(
                 provenance_id="provenance-001",reviewer_id="owner",
                 decision="approved",reason="Wrong target",now=NOW,
                 audit=self.audit("skill.owner_review",wrong,"audit_wrong_review"))
