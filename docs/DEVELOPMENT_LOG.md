@@ -4,7 +4,7 @@
 - 在 NtCreateFile 实验探针中新增 `inspect_directory_handle`，通过 GetFileInformationByHandleEx 查询 FileAttributeTagInfo、FileStandardInfo、FileIdInfo。
 - 对句柄本身检查 reparse 属性/tag、目录类型和 DeletePending，并返回 volume serial、128-bit file ID、link count 等证据。
 - Windows CI 增加根/子目录 volume 相同、file ID 不同、目录属性与 reparse tag 检查。
-- 首轮 CI 暴露缺失的 FileInformationClass 常量，已补齐并重新触发 CI；结果待确认。
+- 首轮 CI 暴露缺失的 FileInformationClass 常量，已补齐；Windows CI run 50503567263 成功，141 项 Windows 测试全部通过。
 - 该身份查询仍未接入 Core Policy/授权根验证，不能单独证明授权 containment。
 
 ## 2026-12-19 — NtCreateFile 相对句柄原语实验
