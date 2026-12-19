@@ -50,3 +50,9 @@
 - `consume_approval` 对已绑定快照的票据检查引用和 digest 一致性。
 - 旧式 snapshot_id 为 NULL 的审批仍兼容，迁移不破坏现有记录。
 - 尚未实现审批用户确认接口；尚未将审批消费、Invocation 与 Outbox 合并为一个原子事务；尚未在 claim 阶段重验权限/Registry/manifest，也没有 capability token。
+
+## 7. 显式审批决策与完整绑定复核
+- `decide_approval` 只允许 pending 票据进入 approved/rejected；过期票据写入 expired 并记录审计。
+- 决策 Audit 绑定 actor、approval、task、step、snapshot 和 decision。
+- 决策及消费阶段都会重算 snapshot JSON digest，并对比审批字段，防止快照内容或审批行字段漂移。
+- 审批决策不等于执行授权；Invocation/Outbox 仍未与审批消费形成单事务。
