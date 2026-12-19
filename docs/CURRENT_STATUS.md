@@ -256,3 +256,12 @@
 - Added `jarvis_core/runtime.py` and `jarvis_core/__main__.py`: `python -m jarvis_core --version` and explicit-path, read-only `health --database PATH`. Health checks reject missing paths and symlinks, enforce SQLite query-only mode, run quick_check, and compare the complete migration history against trusted repository SQL.
 - Added `tests/test_runtime.py` for no-side-effect version/missing-path behavior, read-only health checks, migration drift, missing schema, symlink rejection, and stable exit codes. The new runtime changes are committed but their CI run is pending.
 - No database initializer, skill dispatch, network listener, named-pipe server, startup task, installer, certificate, or Windows-device change was created.
+
+ 
+## 2026-12-20 — Runtime health and explicit database initialization
+
+- Runtime health-check correction was validated by CI run `50519208876`: Linux tests, Windows-native suite, and MSIX structural gate all completed successfully.
+- Added explicit `init --database PATH`. It requires an existing parent directory, uses exclusive file creation, refuses existing files/symlinks, applies only version-controlled migrations through the existing migration runner, and attempts identity-checked cleanup if initialization fails.
+- Added tests for successful init + subsequent read-only health, overwrite refusal, missing parent, failed-migration cleanup, and CLI argument requirements.
+- The new initialization commits are awaiting their own CI run; do not treat the earlier run as validation of these commits.
+- Initialization does not enroll an owner, store keys, enable skills, start IPC, launch Desktop, or create startup tasks.
