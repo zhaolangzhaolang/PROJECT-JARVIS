@@ -1,11 +1,10 @@
 -- PROJECT JARVIS SQLite initial schema proposal
 -- Version: 0.1 / Migration: 001
--- Status: design draft only; not yet executed against a database.
+-- Status: design draft; execute only through the Core migration runner.
+-- The migration runner owns the transaction and inserts schema_migrations
+-- (version, name, checksum, applied_at) in that same transaction.
+-- Apply each statement individually inside BEGIN IMMEDIATE; do not use executescript.
 -- Core is the only component allowed to write these tables.
-
-PRAGMA foreign_keys = ON;
-
-BEGIN IMMEDIATE;
 
 CREATE TABLE schema_migrations (
     version         INTEGER PRIMARY KEY CHECK (version > 0),
@@ -25,6 +24,7 @@ CREATE TABLE sessions (
 CREATE TABLE requests (
     request_id          TEXT PRIMARY KEY,
     session_id          TEXT NOT NULL,
+    user_goal           TEXT NOT NULL CHECK (length(user_goal) BETWEEN 1 AND 20000),
     user_goal_ref       TEXT,
     constraints_json    TEXT NOT NULL CHECK (json_valid(constraints_json)),
     created_at          TEXT NOT NULL,
@@ -92,15 +92,22 @@ CREATE TABLE approvals (
     step_id              TEXT NOT NULL,
     skill_id             TEXT NOT NULL,
     operation            TEXT NOT NULL,
-    target_digest        TEXT NOT NULL CHECK (length(target_digest) = 64),
-    parameters_digest    TEXT NOT NULL CHECK (length(parameters_digest) = 64),
-    data_scope_digest    TEXT NOT NULL CHECK (length(data_scope_digest) = 64),
+    target_ref           TEXT NOT NULL,
+    target_digest        TEXT NOT NULL CHECK (length(target_digest) = 71 AND target_digest GLOB 'sha256:[0-9a-fA-F]*'),
+    parameters_digest    TEXT NOT NULL CHECK (length(parameters_digest) = 71 AND parameters_digest GLOB 'sha256:[0-9a-fA-F]*'),
+    data_scope_digest    TEXT NOT NULL CHECK (length(data_scope_digest) = 71 AND data_scope_digest GLOB 'sha256:[0-9a-fA-F]*'),
     expires_at           TEXT NOT NULL,
     status               TEXT NOT NULL CHECK (status IN ('pending','approved','rejected','expired','revoked','consumed')),
+    approved_by          TEXT,
+    approved_at          TEXT,
     consumed_at          TEXT,
     created_at           TEXT NOT NULL,
     FOREIGN KEY (task_id) REFERENCES tasks(task_id) ON DELETE RESTRICT,
     FOREIGN KEY (step_id) REFERENCES task_steps(step_id) ON DELETE RESTRICT,
+    CHECK (
+      (status IN ('approved','consumed') AND approved_by IS NOT NULL AND approved_at IS NOT NULL)
+      OR (status NOT IN ('approved','consumed') AND approved_by IS NULL AND approved_at IS NULL)
+    ),
     CHECK (
       (status = 'consumed' AND consumed_at IS NOT NULL)
       OR (status <> 'consumed' AND consumed_at IS NULL)
@@ -140,16 +147,16 @@ CREATE TABLE artifacts (
     retention_class   TEXT NOT NULL
 );
 
--- Migration runner must insert the actual checksum and timestamp only after
--- the complete migration succeeds. Do not use this draft checksum as runtime data.
-COMMIT;
-
--- Notes:
--- 1. SQLite JSON functions (json_valid) must be available in the selected build.
--- 2. Enable PRAGMA foreign_keys = ON for every connection, not only migration.
--- 3. Approval consumption must be a short transaction using a conditional UPDATE
---    from approved to consumed; exactly one caller may observe one changed row.
--- 4. Never hold a DB transaction open while calling a model, network service or skill.
--- 5. Do not auto-replay running/interrupted steps after restart; reconcile first.
--- 6. Append-only event/audit behavior must be enforced by Core APIs and tests;
---    production may add defensive UPDATE/DELETE triggers after retention policy is defined.
+-- Runtime requirements:
+-- 1. Set PRAGMA foreign_keys = ON on every connection and verify it returns 1.
+-- 2. Verify json_valid is available before applying this migration.
+-- 3. Migration runner computes SHA-256 over these exact file bytes, begins an
+--    IMMEDIATE transaction, applies statements one by one, inserts migration
+--    metadata, and commits. On any error it rolls back everything.
+-- 4. Approval consumption: conditional UPDATE status='consumed', consumed_at=?
+--    WHERE approval_id=? AND status='approved' AND expires_at>?; require rowcount=1.
+--    The UPDATE and corresponding audit event must commit in one short transaction.
+-- 5. Never hold a DB transaction open while calling a model, network service or skill.
+-- 6. Do not auto-replay running/interrupted steps after restart; reconcile first.
+-- 7. Append-only event/audit behavior must be enforced by Core APIs and tests;
+--    defensive UPDATE/DELETE triggers require a separately defined retention policy.
