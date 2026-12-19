@@ -299,4 +299,5 @@
 - Added a non-installing MSIX manifest skeleton for future Core/Desktop executables. Package identity and publisher remain explicit placeholders; Core startup is disabled by default; no optional capabilities are declared.
 - Added a fail-closed structural validator and a Windows CI job that runs it and checks Windows SDK MakeAppx availability.
 - Added packaging documentation clarifying that executable/assets are absent and no package is installable.
-- CI verification is pending. No package was built, signed, installed, or trusted; no changes were made to the user's Windows machine.
+- CI run `50518777051`: Linux `test`, Windows `windows-native`, and Windows `msix-manifest` jobs all completed successfully. The manifest job also confirmed Windows SDK MakeAppx availability.
+- Scope limitation: no real MSIX package build, pinned Microsoft manifest-schema validation, signing, installation, or startup registration occurred. No changes were made to the user's Windows machine.
