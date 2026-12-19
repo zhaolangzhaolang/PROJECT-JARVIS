@@ -1230,6 +1230,235 @@ class SQLiteTaskRepository:
                 self.conn.rollback()
             raise
 
+
+    def add_skill_trust_root(
+        self, *, trust_root: Mapping[str, Any], actor_id: str,
+        now: str, audit: Mapping[str, Any],
+    ) -> None:
+        """Add an owner-approved public Ed25519 trust root with an append-only event."""
+        from jarvis_core.provenance import validate_trust_root, canonical_json
+
+        validate_trust_root(trust_root)
+        if trust_root.get("status") != "trusted" or not actor_id:
+            raise StorageError("TRUST_ROOT_INVALID", "A new trust root must be trusted and have an owner actor.")
+        key_id = trust_root["key_id"]
+        fingerprint = trust_root["key_fingerprint"]
+        expected_target = f"trust-root:{key_id}:{fingerprint}"
+        if (audit.get("task_id") is not None or audit.get("step_id") is not None
+                or audit.get("action") != "trust_root.add"
+                or audit.get("target_ref") != expected_target
+                or audit.get("actor_id") != actor_id
+                or audit.get("policy_decision") != "allowed"):
+            raise StorageError("TRUST_ROOT_AUDIT_MISMATCH", "Trust-root audit must bind to the exact key identity.")
+        try:
+            now_dt = datetime.fromisoformat(now.replace("Z", "+00:00"))
+        except (AttributeError, TypeError, ValueError) as exc:
+            raise StorageError("TRUST_ROOT_TIME_INVALID", "Creation time must be ISO-8601.") from exc
+        if now_dt.tzinfo is None or now_dt.utcoffset() is None:
+            raise StorageError("TRUST_ROOT_TIME_INVALID", "Creation time must be timezone-aware.")
+        event_id = str(uuid.uuid4())
+        self.conn.execute("BEGIN IMMEDIATE")
+        try:
+            self.conn.execute(
+                """INSERT INTO skill_trust_roots
+                   (key_id,publisher_id,algorithm,public_key_b64,key_fingerprint,status,
+                    valid_from,valid_until,created_by,created_at)
+                   VALUES(?,?,?,?,?,'trusted',?,?,?,?)""",
+                (key_id, trust_root["publisher_id"], trust_root["algorithm"],
+                 trust_root["public_key_b64"], fingerprint, trust_root["valid_from"],
+                 trust_root.get("valid_until"), actor_id, now),
+            )
+            self.conn.execute(
+                """INSERT INTO skill_trust_root_events
+                   (event_id,key_id,event_type,actor_id,occurred_at,evidence_json)
+                   VALUES(?,?,'trust_root.added',?,?,?)""",
+                (event_id, key_id, actor_id, now, canonical_json(dict(trust_root))),
+            )
+            self._insert_audit(audit)
+            self.conn.commit()
+        except Exception:
+            if self.conn.in_transaction:
+                self.conn.rollback()
+            raise
+
+    def get_skill_trust_root(
+        self, *, publisher_id: str, key_fingerprint: str,
+    ) -> dict[str, Any] | None:
+        """Resolve a trust root by the signed publisher/key identity."""
+        row = self.conn.execute(
+            """SELECT key_id,publisher_id,algorithm,public_key_b64,key_fingerprint,
+                      valid_from,valid_until,status
+               FROM skill_trust_roots WHERE publisher_id=? AND key_fingerprint=?""",
+            (publisher_id, key_fingerprint),
+        ).fetchone()
+        if row is None:
+            return None
+        return dict(row)
+
+    def ingest_verified_skill_artifact(
+        self, *, package: bytes, signed_statement: Mapping[str, Any],
+        signature_b64: str, provenance_id: str, verifier_id: str,
+        verifier_version: str, actor_id: str, now: str,
+        audit: Mapping[str, Any], source_ref: str | None = None,
+    ) -> dict[str, Any]:
+        """Verify bounded package bytes and atomically persist staged registry + provenance + audit.
+
+        No extraction, package execution, network access, or skill activation occurs.
+        Trust-root lookup, signature revalidation, registry binding, evidence insert,
+        and audit commit are serialized in one BEGIN IMMEDIATE transaction.
+        """
+        from jarvis_core.artifact_inspection import verify_and_inspect_skill_archive
+        from jarvis_core.provenance import (
+            ProvenanceValidationError, canonical_json, sha256_digest,
+        )
+        from jarvis_core.artifact_inspection import ArtifactInspectionError
+
+        if not isinstance(package, bytes) or not package:
+            raise StorageError("ARTIFACT_INPUT_INVALID", "Artifact package must be non-empty immutable bytes.")
+        if not all(isinstance(value, str) and value for value in
+                   (provenance_id, verifier_id, verifier_version, actor_id)):
+            raise StorageError("PROVENANCE_INPUT_INVALID", "Provenance, verifier and actor identifiers are required.")
+        try:
+            verified_at = datetime.fromisoformat(now.replace("Z", "+00:00"))
+        except (AttributeError, TypeError, ValueError) as exc:
+            raise StorageError("PROVENANCE_TIME_INVALID", "Verification time must be ISO-8601.") from exc
+        if verified_at.tzinfo is None or verified_at.utcoffset() is None:
+            raise StorageError("PROVENANCE_TIME_INVALID", "Verification time must be timezone-aware.")
+        statement_json = canonical_json(dict(signed_statement))
+        statement = json.loads(statement_json)
+        expected_target = (
+            f"skill:{statement.get('skill_id')}@{statement.get('skill_version')}"
+            f"#artifact:{statement.get('artifact_digest')}"
+        )
+        if (audit.get("task_id") is not None or audit.get("step_id") is not None
+                or audit.get("action") != "skill.provenance.ingest"
+                or audit.get("target_ref") != expected_target
+                or audit.get("actor_id") != actor_id
+                or audit.get("policy_decision") != "allowed"):
+            raise StorageError("PROVENANCE_AUDIT_MISMATCH", "Ingestion audit must bind to the exact signed artifact.")
+
+        self.conn.execute("BEGIN IMMEDIATE")
+        try:
+            trust_row = self.conn.execute(
+                """SELECT key_id,publisher_id,algorithm,public_key_b64,key_fingerprint,
+                          valid_from,valid_until,status
+                   FROM skill_trust_roots WHERE publisher_id=? AND key_fingerprint=?""",
+                (statement.get("publisher_id"), statement.get("key_fingerprint")),
+            ).fetchone()
+            if trust_row is None:
+                raise StorageError("TRUST_ROOT_NOT_FOUND", "No Core-owned trust root matches the signed publisher/key.")
+            trust_root = dict(trust_row)
+            try:
+                inspection = verify_and_inspect_skill_archive(
+                    package, trust_root=trust_root, signed_statement=statement,
+                    signature_b64=signature_b64, now=verified_at,
+                )
+            except (ProvenanceValidationError, ArtifactInspectionError, KeyError, TypeError) as exc:
+                code = getattr(exc, "code", None) or str(exc).split(":", 1)[0]
+                raise StorageError(f"ARTIFACT_VERIFICATION_FAILED:{code}", str(exc)) from exc
+
+            manifest = inspection.manifest
+            manifest_json = canonical_json(manifest)
+            manifest_digest = sha256_digest(manifest_json.encode("utf-8"))
+            if manifest_digest != inspection.manifest_digest:
+                raise StorageError("MANIFEST_DIGEST_INTERNAL_MISMATCH", "Inspector and Core canonical digests disagree.")
+
+            registry = self.conn.execute(
+                """SELECT manifest_digest,verification_status,lifecycle_status,provenance_id
+                   FROM skill_registry WHERE skill_id=? AND skill_version=?""",
+                (manifest["skill_id"], manifest["skill_version"]),
+            ).fetchone()
+            effective_source_ref = (
+                source_ref or statement.get("source_uri")
+                or f"signed-release://{statement['publisher_id']}/{statement['release_id']}"
+            )
+            if registry is None:
+                self.conn.execute(
+                    """INSERT INTO skill_registry
+                       (skill_id,skill_version,manifest_json,manifest_digest,publisher_kind,
+                        source_ref,verification_status,lifecycle_status,created_by,created_at,updated_at)
+                       VALUES(?,?,?,?,?,?,'pending_review','staged',?,?,?)""",
+                    (manifest["skill_id"], manifest["skill_version"], manifest_json,
+                     manifest_digest, manifest["publisher"]["kind"], effective_source_ref,
+                     actor_id, now, now),
+                )
+            else:
+                if registry["manifest_digest"] != manifest_digest:
+                    raise StorageError("SKILL_REGISTRY_MANIFEST_CONFLICT",
+                                       "Existing staged registry Manifest differs from the signed artifact.")
+                if (registry["lifecycle_status"] != "staged"
+                        or registry["verification_status"] not in ("pending_review", "verified")
+                        or registry["provenance_id"] is not None):
+                    raise StorageError("SKILL_REGISTRY_STATE_CONFLICT",
+                                       "Only an unbound staged skill can receive initial provenance evidence.")
+
+            duplicate_release = self.conn.execute(
+                """SELECT provenance_id FROM skill_provenance_records
+                   WHERE signer_key_id=? AND release_id=?""",
+                (trust_root["key_id"], statement["release_id"]),
+            ).fetchone()
+            if duplicate_release is not None:
+                raise StorageError("PROVENANCE_RELEASE_REPLAY", "This signed release identity was already ingested.")
+
+            verification_record = {
+                "schema_version": "0.1",
+                "provenance_id": provenance_id,
+                "signed_statement": statement,
+                "signature_algorithm": "ed25519",
+                "signature_b64": signature_b64,
+                "verifier_id": verifier_id,
+                "verifier_version": verifier_version,
+                "decision": "verified",
+                "findings": [],
+                "verified_at": now,
+            }
+            verification_record["evidence_digest"] = sha256_digest(
+                canonical_json(verification_record).encode("utf-8")
+            )
+            evidence_digest = verification_record["evidence_digest"]
+            self.conn.execute(
+                """INSERT INTO skill_provenance_records
+                   (provenance_id,skill_id,skill_version,manifest_digest,artifact_digest,
+                    signature_algorithm,signer_key_id,signed_statement_json,signature_b64,
+                    release_id,source_uri,source_commit,dependency_lock_digest,attestation_digest,
+                    verifier_id,verifier_version,decision,findings_json,evidence_digest,verified_at,created_at)
+                   VALUES(?,?,?,?,?,'ed25519',?,?,?,?,?,?,?,?,?,'verified','[]',?,?,?)""",
+                (provenance_id, manifest["skill_id"], manifest["skill_version"],
+                 manifest_digest, inspection.artifact_digest, trust_root["key_id"],
+                 statement_json, signature_b64, statement["release_id"],
+                 statement.get("source_uri"), statement.get("source_commit"),
+                 statement.get("dependency_lock_digest"), statement.get("build_attestation_digest"),
+                 verifier_id, verifier_version, evidence_digest, now, now),
+            )
+            changed = self.conn.execute(
+                """UPDATE skill_registry
+                   SET verification_status='verified',artifact_digest=?,provenance_id=?,updated_at=?
+                   WHERE skill_id=? AND skill_version=? AND lifecycle_status='staged'
+                     AND manifest_digest=? AND provenance_id IS NULL""",
+                (inspection.artifact_digest, provenance_id, now,
+                 manifest["skill_id"], manifest["skill_version"], manifest_digest),
+            )
+            if changed.rowcount != 1:
+                raise StorageError("SKILL_REGISTRY_BINDING_FAILED", "Registry could not be bound to verified evidence.")
+            self._insert_audit(audit)
+            self.conn.commit()
+            return {
+                "provenance_id": provenance_id,
+                "skill_id": manifest["skill_id"],
+                "skill_version": manifest["skill_version"],
+                "manifest_digest": manifest_digest,
+                "artifact_digest": inspection.artifact_digest,
+                "evidence_digest": evidence_digest,
+                "verification_status": "verified",
+                "lifecycle_status": "staged",
+                "entry_count": inspection.entry_count,
+                "expanded_bytes": inspection.expanded_bytes,
+            }
+        except Exception:
+            if self.conn.in_transaction:
+                self.conn.rollback()
+            raise
+
     def stage_skill_manifest(
         self, *, manifest: Mapping[str, Any], source_ref: str,
         actor_id: str, audit: Mapping[str, Any], now: str,
