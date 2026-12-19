@@ -13,6 +13,17 @@ from jarvis_core.sqlite_store import SQLiteTaskRepository, StorageError, utc_now
 from jarvis_core.task_coordinator import CoordinatedTaskClaim, TaskCoordinator
 
 
+def _freeze(value: Any) -> Any:
+    """Recursively freeze the JSON-shaped invocation envelope."""
+    if isinstance(value, Mapping):
+        return MappingProxyType({key: _freeze(item) for key, item in value.items()})
+    if isinstance(value, list):
+        return tuple(_freeze(item) for item in value)
+    if isinstance(value, tuple):
+        return tuple(_freeze(item) for item in value)
+    return value
+
+
 class CoreDispatcherError(RuntimeError):
     """Stable fail-closed dispatcher error."""
 
@@ -112,7 +123,7 @@ class CoreDispatcher:
                 outbox_id=claimed["outbox_id"],
                 invocation_id=claimed["invocation_id"],
                 claim_token=claimed["claim_token"],
-                request=MappingProxyType(dict(claimed["request"])),
+                request=_freeze(claimed["request"]),
             )
         except StorageError as exc:
             raise CoreDispatcherError("DISPATCHER_DURABLE_GATE_REJECTED") from exc
