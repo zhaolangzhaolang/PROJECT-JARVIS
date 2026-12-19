@@ -425,3 +425,11 @@
 - Relevant commits: `46b25a1b78be916a5f241b20e265734f587647de`, `1a77fbe994037b8e97a1cf8444703f4e22ea876b`, `67b6672d30149f82051ac5a07ee9a0873a03506e`.
 - CI run `50524990372` (run 676) is queued. The preceding runs `50524507588`, `50524520368`, `50524789810`, and `50524797906` failed before any job steps were exposed; no logs were available, so those runs do not establish a code/test failure or success.
 - No process creation, arbitrary executable launch, IPC server, enrollment, desktop startup, or user-device modification has been introduced.
+
+
+
+## Process monitor cached exit result — CI pending
+- Further review found that when the OS had signaled process exit and the exit code was read successfully, but CloseHandle failed, a later explicit close could release the HANDLE while leaving the successful wait result unavailable to callers.
+- The monitor now retains the observed exit code separately from HANDLE ownership. After explicit cleanup succeeds, a subsequent `wait()` returns the cached EXITED result without another Win32 wait/query call. While the HANDLE is still retained after close failure, repeated wait remains rejected.
+- Implementation commit: `325607ff7f61d13d462e4ce6d84d8e967f2b48f8`; regression test commit: `7f718ffc58d1747713695ec4ce979ad847ecc24f`.
+- No workflow run was returned yet for the latest test commit; validation remains pending.
