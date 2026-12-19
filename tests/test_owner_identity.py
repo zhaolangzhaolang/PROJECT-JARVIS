@@ -12,6 +12,7 @@ from jarvis_core.owner_identity import (
     verify_owner_signature,
 )
 from jarvis_core.sqlite_store import Migration, SQLiteTaskRepository, StorageError, apply_migrations
+from jarvis_core.owner_auth import OwnerAuthenticationService, OwnerAuthorizationError
 
 
 class OwnerIdentityTests(unittest.TestCase):
@@ -268,6 +269,50 @@ class OwnerIdentitySchemaTests(unittest.TestCase):
         )
         self.assertEqual(result["outcome"], "expired")
         self.assertFalse(result["authenticated"])
+
+
+    def test_authentication_service_returns_short_lived_principal(self):
+        self.add_owner("owner-1", self.public_b64)
+        service = OwnerAuthenticationService(self.repo)
+        challenge = service.issue_challenge(
+            owner_id="owner-1", now="2026-12-20T12:00:00Z",
+            audit=self.audit("owner.auth.challenge.issue"),
+        )
+        signature = base64.b64encode(self.private.sign(
+            base64.b64decode(challenge["payload_b64"], validate=True)
+        )).decode("ascii")
+        principal = service.authenticate(
+            challenge_id=challenge["challenge_id"],
+            signature_b64=signature,
+            now="2026-12-20T12:00:02Z",
+            audit=self.audit(
+                "owner.auth.challenge.redeem",
+                target=f"owner:owner-1#challenge:{challenge['challenge_id']}",
+            ),
+        )
+        self.assertEqual(principal.owner_id, "owner-1")
+        self.assertTrue(principal.is_active(now="2026-12-20T12:04:59Z"))
+        self.assertFalse(principal.is_active(now="2026-12-20T12:05:02Z"))
+
+    def test_authentication_service_never_returns_principal_on_bad_signature(self):
+        self.add_owner("owner-1", self.public_b64)
+        service = OwnerAuthenticationService(self.repo)
+        challenge = service.issue_challenge(
+            owner_id="owner-1", now="2026-12-20T12:00:00Z",
+            audit=self.audit("owner.auth.challenge.issue"),
+        )
+        with self.assertRaisesRegex(OwnerAuthorizationError, "OWNER_AUTH_REJECTED"):
+            service.authenticate(
+                challenge_id=challenge["challenge_id"],
+                signature_b64=base64.b64encode(b"z" * 64).decode("ascii"),
+                now="2026-12-20T12:00:02Z",
+                audit=self.audit(
+                    "owner.auth.challenge.redeem",
+                    target=f"owner:owner-1#challenge:{challenge['challenge_id']}",
+                    decision="denied", result="rejected",
+                    error="OWNER_AUTH_REJECTED",
+                ),
+            )
 
     def test_revoked_owner_cannot_issue_challenge(self):
         self.add_owner("owner-1", self.public_b64)
