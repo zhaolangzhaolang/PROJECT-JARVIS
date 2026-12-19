@@ -633,7 +633,8 @@ class SQLiteTaskRepository:
 
     def _verify_bound_approval_snapshot(self, approval: Mapping[str, Any]) -> None:
         """Recompute persisted snapshot integrity and compare every approval binding field."""
-        approval = dict(approval)\n        snapshot_id = approval.get("snapshot_id")
+        approval = dict(approval)
+        snapshot_id = approval.get("snapshot_id")
         if snapshot_id is None:
             return
         snap = self.conn.execute(
@@ -648,7 +649,6 @@ class SQLiteTaskRepository:
                 or sha256_digest(payload) != snap["snapshot_digest"]):
             raise StorageError("APPROVAL_SNAPSHOT_MISMATCH",
                                "Persisted action snapshot contents fail digest verification.")
-        from jarvis_core.policy import sha256_digest as digest
         expected = {
             "task_id": payload["task_id"],
             "step_id": payload["step_id"],
