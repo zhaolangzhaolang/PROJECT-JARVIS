@@ -33,7 +33,7 @@ Missing evidence is not inferred. A publisher string, repository URL, release pa
 
 ## 4. Trust roots and signature policy
 
-- Use a well-reviewed signature implementation and a narrowly defined algorithm profile (Ed25519 is a candidate, not yet selected). Do not implement cryptography manually.
+- Use the maintained `cryptography` package and the fixed Ed25519 profile for V0.1. Do not implement cryptography manually or allow algorithm negotiation.
 - Trust roots are provisioned out-of-band by the product owner and stored using Windows-protected key material or a dedicated trust store. Skills cannot add or replace trust roots.
 - Third-party keys require explicit owner trust and a recorded fingerprint; key rotation and revocation are first-class records.
 - Built-in skills are verified against a release manifest embedded in a signed JARVIS distribution, not merely because `publisher.kind` says `builtin`.
@@ -103,3 +103,11 @@ The repository now contains:
 - `tests/test_provenance.py`: positive and tampering/shape rejection tests.
 
 This is a storage and validation foundation only. The current helper does **not** cryptographically verify Ed25519 signatures, inspect/download artifacts, safely unpack packages, establish publisher identity, or move registry rows to verified/enabled. A syntactically valid VerificationRecord is not proof that verification occurred. Do not expose a production activation API based on these helpers.
+
+## 11. Ed25519 verification helper
+
+`jarvis_core/provenance.py` now includes an Ed25519 verification path using the maintained `cryptography` package. It verifies the signature over the canonical UTF-8 JSON release statement, binds publisher ID and key fingerprint to the trust root, checks the root's trusted/revoked status and validity interval, and fails closed if the crypto dependency is unavailable.
+
+Migration 007 makes revocation one-way: a revoked key cannot be reactivated; a replacement key must be registered as a new trust root with a new identity. It also enforces encoded public-key and signature lengths at insertion.
+
+This still does not prove artifact provenance by itself. The verifier must independently hash exact quarantined artifact bytes, validate the manifest digest against the staged Manifest, inspect package contents safely, and only then create the immutable evidence record. The CI result for the full implementation must be recorded after both Linux and Windows jobs pass.
