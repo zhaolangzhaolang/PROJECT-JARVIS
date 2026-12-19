@@ -186,6 +186,11 @@ def evaluate_action(
                               action, target_digest, reversibility)
     if not task_id or not step_id:
         raise CoreValidationError("POLICY_APPROVAL_CONTEXT_MISSING", "Approval evaluation requires task and step IDs.")
+    risk_assessment = approval.get("risk_assessment", {})
+    if (risk_assessment.get("level") != risk
+            or risk_assessment.get("reversibility") != reversibility):
+        return PolicyDecision("denied", risk, tuple(reasons + ["approval_risk_assessment_mismatch"]),
+                              action, target_digest, reversibility)
     try:
         validate_approval(
             approval, task_id=task_id, step_id=step_id,
