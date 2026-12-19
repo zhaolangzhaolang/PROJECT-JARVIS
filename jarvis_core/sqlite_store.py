@@ -135,12 +135,17 @@ class SQLiteTaskRepository:
         expected_version: int,
         event: Mapping[str, Any],
         audit: Mapping[str, Any] | None = None,
-        audit_required: bool = False,
         recovery_verified: bool = False,
     ) -> int:
-        """Update task projection and append event/audit in one transaction."""
-        if audit_required and audit is None:
-            raise StorageError("AUDIT_REQUIRED", "Protected transition requires an audit record.")
+        """Update task projection and append mandatory event/audit in one transaction."""
+        if audit is None:
+            raise StorageError("AUDIT_REQUIRED", "Every persisted task state transition requires an audit record.")
+        if (audit.get("task_id") != task_id
+                or audit.get("step_id") != event.get("step_id")
+                or audit.get("action") != "task.transition"
+                or audit.get("correlation_id") != event.get("correlation_id")):
+            raise StorageError("AUDIT_TRANSITION_MISMATCH",
+                               "Transition audit must bind to the same task, step and correlation.")
         self.conn.execute("BEGIN IMMEDIATE")
         try:
             row = self.conn.execute(
@@ -300,6 +305,19 @@ class SQLiteTaskRepository:
         """Consume an approved, unexpired ticket and write audit atomically."""
         self.conn.execute("BEGIN IMMEDIATE")
         try:
+            approval = self.conn.execute(
+                "SELECT task_id, step_id FROM approvals WHERE approval_id=?",
+                (approval_id,),
+            ).fetchone()
+            if approval is None:
+                raise StorageError("APPROVAL_NOT_CONSUMABLE",
+                                   "Approval is missing, expired, or already consumed.")
+            if (audit.get("approval_ref") != approval_id
+                    or audit.get("task_id") != approval["task_id"]
+                    or audit.get("step_id") != approval["step_id"]
+                    or audit.get("action") != "approval.consume"):
+                raise StorageError("APPROVAL_AUDIT_MISMATCH",
+                                   "Audit record must bind to the exact consumed approval, task and step.")
             changed = self.conn.execute(
                 """UPDATE approvals SET status='consumed', consumed_at=?
                    WHERE approval_id=? AND status='approved' AND expires_at>?""",
@@ -308,8 +326,6 @@ class SQLiteTaskRepository:
             if changed.rowcount != 1:
                 raise StorageError("APPROVAL_NOT_CONSUMABLE",
                                    "Approval is missing, expired, or already consumed.")
-            if audit.get("approval_ref") != approval_id:
-                raise StorageError("APPROVAL_AUDIT_MISMATCH", "Audit record must reference consumed approval.")
             self._insert_audit(audit)
             self.conn.commit()
         except Exception:
