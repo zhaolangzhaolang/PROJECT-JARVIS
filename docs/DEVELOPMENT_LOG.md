@@ -220,3 +220,11 @@
 - Added tests for signature validation, cross-challenge replay, malformed inputs, TTL/timezone, single-active-owner, immutable key material, revocation and challenge consumption.
 - CI Run 50512907437: Linux 230 tests passed (15 Windows-only skips); Windows 230 tests passed.
 - This is only the cryptographic/schema foundation. Enrollment, OS-backed private-key storage, challenge repository transactions, authenticated principal/session and owner authorization integration remain to be implemented.
+
+## 2026-12-20 — Owner authentication repository transactions
+
+- Implemented atomic owner challenge issue and redemption methods in the SQLite repository.
+- Redemption verifies canonical challenge binding, audience/domain, nonce digest, active owner status, expiry, key fingerprint and Ed25519 signature inside a transaction.
+- Successful, invalid and expired attempts are consumed once and audited atomically. Replay attempts fail closed. Audit failures roll back challenge insertion/consumption.
+- CI Run 50513288569: Linux 236 tests passed (15 Windows-only skips); Windows 236 tests passed.
+- Next: short-lived in-memory authenticated principal and Core authorization gate; enrollment/bootstrap and OS-backed private-key storage remain outstanding.
