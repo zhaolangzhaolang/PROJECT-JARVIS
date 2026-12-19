@@ -257,10 +257,9 @@
 - No production signing vendor/certificate should be selected until distribution route and eligibility are confirmed. No signing secret may enter the repository or pull-request workflow.
 
 
-## Current next step: verify the MSIX manifest CI gate
+## Completed: verify the MSIX manifest CI gate
 
-- Confirm the new `msix-manifest` Windows job passes and review the existing Linux/Windows test jobs.
-- If CI fails, inspect logs and fix the validator/workflow before expanding packaging scope.
+- Completed in CI run `50518777051`: Linux test, Windows native suite, and MSIX manifest gate all passed.
 - Next, add a pinned manifest-schema validation mechanism and a package inventory contract. Only after real reviewed Core/Desktop binaries and logo assets exist should MakeAppx packaging be enabled.
 - Keep identity/publisher placeholders, no capabilities, startup disabled, no signing secrets, and no installation on the user's machine.
 - In parallel, define a minimal Core/Desktop executable prototype contract; do not create fake executable placeholders or claim an installable app exists.
@@ -274,3 +273,10 @@
 - Add lifecycle and configuration tests first. Health checks must be read-only and must not create files or mutate the database.
 - Keep all real actions disabled: no skill dispatch, no network listener, no named-pipe server, no startup task, no installer, and no changes to the user's Windows machine.
 - Only after the CLI contract and tests are stable, implement the smallest executable Core entry point and run the full Linux/Windows CI matrix.
+
+## Current next step: validate the first Core runtime implementation
+
+- Confirm the new runtime tests and complete Linux/Windows CI matrix pass; inspect logs and fix any platform-specific URI/path behavior.
+- Review read-only SQLite URI behavior on Windows and Linux, especially paths with spaces and Windows drive letters.
+- Only after health-check tests are green, design an explicit database initialization command with no owner enrollment or execution activation.
+- Keep IPC, skills, model calls, desktop launch, startup tasks, and MSIX installation disabled until their separate trust gates are implemented.
