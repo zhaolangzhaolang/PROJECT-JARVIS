@@ -205,7 +205,7 @@ class NtCreateFileRelativeProbeTests(unittest.TestCase):
                     except OSError:
                         pass
                     try:
-                        (root / "child").unlink()
+                        (root / "child").rmdir()
                     except OSError:
                         pass
                     try:
@@ -233,8 +233,12 @@ class NtCreateFileRelativeProbeTests(unittest.TestCase):
                         safe_denials += 1
                 worker.join(timeout=5)
                 self.assertFalse(worker.is_alive())
-                if moved.exists() and not (root / "child").exists():
-                    moved.rename(root / "child")
+                child_path = root / "child"
+                if child_path.is_symlink():
+                    child_path.rmdir()
+                if moved.exists() and not child_path.exists():
+                    moved.rename(child_path)
+                self.assertTrue(child_path.is_dir())
                 self.assertGreater(successful_reads, 0)
                 self.assertGreater(len(attacker_successes), 0)
                 self.assertGreaterEqual(safe_denials, 0)
