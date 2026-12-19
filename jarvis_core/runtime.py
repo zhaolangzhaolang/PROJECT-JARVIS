@@ -7,8 +7,15 @@ import json
 import os
 import sqlite3
 import sys
+import uuid
 from pathlib import Path
 from typing import Sequence
+
+from jarvis_core.readiness import (
+    ReadinessConfigurationError, database_readiness_check,
+    load_policy_configuration, policy_readiness_check,
+)
+from jarvis_core.supervisor import CoreSupervisor
 
 from jarvis_core.sqlite_store import Migration, apply_migrations, connect_database
 
@@ -159,6 +166,13 @@ def build_parser() -> argparse.ArgumentParser:
     health = commands.add_parser("health", help="read-only check of an existing database")
     health.add_argument("--database", required=True, metavar="PATH",
                         help="explicit path to an existing JARVIS SQLite database")
+    diagnose = commands.add_parser(
+        "diagnose", help="explicit, read-only Core readiness diagnostics; starts no services"
+    )
+    diagnose.add_argument("--database", required=True, metavar="PATH",
+                          help="explicit path to an existing JARVIS SQLite database")
+    diagnose.add_argument("--policy", required=True, metavar="PATH",
+                          help="explicit path to a local JSON policy file (maximum 64 KiB)")
     return parser
 
 
@@ -173,6 +187,31 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 3
         print(json.dumps(result, ensure_ascii=False))
         return 0
+    if args.command == "diagnose":
+        try:
+            policy = load_policy_configuration(args.policy)
+            supervisor = CoreSupervisor({
+                "database": database_readiness_check(args.database),
+                "policy": policy_readiness_check(policy),
+            })
+            result = supervisor.start(correlation_id="diagnostic_" + uuid.uuid4().hex[:24])
+        except (HealthError, ReadinessConfigurationError, OSError, ValueError) as exc:
+            print(json.dumps({
+                "status": "diagnostic_error",
+                "error": str(exc) if isinstance(exc, ReadinessConfigurationError) else "diagnostic inputs are invalid or unavailable",
+            }, ensure_ascii=False), file=sys.stderr)
+            return 3
+        snapshot = result.snapshot
+        output = {
+            "status": snapshot.state.value,
+            "checks": dict(snapshot.checks),
+            "reason": snapshot.reason,
+            "events": list(result.events),
+            "services_started": False,
+            "read_only": True,
+        }
+        print(json.dumps(output, ensure_ascii=False))
+        return 0 if snapshot.state.value == "ready" else 4
     if args.command == "health":
         try:
             result = check_database(args.database)
