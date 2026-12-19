@@ -5,17 +5,17 @@ against the exact immutable `DispatchEnvelope`.
 
 Checks include invocation binding, request and input digests, Skill ID/version,
 ACK acceptance, timestamp ordering, deadline, exact dry-run status/output, and
-duplicate result submission within the verifier instance.
+conflicting duplicate receipt pairs within the verifier instance.
 
 A successful verification returns `dry_run_verified_not_executed`. It is not a
 task success, step success, execution completion, or permission to release a
 real worker lease. This verifier is intentionally stateless with respect to
 SQLite and has no method to mutate durable task state.
 
-The duplicate guard is in-memory and does not survive restart. Durable ACK/result
-persistence, authenticated transport identity, timeout supervision, and
-unknown-outcome reconciliation are future Core-owned work. No automatic retry
-or real Worker activation is enabled.
+The verifier's identical-pair idempotency cache is in-memory and does not survive
+restart; the durable SQLite receipt ledger is authoritative across restarts.
+Authenticated transport identity and timeout supervision remain future Core-owned
+work. No automatic retry or real Worker activation is enabled.
 
 
 ## Durable Core Receipt Bridge V0.1
