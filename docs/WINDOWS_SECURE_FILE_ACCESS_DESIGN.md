@@ -68,7 +68,7 @@ Microsoft 文档：
 - 
 - FILE_OPEN_REPARSE_POINT 与 OBJ_DONT_REPARSE 不同：前者是打开最终 reparse 对象本身，不是“遇到任何 reparse 就拒绝”的替代品。
 
-仓库新增 `jarvis_core/windows_nt_relative_probe.py`，实现实验性目录/文件组件相对打开：以父目录句柄作为 RootDirectory，逐组件调用 NtCreateFile + OBJ_DONT_REPARSE。已打开句柄通过 GetFileInformationByHandleEx 查询 FileAttributeTagInfo、FileStandardInfo、FileIdInfo；文件句柄额外拒绝 link count 不为 1 的硬链接文件。文件打开只授予读取权限，`read_file_handle` 只从同一已验证句柄读取，单次最大 1 MiB。Windows CI run 50503879223 已验证多级目录相对打开、授权根目录 symlink 拒绝、最终/中间目录 symlink 拒绝、文件 symlink 拒绝、硬链接拒绝、volume serial/file ID/reparse 属性检查、最大 1 MiB 受限读取，以及持有根/子目录句柄时重命名被阻止。该探针仍未覆盖并发竞争压力、junction/mount point/自定义 reparse tag 全矩阵、文件系统类型约束，也未接入 Policy/审批/Capability 或生产级取消/审计，不能用于真实技能。必须在 Windows CI 中按 build/filesystem 记录结果，并继续审查 RootDirectory 的访问权、句柄共享模式、祖先重命名竞态、最终文件硬链接、文件系统过滤驱动行为。真实文件技能继续关闭。
+仓库新增 `jarvis_core/windows_nt_relative_probe.py`，实现实验性目录/文件组件相对打开：以父目录句柄作为 RootDirectory，逐组件调用 NtCreateFile + OBJ_DONT_REPARSE。已打开句柄通过 GetFileInformationByHandleEx 查询 FileAttributeTagInfo、FileStandardInfo、FileIdInfo；文件句柄额外拒绝 link count 不为 1 的硬链接文件。文件打开只授予读取权限，`read_file_handle` 只从同一已验证句柄读取，单次最大 1 MiB。Windows CI run 50504009259 已验证多级目录相对打开、授权根目录 symlink 拒绝、最终/中间目录 symlink 拒绝、文件 symlink 拒绝、硬链接拒绝、volume serial/file ID/reparse 属性检查、最大 1 MiB 受限读取，以及持有根/子目录句柄时重命名被阻止。并发测试中攻击线程尝试 100 次重命名/替换子目录，执行线程完成 25 次句柄相对读取，均只得到授权目录内容。该测试只覆盖固定 Windows 2025 runner 与本地临时文件系统，不等于通用 TOCTOU 证明；仍未覆盖 junction/mount point/自定义 reparse tag 全矩阵、文件系统类型约束，也未接入 Policy/审批/Capability 或生产级取消/审计，不能用于真实技能。必须在 Windows CI 中按 build/filesystem 记录结果，并继续审查 RootDirectory 的访问权、句柄共享模式、祖先重命名竞态、最终文件硬链接、文件系统过滤驱动行为。真实文件技能继续关闭。
 
 ## 6. 目标打开流程
 
