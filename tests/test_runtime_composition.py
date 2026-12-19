@@ -190,9 +190,10 @@ class RuntimeCompositionTests(unittest.TestCase):
         }
         manager = runtime.create_module_lifecycle_manager(adapters)
         manager.start()
+        expected_order = tuple(manager.snapshot.started_order)
         runtime.stop()
         stop_names = [name for action, name in events if action == "stop"]
-        self.assertEqual(stop_names, list(reversed(manager.snapshot.started_order)))
+        self.assertEqual(stop_names, list(reversed(expected_order)))
         self.assertEqual(runtime.snapshot.core.state, CoreState.STOPPED)
 
     def test_core_stop_refuses_when_module_teardown_fails(self):
