@@ -489,6 +489,25 @@ class WindowsProcessMonitorTests(unittest.TestCase):
         self.assertFalse(monitor.handle_owned)
 
 
+    def test_late_initialization_failure_precedes_handle_ownership_transfer(self):
+        class FailsBeforeOwnershipTransfer(WindowsProcessHandleMonitor):
+            def __setattr__(self, name, value):
+                if name == "_result":
+                    object.__setattr__(
+                        self, "handle_was_already_assigned", hasattr(self, "_handle")
+                    )
+                    raise MemoryError("simulated final state initialization failure")
+                super().__setattr__(name, value)
+
+        api = FakeProcessApi()
+        monitor = FailsBeforeOwnershipTransfer.__new__(FailsBeforeOwnershipTransfer)
+        with self.assertRaisesRegex(MemoryError, "simulated final state"):
+            FailsBeforeOwnershipTransfer.__init__(monitor, 96, api=api)
+
+        self.assertFalse(monitor.handle_was_already_assigned)
+        self.assertFalse(hasattr(monitor, "_handle"))
+        self.assertEqual(api.closed, [])
+
     def test_adapter_construction_failure_does_not_transfer_handle(self):
         with patch(
             "jarvis_core.windows_process_monitor._WindowsProcessApi",
