@@ -454,3 +454,10 @@
 - The concurrent ownership test confirms that a close call waits until an in-flight blocking wait releases the monitor lock; the HANDLE is closed once and the final state is closed.
 - Added commit `419483c06d6e9d967c0b57b71c176c07c46b24e4` with a failure-path test: wait failure plus cleanup CloseHandle failure must retain ownership, and a later explicit close retry must release the handle exactly once.
 - CI run `50524275293` (run 663) is queued. No real child process is created; production launcher remains out of scope.
+
+
+## 2026-12-20 — Cleanup retry CI passed; CloseHandle failure path hardened
+- CI run `50524275293` completed with all five jobs successful, including Linux tests, Windows-native full suite, MSIX structural gate, and both package/sdist isolated smoke jobs.
+- The wait-failure + cleanup-close-failure test passed: failed cleanup preserves HANDLE ownership and explicit close retry releases it exactly once.
+- Code review found that a CloseHandle failure after a signaled wait could flow into the generic exception cleanup and trigger an immediate second CloseHandle attempt. Refactored the wait/exit-query error path separately from the final close path. Final CloseHandle failure now raises `PROCESS_HANDLE_CLOSE_FAILED`, retains ownership, and does not implicitly retry.
+- Implementation commit: `a84b13f420683e323b746612e23bf4befd361fb0`; regression test commit: `8d77ab5d96d79eb79577b6d10cf87cf2de729a7d`. Latest CI validation is pending.
