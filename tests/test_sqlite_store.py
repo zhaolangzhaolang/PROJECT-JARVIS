@@ -5,7 +5,7 @@ import threading
 import unittest
 from pathlib import Path
 
-from jarvis_core.sqlite_store import (
+from jarvis_core.action_snapshot import create_action_snapshot\nfrom jarvis_core.sqlite_store import (
     Migration, SQLiteTaskRepository, StorageError, apply_migrations, connect_database,
 )
 
@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 INITIAL = (ROOT / "database" / "001_initial_schema.sql").read_text(encoding="utf-8")
 OUTBOX = (ROOT / "database" / "002_execution_outbox.sql").read_text(encoding="utf-8")
 REGISTRY = (ROOT / "database" / "003_core_registry.sql").read_text(encoding="utf-8")
+SNAPSHOTS = (ROOT / "database" / "004_action_snapshots.sql").read_text(encoding="utf-8")
 NOW = "2026-12-19T12:00:00Z"
 
 
@@ -26,6 +27,7 @@ class SQLiteStoreTests(unittest.TestCase):
             Migration(1, "001_initial_schema.sql", INITIAL),
             Migration(2, "002_execution_outbox.sql", OUTBOX),
             Migration(3, "003_core_registry.sql", REGISTRY),
+            Migration(4, "004_action_snapshots.sql", SNAPSHOTS),
         ])
         self.seed()
         self.repo = SQLiteTaskRepository(self.conn)
@@ -334,6 +336,80 @@ class SQLiteStoreTests(unittest.TestCase):
             self.repo.transition(task_id="task_0001",target_state="planning",
                 expected_version=1,event=self.event(seq=2,state="planning"),
                 audit=self.audit("audit_0002"))
+
+    def snapshot_fixture(self):
+        self.conn.execute(
+            """INSERT INTO task_steps(step_id,task_id,ordinal,skill_id,skill_version,status,
+               input_json,idempotency_key,created_at,updated_at)
+               VALUES(?,?,?,?,?,?,?,?,?,?)""",
+            ("step_snap_1","task_0001",0,"jarvis.files.read","0.1","ready","{}","idem_snap_1",NOW,NOW))
+        return create_action_snapshot(
+            task_id="task_0001", step_id="step_snap_1", session_id="session_0001",
+            manifest={"skill_id":"jarvis.files.read","skill_version":"0.1"},
+            manifest_digest="sha256:"+"b"*64, operation="read",
+            target_ref="workspace:/reports/a.txt", parameters={"limit":1024},
+            data_scope=[{"type":"filesystem.read","scope":"workspace:/reports"}],
+            privacy="local_only", risk_level="L1", reversibility="reversible",
+            policy_decision="approval_required", created_at=NOW)
+
+    def test_action_snapshot_persistence_and_bound_approval(self):
+        from jarvis_core.policy import sha256_digest
+        snapshot = self.snapshot_fixture()
+        audit = self.audit("audit_snapshot")
+        audit.update({"step_id":"step_snap_1","action":"action_snapshot.persist",
+                      "target_ref":"action-snapshot:snapshot_1"})
+        self.repo.persist_action_snapshot(snapshot=snapshot,snapshot_id="snapshot_1",audit=audit)
+        stored = self.conn.execute(
+            "SELECT snapshot_digest FROM action_snapshots WHERE snapshot_id='snapshot_1'"
+        ).fetchone()[0]
+        self.assertEqual(stored,snapshot.snapshot_digest)
+
+        approval_audit = self.audit("audit_create_approval")
+        approval_audit.update({"step_id":"step_snap_1","action":"approval.create",
+                               "approval_ref":"approval_snap_1",
+                               "target_ref":"action-snapshot:snapshot_1"})
+        self.repo.create_bound_approval(
+            approval_id="approval_snap_1",snapshot_id="snapshot_1",
+            expires_at="2099-01-01T00:00:00Z",now=NOW,audit=approval_audit)
+        row = self.conn.execute(
+            "SELECT status,snapshot_digest,parameters_digest FROM approvals WHERE approval_id='approval_snap_1'"
+        ).fetchone()
+        self.assertEqual(row["status"],"pending")
+        self.assertEqual(row["snapshot_digest"],snapshot.snapshot_digest)
+        self.assertEqual(row["parameters_digest"],snapshot.parameters_digest)
+
+        self.conn.execute("UPDATE approvals SET status='approved',approved_by='user',approved_at=? WHERE approval_id=?",
+                          (NOW,"approval_snap_1"))
+        consume_audit = self.audit("audit_consume_snapshot")
+        consume_audit.update({"step_id":"step_snap_1","action":"approval.consume",
+                              "approval_ref":"approval_snap_1"})
+        self.repo.consume_approval(approval_id="approval_snap_1",now=NOW,audit=consume_audit)
+        self.assertEqual(self.conn.execute(
+            "SELECT status FROM approvals WHERE approval_id='approval_snap_1'"
+        ).fetchone()[0],"consumed")
+
+    def test_snapshot_persistence_rolls_back_when_audit_fails(self):
+        snapshot = self.snapshot_fixture()
+        audit = self.audit("audit_bad_snapshot")
+        audit.update({"step_id":"step_snap_1","action":"action_snapshot.persist",
+                      "target_ref":"action-snapshot:snapshot_1","policy_decision":"invalid"})
+        with self.assertRaises(Exception):
+            self.repo.persist_action_snapshot(snapshot=snapshot,snapshot_id="snapshot_1",audit=audit)
+        self.assertEqual(self.conn.execute("SELECT count(*) FROM action_snapshots").fetchone()[0],0)
+
+    def test_snapshot_session_must_match_task_owner(self):
+        snapshot = self.snapshot_fixture()
+        from dataclasses import replace
+        snapshot = replace(snapshot,session_id="session_other")
+        # Recompute the digest after constructing a deliberately mismatched identity.
+        from jarvis_core.policy import sha256_digest
+        payload = snapshot.payload()
+        snapshot = replace(snapshot,snapshot_digest=sha256_digest(payload))
+        audit = self.audit("audit_wrong_session")
+        audit.update({"step_id":"step_snap_1","action":"action_snapshot.persist",
+                      "target_ref":"action-snapshot:snapshot_1"})
+        with self.assertRaisesRegex(StorageError,"ACTION_SNAPSHOT_CONTEXT_MISMATCH"):
+            self.repo.persist_action_snapshot(snapshot=snapshot,snapshot_id="snapshot_1",audit=audit)
 
     def test_approval_consumption_and_audit_are_atomic(self):
         self.conn.execute(
