@@ -26,6 +26,8 @@ FILE_NON_DIRECTORY_FILE = 0x00000040
 FILE_READ_DATA = 0x00000001
 STATUS_FILE_IS_A_DIRECTORY = 0xC00000BA
 MAX_PROBE_READ_BYTES = 1024 * 1024
+FILE_SUPPORTS_REPARSE_POINTS = 0x00000080
+STATUS_NOT_SUPPORTED = 0xC00000BB
 FILE_ATTRIBUTE_DIRECTORY = 0x00000010
 FILE_ATTRIBUTE_REPARSE_POINT = 0x00000400
 FILE_INFO_CLASS_STANDARD = 1
@@ -135,6 +137,71 @@ def inspect_directory_handle(handle: CreateFile3Handle) -> HandleIdentity:
         link_count=int(standard_info.NumberOfLinks),
         is_directory=bool(standard_info.Directory),
         delete_pending=bool(standard_info.DeletePending),
+    )
+
+
+
+@dataclass(frozen=True)
+class VolumeIdentity:
+    volume_name: str
+    filesystem_name: str
+    volume_serial_32: int
+    max_component_length: int
+    filesystem_flags: int
+
+
+def validate_supported_volume(info: VolumeIdentity) -> VolumeIdentity:
+    """The initial native reader supports only local NTFS volumes."""
+    if info.filesystem_name.upper() != "NTFS":
+        raise NtStatusError("Unsupported filesystem; only NTFS is enabled", STATUS_NOT_SUPPORTED)
+    if not (info.filesystem_flags & FILE_SUPPORTS_REPARSE_POINTS):
+        raise NtStatusError("Filesystem does not report reparse-point support", STATUS_NOT_SUPPORTED)
+    if info.volume_serial_32 == 0 or info.max_component_length <= 0:
+        raise NtStatusError("Volume identity/capability information is incomplete", STATUS_NOT_SUPPORTED)
+    return info
+
+
+def inspect_volume(handle: CreateFile3Handle) -> VolumeIdentity:
+    """Query filesystem identity from the retained directory/file handle."""
+    if os.name != "nt":
+        raise WindowsNativeError("GetVolumeInformationByHandleW is Windows-only", 50)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    query = kernel32.GetVolumeInformationByHandleW
+    query.argtypes = [
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        ctypes.c_uint32,
+        ctypes.POINTER(ctypes.c_uint32),
+        ctypes.POINTER(ctypes.c_uint32),
+        ctypes.POINTER(ctypes.c_uint32),
+        ctypes.c_void_p,
+        ctypes.c_uint32,
+    ]
+    query.restype = ctypes.c_int
+    volume_name = ctypes.create_unicode_buffer(261)
+    filesystem_name = ctypes.create_unicode_buffer(261)
+    serial = ctypes.c_uint32()
+    max_component = ctypes.c_uint32()
+    flags = ctypes.c_uint32()
+    if not query(
+        handle.value,
+        ctypes.cast(volume_name, ctypes.c_void_p),
+        len(volume_name),
+        ctypes.byref(serial),
+        ctypes.byref(max_component),
+        ctypes.byref(flags),
+        ctypes.cast(filesystem_name, ctypes.c_void_p),
+        len(filesystem_name),
+    ):
+        raise WindowsNativeError("GetVolumeInformationByHandleW", ctypes.get_last_error())
+    return validate_supported_volume(
+        VolumeIdentity(
+            volume_name=volume_name.value,
+            filesystem_name=filesystem_name.value,
+            volume_serial_32=int(serial.value),
+            max_component_length=int(max_component.value),
+            filesystem_flags=int(flags.value),
+        )
     )
 
 
