@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from jarvis_core.windows_native_probe import open_existing_no_redirect
+from jarvis_core.windows_native_probe import open_existing_no_redirect, WindowsNativeError, ERROR_REPARSE_POINT_ENCOUNTERED
 from jarvis_core.windows_nt_relative_probe import (
     STATUS_REPARSE_POINT_ENCOUNTERED,
     NtStatusError,
@@ -139,8 +139,9 @@ class NtCreateFileRelativeProbeTests(unittest.TestCase):
                 (root / "root-link").symlink_to(root / "real", target_is_directory=True)
             except (OSError, NotImplementedError) as exc:
                 self.skipTest(f"Directory symlink creation unavailable: {exc}")
-            with self.assertRaises(Exception):
+            with self.assertRaises(WindowsNativeError) as raised:
                 open_existing_no_redirect(str(root / "root-link"), directory=True)
+            self.assertEqual(raised.exception.winerror, ERROR_REPARSE_POINT_ENCOUNTERED)
 
     @unittest.skipUnless(os.name == "nt", "Windows-only TOCTOU sharing test")
     def test_retained_root_handle_blocks_root_rename(self):
