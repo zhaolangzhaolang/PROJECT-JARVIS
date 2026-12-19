@@ -26,3 +26,6 @@ retried.
 ## Receipt Verification Persistence V0.1
 
 The repository now exposes a read path that parses the stored JSON and recomputes its canonical SHA-256 digest before returning a receipt. A mismatch fails closed. A separate Core-only status API permits exactly one transition from `received` to `verified`, `rejected`, or `unknown`; repeat decisions and state regression are rejected. The transition and mandatory audit event share one SQLite transaction. This records a verifier decision only: it does not advance task, step, invocation or outbox state and does not release resources. The caller must be trusted Core code; this persistence API does not itself perform semantic verification.
+
+
+A result receipt is accepted only after a durable ACK receipt exists for the same invocation and request digest, and that ACK explicitly records `accepted: true`. This enforces protocol ordering without treating transport acceptance as semantic result verification.
