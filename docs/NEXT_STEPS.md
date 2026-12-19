@@ -680,3 +680,14 @@
 - Added `docs/FAKE_WORKER_DESIGN.md` describing the boundary and limitations.
 - Commits: `f358ed79e9c9697e34a93b9d8ed334e9fada98ff` (worker), `fa602df78d2ecaa7b6d3f06db8155f17776c8ffd` (tests), `a88d0ab231dbb2f7114827135c0edf43ec025734` (design).
 - Not yet connected to Core Dispatcher automatically; no result is persisted and no task/step is marked successful. A crash after dispatch claim remains unknown and must not be replayed.
+
+
+## Fake Worker Result Verifier V0.1 added
+- Added `jarvis_core/result_verifier.py`: Core-side verification of Fake Worker ACK and DryRunResult against the exact DispatchEnvelope.
+- Verifies invocation identity, request digest, input digest, Skill ID/version, ACK acceptance, timezone-aware timestamp ordering, deadline and exact `dry_run_not_executed` output marker.
+- Rejects duplicate result submissions within this verifier instance and returns only `dry_run_verified_not_executed`.
+- Explicitly does not mark tasks/steps successful, mutate SQLite, release worker resources, or provide execution authorization.
+- Added `tests/test_result_verifier.py` covering valid dry-run receipt, invocation mismatch, skill version mismatch, forged success claims, duplicate submission and late result.
+- Added `docs/RESULT_VERIFIER_DESIGN.md`.
+- Commits: `93c0fc430d18c90745788e1c69b4d32bd95628b6` (verifier), `bd8b6f1535dec3f509add51545ac8eea8c43faab` (tests), `d7b1cdccf851adc05f6a33824c9c1bf1b7dff6da` (design).
+- Remaining: durable authenticated ACK/result receipt, timeout supervision, crash/unknown-outcome reconciliation and idempotent persistence. No automatic retry or real worker activation.
