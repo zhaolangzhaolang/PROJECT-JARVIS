@@ -226,7 +226,7 @@ class SQLiteStoreTests(unittest.TestCase):
         self.repo.prepare_invocation(
             invocation=self.invocation(),outbox_id="outbox_0001",now=NOW)
         self.conn.execute("UPDATE tasks SET status='paused' WHERE task_id='task_0001'")
-        self.assertIsNone(self.repo.claim_next_outbox(claim_token="claim_paused",now=NOW))
+        self.assertIsNone(self.repo.claim_next_outbox(claim_token="claim_paused",now=NOW,allow_legacy_test_only=True))
         self.assertEqual(self.conn.execute(
             "SELECT status FROM execution_outbox").fetchone()[0],"pending")
 
@@ -235,7 +235,7 @@ class SQLiteStoreTests(unittest.TestCase):
         self.repo.prepare_invocation(
             invocation=self.invocation(),outbox_id="outbox_0001",now=NOW)
         self.conn.execute("UPDATE tasks SET cancel_requested=1 WHERE task_id='task_0001'")
-        self.assertIsNone(self.repo.claim_next_outbox(claim_token="claim_cancel",now=NOW))
+        self.assertIsNone(self.repo.claim_next_outbox(claim_token="claim_cancel",now=NOW,allow_legacy_test_only=True))
         self.assertEqual(self.conn.execute(
             "SELECT status FROM execution_outbox").fetchone()[0],"pending")
 
@@ -252,7 +252,7 @@ class SQLiteStoreTests(unittest.TestCase):
             "SELECT status FROM execution_outbox").fetchone()[0],"unknown")
         self.assertEqual(self.conn.execute(
             "SELECT status FROM task_steps WHERE step_id='step_0001'").fetchone()[0],"unknown")
-        self.assertIsNone(self.repo.claim_next_outbox(claim_token="claim_0002",now=NOW))
+        self.assertIsNone(self.repo.claim_next_outbox(claim_token="claim_0002",now=NOW,allow_legacy_test_only=True))
 
     def test_restart_recovery_pauses_task_and_marks_step_interrupted(self):
         self.conn.execute("UPDATE tasks SET status='running', version=4 WHERE task_id='task_0001'")
