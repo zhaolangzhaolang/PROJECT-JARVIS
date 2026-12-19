@@ -113,12 +113,27 @@ def load_policy_configuration(path: str | Path) -> dict[str, Any]:
     if hasattr(os, "O_NOFOLLOW"):
         flags |= os.O_NOFOLLOW
     try:
+        before_open = file_path.lstat()
+        reparse_flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
+        if stat.S_ISLNK(before_open.st_mode) or (
+            reparse_flag and getattr(before_open, "st_file_attributes", 0) & reparse_flag
+        ):
+            raise ReadinessConfigurationError("policy file must not be a symbolic link or reparse point")
         fd = os.open(str(file_path), flags)
+    except ReadinessConfigurationError:
+        raise
     except (OSError, ValueError) as exc:
         raise ReadinessConfigurationError("policy file cannot be opened safely") from exc
     try:
         metadata = os.fstat(fd)
-        if not stat.S_ISREG(metadata.st_mode) or metadata.st_size > 65536:
+        after_open = file_path.lstat()
+        if (metadata.st_dev, metadata.st_ino) != (before_open.st_dev, before_open.st_ino) or (
+            metadata.st_dev, metadata.st_ino
+        ) != (after_open.st_dev, after_open.st_ino):
+            raise ReadinessConfigurationError("policy file changed while being opened")
+        if stat.S_ISLNK(after_open.st_mode) or (
+            reparse_flag and getattr(after_open, "st_file_attributes", 0) & reparse_flag
+        ) or not stat.S_ISREG(metadata.st_mode) or metadata.st_size > 65536:
             raise ReadinessConfigurationError("policy file must be a regular file no larger than 64 KiB")
         chunks = bytearray()
         while len(chunks) <= 65536:
