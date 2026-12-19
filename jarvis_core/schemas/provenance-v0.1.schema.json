@@ -1,0 +1,245 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jarvis.local/schemas/provenance-v0.1.schema.json",
+  "title": "JARVIS Skill Provenance Protocol V0.1",
+  "$defs": {
+    "Sha256Digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "Timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "TrustRoot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "key_id",
+        "publisher_id",
+        "algorithm",
+        "public_key_b64",
+        "key_fingerprint",
+        "valid_from",
+        "status"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "0.1"
+        },
+        "key_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "publisher_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "algorithm": {
+          "const": "ed25519"
+        },
+        "public_key_b64": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9+/]{43}=$"
+        },
+        "key_fingerprint": {
+          "$ref": "#/$defs/Sha256Digest"
+        },
+        "valid_from": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "valid_until": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "enum": [
+            "trusted",
+            "revoked"
+          ]
+        }
+      }
+    },
+    "SignedReleaseStatement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "statement_version",
+        "skill_id",
+        "skill_version",
+        "release_id",
+        "manifest_digest",
+        "artifact_digest",
+        "publisher_id",
+        "key_fingerprint"
+      ],
+      "properties": {
+        "statement_version": {
+          "const": "0.1"
+        },
+        "skill_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "skill_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "release_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "manifest_digest": {
+          "$ref": "#/$defs/Sha256Digest"
+        },
+        "artifact_digest": {
+          "$ref": "#/$defs/Sha256Digest"
+        },
+        "publisher_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "key_fingerprint": {
+          "$ref": "#/$defs/Sha256Digest"
+        },
+        "source_uri": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 2048
+        },
+        "source_commit": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 128
+        },
+        "dependency_lock_digest": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Sha256Digest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "build_attestation_digest": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Sha256Digest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "VerificationRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "provenance_id",
+        "signed_statement",
+        "signature_algorithm",
+        "signature_b64",
+        "verifier_id",
+        "verifier_version",
+        "decision",
+        "findings",
+        "verified_at",
+        "evidence_digest"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "0.1"
+        },
+        "provenance_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "signed_statement": {
+          "$ref": "#/$defs/SignedReleaseStatement"
+        },
+        "signature_algorithm": {
+          "const": "ed25519"
+        },
+        "signature_b64": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9+/]{86}==$"
+        },
+        "verifier_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "verifier_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "decision": {
+          "enum": [
+            "verified",
+            "rejected"
+          ]
+        },
+        "findings": {
+          "type": "array",
+          "maxItems": 256,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "code",
+              "severity",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "severity": {
+                "enum": [
+                  "info",
+                  "warning",
+                  "error"
+                ]
+              },
+              "message": {
+                "type": "string",
+                "maxLength": 2000
+              }
+            }
+          }
+        },
+        "verified_at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "evidence_digest": {
+          "$ref": "#/$defs/Sha256Digest"
+        }
+      }
+    }
+  }
+}
