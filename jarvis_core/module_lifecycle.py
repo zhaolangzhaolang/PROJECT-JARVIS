@@ -150,12 +150,18 @@ class ModuleLifecycleManager:
                     # it in teardown order so stop() gets an explicit cleanup chance.
                     self._started_order.append(name)
                     self._fail(name, "MODULE_START_FAILED")
-            failures = any(
+            required_failure = any(
+                self._specs[name].required
+                and state in {ModuleRuntimeState.FAILED, ModuleRuntimeState.BLOCKED}
+                for name, state in self._states.items()
+            )
+            any_failure = any(
                 state in {ModuleRuntimeState.FAILED, ModuleRuntimeState.BLOCKED}
                 for state in self._states.values()
             )
             self._state = (
-                ModuleRuntimeState.DEGRADED if failures
+                ModuleRuntimeState.FAILED if required_failure
+                else ModuleRuntimeState.DEGRADED if any_failure
                 else ModuleRuntimeState.RUNNING
             )
             return self.snapshot
@@ -181,7 +187,15 @@ class ModuleLifecycleManager:
                 ):
                     self._states[candidate] = ModuleRuntimeState.DEGRADED
                     self._failures[candidate] = "MODULE_DEPENDENCY_UNHEALTHY"
-            self._state = ModuleRuntimeState.DEGRADED
+            required_unhealthy = any(
+                self._specs[module_name].required
+                and state in {ModuleRuntimeState.FAILED, ModuleRuntimeState.DEGRADED, ModuleRuntimeState.BLOCKED}
+                for module_name, state in self._states.items()
+            )
+            self._state = (
+                ModuleRuntimeState.FAILED if required_unhealthy
+                else ModuleRuntimeState.DEGRADED
+            )
             return self.snapshot
 
     def stop(self) -> ModuleLifecycleSnapshot:
