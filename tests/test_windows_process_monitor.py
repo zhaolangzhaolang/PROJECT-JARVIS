@@ -1,0 +1,134 @@
+"""Fake-adapter contract tests for owning Windows process-handle monitoring."""
+import unittest
+
+from jarvis_core.windows_process_monitor import (
+    MAX_WAIT_MS, STILL_ACTIVE, WAIT_OBJECT_0, WAIT_TIMEOUT,
+    ProcessWaitStatus, WindowsProcessHandleMonitor, WindowsProcessMonitorError,
+)
+
+
+class FakeProcessApi:
+    def __init__(self, outcomes=None, code=23):
+        self.outcomes = list(outcomes or [WAIT_TIMEOUT])
+        self.code = code
+        self.wait_calls = []
+        self.exit_calls = []
+        self.closed = []
+
+    def wait(self, handle, timeout_ms):
+        self.wait_calls.append((handle, timeout_ms))
+        outcome = self.outcomes.pop(0)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    def exit_code(self, handle):
+        self.exit_calls.append(handle)
+        if isinstance(self.code, Exception):
+            raise self.code
+        return self.code
+
+    def close(self, handle):
+        self.closed.append(handle)
+
+
+class WindowsProcessMonitorTests(unittest.TestCase):
+    def test_rejects_invalid_handles(self):
+        for handle in (0, -1, True, False, "42", None):
+            with self.subTest(handle=handle):
+                with self.assertRaises(WindowsProcessMonitorError):
+                    WindowsProcessHandleMonitor(handle, api=FakeProcessApi())
+
+    def test_timeout_retains_handle_and_does_not_query_exit_code(self):
+        api = FakeProcessApi([WAIT_TIMEOUT, WAIT_OBJECT_0], code=17)
+        monitor = WindowsProcessHandleMonitor(42, api=api)
+        result = monitor.wait(100)
+        self.assertEqual(result.status, ProcessWaitStatus.TIMEOUT)
+        self.assertEqual(monitor.state, "owned")
+        self.assertEqual(api.exit_calls, [])
+        self.assertEqual(api.closed, [])
+        exited = monitor.wait(200)
+        self.assertEqual(exited.status, ProcessWaitStatus.EXITED)
+        self.assertEqual(exited.exit_code, 17)
+        self.assertEqual(api.closed, [42])
+        self.assertEqual(monitor.state, "exited")
+        self.assertEqual(monitor.wait(0), exited)
+        monitor.close()
+        self.assertEqual(api.closed, [42])
+
+    def test_signaled_exit_reads_code_then_closes_once(self):
+        api = FakeProcessApi([WAIT_OBJECT_0], code=0)
+        monitor = WindowsProcessHandleMonitor(7, api=api)
+        result = monitor.wait(0)
+        self.assertEqual(result, type(result)(ProcessWaitStatus.EXITED, 0))
+        self.assertEqual(api.exit_calls, [7])
+        self.assertEqual(api.closed, [7])
+
+    def test_close_is_idempotent_and_prevents_future_wait(self):
+        api = FakeProcessApi()
+        monitor = WindowsProcessHandleMonitor(8, api=api)
+        monitor.close()
+        monitor.close()
+        self.assertEqual(api.closed, [8])
+        self.assertEqual(monitor.state, "closed")
+        with self.assertRaisesRegex(WindowsProcessMonitorError, "PROCESS_HANDLE_NOT_OWNED"):
+            monitor.wait(1)
+
+    def test_rejects_unbounded_or_invalid_timeouts(self):
+        api = FakeProcessApi()
+        monitor = WindowsProcessHandleMonitor(9, api=api)
+        for timeout in (-1, MAX_WAIT_MS + 1, 0xFFFFFFFF, True, 1.5):
+            with self.subTest(timeout=timeout):
+                with self.assertRaises(WindowsProcessMonitorError):
+                    monitor.wait(timeout)
+        self.assertEqual(api.wait_calls, [])
+        monitor.close()
+
+    def test_unexpected_wait_result_fails_and_closes(self):
+        api = FakeProcessApi([0x80])
+        monitor = WindowsProcessHandleMonitor(10, api=api)
+        with self.assertRaisesRegex(WindowsProcessMonitorError, "PROCESS_WAIT_RESULT_INVALID"):
+            monitor.wait(10)
+        self.assertEqual(api.closed, [10])
+        self.assertEqual(monitor.state, "failed")
+
+    def test_wait_api_failure_attempts_cleanup(self):
+        api = FakeProcessApi([OSError("private detail")])
+        monitor = WindowsProcessHandleMonitor(11, api=api)
+        with self.assertRaisesRegex(WindowsProcessMonitorError, "PROCESS_MONITOR_API_FAILED"):
+            monitor.wait(10)
+        self.assertEqual(api.closed, [11])
+        self.assertEqual(monitor.state, "failed")
+
+    def test_exit_code_api_failure_attempts_cleanup(self):
+        api = FakeProcessApi([WAIT_OBJECT_0], code=OSError("private detail"))
+        monitor = WindowsProcessHandleMonitor(12, api=api)
+        with self.assertRaisesRegex(WindowsProcessMonitorError, "PROCESS_MONITOR_API_FAILED"):
+            monitor.wait(10)
+        self.assertEqual(api.closed, [12])
+
+    def test_still_active_after_signal_is_inconsistent(self):
+        api = FakeProcessApi([WAIT_OBJECT_0], code=STILL_ACTIVE)
+        monitor = WindowsProcessHandleMonitor(13, api=api)
+        with self.assertRaisesRegex(WindowsProcessMonitorError, "PROCESS_EXIT_STATUS_INCONSISTENT"):
+            monitor.wait(10)
+        self.assertEqual(api.closed, [13])
+
+    def test_close_failure_retains_ownership_for_retry(self):
+        class FlakyClose(FakeProcessApi):
+            def close(self, handle):
+                if not self.closed:
+                    raise OSError("close failed")
+                self.closed.append(handle)
+        api = FlakyClose()
+        monitor = WindowsProcessHandleMonitor(14, api=api)
+        with self.assertRaisesRegex(WindowsProcessMonitorError, "PROCESS_HANDLE_CLOSE_FAILED"):
+            monitor.close()
+        self.assertEqual(monitor.state, "failed")
+        api.close = lambda handle: api.closed.append(handle)
+        monitor.close()
+        self.assertEqual(api.closed, [14])
+
+
+if __name__ == "__main__":
+    unittest.main()
