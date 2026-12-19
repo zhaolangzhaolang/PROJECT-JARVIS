@@ -207,3 +207,7 @@ Migration `database/006_skill_provenance.sql` adds:
 Trust-root identity fields cannot be updated, roots cannot be deleted, event/evidence rows cannot be updated or deleted. Revocation is a controlled status transition with a corresponding event in the same future repository transaction. The migration establishes database constraints, not the authorization boundary: only a future Core-owned trust manager may write these tables.
 
 The V0.1 schema currently supports Ed25519 only. `jarvis_core/provenance.py` validates canonical JSON, Base64 encoding/length, public-key fingerprints and evidence digests. It does not perform signature verification, artifact acquisition, safe archive extraction, or activation. A row in these tables must not be treated as verified merely because its fields validate.
+
+Migration `database/007_trust_root_revocation.sql` additionally makes key revocation irreversible and constrains encoded Ed25519 key/signature lengths. A rotated key is a new trust-root identity; a revoked key is never reactivated.
+
+The maintained `cryptography` dependency is now used by `jarvis_core/provenance.py` to verify Ed25519 signatures over canonical signed-release statements and to check publisher/key identity plus trust-root validity. This verifies a publisher's signed claim, not the downloaded package itself; Core must still hash the exact quarantined artifact and compare its embedded Manifest before any verification decision.
