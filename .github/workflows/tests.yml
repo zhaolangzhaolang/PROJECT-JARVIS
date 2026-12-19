@@ -57,6 +57,11 @@ jobs:
         run: python -m build --wheel
       - name: Verify packaged migration resources
         run: python scripts/validate_wheel_resources.py
+      - name: Install wheel into an isolated target
+        run: |
+          python -m pip install --disable-pip-version-check --target "$RUNNER_TEMP/jarvis-wheel-site" dist/*.whl
+      - name: Exercise installed wheel outside the checkout
+        run: python scripts/validate_installed_wheel.py --site "$RUNNER_TEMP/jarvis-wheel-site"
 
   msix-manifest:
     runs-on: windows-2025
