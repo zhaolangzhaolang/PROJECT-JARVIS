@@ -6,6 +6,7 @@ This module persists task state, task events and security audit records atomical
 from __future__ import annotations
 
 import hashlib
+import json
 import sqlite3
 import uuid
 from dataclasses import dataclass
@@ -172,6 +173,199 @@ class SQLiteTaskRepository:
                 self._insert_audit(audit)
             self.conn.commit()
             return decision.new_version
+        except Exception:
+            if self.conn.in_transaction:
+                self.conn.rollback()
+            raise
+
+    def prepare_invocation(
+        self,
+        *,
+        invocation: Mapping[str, Any],
+        outbox_id: str,
+        now: str,
+    ) -> str:
+        """Persist a skill invocation and its outbox message before any dispatch."""
+        required = (
+            "invocation_id", "task_id", "step_id", "skill_id", "skill_version",
+            "idempotency_key", "input", "deadline", "correlation_id",
+        )
+        if any(key not in invocation for key in required):
+            raise StorageError("INVOCATION_INVALID", "Invocation is missing required fields.")
+        for key in required:
+            if key == "input":
+                continue
+            if not isinstance(invocation[key], str) or not invocation[key]:
+                raise StorageError("INVOCATION_INVALID", f"{key} must be a non-empty string.")
+        try:
+            input_json = json.dumps(invocation["input"], sort_keys=True, separators=(",", ":"),
+                                    ensure_ascii=False, allow_nan=False)
+        except (TypeError, ValueError) as exc:
+            raise StorageError("INVOCATION_INVALID", "Invocation input must be finite JSON data.") from exc
+        digest = "sha256:" + hashlib.sha256(input_json.encode("utf-8")).hexdigest()
+        request = {
+            "schema_version": "0.1",
+            "invocation_id": invocation["invocation_id"],
+            "task_id": invocation["task_id"],
+            "step_id": invocation["step_id"],
+            "skill_id": invocation["skill_id"],
+            "skill_version": invocation["skill_version"],
+            "idempotency_key": invocation["idempotency_key"],
+            "input": invocation["input"],
+            "input_digest": digest,
+            "deadline": invocation["deadline"],
+            "correlation_id": invocation["correlation_id"],
+        }
+        request_json = json.dumps(request, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        self.conn.execute("BEGIN IMMEDIATE")
+        try:
+            task = self.conn.execute(
+                "SELECT status FROM tasks WHERE task_id=?", (invocation["task_id"],)
+            ).fetchone()
+            step = self.conn.execute(
+                """SELECT status, skill_id, skill_version, idempotency_key
+                   FROM task_steps WHERE step_id=? AND task_id=?""",
+                (invocation["step_id"], invocation["task_id"]),
+            ).fetchone()
+            if task is None or task["status"] != "running":
+                raise StorageError("INVOCATION_TASK_NOT_RUNNING", "Task must be running before dispatch preparation.")
+            if (step is None or step["status"] != "ready"
+                    or step["skill_id"] != invocation["skill_id"]
+                    or step["skill_version"] != invocation["skill_version"]
+                    or step["idempotency_key"] != invocation["idempotency_key"]):
+                raise StorageError("INVOCATION_STEP_MISMATCH",
+                                   "Invocation must match a ready step and its registered skill version/idempotency key.")
+            self.conn.execute(
+                """INSERT INTO skill_invocations
+                   (invocation_id,task_id,step_id,skill_id,skill_version,idempotency_key,
+                    request_json,input_digest,status,deadline,created_at,updated_at)
+                   VALUES(?,?,?,?,?,?,json(?),?,'prepared',?,?,?)""",
+                (invocation["invocation_id"], invocation["task_id"], invocation["step_id"],
+                 invocation["skill_id"], invocation["skill_version"], invocation["idempotency_key"],
+                 request_json, digest, invocation["deadline"], now, now),
+            )
+            self.conn.execute(
+                """INSERT INTO execution_outbox
+                   (outbox_id,invocation_id,status,attempts,created_at)
+                   VALUES(?,?,'pending',0,?)""",
+                (outbox_id, invocation["invocation_id"], now),
+            )
+            self._insert_audit({
+                "audit_id": str(uuid.uuid4()), "task_id": invocation["task_id"],
+                "step_id": invocation["step_id"], "actor_type": "core",
+                "actor_id": "jarvis-core", "action": "skill.invocation_prepared",
+                "target_ref": f"invocation:{invocation['invocation_id']}",
+                "policy_decision": "allowed", "approval_ref": None,
+                "result": "success", "error_code": None, "timestamp": now,
+                "correlation_id": invocation["correlation_id"],
+            })
+            self.conn.commit()
+            return digest
+        except Exception:
+            if self.conn.in_transaction:
+                self.conn.rollback()
+            raise
+
+    def claim_next_outbox(self, *, claim_token: str, now: str) -> dict[str, Any] | None:
+        """Claim one pending dispatch exactly once; caller must dispatch outside the DB transaction."""
+        if not claim_token:
+            raise StorageError("OUTBOX_CLAIM_INVALID", "A non-empty claim token is required.")
+        self.conn.execute("BEGIN IMMEDIATE")
+        try:
+            row = self.conn.execute(
+                """SELECT o.outbox_id, o.invocation_id, i.task_id, i.step_id,
+                          i.request_json, i.correlation_id
+                   FROM execution_outbox o
+                   JOIN skill_invocations i ON i.invocation_id=o.invocation_id
+                   WHERE o.status='pending'
+                   ORDER BY o.created_at, o.outbox_id LIMIT 1"""
+            ).fetchone()
+            if row is None:
+                self.conn.commit()
+                return None
+            changed = self.conn.execute(
+                """UPDATE execution_outbox SET status='claimed', attempts=attempts+1,
+                   claim_token=?, claimed_at=? WHERE outbox_id=? AND status='pending'""",
+                (claim_token, now, row["outbox_id"]),
+            )
+            if changed.rowcount != 1:
+                raise StorageError("OUTBOX_CLAIM_CONFLICT", "Outbox item was claimed by another worker.")
+            changed = self.conn.execute(
+                """UPDATE skill_invocations SET status='dispatching', updated_at=?
+                   WHERE invocation_id=? AND status='prepared'""",
+                (now, row["invocation_id"]),
+            )
+            if changed.rowcount != 1:
+                raise StorageError("INVOCATION_STATE_CONFLICT", "Invocation is not in prepared state.")
+            changed = self.conn.execute(
+                """UPDATE task_steps SET status='running', updated_at=?
+                   WHERE step_id=? AND status='ready'""",
+                (now, row["step_id"]),
+            )
+            if changed.rowcount != 1:
+                raise StorageError("INVOCATION_STEP_STATE_CONFLICT", "Step is not ready for dispatch.")
+            self._insert_audit({
+                "audit_id": str(uuid.uuid4()), "task_id": row["task_id"],
+                "step_id": row["step_id"], "actor_type": "core",
+                "actor_id": "jarvis-core", "action": "skill.dispatch_claimed",
+                "target_ref": f"invocation:{row['invocation_id']}",
+                "policy_decision": "allowed", "approval_ref": None,
+                "result": "success", "error_code": None, "timestamp": now,
+                "correlation_id": row["correlation_id"],
+            })
+            result = {
+                "outbox_id": row["outbox_id"],
+                "invocation_id": row["invocation_id"],
+                "claim_token": claim_token,
+                "request": json.loads(row["request_json"]),
+            }
+            self.conn.commit()
+            return result
+        except Exception:
+            if self.conn.in_transaction:
+                self.conn.rollback()
+            raise
+
+    def acknowledge_dispatch(
+        self, *, invocation_id: str, claim_token: str, executor_ref: str, now: str
+    ) -> None:
+        """Record executor receipt; this is not proof that the requested action completed."""
+        self.conn.execute("BEGIN IMMEDIATE")
+        try:
+            row = self.conn.execute(
+                """SELECT i.task_id, i.step_id, i.correlation_id
+                   FROM skill_invocations i
+                   JOIN execution_outbox o ON o.invocation_id=i.invocation_id
+                   WHERE i.invocation_id=? AND i.status='dispatching'
+                     AND o.status='claimed' AND o.claim_token=?""",
+                (invocation_id, claim_token),
+            ).fetchone()
+            if row is None:
+                raise StorageError("OUTBOX_ACK_MISMATCH", "No matching active dispatch claim exists.")
+            changed = self.conn.execute(
+                """UPDATE skill_invocations SET status='accepted', executor_ref=?, updated_at=?
+                   WHERE invocation_id=? AND status='dispatching'""",
+                (executor_ref, now, invocation_id),
+            )
+            if changed.rowcount != 1:
+                raise StorageError("INVOCATION_STATE_CONFLICT", "Invocation dispatch state changed.")
+            changed = self.conn.execute(
+                """UPDATE execution_outbox SET status='delivered', delivered_at=?
+                   WHERE invocation_id=? AND status='claimed' AND claim_token=?""",
+                (now, invocation_id, claim_token),
+            )
+            if changed.rowcount != 1:
+                raise StorageError("OUTBOX_ACK_MISMATCH", "Outbox claim changed before acknowledgement.")
+            self._insert_audit({
+                "audit_id": str(uuid.uuid4()), "task_id": row["task_id"],
+                "step_id": row["step_id"], "actor_type": "core",
+                "actor_id": "jarvis-core", "action": "skill.dispatch_acknowledged",
+                "target_ref": f"invocation:{invocation_id}",
+                "policy_decision": "not_applicable", "approval_ref": None,
+                "result": "accepted", "error_code": None, "timestamp": now,
+                "correlation_id": row["correlation_id"],
+            })
+            self.conn.commit()
         except Exception:
             if self.conn.in_transaction:
                 self.conn.rollback()
