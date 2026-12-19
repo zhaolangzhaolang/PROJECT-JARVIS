@@ -14,7 +14,7 @@ from jarvis_core.result_verifier import (
     ResultVerificationError,
     VerifiedDryRunReceipt,
 )
-from jarvis_core.sqlite_store import StorageError, utc_now
+from jarvis_core.sqlite_store import SQLiteTaskRepository, StorageError, utc_now
 
 
 class ReceiptBridgeError(RuntimeError):
