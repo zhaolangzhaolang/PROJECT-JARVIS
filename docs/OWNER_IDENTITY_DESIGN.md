@@ -120,3 +120,10 @@ Implement the repository-level challenge issue/redeem transaction and mandatory 
 - Added `jarvis_core/key_vault.py`: Core-only `KeyVault` protocol and explicitly non-production `InMemoryKeyVault` test double.
 - CI Run `50514716885`: Linux 245 passed (15 Windows-only skips); Windows 245 passed.
 - This does not store production keys. Windows Credential Manager integration and local enrollment remain outstanding.
+
+## 13. Windows Credential Manager implementation
+
+- Added `jarvis_core/windows_credential_vault.py` using native Credential Manager APIs through ctypes. Current-user Generic Credential, target bound to public-key fingerprint, no plaintext fallback.
+- Added cross-platform adapter contract tests and real Windows-runner write/read/delete integration coverage.
+- CI Run `50515058601`: Linux and Windows jobs succeeded; 251 tests on each platform.
+- The adapter is not yet connected to first-run enrollment or application startup. No enrollment UI, recovery or key rotation exists.
