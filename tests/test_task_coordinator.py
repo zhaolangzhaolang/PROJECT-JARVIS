@@ -99,6 +99,48 @@ class TaskCoordinatorTests(unittest.TestCase):
         self.assertEqual(self.scheduler.snapshot.active, ())
         self.assertEqual(self.scheduler.snapshot.pending, ())
 
+    def test_pause_and_resume_are_durable_and_audited(self):
+        self.add_task("pause-me")
+        self.coordinator.refresh()
+        paused_version = self.coordinator.pause(
+            task_id="pause-me", expected_version=1,
+            correlation_id="trace_pause",
+        )
+        self.assertEqual(paused_version, 2)
+        self.assertEqual(self.conn.execute(
+            "SELECT status FROM tasks WHERE task_id='pause-me'"
+        ).fetchone()[0], "paused")
+        self.assertEqual(self.scheduler.snapshot.pending, ())
+        resumed_version = self.coordinator.resume(
+            task_id="pause-me", expected_version=paused_version,
+            correlation_id="trace_resume",
+        )
+        self.assertEqual(resumed_version, 3)
+        self.assertEqual(self.conn.execute(
+            "SELECT status FROM tasks WHERE task_id='pause-me'"
+        ).fetchone()[0], "ready")
+        self.assertEqual(self.scheduler.snapshot.pending[0].task_id, "pause-me")
+        self.assertEqual(self.conn.execute(
+            "SELECT count(*) FROM task_events WHERE task_id='pause-me'"
+        ).fetchone()[0], 2)
+        self.assertEqual(self.conn.execute(
+            "SELECT count(*) FROM audit_events WHERE task_id='pause-me'"
+        ).fetchone()[0], 2)
+
+    def test_resume_refuses_unreconciled_interrupted_steps(self):
+        self.add_task("recovery-required", status="paused")
+        self.conn.execute(
+            "UPDATE task_steps SET status='unknown' WHERE task_id='recovery-required'"
+        )
+        with self.assertRaisesRegex(StorageError, "TASK_RECOVERY_REQUIRED"):
+            self.repo.resume_paused_task(
+                task_id="recovery-required", expected_version=1,
+                now=NOW, correlation_id="trace_no_recovery",
+            )
+        self.assertEqual(self.conn.execute(
+            "SELECT status,version FROM tasks WHERE task_id='recovery-required'"
+        ).fetchone()[:], ("paused", 1))
+
     def test_priority_change_is_persisted_audited_and_refreshed(self):
         self.add_task("first", priority=10)
         self.add_task("second", priority=20)
