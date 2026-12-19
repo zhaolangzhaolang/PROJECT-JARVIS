@@ -721,3 +721,14 @@
 - Added `tests/test_receipt_bridge.py` for happy path, forged success rejection and invocation mismatch.
 - This remains Fake Worker dry-run only. It never marks task/step success, changes invocation/outbox state, releases resources, or enables real execution. Remote transport authentication and crash/unknown-outcome reconciliation remain future work.
 - CI has not yet reported a run for the bridge tests; no test pass is claimed.
+
+
+## Execution Outcome Reconciliation V0.1（只读首版）
+- 新增 jarvis_core/reconciliation.py：只读汇总 Invocation、Outbox、ACK 与 Result 的持久化状态，输出保守 outcome_state。
+- 新增 SQLiteTaskRepository.list_execution_reconciliation()：关联读取 invocation/outbox/receipts，并在返回前重新计算每份 receipt 的 canonical SHA-256，发现损坏即 fail-closed。
+- 明确区分 not_dispatched、dispatch_outcome_unknown、ack_received_result_missing、result_pending_verification、verified_dry_run_not_executed、rejected、unknown 与 manual_review_required。
+- 所有快照固定 automatic_retry_allowed=false、state_mutated=false；ACK 缺失 Result、Worker 崩溃、Core 重启等不确定情形都不触发重派。只读快照不代表执行完成，也不释放资源。
+- 新增 tests/test_execution_reconciliation.py，覆盖未派发、ACK 无 Result、待验证 Result、双回执 verified、unknown/rejected 和 claim 后无回执等分类。
+- 修复 Receipt Bridge 的部分提交风险：新增 set_execution_receipts_verification()，在同一个 BEGIN IMMEDIATE 事务中校验整组回执均为 received、批量改状态并逐条写入 mandatory audit；任一失败全部回滚。Bridge 成功与语义拒绝路径均改用批量原子接口。
+- 新增 docs/EXECUTION_OUTCOME_RECONCILIATION.md。
+- 仍未实现自动恢复、自动重试、task/step 成功转换、真实 Worker、远端身份认证或 exactly-once 保证。下一步补充 SQLite 集成测试与重启恢复验证；任何 unknown 仍需显式人工/Core 决策。
