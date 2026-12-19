@@ -133,6 +133,9 @@ class ModuleLifecycleManager:
                     self._states[name] = ModuleRuntimeState.RUNNING
                     self._started_order.append(name)
                 else:
+                    # A failed start may have partially acquired resources; retain
+                    # it in teardown order so stop() gets an explicit cleanup chance.
+                    self._started_order.append(name)
                     self._fail(name, "MODULE_START_FAILED")
             failures = any(
                 state in {ModuleRuntimeState.FAILED, ModuleRuntimeState.BLOCKED}
@@ -143,6 +146,13 @@ class ModuleLifecycleManager:
                 else ModuleRuntimeState.RUNNING
             )
             return self.snapshot
+
+    def probe_health(self, name: str) -> bool:
+        """Run one adapter health probe for a currently running module."""
+        with self._lock:
+            if name not in self._states or self._states[name] is not ModuleRuntimeState.RUNNING:
+                raise ModuleLifecycleError("MODULE_HEALTH_STATE_INVALID")
+            return self._invoke(self._adapters[name].health_check)
 
     def mark_unhealthy(self, name: str, failure_code: str = "MODULE_HEALTH_CHECK_FAILED") -> ModuleLifecycleSnapshot:
         if not isinstance(failure_code, str) or _FAILURE_CODE.fullmatch(failure_code) is None:
