@@ -28,8 +28,8 @@
 - Microsoft Windows SDK 10.0.26100.0 用户态头文件将 OBJ_DONT_REPARSE 列为 OBJ_VALID_ATTRIBUTES；Microsoft Q&A 实测 Windows 11 build 26200 + 本地 NTFS 的 RootDirectory 相对调用成功拒绝最终/中间 reparse。文档说明仍不完全一致，且不构成跨系统保证。
 - Windows 原生探针 CI run 50503738111：Linux 与 Windows 两个 job 成功，Windows 144 项测试通过。
 - Windows CI run 50503879223 已通过 147 项 Windows 原生测试：根目录 symlink 被拒绝；根/子目录句柄保持打开时重命名均失败；文件/目录 symlink 与硬链接拒绝；受限读取通过。
-- Windows CI run 50504009259 已通过 148 项 Windows 测试：攻击线程尝试 100 次 rename/swap 子目录，执行线程 25 次句柄相对打开并读取，未发生路径替换成功或越界读取。
-- 下一步：增加真正的 NTFS Junction、Volume Mount Point 和未知 Reparse Tag 测试；验证卷文件系统类型与卷身份；补充并发目录项创建/删除与预先持有 DELETE 句柄的冲突测试。只有这些边界也通过，才进入 Core Policy/Approval/Capability 授权闭环。真实文件技能继续关闭。
+- Windows CI run 50504408170 已通过 149 项 Windows 测试：覆盖 NTFS Junction 拒绝和并发 rename/symlink 替换。竞争期间 sharing violation、name not found、reparse rejection 都按 fail-closed 处理；成功读取未出现根外内容。
+- 下一步：增加 Volume Mount Point 与未知 Reparse Tag 测试；验证卷文件系统类型与卷身份；补充并发目录项创建/删除和攻击者预先持有 DELETE 句柄的冲突测试。之后才进入 Core Policy/Approval/Capability 授权闭环。真实文件技能继续关闭。
 
 ### 2. Skill Manifest 信任验证
 1. 对内置技能采用固定信任根与构建制品哈希校验。
