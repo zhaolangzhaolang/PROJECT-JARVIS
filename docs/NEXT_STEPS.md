@@ -701,3 +701,12 @@
 - Added `docs/DURABLE_EXECUTION_RECEIPTS.md`.
 - Commits: `860f3d2c4c25a10bf53557a4560941d76412e825` (database migration), `e6981376365b57b771a34319fe82bd59252211ca` (packaged migration), `701605835506a10ca87aaec8f620155f950aa97f` (repository API), `52c68782cc7c99485a8231c712bc3d27f3d23b57` (tests), `3b44779adde1b2c0283ad777c03ae578eebb075b` (design).
 - This persists receipts only; it does not mark tasks/steps successful, mutate invocation/outbox states, authenticate a remote worker transport, or release resources. Explicit Core verification/status transition remains next.
+
+
+
+## Receipt Verification Persistence V0.1 added
+- Added `SQLiteTaskRepository.get_execution_receipt()`: parses the persisted payload and recomputes the canonical SHA-256 digest; corrupted/tampered payloads fail closed.
+- Added `set_execution_receipt_verification()`: allows one-way `received` → `verified` / `rejected` / `unknown` decisions, with mandatory audit in the same transaction. Duplicate decisions and state regression are rejected.
+- Added tests for successful one-way verification, duplicate/state-regression rejection, audit-failure rollback, and payload tampering detection.
+- This is persistence only, not semantic verification. It does not mutate task/step/invocation/outbox state or release resources. The API must be called only by trusted Core verifier code.
+- CI validation is pending; no test pass is claimed until Actions provisions actual steps and reports results.
