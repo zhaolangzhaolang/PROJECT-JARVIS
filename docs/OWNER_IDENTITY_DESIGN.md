@@ -1,6 +1,6 @@
 # Core Owner Identity and Authentication Design
 
-Status: cryptographic and schema foundation implemented; enrollment and runtime authentication workflow are not yet implemented.
+Status: cryptographic foundation, Windows key-vault adapter and Core-internal enrollment coordinator implemented; trusted desktop IPC, runtime request middleware, recovery and rotation remain incomplete.
 
 ## 1. Security objective
 
@@ -135,3 +135,10 @@ Implement the repository-level challenge issue/redeem transaction and mandatory 
 - Failure before DB commit triggers compensating vault deletion; cleanup failure is surfaced explicitly.
 - CI Run `50515382163`: Linux and Windows jobs succeeded; 258 tests on each platform.
 - No trusted desktop gate, named-pipe IPC, UI or startup integration exists. This is not yet an operational first-run setup flow.
+
+## 15. Windows named-pipe IPC transport foundation
+
+- Added fixed-name Windows named-pipe server primitives with current-user + LocalSystem DACL, remote-client rejection, first-instance anti-squatting, single message-mode instance, bounded messages and expected PID verification.
+- Added strict UTF-8 JSON parsing and cross-platform transport contract tests; Windows CI exercises native pipe creation and first-instance exclusion.
+- CI Run `50515989175`: Linux and Windows succeeded; 267 tests per platform.
+- No desktop launcher, authenticated process handle pinning, request dispatcher, overlapped I/O, deadlines, UI or enrollment integration exists. The transport remains a tested foundation only.
