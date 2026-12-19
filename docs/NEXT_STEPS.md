@@ -214,3 +214,11 @@
 - CI Run `50514716885`: Linux 245 passed (15 Windows-only skips); Windows 245 passed.
 - Next: implement and test the Windows Credential Manager adapter (with a Windows-only integration test), then build a Core-only enrollment coordinator that stores the key first, verifies read-back, and registers only the public key with atomic DB/audit handling and compensating cleanup.
 - Do not expose enrollment until the trusted local desktop/IPC boundary and explicit confirmation screen exist.
+
+## Windows Credential Manager adapter complete
+
+- Added native Windows Credential Manager adapter and cross-platform contract tests; Windows CI performs a real current-user credential write/read/delete round trip.
+- CI Run `50515058601`: Linux and Windows jobs succeeded; 251 tests ran on each platform.
+- Next: implement a Core-only enrollment coordinator that generates Ed25519 keys, writes the private key to the OS vault, reads it back and verifies the public-key fingerprint, then atomically registers only the public identity plus mandatory audit. If DB registration fails, perform compensating vault deletion and explicitly handle cleanup failure.
+- Keep the coordinator inaccessible to plugins/models/workers and do not expose it until a trusted local desktop/IPC boundary and explicit confirmation exist.
+- Then add first-run UI, recovery/rotation and authenticated app startup integration.
