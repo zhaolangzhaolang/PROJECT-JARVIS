@@ -9,6 +9,7 @@ import hashlib
 import json
 import sqlite3
 import uuid
+import secrets
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from typing import Iterable, Mapping, Any
@@ -899,6 +900,138 @@ class SQLiteTaskRepository:
             if changed.rowcount != 1:
                 raise StorageError("APPROVAL_NOT_CONSUMABLE",
                                    "Approval is missing, expired, or already consumed.")
+            self._insert_audit(audit)
+            self.conn.commit()
+        except Exception:
+            if self.conn.in_transaction:
+                self.conn.rollback()
+            raise
+
+    def issue_execution_capability(
+        self, *, capability_id: str, approval_id: str, invocation_id: str,
+        now: str, audit: Mapping[str, Any],
+    ) -> str:
+        """Issue a random bearer token bound to one prepared invocation; persist only its hash."""
+        if not capability_id or not approval_id or not invocation_id:
+            raise StorageError("CAPABILITY_INVALID", "Capability, approval and invocation IDs are required.")
+        token = secrets.token_urlsafe(32)
+        token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+        self.conn.execute("BEGIN IMMEDIATE")
+        try:
+            row = self.conn.execute(
+                """SELECT a.*, s.snapshot_json, s.snapshot_digest AS stored_snapshot_digest,
+                          i.status AS invocation_status, i.task_id AS invocation_task_id,
+                          i.step_id AS invocation_step_id, i.skill_id AS invocation_skill_id,
+                          i.skill_version AS invocation_skill_version, i.input_digest,
+                          i.deadline, o.status AS outbox_status
+                   FROM approvals a
+                   JOIN action_snapshots s ON s.snapshot_id=a.snapshot_id
+                   JOIN skill_invocations i ON i.invocation_id=?
+                   JOIN execution_outbox o ON o.invocation_id=i.invocation_id
+                   WHERE a.approval_id=?""",
+                (invocation_id, approval_id),
+            ).fetchone()
+            if row is None or row["status"] != "consumed":
+                raise StorageError("CAPABILITY_APPROVAL_INVALID",
+                                   "Capability requires the consumed approval for this invocation.")
+            if (row["invocation_status"] != "prepared" or row["outbox_status"] != "pending"
+                    or row["task_id"] != row["invocation_task_id"]
+                    or row["step_id"] != row["invocation_step_id"]
+                    or row["skill_id"] != row["invocation_skill_id"]
+                    or row["snapshot_digest"] != row["stored_snapshot_digest"]):
+                raise StorageError("CAPABILITY_INVOCATION_MISMATCH",
+                                   "Capability must match the prepared invocation and consumed snapshot approval.")
+            self._verify_bound_approval_snapshot(row)
+            snap = json.loads(row["snapshot_json"])
+            if row["input_digest"] != snap["parameters_digest"]:
+                raise StorageError("CAPABILITY_INPUT_MISMATCH",
+                                   "Invocation input digest differs from approved snapshot parameters.")
+            try:
+                now_dt = datetime.fromisoformat(now.replace("Z", "+00:00"))
+                deadline_dt = datetime.fromisoformat(row["deadline"].replace("Z", "+00:00"))
+                approval_expiry = datetime.fromisoformat(row["expires_at"].replace("Z", "+00:00"))
+            except ValueError as exc:
+                raise StorageError("CAPABILITY_INVALID", "Capability timestamps must be ISO-8601.") from exc
+            if (now_dt.tzinfo is None or deadline_dt.tzinfo is None or approval_expiry.tzinfo is None
+                    or min(deadline_dt, approval_expiry) <= now_dt):
+                raise StorageError("CAPABILITY_EXPIRED", "Approval or invocation deadline has expired.")
+            if (audit.get("task_id") != row["task_id"]
+                    or audit.get("step_id") != row["step_id"]
+                    or audit.get("action") != "capability.issue"
+                    or audit.get("approval_ref") != approval_id
+                    or audit.get("target_ref") != f"capability:{capability_id}"
+                    or audit.get("correlation_id") != json.loads(
+                        self.conn.execute("SELECT request_json FROM skill_invocations WHERE invocation_id=?",
+                                          (invocation_id,)).fetchone()[0]
+                    )["correlation_id"]):
+                raise StorageError("CAPABILITY_AUDIT_MISMATCH",
+                                   "Capability audit must bind to the exact approval, invocation trace and token.")
+            expires_at = min(deadline_dt, approval_expiry).isoformat().replace("+00:00", "Z")
+            self.conn.execute(
+                """INSERT INTO execution_capabilities
+                   (capability_id,invocation_id,approval_id,token_hash,snapshot_digest,
+                    skill_id,skill_version,operation,target_ref,parameters_digest,
+                    data_scope_digest,expires_at,status,issued_at)
+                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'issued',?)""",
+                (capability_id, invocation_id, approval_id, token_hash,
+                 row["stored_snapshot_digest"], snap["skill_id"], snap["skill_version"],
+                 snap["operation"], snap["target_ref"], snap["parameters_digest"],
+                 snap["data_scope_digest"], expires_at, now),
+            )
+            self._insert_audit(audit)
+            self.conn.commit()
+            return token
+        except Exception:
+            if self.conn.in_transaction:
+                self.conn.rollback()
+            raise
+
+    def consume_execution_capability(
+        self, *, token: str, invocation_id: str, now: str,
+        audit: Mapping[str, Any],
+    ) -> None:
+        """Redeem a capability once, only while its exact invocation remains dispatchable."""
+        if not isinstance(token, str) or not token or not invocation_id:
+            raise StorageError("CAPABILITY_INVALID", "A bearer token and invocation ID are required.")
+        token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+        self.conn.execute("BEGIN IMMEDIATE")
+        try:
+            row = self.conn.execute(
+                """SELECT c.*, i.status AS invocation_status, o.status AS outbox_status,
+                          i.task_id, i.step_id, i.correlation_id
+                   FROM execution_capabilities c
+                   JOIN skill_invocations i ON i.invocation_id=c.invocation_id
+                   JOIN execution_outbox o ON o.invocation_id=i.invocation_id
+                   WHERE c.token_hash=? AND c.invocation_id=?""",
+                (token_hash, invocation_id),
+            ).fetchone()
+            if row is None or row["status"] != "issued":
+                raise StorageError("CAPABILITY_NOT_REDEEMABLE",
+                                   "Capability is unknown, revoked, expired or already consumed.")
+            if row["expires_at"] <= now:
+                self.conn.execute(
+                    "UPDATE execution_capabilities SET status='expired' WHERE capability_id=? AND status='issued'",
+                    (row["capability_id"],),
+                )
+                raise StorageError("CAPABILITY_EXPIRED", "Capability has expired.")
+            if row["invocation_status"] != "prepared" or row["outbox_status"] != "pending":
+                raise StorageError("CAPABILITY_INVOCATION_NOT_READY",
+                                   "Invocation is no longer in its prepared/pending state.")
+            if (audit.get("task_id") != row["task_id"]
+                    or audit.get("step_id") != row["step_id"]
+                    or audit.get("action") != "capability.consume"
+                    or audit.get("approval_ref") != row["approval_id"]
+                    or audit.get("target_ref") != f"capability:{row['capability_id']}"
+                    or audit.get("correlation_id") != row["correlation_id"]):
+                raise StorageError("CAPABILITY_AUDIT_MISMATCH",
+                                   "Capability redemption audit must bind to the exact invocation and approval.")
+            changed = self.conn.execute(
+                """UPDATE execution_capabilities SET status='consumed', consumed_at=?
+                   WHERE capability_id=? AND status='issued' AND expires_at>?""",
+                (now, row["capability_id"], now),
+            )
+            if changed.rowcount != 1:
+                raise StorageError("CAPABILITY_NOT_REDEEMABLE", "Capability changed concurrently.")
             self._insert_audit(audit)
             self.conn.commit()
         except Exception:
