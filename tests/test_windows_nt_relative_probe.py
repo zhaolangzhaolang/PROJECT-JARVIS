@@ -224,10 +224,14 @@ class NtCreateFileRelativeProbeTests(unittest.TestCase):
                         pass
 
             with open_existing_no_redirect(str(root), directory=True) as root_handle:
+                # Prove the authorized path works before introducing concurrent namespace churn.
+                with open_directory_component_no_reparse(root_handle, "child") as child_handle:
+                    with open_file_component_no_reparse(child_handle, "data.txt") as file_handle:
+                        self.assertEqual(read_file_handle(file_handle, max_bytes=128), b"AUTHORIZED")
                 worker = threading.Thread(target=attacker, daemon=True)
                 worker.start()
                 start.set()
-                successful_reads = 0
+                successful_reads = 1
                 allowed_denials = {0xC0000043, 0xC000050B, 0xC0000034, 0xC000003A}
                 for _ in range(50):
                     try:
