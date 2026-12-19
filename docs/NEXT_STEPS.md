@@ -8,12 +8,21 @@
 - 会话授权支持精确 scope 授予、读取、撤销；授权/撤销与 Audit 同事务。
 - 最新 GitHub Actions run 50501778058：97/97 项测试通过。
 
-### 1. Scope 类型化与资源规范化（下一项）
-1. 不同资源使用不同 canonicalizer：filesystem path、URL、应用资源 ID。
-2. 文件路径必须处理绝对路径、分隔符、`.`/`..`、大小写规则、符号链接和允许根目录 containment；不能用字符串前缀做权限判断。
-3. URL 必须规范化 scheme/host/port/path/query，并明确禁止或允许重定向；凭据和敏感 query 不进入审计摘要。
-4. 未识别资源类型、无法规范化、符号链接/重定向状态未知时 fail closed。
-5. 加入跨平台与 Windows 路径边界测试。
+### 1. Scope 类型化与资源规范化（首版已实现）
+- 新增 `jarvis_core/resource_scope.py`：workspace URI、POSIX、Windows drive、UNC 路径和 HTTP(S) URL 的规范化。
+- 文件路径拒绝相对路径、`..`、ADS、保留设备名、NUL 和尾随点/空格歧义。
+- 路径 containment 按组件计算，防止 `Reports` 与 `Reports-old` 前缀混淆。
+- Policy 要求 target 位于技能声明 scope 内，且 Session grant 覆盖技能完整声明 scope。
+- URL 凭据/fragment 拒绝；host、默认端口、路径、query 规范化；网络资源精确匹配。
+- 新增资源与 Policy 边界测试。
+- 重要限制：尚未解析 Windows symlink/junction/reparse point、mount point 或 TOCTOU；真实执行器必须在打开时做基于句柄的物理路径验证。URL 连接层仍需 DNS/私网地址/重定向防护。
+
+### 2. 下一项：Windows 物理路径与 reparse-point 安全设计
+1. 设计以授权根目录句柄为锚点的逐级打开流程。
+2. 检查并拒绝未授权 symlink/junction/reparse point 跳转。
+3. 处理大小写敏感目录、卷映射和 UNC 边界。
+4. 用临时目录和模拟执行器测试 TOCTOU 与路径替换；不触碰用户真实文件。
+5. 任何物理身份无法确认时 fail closed。
 
 ### 2. Skill Manifest 信任验证
 1. 对内置技能采用固定信任根与构建制品哈希校验。
