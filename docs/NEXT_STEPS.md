@@ -188,3 +188,12 @@
 - Next: implement an in-memory, short-lived Core-authenticated principal created only after successful repository redemption, with strict expiry and no bearer token persisted to SQLite. Then integrate an explicit owner-role authorization gate into privileged Core APIs, starting with skill owner review. Do not accept caller-supplied `reviewer_id` as authority.
 - Continue to defer bootstrap/enrollment and private-key storage until a local-only first-run design and Windows Credential Manager/DPAPI adapter can be tested safely.
 - Skills remain staged; no activation or dispatch is permitted by owner authentication alone.
+
+## Owner principal and privileged review gate
+
+- Added five-minute in-memory principal created after successful Ed25519 challenge redemption.
+- Privileged owner review now derives identity from that principal, matches audit actor, and rechecks the current owner key status inside the review transaction. Revocation invalidates existing principals immediately.
+- CI Run `50513755078`: Linux 241 passed (15 Windows-only skips); Windows result pending final confirmation.
+- Next: design and implement local-only first-run owner enrollment/bootstrap and Windows Credential Manager/DPAPI private-key storage, including recovery and key rotation. Do not create an unauthenticated remote enrollment endpoint.
+- Then add authenticated Core request middleware and a user-facing review details/decision UI. Keep direct repository primitives private to the Core process.
+- Skill activation remains a separate future action; owner review approval does not enable skills or allow dispatch.
