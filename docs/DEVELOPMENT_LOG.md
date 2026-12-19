@@ -252,3 +252,11 @@
 - Added tests for key round-trip, invalid input, duplicate credentials, deletion and missing credentials.
 - CI Run 50514716885: Linux 245 passed (15 Windows-only skips); Windows 245 passed.
 - Next: Windows Credential Manager adapter and local enrollment coordinator; no production key storage exists yet.
+
+## 2026-12-20 — Windows Credential Manager adapter
+
+- Implemented native Windows Credential Manager access through ctypes (`CredWriteW`, `CredReadW`, `CredDeleteW`, `CredFree`) for current-user Generic Credentials.
+- Bound credential target names to validated owner public-key fingerprints; store only raw 32-byte Ed25519 private keys; no plaintext fallback.
+- Added fake-API contract tests and Windows runner integration test for real credential write/read/delete.
+- CI Run 50515058601: Linux and Windows jobs succeeded; 251 tests ran on each platform.
+- Next: Core-only enrollment coordinator with vault read-back verification and compensating cleanup around atomic public-identity/audit registration.
