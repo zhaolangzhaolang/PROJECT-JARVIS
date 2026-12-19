@@ -433,3 +433,11 @@
 - The monitor now retains the observed exit code separately from HANDLE ownership. After explicit cleanup succeeds, a subsequent `wait()` returns the cached EXITED result without another Win32 wait/query call. While the HANDLE is still retained after close failure, repeated wait remains rejected.
 - Implementation commit: `325607ff7f61d13d462e4ce6d84d8e967f2b48f8`; regression test commit: `7f718ffc58d1747713695ec4ce979ad847ecc24f`.
 - No workflow run was returned yet for the latest test commit; validation remains pending.
+
+
+
+## Explicit HANDLE ownership reporting — CI pending
+- Added a read-only `handle_owned` property so callers can distinguish resource ownership from lifecycle/error state. This matters because `failed` can mean either cleanup succeeded (no HANDLE retained) or cleanup failed (HANDLE still retained for explicit retry).
+- Added assertions across normal close, timeout, signaled exit, exit-close failure, wait/exit-query cleanup failure, explicit retry and context-manager cleanup. The context-manager normal-exit test verifies deterministic HANDLE release.
+- Commits: `50e8631b3409a4a065c3bec14251a1ff952a3f5f`, `e2376f023892fc7ff49933cada04ca52bda41518`, `657427648acc1e5c7a167752b6f3e1d26052079b`.
+- No workflow run has been returned for the latest test commit. Validation is pending; run `50524990372` remains a pre-step failure with null steps and unavailable logs.
