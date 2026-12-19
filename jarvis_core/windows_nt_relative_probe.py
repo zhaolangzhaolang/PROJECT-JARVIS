@@ -234,6 +234,9 @@ def open_directory_component_no_reparse(
     """
     if not probe_ntcreatefile_relative():
         raise WindowsNativeError("NtCreateFile relative probe unsupported", 127)
+    # Enforce parent-directory invariants before every name lookup. This also
+    # rejects case-sensitive parents before OBJ_CASE_INSENSITIVE is applied.
+    inspect_directory_handle(parent)
     if not isinstance(component, str) or not component or "\x00" in component:
         raise ValueError("A non-empty NUL-free single component is required")
     if component in (".", "..") or any(ch in component for ch in ("\\", "/", ":")):
