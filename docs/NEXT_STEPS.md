@@ -610,3 +610,5 @@
 - Design details: `docs/CORE_MODULE_DEPENDENCY_REGISTRY.md` (commit `695b01cd362e6b6d80bff8e045a84142a54b1902`).
 
 - Failure-policy refinement: required module startup failure or health loss now marks the module runtime FAILED; optional-only failure remains DEGRADED. Both states retain reverse-order cleanup and prevent Core shutdown until resources are released. Test: `test_required_module_failure_fails_the_module_runtime`. Commit: `967f06ade9584efb70fc91fd7dd26e3c58bcf515` / `b12bb22329a244d066f796f76114bec123c569ce`; design note `0791f9e211da2fc11d16b846d6bbebc69ac224ad`.
+
+- Latest Actions check: Run `50528293704` (Run 799), triggered by code commit `b12bb22329a244d066f796f76114bec123c569ce`, ended with all five jobs failed before any step was provisioned; each job has `steps=null` and `logs_url=null`. No test output is available, so validation remains pending and no assertion failure is inferred.
