@@ -122,3 +122,10 @@ These adapters are intended to be supplied by trusted Core composition code to `
 The `diagnose` CLI command requires both `--database PATH` and `--policy PATH`. It reads the explicitly selected SQLite database through the existing read-only health adapter and loads a bounded (maximum 64 KiB), UTF-8 JSON policy file through a no-follow, regular-file-only reader. Duplicate JSON keys, non-finite values, unsupported policy fields and invalid policy settings fail closed.
 
 The command composes only the Core-owned database and policy readiness adapters with `CoreSupervisor`. It emits a JSON lifecycle snapshot and sanitized operational events, returns exit code 0 for ready, 4 for degraded, and 3 for invalid/unavailable diagnostic inputs. It reports `read_only: true` and `services_started: false`. It does not initialize or mutate the database, write logs, start services, or activate skills, plugins, models, IPC, desktop processes or workers. This is an explicit diagnostic operation, not the Core service startup path.
+
+
+## 14. Versioned diagnostic report (implemented; CI pending)
+
+The diagnostic CLI now emits schema version 1 through `jarvis_core.diagnostic_report`. The report has an exact field set: schema version, UTC generation timestamp, correlation ID, readiness status, boolean check map, stable reason code, bounded operational events, and fixed `read_only=true` / `services_started=false` assertions.
+
+The serializer revalidates exact fields, schema version, timestamp, correlation binding between report and events, status/check consistency, event envelopes and the 16 KiB total size cap. It rejects free-form failure text, unknown fields, unsupported versions, inconsistent readiness claims and any claim that services were started. Reports remain stdout-only; no persistent diagnostic file or logging sink is created.
