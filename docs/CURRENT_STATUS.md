@@ -274,3 +274,9 @@
 - Added `tests/test_lifecycle.py` covering transitions, readiness gating, degraded recovery, defensive snapshots, and restart behavior.
 - Lifecycle model is not wired to database startup, owner enrollment, skills, IPC, model calls, desktop launch, background services, or machine startup.
 - Lifecycle code/test commits have their own CI runs pending; no claim of validation for those commits until the latest run is fully green.
+
+
+## Lifecycle CI confirmation
+
+- CI run `50519660007` completed successfully for the lifecycle implementation commit: Linux tests, Windows-native tests, and MSIX structural validation all passed. The subsequent lifecycle test commit also passed its Linux test job in run `50519671995`.
+- The latest full three-job run for the lifecycle module is `50519660007`; lifecycle tests are included in the later successful test commit as well.
