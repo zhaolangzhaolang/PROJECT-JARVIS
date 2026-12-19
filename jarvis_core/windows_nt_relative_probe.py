@@ -8,7 +8,6 @@ from __future__ import annotations
 import ctypes
 import os
 from dataclasses import dataclass
-from typing import Any
 
 from jarvis_core.windows_native_probe import CreateFile3Handle, WindowsNativeError, probe_createfile3
 
