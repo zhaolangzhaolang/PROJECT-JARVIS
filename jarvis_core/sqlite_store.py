@@ -1656,19 +1656,20 @@ class SQLiteTaskRepository:
                 or audit.get("action") != "skill.owner_review"):
             raise StorageError("OWNER_REVIEW_PRINCIPAL_AUDIT_MISMATCH",
                                "Review audit must identify the authenticated owner principal.")
-        return self.record_skill_owner_review(
+        return self._record_skill_owner_review(
             provenance_id=provenance_id,
             reviewer_id=owner_id,
             decision=decision,
             reason=reason,
             now=now,
             audit=audit,
+            principal=principal,
         )
 
-    def record_skill_owner_review(
+    def _record_skill_owner_review(
         self, *, provenance_id: str, reviewer_id: str,
         decision: str, reason: str, now: str,
-        audit: Mapping[str, Any],
+        audit: Mapping[str, Any], principal: Any | None = None,
     ) -> dict[str, Any]:
         """Persist one immutable owner decision for exact verified artifact evidence.
 
@@ -1689,6 +1690,16 @@ class SQLiteTaskRepository:
 
         self.conn.execute("BEGIN IMMEDIATE")
         try:
+            if principal is not None:
+                from jarvis_core.owner_auth import require_active_owner
+                require_active_owner(principal, owner_id=reviewer_id, now=now)
+                owner_row = self.conn.execute(
+                    "SELECT status FROM core_owner_identities WHERE owner_id=?",
+                    (reviewer_id,),
+                ).fetchone()
+                if owner_row is None or owner_row["status"] != "active":
+                    raise StorageError("OWNER_IDENTITY_NOT_ACTIVE",
+                                       "Owner identity was revoked before review commit.")
             row = self.conn.execute(
                 """SELECT p.provenance_id,p.skill_id,p.skill_version,p.manifest_digest,
                           p.artifact_digest,p.evidence_digest,p.decision,
