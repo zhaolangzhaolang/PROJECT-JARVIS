@@ -190,3 +190,9 @@
 - Not implemented: first-run bootstrap/enrollment, Windows Credential Manager/DPAPI private-key storage, recovery/key rotation, general request middleware, owner-authenticated UI/API. Principal is an in-process Core trust object only; do not expose to untrusted code.
 
 - Additional hardening: challenge redemption rejects attempts before `issued_at`; regression test passed on both platforms in CI Run `50513875349`.
+
+## Owner enrollment and key storage design
+
+- Added `docs/OWNER_ENROLLMENT_AND_KEY_STORAGE_DESIGN.md`: local-only first-run enrollment state machine, named-pipe/loopback boundary, Windows Credential Manager primary storage, DPAPI fallback constraints, failure compensation, recovery/rotation requirements and security tests.
+- No enrollment service, desktop setup UI, Windows vault adapter, or recovery workflow exists yet. Existing owner identity still requires an already-enrolled public key.
+- Sealed in-memory owner principals against ordinary direct construction; this is not a substitute for process isolation. New CI verification is pending.
