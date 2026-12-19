@@ -31,3 +31,8 @@
 - 把 timeout、断连或进程崩溃解释成操作未发生。
 - 将 executor ACK 误认为动作完成。
 - 将未经核实的外部副作用标记为已完成。
+
+## 原子审批执行入队（新增）
+- Snapshot-bound approval 的消费、Invocation 创建、pending Outbox 入队与两条 Audit 已合并到 `consume_approval_and_prepare_invocation` 的同一事务。
+- 入队成功仅表示 Core 已持久化执行意图；Dispatcher 仍需在事务外领取并执行，ACK 仍不等于完成。
+- 失败回滚审批消费，避免出现审批已 consumed 但无 Invocation/Outbox 的孤儿状态。
