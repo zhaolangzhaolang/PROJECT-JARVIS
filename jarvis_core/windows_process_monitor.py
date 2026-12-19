@@ -121,15 +121,10 @@ class WindowsProcessHandleMonitor:
                 code = self._api.exit_code(handle)
                 if code == STILL_ACTIVE:
                     raise WindowsProcessMonitorError("PROCESS_EXIT_STATUS_INCONSISTENT")
-                self._api.close(handle)
-                self._handle = None
-                self._state = "exited"
-                self._result = ProcessWaitResult(ProcessWaitStatus.EXITED, code)
-                return self._result
             except Exception as exc:
                 self._state = "failed"
-                # Best-effort teardown. Keep ownership recorded if CloseHandle fails
-                # so the caller can explicitly retry close().
+                # Best-effort teardown for wait/exit-query failures. Keep ownership
+                # recorded if cleanup fails so the caller can explicitly retry.
                 try:
                     self._api.close(handle)
                     self._handle = None
@@ -138,6 +133,19 @@ class WindowsProcessHandleMonitor:
                 if isinstance(exc, WindowsProcessMonitorError):
                     raise
                 raise WindowsProcessMonitorError("PROCESS_MONITOR_API_FAILED") from exc
+
+            # CloseHandle failure is handled separately: do not immediately call
+            # CloseHandle a second time, because the failure itself may indicate an
+            # invalid/stale handle. Retain ownership state for an explicit retry.
+            try:
+                self._api.close(handle)
+            except Exception as exc:
+                self._state = "failed"
+                raise WindowsProcessMonitorError("PROCESS_HANDLE_CLOSE_FAILED") from exc
+            self._handle = None
+            self._state = "exited"
+            self._result = ProcessWaitResult(ProcessWaitStatus.EXITED, code)
+            return self._result
 
     def close(self) -> None:
         with self._lock:
