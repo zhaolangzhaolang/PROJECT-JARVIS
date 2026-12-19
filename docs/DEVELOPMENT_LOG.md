@@ -1,5 +1,11 @@
 # 开发日志
 
+## 2026-12-19 — 根目录准入与句柄重命名防护验证
+- 新增 Windows 原生测试：授权根路径本身为目录 symlink 时，CreateFile3 + FILE_FLAG_DISALLOW_PATH_REDIRECTS 拒绝打开。
+- 新增持有根目录句柄时尝试重命名根目录、持有子目录句柄时尝试重命名子目录的测试；Windows sharing violation 阻止两种重命名。
+- Windows CI run 50503879223：Linux 与 Windows 两个 job 均成功；Windows 147 项测试全部通过。
+- 这证明固定 runner 上的 no-share-delete 句柄策略能阻止这些重命名测试，但尚不能替代多线程高频替换压力测试，也未覆盖 junction、mount point、未知 reparse tag 和不同文件系统。
+
 ## 2026-12-19 — 只读文件句柄原语与硬链接拒绝
 - 新增 `open_file_component_no_reparse`：相对于已打开父目录句柄，使用 NtCreateFile + OBJ_DONT_REPARSE + FILE_NON_DIRECTORY_FILE，只申请 FILE_READ_DATA / FILE_READ_ATTRIBUTES / SYNCHRONIZE。
 - 新增 `inspect_file_handle`：从句柄读取属性、reparse tag、file ID、volume serial、link count 和 DeletePending；拒绝目录、reparse point、delete-pending 与 link count != 1 的硬链接文件。
