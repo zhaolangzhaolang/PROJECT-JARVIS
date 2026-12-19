@@ -371,3 +371,10 @@
 - 最新该 run 的五个 jobs 全部 completed/success：Linux tests、Windows-native tests、MSIX manifest structural gate、Linux package/sdist rebuild smoke、Windows installed-wheel smoke。
 - Linux package job 已成功从 sdist 重建 wheel，验证 9 个 SQL migrations + 2 个 JSON schemas 与 canonical source 字节一致，并隔离安装、执行 runtime/database smoke。
 - 下一步将同一 sdist 重建与安装 smoke 扩展到 Windows CI；对应代码提交 `76661f9ecbe451ffdf41f25a0d49dc90e4e38cc8` 的验证尚待完成。
+
+
+## 2026-12-20 — Linux + Windows sdist 重建验证完成
+- CI run `50522770914` 的五个 jobs 全部 completed/success：Linux tests、Linux package-wheel、Windows-native、MSIX manifest structural gate、Windows package smoke。
+- Linux 与 Windows package job 均成功构建 sdist + wheel，从 sdist 解包重建 wheel，逐字节核对 9 个 SQL migrations 与 2 个 JSON schemas，隔离安装重建 wheel，并在 checkout 外运行 runtime/database smoke。
+- Windows 原生完整测试套件也成功；MSIX job 仍仅代表 manifest 结构与 MakeAppx 可用性检查，不代表实际 MSIX 构建/签名/安装。
+- 纯 Python wheel/sdist 跨平台分发验证阶段完成；没有在用户设备安装或运行程序。
