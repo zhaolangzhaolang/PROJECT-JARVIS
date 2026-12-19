@@ -452,3 +452,11 @@
 - CI run `50524990372` (run 676) is queued. Inspect all five jobs and their steps/logs before treating the change as validated.
 - If CI initializes normally, review test results and address concrete failures only. If all jobs again fail before steps appear, collect run/job metadata and treat it as an infrastructure-level blocker rather than changing application code without evidence.
 - Next audit the complete state transition table and resource ownership contract. Keep real process creation, arbitrary executable launch, IPC server, owner enrollment, desktop startup, and skill/model execution disabled.
+
+
+
+## Next: validate cached process-exit result and complete state-machine audit
+- Latest code/test commits `325607ff7f61d13d462e4ce6d84d8e967f2b48f8` and `7f718ffc58d1747713695ec4ce979ad847ecc24f` preserve the observed exit code across CloseHandle failure and expose the cached EXITED result only after explicit HANDLE cleanup succeeds.
+- CI workflow lookup has not yet returned a run for the latest test commit. Check again before claiming validation.
+- Review all transitions: owned → timeout/owned; owned → exited; owned → exited_handle_owned → exited; owned → failed/closed or failed with retained ownership → closed. Confirm result caching, process_exited and ownership semantics agree in each path.
+- Keep process creation, arbitrary executable launch, IPC server, enrollment, desktop startup and skill/model execution disabled.
