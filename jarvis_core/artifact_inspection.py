@@ -193,6 +193,12 @@ def inspect_skill_archive(
             raw_name = info.orig_filename
             is_directory = info.is_dir()
             candidate, collision_key = _validate_entry_name(raw_name, is_directory=is_directory, limits=limits)
+            if candidate == "manifest.json" and is_directory:
+                _fail("ARCHIVE_LAYOUT_INVALID", "Root manifest.json must be a regular file.")
+            if candidate == "payload" and not is_directory:
+                _fail("ARCHIVE_LAYOUT_INVALID", "payload root must be a directory.")
+            if not is_directory and candidate.casefold().endswith((".zip", ".jskill")):
+                _fail("ARCHIVE_NESTED_ARCHIVE", "Nested archive files are not supported.")
             if raw_name in seen_raw or collision_key in seen_names:
                 _fail("ARCHIVE_DUPLICATE_PATH", "Duplicate or normalized-colliding archive path.")
             seen_raw.add(raw_name)
@@ -244,6 +250,7 @@ def inspect_skill_archive(
 
             actual_entry_bytes = 0
             collected = bytearray() if candidate == "manifest.json" else None
+            prefix = bytearray()
             try:
                 with archive.open(info, "r") as source:
                     while True:
@@ -252,6 +259,8 @@ def inspect_skill_archive(
                             break
                         actual_entry_bytes += len(chunk)
                         expanded_total += len(chunk)
+                        if len(prefix) < 4:
+                            prefix.extend(chunk[:4-len(prefix)])
                         if actual_entry_bytes > limits.max_file_bytes:
                             _fail("ARCHIVE_FILE_TOO_LARGE", "Actual expanded file exceeds limit.")
                         if expanded_total > limits.max_total_bytes:
@@ -264,6 +273,8 @@ def inspect_skill_archive(
                 _fail("ARCHIVE_ENTRY_CORRUPT", str(exc))
             if actual_entry_bytes != info.file_size:
                 _fail("ARCHIVE_SIZE_MISMATCH", "Expanded entry size differs from central directory.")
+            if bytes(prefix) in (b"PK\\x03\\x04", b"PK\\x05\\x06", b"PK\\x07\\x08"):
+                _fail("ARCHIVE_NESTED_ARCHIVE", "Nested ZIP content is not supported.")
             if collected is not None:
                 manifest_bytes = bytes(collected)
 
