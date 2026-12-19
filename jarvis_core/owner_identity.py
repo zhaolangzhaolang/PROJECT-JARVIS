@@ -103,8 +103,14 @@ def verify_owner_signature(
     expected_fingerprint: str | None = None,
 ) -> bool:
     public_key = _strict_b64(public_key_b64, expected_length=32, field="public_key_b64")
-    payload = _strict_b64(payload_b64, expected_length=len(base64.b64decode(payload_b64, validate=True)),
-                          field="payload_b64")
+    if not isinstance(payload_b64, str) or not payload_b64 or len(payload_b64) > 8192:
+        raise OwnerIdentityError("OWNER_KEY_ENCODING_INVALID", "payload_b64 is invalid.")
+    try:
+        payload = base64.b64decode(payload_b64, validate=True)
+    except (ValueError, base64.binascii.Error) as exc:
+        raise OwnerIdentityError("OWNER_KEY_ENCODING_INVALID", "payload_b64 is not strict Base64.") from exc
+    if base64.b64encode(payload).decode("ascii") != payload_b64:
+        raise OwnerIdentityError("OWNER_KEY_ENCODING_INVALID", "payload_b64 is not canonical Base64.")
     signature = _strict_b64(signature_b64, expected_length=64, field="signature_b64")
     fingerprint = "sha256:" + hashlib.sha256(public_key).hexdigest()
     if expected_fingerprint is not None and fingerprint != expected_fingerprint:
