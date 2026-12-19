@@ -45,7 +45,7 @@ class CoreReceiptVerificationBridge:
     ) -> None:
         if not all(callable(getattr(repository, name, None)) for name in (
             "persist_worker_receipt", "get_execution_receipt",
-            "set_execution_receipt_verification",
+            "set_execution_receipt_verification", "set_execution_receipts_verification",
         )):
             raise ReceiptBridgeError("RECEIPT_BRIDGE_REPOSITORY_INVALID")
         if not isinstance(verifier, FakeWorkerResultVerifier):
@@ -93,12 +93,8 @@ class CoreReceiptVerificationBridge:
             verified = self._verifier.verify(
                 envelope=envelope, ack=durable_ack, result=durable_result,
             )
-            self._repository.set_execution_receipt_verification(
-                receipt_id=ack_id, verification_status="verified",
-                verifier_ref="fake-worker-result-verifier-v0.1", now=self._clock(),
-            )
-            self._repository.set_execution_receipt_verification(
-                receipt_id=result_id, verification_status="verified",
+            self._repository.set_execution_receipts_verification(
+                receipt_ids=(ack_id, result_id), verification_status="verified",
                 verifier_ref="fake-worker-result-verifier-v0.1", now=self._clock(),
             )
             return verified
@@ -112,21 +108,25 @@ class CoreReceiptVerificationBridge:
             raise ReceiptBridgeError("RECEIPT_BRIDGE_DURABLE_OPERATION_FAILED") from exc
 
     def _reject_if_pending(self, ack_id: str | None, result_id: str | None) -> None:
+        pending: list[str] = []
         for receipt_id in (ack_id, result_id):
             if not receipt_id:
                 continue
             try:
                 row = self._repository.get_execution_receipt(receipt_id=receipt_id)
                 if row["verification_status"] == "received":
-                    self._repository.set_execution_receipt_verification(
-                        receipt_id=receipt_id, verification_status="rejected",
-                        verifier_ref="fake-worker-result-verifier-v0.1",
-                        now=self._clock(),
-                    )
+                    pending.append(receipt_id)
             except StorageError:
-                # Preserve the original semantic rejection; durable audit failure
-                # leaves the receipt received and therefore visibly unresolved.
                 continue
+        if pending:
+            try:
+                self._repository.set_execution_receipts_verification(
+                    receipt_ids=tuple(pending), verification_status="rejected",
+                    verifier_ref="fake-worker-result-verifier-v0.1", now=self._clock(),
+                )
+            except StorageError:
+                # Atomic rollback leaves every member received and visibly unresolved.
+                pass
 
     @classmethod
     def _restore_ack(cls, row: Mapping[str, Any]) -> WorkerAck:
