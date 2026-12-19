@@ -63,6 +63,30 @@ jobs:
       - name: Exercise installed wheel outside the checkout
         run: python scripts/validate_installed_wheel.py --site "$RUNNER_TEMP/jarvis-wheel-site"
 
+
+  windows-package-smoke:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install build frontend
+        run: python -m pip install --disable-pip-version-check build
+      - name: Build wheel
+        run: python -m build --wheel
+      - name: Install wheel into an isolated target
+        shell: pwsh
+        run: |
+          $wheel = Get-ChildItem "dist\\*.whl" | Select-Object -First 1
+          if (-not $wheel) { throw "Built wheel was not found." }
+          python -m pip install --disable-pip-version-check --target "$env:RUNNER_TEMP\\jarvis-wheel-site" $wheel.FullName
+      - name: Exercise installed wheel outside the checkout
+        run: python scripts/validate_installed_wheel.py --site "$env:RUNNER_TEMP\\jarvis-wheel-site"
+
   msix-manifest:
     runs-on: windows-2025
     timeout-minutes: 5
