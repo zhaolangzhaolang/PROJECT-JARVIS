@@ -206,7 +206,7 @@ class SQLiteStoreTests(unittest.TestCase):
         self.seed_ready_step_and_running_task()
         self.repo.prepare_invocation(
             invocation=self.invocation(),outbox_id="outbox_0001",now=NOW)
-        claimed=self.repo.claim_next_outbox(claim_token="claim_0001",now=NOW)
+        claimed=self.repo.claim_next_outbox(claim_token="claim_0001",now=NOW,allow_legacy_test_only=True)
         self.assertEqual(claimed["invocation_id"],"invocation_0001")
         self.assertEqual(claimed["request"]["input"],{"mode":"dry_run","value":7})
         self.assertEqual(self.conn.execute(
@@ -517,6 +517,45 @@ class SQLiteStoreTests(unittest.TestCase):
         self.assertEqual(self.conn.execute(
             "SELECT COUNT(*) FROM execution_capabilities WHERE capability_id='cap_all_rollback'"
         ).fetchone()[0], 0)
+
+    def test_outbox_claim_requires_and_atomically_consumes_capability(self):
+        approval_id = self._approved_snapshot_for_atomic_dispatch("claim_gate")
+        invocation = {
+            "invocation_id":"inv_claim_gate","task_id":"task_0001","step_id":"step_snap_1",
+            "skill_id":"jarvis.files.read","skill_version":"0.1",
+            "idempotency_key":"idem_snap_1","input":{"limit":1024},
+            "deadline":"2098-12-31T00:00:00Z","correlation_id":"trace_0001",
+        }
+        consume_audit = self.audit("audit_claim_gate_consume")
+        consume_audit.update({"step_id":"step_snap_1","action":"approval.consume",
+            "approval_ref":approval_id,"target_ref":"action-snapshot:snapshot_claim_gate",
+            "policy_decision":"approval_required"})
+        issue_audit = self.audit("audit_claim_gate_issue")
+        issue_audit.update({"step_id":"step_snap_1","action":"capability.issue",
+            "approval_ref":approval_id,"target_ref":"capability:cap_claim_gate"})
+        bundle = self.repo.consume_approval_and_prepare_invocation(
+            approval_id=approval_id,invocation=invocation,outbox_id="outbox_claim_gate",
+            now=NOW,consume_audit=consume_audit,capability_id="cap_claim_gate",
+            capability_audit=issue_audit)
+        with self.assertRaisesRegex(StorageError, "CAPABILITY_REQUIRED"):
+            self.repo.claim_next_outbox(claim_token="claim_without_cap",now=NOW)
+        claimed = self.repo.claim_next_outbox(
+            claim_token="claim_with_cap",now=NOW,capability_token=bundle["capability_token"])
+        self.assertEqual(claimed["invocation_id"], "inv_claim_gate")
+        self.assertEqual(self.conn.execute(
+            "SELECT status FROM execution_capabilities WHERE capability_id='cap_claim_gate'"
+        ).fetchone()[0], "consumed")
+        self.assertEqual(self.conn.execute(
+            "SELECT status FROM execution_outbox WHERE outbox_id='outbox_claim_gate'"
+        ).fetchone()[0], "claimed")
+        self.assertEqual(self.conn.execute(
+            "SELECT status FROM skill_invocations WHERE invocation_id='inv_claim_gate'"
+        ).fetchone()[0], "dispatching")
+        self.assertEqual(self.conn.execute(
+            "SELECT status FROM task_steps WHERE step_id='step_snap_1'"
+        ).fetchone()[0], "running")
+        with self.assertRaisesRegex(StorageError, "CAPABILITY_REQUIRED"):
+            self.repo.claim_next_outbox(claim_token="claim_again",now=NOW)
 
     def test_capability_is_hashed_bound_and_single_use(self):
         approval_id = self._approved_snapshot_for_atomic_dispatch("cap")
