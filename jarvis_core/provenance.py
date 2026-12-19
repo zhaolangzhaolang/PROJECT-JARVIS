@@ -1,7 +1,7 @@
-"""Canonical provenance evidence validation helpers.
+"""Canonical provenance evidence and Ed25519 signature validation helpers.
 
-This module validates structure, canonicalization and digest bindings only.
-It does NOT verify Ed25519 signatures or activate skills.
+This module verifies signed release statements against a supplied trust root.
+It does not acquire or inspect artifacts, persist provenance, or activate skills.
 """
 from __future__ import annotations
 
