@@ -11,11 +11,6 @@ import uuid
 from pathlib import Path
 from typing import Sequence
 
-from jarvis_core.readiness import (
-    ReadinessConfigurationError, database_readiness_check,
-    load_policy_configuration, policy_readiness_check,
-)
-from jarvis_core.supervisor import CoreSupervisor
 
 from jarvis_core.sqlite_store import Migration, apply_migrations, connect_database
 
@@ -188,6 +183,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(json.dumps(result, ensure_ascii=False))
         return 0
     if args.command == "diagnose":
+        from jarvis_core.readiness import (
+            ReadinessConfigurationError, database_readiness_check,
+            load_policy_configuration, policy_readiness_check,
+        )
+        from jarvis_core.supervisor import CoreSupervisor
         try:
             policy = load_policy_configuration(args.policy)
             supervisor = CoreSupervisor({
