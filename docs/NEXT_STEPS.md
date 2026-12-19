@@ -97,3 +97,10 @@
 - deadline 必须为带时区的未来时间，且不能晚于审批过期时间；执行输入的 SHA-256 必须等于快照参数摘要。
 - 任何校验、唯一约束或审计失败都会回滚全部更改；此方法不调用执行器。
 - 新增成功与参数篡改回滚测试；等待 CI 矩阵验证。
+
+## 最新进展：一次性 Capability Token
+- Migration 005 新增 `execution_capabilities`；数据库仅持久化 token hash，原始随机 token 只在签发成功时返回一次。
+- 签发要求审批已 consumed、Invocation 为 prepared、Outbox 为 pending，且 input digest 与批准快照一致；权限字段逐项从 Snapshot 派生。
+- 到期时间取 approval expiry 与 invocation deadline 的较早者。
+- 兑换时重验 consumed approval、snapshot digest/内容、skill/version、operation、target、参数/数据范围摘要和 invocation input digest；只允许 issued → consumed 一次。
+- 当前签发与审批消费/入队分属两个事务；崩溃后缺少 token 的 pending outbox 必须停住，不得猜测或自动重发。后续应合并签发步骤并实现 dispatcher 的强制 token gate。
