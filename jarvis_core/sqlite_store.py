@@ -277,7 +277,8 @@ class SQLiteTaskRepository:
                           i.request_json, json_extract(i.request_json,'$.correlation_id') AS correlation_id
                    FROM execution_outbox o
                    JOIN skill_invocations i ON i.invocation_id=o.invocation_id
-                   WHERE o.status='pending'
+                   JOIN tasks t ON t.task_id=i.task_id
+                   WHERE o.status='pending' AND t.status='running' AND t.cancel_requested=0
                    ORDER BY o.created_at, o.outbox_id LIMIT 1"""
             ).fetchone()
             if row is None:
