@@ -1,15 +1,54 @@
 # 开发日志
 
+## 2026-12-19 — Core Skill Registry 与 Session Permission Store
+- 新增 `database/003_core_registry.sql`：技能注册表、Manifest digest、来源声明、验证状态/生命周期状态；会话权限 grant 表与撤销字段。
+- 新增 `stage_skill_manifest`：校验 Manifest 并由 Core 计算摘要，所有注册强制进入 staged/pending_review，不能自动启用。
+- 新增会话权限 grant/revoke/read API；重复活动授权被数据库唯一索引拒绝，授权/撤销与 Audit 同事务提交。
+- 审计失败时注册或权限变更回滚；新增相关测试。
+- GitHub Actions run 50501679602：92/92 项测试通过。
+- 信任边界：Manifest publisher 字段只是声明；尚无签名/来源/制品验证器，也没有启用 API。权限 Repository 是 Core 内部接口，尚无用户确认 UI；Registry 目前不能向真实执行路径提供可执行技能。
+
 ## 2026-12-19 — Core Policy Engine 与 Outbox 安全门禁
 - 新增 `jarvis_core/policy.py`：确定性策略决策、规范化 JSON、SHA-256 参数/数据范围摘要、权限和隐私检查、L1/L2/L3 风险分类。
 - 默认拒绝第三方技能；若 Core 显式启用，也要求 stdio 隔离并逐次审批。
 - local_only 禁止网络/外传，private 禁止向外部服务发送数据；通配符权限默认拒绝。
 - 审批绑定精确 skill/operation/target/parameters/data-scope；Core 重新计算风险等级和可逆性，防止审批界面或调用方将风险降级。
 - Outbox claim 查询增加 task running 与 cancel_requested=0 门禁；暂停或已请求取消的任务不能领取新执行项。
-- 新增策略与状态门禁测试；最新 GitHub Actions run 50501273256：92/92 项测试通过。
-- 重要边界：Policy 仍是纯函数模块，尚未接入权威 Skill Registry、Session Permission Store、审批快照事务或 Capability token；目前不允许真实技能派发。
+- 新增策略与状态门禁测试；GitHub Actions run 50501273256：92/92 项测试通过。
+- 重要边界：Policy 仍未接入 prepare/claim 权威执行路径；审批 action snapshot 与 Capability token 尚未实现，目前不允许真实技能派发。
 
-\n\n## 2026-12-19 — Durable Invocation / Execution Outbox\n- 新增 `database/002_execution_outbox.sql`：持久化 invocation、输入摘要、幂等键、deadline、执行状态和 outbox 状态。\n- 新增 `prepare_invocation`：先持久化 invocation + pending outbox + audit，再允许后续领取。\n- 新增 `claim_next_outbox`：只领取任务仍 running 且未请求取消的 pending 项，事务内标记 dispatching/running 并审计。\n- 新增 `acknowledge_dispatch`：仅记录 executor 已接收，不将其误认为执行成功。\n- 重启恢复将 dispatching/accepted/running invocation 与 claimed outbox 标记 unknown，step 标记 unknown；不会自动重新派发。\n- 新增 3 项 outbox/恢复测试；GitHub Actions run 50500745395：72/72 测试通过。\n- 尚未实现真实 dispatcher、Policy/approval 重验、Capability token、执行器沙箱和 reconciliation。\n\n## 2026-12-19 — 强制审计绑定与并发验证\n- Task state transition 不再允许通过参数关闭审计；每次状态变化必须在同一事务写入 Audit Record。\n- Transition audit 绑定 task_id、step_id、correlation_id，action 固定为 task.transition。\n- Approval consumption audit 绑定 exact approval_id、task_id、step_id，action 固定为 approval.consume。\n- 新增错误绑定测试；GitHub Actions run 50500491727：69/69 测试通过。\n\n## 2026-12-19 — Restart recovery 与并发审批测试\n- 新增 `SQLiteTaskRepository.recover_interrupted_tasks`：running/verifying task 转 paused，step running/verifying 转 interrupted，TaskEvent 与强制 Audit Record 同事务提交。\n- 增加审计写入失败时整批恢复回滚的测试，CI run 50500311801 成功。\n- 增加两个独立 SQLite 连接同时消费同一审批的竞争测试，run 50500336529 正在执行。\n- 新增 `docs/RECOVERY_AND_RECONCILIATION.md`，规定未知外部副作用必须核对，不得自动重放。\n\n## 2026-12-19 — SQLite 持久化与事务 Repository 首版\n- 新增 `jarvis_core/sqlite_store.py`：连接安全配置、逐条 migration 执行、事务内 SHA-256 checksum、重复迁移与漂移检测。\n- 新增 `SQLiteTaskRepository`：状态/version 条件更新、Task Event 追加、Audit Record 同事务提交。\n- 新增审批票据原子消费：条件更新 approved + 未过期，Audit 写入失败则回滚消费。\n- 新增 `tests/test_sqlite_store.py` 与 `docs/SQLITE_REPOSITORY.md`。\n- 首次 CI 63 项测试中 62 项通过，1 项因测试期待 SQLite IntegrityError 而实际在更早的 Core validation 层正确拒绝重复 event_id；已调整测试，最新 run 50500080766 已成功，63/63 项测试通过。\n- 尚未实现重启扫描/step reconciliation、多连接并发测试、Core Policy 自动强制审计和审批摘要规范化；未在用户 Windows 设备运行。\n\n 2026-12-19 — Task Event / Audit 校验首版
+
+
+## 2026-12-19 — Durable Invocation / Execution Outbox
+- 新增 `database/002_execution_outbox.sql`：持久化 invocation、输入摘要、幂等键、deadline、执行状态和 outbox 状态。
+- 新增 `prepare_invocation`：先持久化 invocation + pending outbox + audit，再允许后续领取。
+- 新增 `claim_next_outbox`：只领取任务仍 running 且未请求取消的 pending 项，事务内标记 dispatching/running 并审计。
+- 新增 `acknowledge_dispatch`：仅记录 executor 已接收，不将其误认为执行成功。
+- 重启恢复将 dispatching/accepted/running invocation 与 claimed outbox 标记 unknown，step 标记 unknown；不会自动重新派发。
+- 新增 3 项 outbox/恢复测试；GitHub Actions run 50500745395：72/72 测试通过。
+- 尚未实现真实 dispatcher、Policy/approval 重验、Capability token、执行器沙箱和 reconciliation。
+
+## 2026-12-19 — 强制审计绑定与并发验证
+- Task state transition 不再允许通过参数关闭审计；每次状态变化必须在同一事务写入 Audit Record。
+- Transition audit 绑定 task_id、step_id、correlation_id，action 固定为 task.transition。
+- Approval consumption audit 绑定 exact approval_id、task_id、step_id，action 固定为 approval.consume。
+- 新增错误绑定测试；GitHub Actions run 50500491727：69/69 测试通过。
+
+## 2026-12-19 — Restart recovery 与并发审批测试
+- 新增 `SQLiteTaskRepository.recover_interrupted_tasks`：running/verifying task 转 paused，step running/verifying 转 interrupted，TaskEvent 与强制 Audit Record 同事务提交。
+- 增加审计写入失败时整批恢复回滚的测试，CI run 50500311801 成功。
+- 增加两个独立 SQLite 连接同时消费同一审批的竞争测试，run 50500336529 正在执行。
+- 新增 `docs/RECOVERY_AND_RECONCILIATION.md`，规定未知外部副作用必须核对，不得自动重放。
+
+## 2026-12-19 — SQLite 持久化与事务 Repository 首版
+- 新增 `jarvis_core/sqlite_store.py`：连接安全配置、逐条 migration 执行、事务内 SHA-256 checksum、重复迁移与漂移检测。
+- 新增 `SQLiteTaskRepository`：状态/version 条件更新、Task Event 追加、Audit Record 同事务提交。
+- 新增审批票据原子消费：条件更新 approved + 未过期，Audit 写入失败则回滚消费。
+- 新增 `tests/test_sqlite_store.py` 与 `docs/SQLITE_REPOSITORY.md`。
+- 首次 CI 63 项测试中 62 项通过，1 项因测试期待 SQLite IntegrityError 而实际在更早的 Core validation 层正确拒绝重复 event_id；已调整测试，最新 run 50500080766 已成功，63/63 项测试通过。
+- 尚未实现重启扫描/step reconciliation、多连接并发测试、Core Policy 自动强制审计和审批摘要规范化；未在用户 Windows 设备运行。
+
+ 2026-12-19 — Task Event / Audit 校验首版
 - 新增 `jarvis_core/event_log.py`：校验 TaskEvent 的 task/step 归属、下一序号、event ID 唯一性和时间戳。
 - 增加 Audit Record 字段/枚举/step 归属校验，以及需要审计但未确认提交时的 fail-closed 检查。
 - 新增 `tests/test_event_log.py` 与 `docs/EVENT_AUDIT_RULES.md`。
