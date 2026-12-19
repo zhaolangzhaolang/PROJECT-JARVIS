@@ -61,15 +61,16 @@ class ExecutionOutcomeReconciler:
             outcome = "unknown"
         elif ack == "verified" and result == "verified":
             outcome = "verified_dry_run_not_executed"
-        elif result == "received":
+        elif result == "received" and ack in {"received", "verified"}:
             outcome = "result_pending_verification"
+        elif result is not None and ack is None:
+            outcome = "manual_review_required"
         elif ack in {"received", "verified"} and result is None:
             outcome = "ack_received_result_missing"
-        elif (outbox_status in {"claimed", "delivered", "unknown"}
-              or invocation_status in {
-                  "dispatching", "accepted", "running", "cancel_requested",
-                  "unknown", "interrupted",
-              }):
+        elif invocation_status in {"unknown", "interrupted"} or outbox_status == "unknown":
+            outcome = "unknown"
+        elif (outbox_status in {"claimed", "delivered"}
+              or invocation_status in {"dispatching", "accepted", "running", "cancel_requested"}):
             outcome = "dispatch_outcome_unknown"
         elif (outbox_status == "pending" and invocation_status == "prepared"
               and ack is None and result is None):
