@@ -211,3 +211,12 @@
 - Approval and rejection remain review outcomes only; Registry stays staged and no activation path is exposed.
 - CI Run 50512357134: Linux 222 tests passed (15 Windows-only skips); Windows 222 tests passed.
 - Follow-up: implement authenticated Core owner identity/role authorization and read-only review details projection before any user-facing review workflow.
+
+## 2026-12-20 — Core owner identity foundation
+
+- Added migration 009 for a single active Ed25519 owner public-key identity and one-time authentication challenges.
+- Added domain-separated canonical challenge generation, strict key/signature encoding checks, public-key fingerprinting and Ed25519 signature verification.
+- Added irreversible owner-key revocation and immutable, one-time challenge consumption constraints.
+- Added tests for signature validation, cross-challenge replay, malformed inputs, TTL/timezone, single-active-owner, immutable key material, revocation and challenge consumption.
+- CI Run 50512907437: Linux 230 tests passed (15 Windows-only skips); Windows 230 tests passed.
+- This is only the cryptographic/schema foundation. Enrollment, OS-backed private-key storage, challenge repository transactions, authenticated principal/session and owner authorization integration remain to be implemented.
