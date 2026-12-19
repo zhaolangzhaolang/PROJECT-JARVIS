@@ -1231,6 +1231,120 @@ class SQLiteStoreTests(unittest.TestCase):
         self.assertEqual(self.conn.execute("SELECT count(*) FROM execution_receipts").fetchone()[0],0)
 
 
+    def test_execution_receipt_verification_is_one_way_and_audited(self):
+        self.conn.execute(
+            """INSERT INTO task_steps
+               (step_id,task_id,ordinal,skill_id,skill_version,status,input_json,
+                idempotency_key,created_at,updated_at)
+               VALUES(?,?,?,?,?,?,?,?,?,?)""",
+            ("step_receipt","task_0001",0,"demo","1.0","running","{}",
+             "idem_receipt",NOW,NOW))
+        request={"invocation_id":"inv_receipt","correlation_id":"receipt_trace"}
+        self.conn.execute(
+            """INSERT INTO skill_invocations
+               (invocation_id,task_id,step_id,skill_id,skill_version,idempotency_key,
+                request_json,input_digest,status,deadline,created_at,updated_at)
+               VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
+            ("inv_receipt","task_0001","step_receipt","demo","1.0",
+             "idem_receipt",json.dumps(request),"sha256:"+"a"*64,"dispatching",
+             "2099-01-01T00:00:00Z",NOW,NOW))
+        self.conn.execute(
+            """INSERT INTO execution_outbox
+               (outbox_id,invocation_id,status,attempts,claim_token,created_at,claimed_at)
+               VALUES(?,?,?,?,?,?,?)""",
+            ("out_receipt","inv_receipt","claimed",1,"claim_receipt",NOW,NOW))
+        receipt_id=self.repo.persist_worker_receipt(
+            invocation_id="inv_receipt",claim_token="claim_receipt",
+            receipt_kind="ack",payload={"invocation_id":"inv_receipt","accepted":True},
+            request_digest=sha256_digest(request),now=NOW)
+        receipt=self.repo.get_execution_receipt(receipt_id=receipt_id)
+        self.assertEqual(receipt["verification_status"],"received")
+        self.assertEqual(receipt["payload"]["accepted"],True)
+        self.repo.set_execution_receipt_verification(
+            receipt_id=receipt_id,verification_status="verified",
+            verifier_ref="fake-worker-result-verifier-v0.1",now=NOW)
+        self.assertEqual(
+            self.repo.get_execution_receipt(receipt_id=receipt_id)["verification_status"],
+            "verified")
+        self.assertEqual(self.conn.execute(
+            "SELECT count(*) FROM audit_events WHERE action='worker.receipt.verification' "
+            "AND result='verified'").fetchone()[0],1)
+        with self.assertRaisesRegex(StorageError,"STATE_CONFLICT"):
+            self.repo.set_execution_receipt_verification(
+                receipt_id=receipt_id,verification_status="rejected",
+                verifier_ref="fake-worker-result-verifier-v0.1",now=NOW)
+
+    def test_execution_receipt_verification_audit_failure_rolls_back_status(self):
+        self.conn.execute(
+            """INSERT INTO task_steps
+               (step_id,task_id,ordinal,skill_id,skill_version,status,input_json,
+                idempotency_key,created_at,updated_at)
+               VALUES(?,?,?,?,?,?,?,?,?,?)""",
+            ("step_receipt","task_0001",0,"demo","1.0","running","{}",
+             "idem_receipt",NOW,NOW))
+        request={"invocation_id":"inv_receipt","correlation_id":"receipt_trace"}
+        self.conn.execute(
+            """INSERT INTO skill_invocations
+               (invocation_id,task_id,step_id,skill_id,skill_version,idempotency_key,
+                request_json,input_digest,status,deadline,created_at,updated_at)
+               VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
+            ("inv_receipt","task_0001","step_receipt","demo","1.0",
+             "idem_receipt",json.dumps(request),"sha256:"+"a"*64,"dispatching",
+             "2099-01-01T00:00:00Z",NOW,NOW))
+        self.conn.execute(
+            """INSERT INTO execution_outbox
+               (outbox_id,invocation_id,status,attempts,claim_token,created_at,claimed_at)
+               VALUES(?,?,?,?,?,?,?)""",
+            ("out_receipt","inv_receipt","claimed",1,"claim_receipt",NOW,NOW))
+        receipt_id=self.repo.persist_worker_receipt(
+            invocation_id="inv_receipt",claim_token="claim_receipt",
+            receipt_kind="ack",payload={"invocation_id":"inv_receipt"},
+            request_digest=sha256_digest(request),now=NOW)
+        self.conn.execute("""CREATE TRIGGER reject_receipt_verification_audit
+            BEFORE INSERT ON audit_events
+            WHEN NEW.action='worker.receipt.verification'
+            BEGIN SELECT RAISE(ABORT,'audit unavailable'); END""")
+        with self.assertRaises(Exception):
+            self.repo.set_execution_receipt_verification(
+                receipt_id=receipt_id,verification_status="verified",
+                verifier_ref="fake-worker-result-verifier-v0.1",now=NOW)
+        self.assertEqual(
+            self.repo.get_execution_receipt(receipt_id=receipt_id)["verification_status"],
+            "received")
+
+    def test_execution_receipt_read_detects_payload_tampering(self):
+        self.conn.execute(
+            """INSERT INTO task_steps
+               (step_id,task_id,ordinal,skill_id,skill_version,status,input_json,
+                idempotency_key,created_at,updated_at)
+               VALUES(?,?,?,?,?,?,?,?,?,?)""",
+            ("step_receipt","task_0001",0,"demo","1.0","running","{}",
+             "idem_receipt",NOW,NOW))
+        request={"invocation_id":"inv_receipt","correlation_id":"receipt_trace"}
+        self.conn.execute(
+            """INSERT INTO skill_invocations
+               (invocation_id,task_id,step_id,skill_id,skill_version,idempotency_key,
+                request_json,input_digest,status,deadline,created_at,updated_at)
+               VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
+            ("inv_receipt","task_0001","step_receipt","demo","1.0",
+             "idem_receipt",json.dumps(request),"sha256:"+"a"*64,"dispatching",
+             "2099-01-01T00:00:00Z",NOW,NOW))
+        self.conn.execute(
+            """INSERT INTO execution_outbox
+               (outbox_id,invocation_id,status,attempts,claim_token,created_at,claimed_at)
+               VALUES(?,?,?,?,?,?,?)""",
+            ("out_receipt","inv_receipt","claimed",1,"claim_receipt",NOW,NOW))
+        receipt_id=self.repo.persist_worker_receipt(
+            invocation_id="inv_receipt",claim_token="claim_receipt",
+            receipt_kind="ack",payload={"invocation_id":"inv_receipt"},
+            request_digest=sha256_digest(request),now=NOW)
+        self.conn.execute(
+            "UPDATE execution_receipts SET payload_json='{}' WHERE receipt_id=?",
+            (receipt_id,))
+        with self.assertRaisesRegex(StorageError,"DIGEST_MISMATCH"):
+            self.repo.get_execution_receipt(receipt_id=receipt_id)
+
+
 
 if __name__ == "__main__":
     unittest.main()
