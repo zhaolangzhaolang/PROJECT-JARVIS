@@ -24,8 +24,9 @@
 - 当前模块不打开文件；它只定义可信 Windows 原生后端必须满足的契约。不能将模拟测试当作 Windows 内核安全验证。
 - 已新增实验性 `jarvis_core/windows_native_probe.py`：动态探测 CreateFile3（Windows 11 24H2+），并提供只读 `FILE_FLAG_DISALLOW_PATH_REDIRECTS` 原语；仅用于 CI，不宣称 root-relative。
 - `.github/workflows/tests.yml` 增加 `windows-2025` job，测试普通文件、最终 symlink 和中间 symlink。
-- 设计研究新增候选：逐组件 `NtCreateFile(RootDirectory=parent_handle) + OBJ_DONT_REPARSE`，但 Microsoft 用户态 NtCreateFile 文档与 OBJECT_ATTRIBUTES 对 OBJ_DONT_REPARSE 的说明存在差异；Windows 11 build 26200 + NTFS 有技术实测报告，不能视为跨版本正式保证。
-- 下一步：根据 Windows CI 真实结果审查 CreateFile3 行为；随后在固定 Windows build/NTFS CI 上验证 root-handle-relative `NtCreateFile + OBJ_DONT_REPARSE`、句柄共享模式和并发目录替换。CreateFile3 不能独自解除真实文件技能禁用状态。
+- 新增实验性 `jarvis_core/windows_nt_relative_probe.py`：以已打开父目录句柄为 RootDirectory，逐组件调用 NtCreateFile + OBJ_DONT_REPARSE；只测试目录组件，不做身份验证或最终文件读取。
+- Microsoft Windows SDK 10.0.26100.0 用户态头文件将 OBJ_DONT_REPARSE 列为 OBJ_VALID_ATTRIBUTES；Microsoft Q&A 实测 Windows 11 build 26200 + 本地 NTFS 的 RootDirectory 相对调用成功拒绝最终/中间 reparse。文档说明仍不完全一致，且不构成跨系统保证。
+- 下一步：验证 NtCreateFile 原生 CI 结果；若成功，再补充句柄属性/文件 ID/卷身份核验、根句柄 admission 测试、目录替换竞态和最终文件只读打开。任何一项未验证，真实文件技能继续关闭。
 
 ### 2. Skill Manifest 信任验证
 1. 对内置技能采用固定信任根与构建制品哈希校验。
