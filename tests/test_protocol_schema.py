@@ -7,7 +7,7 @@ import json
 import unittest
 from pathlib import Path
 
-from jsonschema import Draft202012Validator, FormatChecker
+from jsonschema import Draft202012Validator, FormatChecker, ValidationError
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_PATH = ROOT / "schemas" / "protocol-v0.1.schema.json"
@@ -18,7 +18,7 @@ class ProtocolSchemaTests(unittest.TestCase):
     def setUpClass(cls):
         cls.schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
         Draft202012Validator.check_schema(cls.schema)
-        cls.validator = Draft202012Validator(cls.schema, format_checker=FormatChecker())
+        cls.validator = Draft202012Validator({\"$defs\": cls.schema[\"$defs\"], \"$ref\": \"#/$defs/Request\"}, format_checker=FormatChecker())
 
     def test_valid_request(self):
         request = {
@@ -37,7 +37,7 @@ class ProtocolSchemaTests(unittest.TestCase):
             "attachments": [],
             "created_at": "2026-12-19T12:00:00Z"
         }
-        self.validator.validate({"$ref": "#/$defs/Request", **request})
+        self.validator.validate(request)
 
     def test_missing_required_field_is_rejected(self):
         request = {
@@ -55,7 +55,7 @@ class ProtocolSchemaTests(unittest.TestCase):
             },
             "created_at": "2026-12-19T12:00:00Z"
         }
-        with self.assertRaises(Exception):
+        with self.assertRaises(ValidationError):
             self.validator.validate({"$ref": "#/$defs/Request", **request})
 
     def test_unknown_property_is_rejected(self):
