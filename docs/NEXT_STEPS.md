@@ -405,3 +405,9 @@
 - Define explicit ownership and close-exactly-once semantics, bounded wait outcomes (signaled/timeout/failure), exit-code retrieval only after signal, and deterministic teardown when the process exits. Treat the retained kernel handle—not PID—as process identity.
 - Add fake-adapter tests for ownership, duplicate close, timeout, signaled exit, API errors and cleanup; add Windows-native tests using a test-owned harmless child only if the design can guarantee no shell, no inherited handles, bounded runtime and reliable cleanup. Do not implement production launch until signed MSIX/package trust and protected installation gates exist.
 - Keep named-pipe server, dispatcher, owner enrollment, startup tasks, desktop UI, model/skill execution and arbitrary process launch disabled.
+
+
+## Current process-handle monitor validation
+- The first non-launching monitor implementation and fake-adapter contract tests are committed (`3ef0d120177d726d7682981c20583a965ef3baec`, `ccf660216d1b4918719b09d12f2aeb13e7867733`). Inspect the resulting Linux and Windows CI before treating the primitive as validated.
+- If green, add a Windows-native integration test only for a process handle acquired from a test-owned, bounded, non-shell child with inheritance disabled; otherwise keep the current no-launch boundary and add deeper adapter-level tests.
+- Before production process creation, complete signed package trust, protected install validation, exact-path CreateProcessW, retained process/thread handle cleanup, and a full IPC session teardown design. No arbitrary executable launch.
