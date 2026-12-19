@@ -68,7 +68,13 @@ class FakeRepository:
             self.fail_next_batch = False
             raise StorageError("AUDIT_UNAVAILABLE", "simulated mandatory audit failure")
         for receipt_id in ids:
-            self.rows[receipt_id]["verification_status"] = kwargs["verification_status"]
+            if receipt_id in self.rows:
+                self.rows[receipt_id]["verification_status"] = kwargs["verification_status"]
+            if self.snapshot is not None:
+                if receipt_id == self.snapshot.get("ack_receipt_id"):
+                    self.snapshot["ack_verification_status"] = kwargs["verification_status"]
+                if receipt_id == self.snapshot.get("result_receipt_id"):
+                    self.snapshot["result_verification_status"] = kwargs["verification_status"]
 
     def list_execution_reconciliation(self, *, limit=256, invocation_id=None):
         if self.snapshot is None:
