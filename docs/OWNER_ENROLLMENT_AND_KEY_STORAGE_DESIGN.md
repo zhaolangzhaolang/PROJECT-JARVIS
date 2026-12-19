@@ -129,3 +129,11 @@ A future UI may request an authentication proof from Core, but it must not read 
 6. Only then expose owner-authenticated review UI or other privileged controls.
 
 Until these steps are implemented, the current owner identity system supports authentication for an already-enrolled public key only. It does not support first-run enrollment and must not be represented as a finished login experience.
+
+## 11. Key-vault contract foundation added
+
+- Added `jarvis_core/key_vault.py` with a narrow `KeyVault` protocol: store/load/delete private-key bytes by owner fingerprint.
+- Added `InMemoryKeyVault` only as a non-production test double. It is not a persistent vault and must never be selected in deployed configurations.
+- Tests cover round-trip, invalid key length, duplicate credential, deletion and missing credential.
+- CI Run `50514716885`: Linux 245 tests passed (15 Windows-only skips); Windows 245 tests passed.
+- Still not implemented: Windows Credential Manager adapter, key generation/enrollment coordinator, local UI/IPC boundary, DB/vault compensation, recovery or rotation.
