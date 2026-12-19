@@ -228,3 +228,11 @@
 - Successful, invalid and expired attempts are consumed once and audited atomically. Replay attempts fail closed. Audit failures roll back challenge insertion/consumption.
 - CI Run 50513288569: Linux 236 tests passed (15 Windows-only skips); Windows 236 tests passed.
 - Next: short-lived in-memory authenticated principal and Core authorization gate; enrollment/bootstrap and OS-backed private-key storage remain outstanding.
+
+## 2026-12-20 — Short-lived owner principal and review authorization
+
+- Added Core owner authentication service and five-minute in-memory principal, created only after successful challenge proof.
+- Added privileged owner review entry point deriving reviewer ID from the principal and matching audit actor. The current owner key is rechecked inside the review transaction so revocation invalidates existing principals immediately.
+- Made raw owner review persistence private; added tests for failed authentication, principal expiry, forged audit actor and owner key revocation.
+- CI Run 50513755078: Linux 241 passed (15 Windows-only skips); Windows result pending final confirmation.
+- Next: local-only owner enrollment/bootstrap, Windows OS-backed private-key storage and recovery/rotation.
