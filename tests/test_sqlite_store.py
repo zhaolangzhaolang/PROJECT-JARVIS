@@ -73,7 +73,7 @@ class SQLiteStoreTests(unittest.TestCase):
         version=self.repo.transition(task_id="task_0001",target_state="understanding",
             expected_version=1,event=self.event(),audit=self.audit(),audit_required=True)
         self.assertEqual(version,2)
-        self.assertEqual(self.conn.execute("SELECT status,version FROM tasks").fetchone(),
+        self.assertEqual(tuple(self.conn.execute("SELECT status,version FROM tasks").fetchone()),
                          ("understanding",2))
         self.assertEqual(self.conn.execute("SELECT count(*) FROM task_events").fetchone()[0],1)
         self.assertEqual(self.conn.execute("SELECT count(*) FROM audit_events").fetchone()[0],1)
@@ -84,7 +84,7 @@ class SQLiteStoreTests(unittest.TestCase):
         with self.assertRaises(Exception):
             self.repo.transition(task_id="task_0001",target_state="understanding",
                 expected_version=1,event=self.event(),audit=bad,audit_required=True)
-        self.assertEqual(self.conn.execute("SELECT status,version FROM tasks").fetchone(),
+        self.assertEqual(tuple(self.conn.execute("SELECT status,version FROM tasks").fetchone()),
                          ("queued",1))
         self.assertEqual(self.conn.execute("SELECT count(*) FROM task_events").fetchone()[0],0)
 
