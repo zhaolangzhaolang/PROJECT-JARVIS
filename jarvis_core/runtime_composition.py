@@ -16,7 +16,9 @@ from typing import Mapping
 from jarvis_core.configuration import CoreConfiguration
 from jarvis_core.lifecycle import CoreState, LifecycleSnapshot
 from jarvis_core.module_registry import ModuleStartupPlan, default_core_module_registry
-from jarvis_core.module_lifecycle import ModuleLifecycleAdapter, ModuleLifecycleManager
+from jarvis_core.module_lifecycle import (
+    ModuleLifecycleAdapter, ModuleLifecycleManager, ModuleRuntimeState,
+)
 from jarvis_core.module_health import ModuleHealthMonitor
 from jarvis_core.resource_governor import ResourceGovernor
 from jarvis_core.readiness import (
@@ -188,6 +190,12 @@ class CoreRuntimeComposition:
                 session_state = self._session_supervisor.snapshot.session.state
                 if session_state is not ProcessSessionState.CLOSED:
                     raise RuntimeCompositionError("RUNTIME_PROCESS_SESSION_NOT_CLOSED")
+            if self._module_lifecycle is not None:
+                module_snapshot = self._module_lifecycle.snapshot
+                if module_snapshot.state is not ModuleRuntimeState.STOPPED:
+                    module_snapshot = self._module_lifecycle.stop()
+                if module_snapshot.state is not ModuleRuntimeState.STOPPED:
+                    raise RuntimeCompositionError("RUNTIME_MODULE_SHUTDOWN_INCOMPLETE")
             try:
                 return self._readiness.stop()
             except Exception as exc:
