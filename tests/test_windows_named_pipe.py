@@ -129,7 +129,7 @@ class WindowsNamedPipeTransportTests(unittest.TestCase):
 class WindowsNamedPipeNativeIntegrationTests(unittest.TestCase):
     def test_current_token_has_a_valid_logon_session_sid(self):
         sid = _WindowsPipeApi()._current_logon_sid()
-        self.assertRegex(sid, r"^S-1-5-5-\\d+-\\d+$")
+        self.assertRegex(sid, r"^S-1-5-5-[0-9]+-[0-9]+$")
 
     def test_real_pipe_creation_acl_and_first_instance_exclusion(self):
         server = WindowsNamedPipeServer(expected_client_pid=os.getpid())
