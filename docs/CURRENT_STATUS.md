@@ -101,3 +101,6 @@
 - 当前 Capability 签发是审批/Invocation/Outbox 原子事务之后的独立事务；若中间崩溃，Outbox 不会自动派发，仍须 fail closed。尚无 Dispatcher/真实技能执行器。
 
 - 正在合并授权链：`consume_approval_and_prepare_invocation` 增加可选 Capability 签发参数。启用该参数时，审批消费、Invocation、Outbox、Capability hash 记录及三类审计记录在同一个 `BEGIN IMMEDIATE` 事务中提交；明文 bearer token 仅在提交成功后返回一次。新增完整成功与 Capability 审计失败全回滚测试，CI 验证中。
+
+- 新增 capability-gated `claim_next_outbox` 路径：生产默认拒绝无 Capability 的待执行项；持有一次性 bearer token 时，在同一事务内验证 consumed approval、Snapshot digest/字段、Invocation 输入摘要与有效期，消费 Capability、领取 Outbox、推进 Invocation/Step，并写入审计。旧无凭证路径仅可由显式 `allow_legacy_test_only=True` 调用。
+- 当前尚未在 claim 事务中重验 Registry verified/enabled Manifest digest 和 Session grants；在完成这项校验前仍不能连接真实技能执行器。
