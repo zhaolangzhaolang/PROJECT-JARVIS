@@ -96,6 +96,7 @@ class WindowsProcessHandleMonitor:
         self._lock = threading.Lock()
         self._state = "owned"
         self._process_exited = False
+        self._exit_code: int | None = None
         self._result: ProcessWaitResult | None = None
 
     @property
@@ -116,6 +117,15 @@ class WindowsProcessHandleMonitor:
         with self._lock:
             if self._result is not None:
                 return self._result
+            # A prior signaled wait may have observed the exit code but failed
+            # to close the HANDLE. Once explicit cleanup succeeds, expose the
+            # completed result without attempting another OS wait.
+            if self._process_exited and self._handle is None:
+                assert self._exit_code is not None
+                self._result = ProcessWaitResult(
+                    ProcessWaitStatus.EXITED, self._exit_code
+                )
+                return self._result
             if self._handle is None or self._state != "owned":
                 raise WindowsProcessMonitorError("PROCESS_HANDLE_NOT_OWNED")
             handle = self._handle
@@ -129,6 +139,7 @@ class WindowsProcessHandleMonitor:
                 if code == STILL_ACTIVE:
                     raise WindowsProcessMonitorError("PROCESS_EXIT_STATUS_INCONSISTENT")
                 self._process_exited = True
+                self._exit_code = code
             except Exception as exc:
                 self._state = "failed"
                 # Best-effort teardown for wait/exit-query failures. Keep ownership
@@ -171,6 +182,10 @@ class WindowsProcessHandleMonitor:
             self._handle = None
             if self._process_exited:
                 self._state = "exited"
+                assert self._exit_code is not None
+                self._result = ProcessWaitResult(
+                    ProcessWaitStatus.EXITED, self._exit_code
+                )
             else:
                 self._state = "closed"
 
