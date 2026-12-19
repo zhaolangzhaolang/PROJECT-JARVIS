@@ -325,3 +325,12 @@
 - Follow-up CI exposed a Windows-only policy symlink rejection gap: Windows reparse metadata was not detected by the first implementation. The loader now rejects Path.is_symlink(), symbolic-link mode, reparse attributes and nonzero reparse tags, and verifies file identity before/after opening. Corrected code commit: 0a026a87da5e4ff8fdff45f2f13718fed961536d.
 - Authoritative diagnostics validation run 50520961278 (head commit 0a026a87da5e4ff8fdff45f2f13718fed961536d) completed successfully: Linux isolated tests, Windows-native tests and MSIX structural gate all passed.
 - Explicit read-only diagnostics CLI phase is now CI-green. Note: the MSIX job validates the prototype manifest and MakeAppx availability only; it is not a package build or installation test.
+
+
+## 2026-12-20 — Versioned diagnostic report schema implemented
+
+- Added jarvis_core/diagnostic_report.py with schema version 1, exact fields, UTC timestamp, correlation binding, stable status/reason codes, boolean check map and bounded validated operational events.
+- Serializer enforces event/report correlation consistency, readiness/check consistency, read-only and no-services-started invariants, exact schema fields and a 16 KiB output cap.
+- Updated diagnose CLI to emit the versioned report rather than an ad hoc JSON object. Output remains stdout-only.
+- Added tests for deterministic serialization, ready/degraded reports, invalid snapshots, unsupported schema, unknown fields, mismatched correlation, inconsistent check/status claims, service-activation tampering and event-count limits.
+- Current implementation/test commits: 8161fb5, d0aaf37, 7a5f908 and d86fcd3. CI run association for the final report test commit is being located; do not mark this report-schema phase green yet.
