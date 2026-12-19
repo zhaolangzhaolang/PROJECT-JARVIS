@@ -44,7 +44,8 @@ class FakeWorkerResultVerifier:
         self._verified: dict[str, tuple[str, VerifiedDryRunReceipt]] = {}
 
     def verify(
-        self, *, envelope: DispatchEnvelope, ack: WorkerAck, result: DryRunResult
+        self, *, envelope: DispatchEnvelope, ack: WorkerAck, result: DryRunResult,
+        allow_expired_deadline: bool = False,
     ) -> VerifiedDryRunReceipt:
         if not isinstance(envelope, DispatchEnvelope):
             raise ResultVerificationError("RESULT_ENVELOPE_INVALID")
@@ -57,7 +58,8 @@ class FakeWorkerResultVerifier:
             deadline = self._parse_time(request["deadline"])
             ack_time = self._parse_time(ack.acknowledged_at)
             result_time = self._parse_time(result.completed_at)
-            if now >= deadline or ack_time >= deadline or result_time >= deadline:
+            if ((now >= deadline and not allow_expired_deadline)
+                    or ack_time >= deadline or result_time >= deadline):
                 raise ResultVerificationError("RESULT_DEADLINE_EXPIRED")
             if ack_time > now or result_time > now or result_time < ack_time:
                 raise ResultVerificationError("RESULT_TIMESTAMP_ORDER_INVALID")
