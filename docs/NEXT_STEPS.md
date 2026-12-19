@@ -323,3 +323,6 @@
 
 
 - Supervisor CI has exposed and prompted correction of two implementation/test issues. The current authoritative code commit is `7feb838b320ce39455ee019029fd410dd125d7ff`; verify run `50520233103` completes green before adding readiness adapters.
+
+
+- The latest supervisor test correction is commit `44e3cca525c9d5df4cd58d7dd03dd43778bfce7d`, CI run `50520294269`. Hold readiness-adapter work until this run is fully green.
