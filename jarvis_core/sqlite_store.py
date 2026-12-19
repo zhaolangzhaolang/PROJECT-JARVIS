@@ -190,8 +190,8 @@ class SQLiteTaskRepository:
             "invocation_id", "task_id", "step_id", "skill_id", "skill_version",
             "idempotency_key", "input", "deadline", "correlation_id",
         )
-        if any(key not in invocation for key in required):
-            raise StorageError("INVOCATION_INVALID", "Invocation is missing required fields.")
+        if any(key not in invocation for key in required) or not isinstance(outbox_id, str) or not outbox_id:
+            raise StorageError("INVOCATION_INVALID", "Invocation fields and outbox_id are required.")
         for key in required:
             if key == "input":
                 continue
@@ -376,9 +376,9 @@ class SQLiteTaskRepository:
     def recover_interrupted_tasks(self, *, now: str | None = None) -> list[dict[str, Any]]:
         """Quarantine in-flight tasks after process restart; never replay their steps.
 
-        Running/verifying tasks are moved to paused, their in-flight steps become
-        interrupted, and a TaskEvent plus mandatory Audit Record commit atomically.
-        External side effects remain unknown until a separate reconciliation phase.
+        Running/verifying tasks are moved to paused. Steps with an active invocation
+        become unknown; other in-flight steps become interrupted. Outbox claims and
+        mandatory recovery audit commit atomically. External side effects remain unknown.
         """
         recovery_time = now or utc_now()
         recovered: list[dict[str, Any]] = []
