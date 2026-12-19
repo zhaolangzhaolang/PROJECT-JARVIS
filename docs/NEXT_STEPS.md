@@ -491,3 +491,11 @@
 - Once validated, continue with the next narrow process-supervision boundary review. Do not introduce production process creation, arbitrary executable launch, IPC activation, owner enrollment, desktop startup or skill/model execution.
 
 - Actions diagnosis update: tests.yml is active and includes push/main, pull_request/main and workflow_dispatch triggers. Run 50525948268 (run 705) was created for the latest docs commit, then all five jobs failed with null steps; test-job logs again returned 404 BlobNotFound. This rules out a disabled workflow/missing trigger, but does not reveal the underlying runner provisioning cause. Do not alter YAML without further evidence.
+
+
+## Next: restore Actions execution, then validate process monitor
+- Latest code/test commits add explicit diagnostics when best-effort CloseHandle fails during a wait/query error. The original API error remains primary; a stable note identifies cleanup failure and retained HANDLE ownership. Regression test covers explicit retry.
+- Commits: `e6729b7623e2c17fd8c6eb387bbfc77231e0246a` (code), `86932fad75fa002af3aea11a5b1fcdcd2f00fc50` (test).
+- CI run `50526133703`: at last poll, `windows-package-smoke`, `msix-manifest`, and `windows-native` had failed with no steps/logs, while `test` and `package-wheel` remained queued. Do not infer code/test failure or success; obtain logs/steps before classifying.
+- The workflow is active and configured for push, pull_request and manual dispatch. Repeated null-step failures plus log 404 `BlobNotFound` indicate an Actions provisioning/logging blocker, but the root cause is not established. Do not make speculative workflow YAML changes.
+- Keep production process creation, arbitrary executable launch, IPC, owner enrollment, desktop startup and skill/model execution disabled.
