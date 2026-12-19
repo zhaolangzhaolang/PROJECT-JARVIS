@@ -18,10 +18,17 @@ class ProtocolSchemaTests(unittest.TestCase):
     def setUpClass(cls):
         cls.schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
         Draft202012Validator.check_schema(cls.schema)
-        cls.validator = Draft202012Validator({\"$defs\": cls.schema[\"$defs\"], \"$ref\": \"#/$defs/Request\"}, format_checker=FormatChecker())
+        request_schema = {
+            "$schema": cls.schema["$schema"],
+            "$defs": cls.schema["$defs"],
+            "$ref": "#/$defs/Request",
+        }
+        cls.validator = Draft202012Validator(
+            request_schema, format_checker=FormatChecker()
+        )
 
-    def test_valid_request(self):
-        request = {
+    def valid_request(self):
+        return {
             "schema_version": "0.1",
             "request_id": "request_0001",
             "session_id": "session_0001",
@@ -32,52 +39,38 @@ class ProtocolSchemaTests(unittest.TestCase):
                 "deadline": None,
                 "privacy": "standard",
                 "max_steps": 5,
-                "max_runtime_seconds": 120
-            },
-            "attachments": [],
-            "created_at": "2026-12-19T12:00:00Z"
-        }
-        self.validator.validate(request)
-
-    def test_missing_required_field_is_rejected(self):
-        request = {
-            "schema_version": "0.1",
-            "request_id": "request_0001",
-            "session_id": "session_0001",
-            "source": "desktop_text",
-            "user_goal": "Test",
-            "constraints": {
-                "allowed_scopes": [],
-                "deadline": None,
-                "privacy": "standard",
-                "max_steps": 1,
-                "max_runtime_seconds": 30
-            },
-            "created_at": "2026-12-19T12:00:00Z"
-        }
-        with self.assertRaises(ValidationError):
-            self.validator.validate({"$ref": "#/$defs/Request", **request})
-
-    def test_unknown_property_is_rejected(self):
-        request = {
-            "schema_version": "0.1",
-            "request_id": "request_0001",
-            "session_id": "session_0001",
-            "source": "desktop_text",
-            "user_goal": "Test",
-            "constraints": {
-                "allowed_scopes": [],
-                "deadline": None,
-                "privacy": "standard",
-                "max_steps": 1,
-                "max_runtime_seconds": 30
+                "max_runtime_seconds": 120,
             },
             "attachments": [],
             "created_at": "2026-12-19T12:00:00Z",
-            "unexpected": True
         }
-        with self.assertRaises(Exception):
-            self.validator.validate({"$ref": "#/$defs/Request", **request})
+
+    def test_valid_request(self):
+        self.validator.validate(self.valid_request())
+
+    def test_missing_required_field_is_rejected(self):
+        request = self.valid_request()
+        del request["attachments"]
+        with self.assertRaises(ValidationError):
+            self.validator.validate(request)
+
+    def test_unknown_property_is_rejected(self):
+        request = self.valid_request()
+        request["unexpected"] = True
+        with self.assertRaises(ValidationError):
+            self.validator.validate(request)
+
+    def test_invalid_enum_is_rejected(self):
+        request = self.valid_request()
+        request["constraints"]["privacy"] = "unrestricted"
+        with self.assertRaises(ValidationError):
+            self.validator.validate(request)
+
+    def test_invalid_timestamp_format_is_rejected(self):
+        request = self.valid_request()
+        request["created_at"] = "not-a-timestamp"
+        with self.assertRaises(ValidationError):
+            self.validator.validate(request)
 
 
 if __name__ == "__main__":
