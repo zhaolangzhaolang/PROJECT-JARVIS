@@ -1298,3 +1298,16 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] Do not implement durable mutation until trusted complete-source UI, independent publisher key provenance and source-origin authentication exist.
 - [ ] Once prerequisites are met, implement migration 013 and repository writes with `BEGIN IMMEDIATE`, live owner revalidation, latest-event CAS, single-use idempotency and atomic metadata-only audit.
 - [ ] Current publisher trust snapshot and claim-review snapshot remain empty; no provider claim is verified.
+
+
+
+## Provider evidence viewer bundle — next gate
+
+- [x] Confirm durable provider claim-review design head passed all five Actions jobs in #1293 (`50601586857`).
+- [x] Add read-only immutable viewer data bundle with exact original bytes, canonical evidence bytes, recomputed artifact receipt, publisher/scope/validity metadata, optional signature result and per-claim projection.
+- [x] Enforce immutable bytes, existing 5 MiB maximum, exact digest/media-type match, no decoding/truncation, and fail-closed handling of tampering/oversize.
+- [x] Document future UI rendering rules: inert text only, no scripts/active content/remote resources, no auto-navigation, extraction separate from original and separately hashed.
+- [ ] Verify viewer implementation/tests/design and updated project status in the final-head five-job Actions matrix.
+- [ ] Next design step: specify a safe, bounded source-inspection surface (raw-byte inspection plus explicitly derived text extraction) without choosing a frontend stack until the repository gains a UI framework.
+- [ ] Do not add HTML/PDF parsing, browser navigation, source acquisition, network, owner-review mutation, publisher-key enrollment, credential access, provider calls or egress dispatch without their separate security designs and required trust prerequisites.
+- [ ] Current publisher trust and owner claim-review snapshots remain empty; no provider claim is verified.
