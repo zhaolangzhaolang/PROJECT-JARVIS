@@ -1635,3 +1635,9 @@
 - Current sessions schema has no active/revoked lifecycle; last_active_at is telemetry only and is not an authorization lease.
 - No production resolver, schema migration, approval decision, capability, Outbox, Worker, IPC, shell, network or execution was enabled.
 - Prior continuity/status/display documentation runs `50623657687`, `50623643718`, `50623650812` completed with five jobs successful each. The new production-design commit CI is not yet verified.
+
+
+## Core Session Lifecycle V0.1 design (2026-12-20)
+- Added `docs/CORE_SESSION_LIFECYCLE_DESIGN_V0.1.md` (design only).
+- Session schema gap documented: current table has no lifecycle state; proposed terminal close/revoke semantics atomically revoke active grants and invalidate dependent reviews.
+- No expiry is inferred from last_active_at. No migration or runtime behavior changed.
