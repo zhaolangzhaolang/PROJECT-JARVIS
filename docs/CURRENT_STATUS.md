@@ -772,3 +772,14 @@
 - Final head `4b5b1046a93b7405dbc3c74ee8ca405e8847579e` passed all five GitHub Actions jobs in run #1170 (`50598214913`): `test`, `windows-native`, `package-wheel`, `windows-package-smoke`, `msix-manifest`.
 - **Scope limitation:** this is a fake-only proof of the credential lifetime boundary, not a usable provider transport. It accepts a bare `InferenceRequest` and does not yet bind the call to a Core-built `CoreInferenceEnvelope`/data-classification decision. It must not be used as a production invocation API. The next stage must consume a Core-owned envelope and re-check the selected provider/config revision and egress classification.
 - **Not enabled:** Runtime integration, provider SDK/HTTP/network, external model calls, API onboarding, automatic fallback, Worker/process/IPC. No real model request was made.
+
+
+## 2026-12-20 — CoreInferenceEnvelope + Registry pinning verified
+
+- The fake-only inference bridge now accepts a Core-built `CoreInferenceEnvelope` rather than a bare `InferenceRequest`.
+- Before credential access, the bridge checks provider/model/config-revision correlation, current registry revision and exact current provider record, plus data-classification egress policy.
+- `ProviderRegistry.guard()` pins one immutable registry snapshot for the entire fake inference operation, preventing provider configuration changes between validation and response validation.
+- Added regression coverage for stale registry snapshots, provider mismatch, cloud egress denial, and registry-update blocking during an in-flight guarded operation.
+- Final head `626db2b8085e636ae440ebd26e170a62f46e52` passed GitHub Actions run #1182 (`50598740552`): all five jobs succeeded — `test`, `windows-native`, `package-wheel`, `windows-package-smoke`, and `msix-manifest`.
+- Security limitation identified for the next stage: the envelope is a frozen dataclass but can still be forged/replaced; `data_classification` currently originates from caller-supplied `ModelRouteRequest`. Registry pinning does not authenticate envelope provenance and cannot prevent a caller from downgrading PRIVATE to PUBLIC. The bridge remains test-only and is not a production-safe inference API.
+- No real provider transport, SDK, HTTP/network, API onboarding, Runtime integration, automatic fallback, Worker or IPC was enabled.
