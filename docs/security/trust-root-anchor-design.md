@@ -1,0 +1,99 @@
+# Trust Root Evidence: Independent Anchor Design
+
+**Status:** Design decision; implementation not authorized by this document.  
+**Scope:** Migration 014 / Trust Root evidence V0.2.  
+**Current safety posture:** Skills remain staged. This design does not authorize skill execution, network access, or system-level key operations.
+
+## 1. Problem and threat model
+
+The current Trust Root reader validates revision order, event identity, audit correlation, and a SHA-256 digest over each event's canonical `details`. SQLite append-only triggers prevent ordinary application updates and deletes.
+
+These controls detect accidental corruption and many partial edits. They do **not** prove historical authenticity against an attacker who can rewrite the database, drop triggers, replace events and audits, and recompute all local digests. A digest stored beside the data it covers is not an independent trust anchor.
+
+The intended additional property is: a verifier can detect that a previously anchored Trust Root history was rewritten, truncated, or forked, even if the local SQLite database is fully writable by the attacker.
+
+Out of scope for this phase:
+- Protecting a compromised running Core process or compromised owner endpoint.
+- Proving wall-clock time without an independent trusted timestamp source.
+- Automatically trusting a newly enrolled publisher.
+- Activating, downloading, or executing a skill.
+
+## 2. Candidate designs
+
+### A. Core-signed checkpoint with independent copy — preferred first increment
+
+Core periodically constructs a canonical checkpoint over the Trust Root event history and signs it with a dedicated Ed25519 evidence-signing key. The signed checkpoint is exported to a location independent of the SQLite database (for example, a user-controlled offline backup or separately protected store).
+
+Advantages:
+- Offline verification; no external service dependency.
+- Clear separation between mutable operational database and independently retained evidence.
+- Small initial implementation surface.
+
+Requirements:
+- The evidence-signing key must be distinct from publisher keys and owner-authentication challenge keys.
+- Private key custody must be decided before implementation. It must not be committed to Git, stored in SQLite, logged, or exposed to model/skill code.
+- Key creation, backup, rotation, revocation, and recovery must be explicit and tested.
+- A checkpoint is useful only if its signed bytes are retained outside the database's attacker-controlled boundary.
+
+### B. Hash chain only
+
+Each revision commits to the previous event digest. This detects internal sequence edits when a trusted prior digest is available, but by itself does not stop an attacker from rebuilding the entire chain. It is useful as a structural improvement, not an independent anchor.
+
+### C. Remote transparency service
+
+A remote append-only log or timestamping service can provide stronger separation and cross-device consistency, but introduces network access, service identity, availability, privacy, and operational dependencies. Defer until offline evidence verification and local key custody are stable.
+
+## 3. Proposed checkpoint envelope
+
+The first version should be a deterministic, versioned object with at least:
+
+- `schema_version`
+- `checkpoint_id`
+- `created_at` (Core-supplied; not claimed to be independently trusted time)
+- `repository_instance_id` (random installation identity, not a user identifier)
+- `trust_root_revision_heads` (sorted by stable key ID; include current revision and event digest)
+- `previous_checkpoint_digest` (null only for the first checkpoint)
+- `canonicalization` identifier
+- `signing_key_id` and `signing_key_fingerprint`
+- `signature_b64`
+
+The signature covers the canonical encoding of every envelope field except `signature_b64`. The checkpoint digest is computed over the canonical signed envelope. Event digests should bind event type, key identity, revision, actor, occurrence time, evidence envelope, and the prior event digest; audit correlation remains a separately validated binding.
+
+Canonicalization must reject non-finite numbers and ambiguous encodings. Verification must fail closed on unknown schema/canonicalization versions, duplicate or unsorted heads, invalid signatures, missing prior checkpoints, revision rollback, or a fork from a previously anchored head.
+
+## 4. Verification model
+
+A verifier should accept a checkpoint only when:
+1. The envelope schema and canonical bytes are valid.
+2. The signing key fingerprint matches a separately trusted key record.
+3. The Ed25519 signature verifies.
+4. The checkpoint links to the previously retained checkpoint, where one exists.
+5. Each included Trust Root head is consistent with the event chain presented for verification.
+6. No revision or event digest moves backward relative to the retained anchor.
+
+A newly generated checkpoint must not silently replace an older retained checkpoint. A conflicting checkpoint is an integrity incident requiring explicit investigation.
+
+## 5. Decisions required before implementation
+
+1. **Key custody:** Which OS-backed secure storage abstraction is available on supported Windows/Linux environments, and what is the recovery story?
+2. **Independent retention:** Where is the signed checkpoint copied so that database-only compromise cannot rewrite it?
+3. **Lifecycle:** Who authorizes first enrollment, rotation, revocation, and recovery of the evidence-signing key?
+4. **Multi-device:** Is one installation identity sufficient, or must checkpoints be verifiable across devices?
+5. **Retention/privacy:** Which event fields belong in an exported checkpoint, and which should remain local?
+
+Until these decisions are answered, do not generate or persist a production signing key and do not claim independent tamper resistance.
+
+## 6. Acceptance tests for a future implementation
+
+- Reject modified event details even when local digest fields are recomputed.
+- Reject modified event identity, revision, actor, timestamp, and audit correlation.
+- Reject a rewritten or truncated chain against a previously retained checkpoint.
+- Reject a forked checkpoint and a checkpoint signed by an untrusted or revoked key.
+- Reject malformed/non-canonical envelopes and unsupported versions.
+- Verify checkpoints offline without loading or executing skills.
+- Prove signing private key material never appears in SQLite, logs, Git history, or model/skill-visible payloads.
+- Exercise key rotation and recovery without silently discarding prior trust anchors.
+
+## 7. Current guarantees (do not overstate)
+
+The current V0.2 evidence reader provides local consistency and tamper detection for covered fields, plus append-only protections under normal application operation. It does not provide independently anchored historical authenticity against an attacker with full database write access. The checkpoint design above is a proposal, not an implemented capability.
