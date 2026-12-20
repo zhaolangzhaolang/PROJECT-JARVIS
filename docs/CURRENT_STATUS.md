@@ -761,3 +761,14 @@
 - Final head `da6c89c74738d144e03f38c4f07b05f45058f907` passed all five GitHub Actions jobs in run #1163 (`50597943485`): `test`, `windows-native`, `package-wheel`, `windows-package-smoke`, `msix-manifest`.
 - Limitations: binding guard uses a registry-wide process-local lock, so concurrent invocations across providers are serialized. Python buffer wiping remains best-effort, not guaranteed memory erasure. Legacy `CoreCredentialResolver.resolve()` still returns a lease for compatibility and must not be used by production invocation paths; production should use this mandatory-audit facade.
 - Not enabled: Runtime integration, provider SDK/HTTP/network, real model requests, onboarding UI, rotation workflow, automatic fallback, Worker/process/IPC. No real provider request was made.
+
+
+## 2026-12-20 — Credentialed Fake Inference Bridge V0.1 verified
+
+- Added `jarvis_core/credentialed_fake_inference.py`: an explicitly offline/test-only bridge that invokes the mandatory-audit `CoreCredentialInvoker` and permits only the exact built-in `FakeProviderAdapter` class.
+- The bridge checks provider enablement, opaque credential reference, request/provider/model correlation and adapter type before consuming the permit or reading the native store.
+- The secret view remains inside the trusted Core callback and is never passed to the adapter. The fake adapter receives only the bounded `InferenceRequest`; its response is converted to immutable fields and validated by Core before return.
+- Added tests for successful audited invocation, custom/real adapter rejection before native read, request/provider mismatch, invalid response correlation and wrong-scope permit rejection.
+- Final head `4b5b1046a93b7405dbc3c74ee8ca405e8847579e` passed all five GitHub Actions jobs in run #1170 (`50598214913`): `test`, `windows-native`, `package-wheel`, `windows-package-smoke`, `msix-manifest`.
+- **Scope limitation:** this is a fake-only proof of the credential lifetime boundary, not a usable provider transport. It accepts a bare `InferenceRequest` and does not yet bind the call to a Core-built `CoreInferenceEnvelope`/data-classification decision. It must not be used as a production invocation API. The next stage must consume a Core-owned envelope and re-check the selected provider/config revision and egress classification.
+- **Not enabled:** Runtime integration, provider SDK/HTTP/network, external model calls, API onboarding, automatic fallback, Worker/process/IPC. No real model request was made.
