@@ -1672,3 +1672,10 @@
 - 发现 Approval Inbox 当前的 `verified` 仅代表 V0.1 checksum/binding 完整性，不等于生产来源/签名/信任链已验证。V0.2 必须拆分 integrity/profile/evidence 状态，不能继续混用一个 verified 标签。
 - `consume_approval_and_prepare_invocation` 涉及 approval consumption、invocation、Outbox 与 capability，是必须纳入统一 V0.2 gate 的安全边界；目前未启用真实执行。
 - 新发现已写入 Action Snapshot V0.2 设计文档第 13 节。
+
+
+## 2026-12-20 — V0.2 序列化基础实现
+
+- 新增 `jarvis_core/action_snapshot_v02_canonical.py`：实现 V0.2 域分离 SHA-256、确定性 UTF-8 JSON、NFC 校验、重复键/非有限数字/浮点数拒绝、深度/大小/数组边界，以及严格 canonical bytes 解析。
+- 新增 `tests/test_action_snapshot_v02_canonical.py`，覆盖顺序一致性、重复键、NaN、浮点数、Unicode、schema 版本和摘要格式。
+- 这是纯序列化基础，不是完整证据 Schema/Verifier；不包含权限、持久化或执行路径。
