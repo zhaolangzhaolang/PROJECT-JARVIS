@@ -1487,3 +1487,13 @@
 - Inference 时间接线 Actions run `50617810231`（#1567）已排队，尚未验证；不能标记通过。
 - 本轮仍未完成全仓 exhaustive call graph。Owner Auth、Credential、Approval Review、Private Egress、Provider Evidence/Acquisition 的显式时间参数仍需由 Core-owned facade 固定供时；CLI inbox 展示与 Runtime audit 还有独立系统时钟读取待迁移。
 - 未启用 Worker、IPC、shell、外网、真实 Provider SDK/API、模型请求或审批决策。
+
+
+## CoreClock Phase 2 — Inference CI 完成、制品入口接线提交（2026-12-20）
+- Runtime inference 时间接线代码/测试的最终文档提交对应 Actions #1569（run `50617853937`），五个 jobs 全部 success。
+- 后续 docs 提交对应 Actions #1570（run `50617858948`），五个 jobs 全部 success。
+- 新增 `CoreRuntimeComposition.ingest_verified_skill_artifact`：仅 READY 状态可调用；接口不接收 `now`；Core 从 Runtime-owned CoreClock 读取一次 UTC 时间，覆盖审计 timestamp，并将同一时间传入 Repository，使 Archive Inspection、事务内 trust-root revalidation、registry/provenance/audit 时间一致。
+- 对应 Runtime 代码 commit `f2ab5e2750922bde3f1e7d9c2b90d05b2c7bc67b`，测试 commit `f1bcc7036955873fb329f2c66dfd82e0f0ceb4b3`。该 facade 的五 job CI 尚未确认。
+- 底层 Repository primitive 仍保留显式 `now` 参数；生产调用应只经 Runtime facade。仍需检查所有调用点并收紧低层调用面。
+- Owner Auth、Credential、Approval Review、Private Egress、Provider Evidence/Acquisition 时间入口仍待接线；全仓系统时钟扫描尚未 exhaustive。
+- 未启用 Worker、IPC、shell、外网、真实 Provider SDK/API、模型请求或审批决策。
