@@ -1098,3 +1098,12 @@
 - [x] Keep terminal-commit uncertainty unresolved; never retry an exchange or infer success after commit failure.
 - [ ] Verify final-head five-job Actions matrix for bridge code/tests and updated documentation.
 - This is not a production acquisition path. No Runtime integration, live trust revalidation, owner approval UI, DNS, sockets, TLS, HTTP client, source download, credentials, provider SDK, model call or network access.
+
+## Provider acquisition recovery projection V0.1 — implementation added, CI pending
+
+- [x] Add a bounded immutable read-only projection of unresolved reserved intents.
+- [x] Expose only request/provider/endpoint/evidence revision/method/time/status metadata; omit idempotency keys, digests, URLs, source bytes and transport details.
+- [x] Add tests for read-only behavior, immutability, truncation and fail-closed limits.
+- [ ] Verify final-head five-job Actions matrix.
+- No Runtime startup integration, automatic reconciliation, retry, transport, network, credentials or provider calls.
+
