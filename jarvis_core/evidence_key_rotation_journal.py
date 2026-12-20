@@ -74,6 +74,12 @@ class EvidenceKeyRotationJournal(Protocol):
 
 
 @dataclass(frozen=True)
+class RotationJournalHead:
+    sequence: int
+    digest: str | None
+
+
+@dataclass(frozen=True)
 class RotationJournalEvent:
     sequence: int
     transition_id: str
@@ -146,6 +152,30 @@ class InMemoryEvidenceKeyRotationJournal:
         with self._lock:
             self._verify_integrity()
             return tuple(self._events)
+
+    def head(self) -> RotationJournalHead:
+        """Return the verified local head; callers must pin it independently."""
+        with self._lock:
+            self._verify_integrity()
+            if not self._events:
+                return RotationJournalHead(sequence=0, digest=None)
+            return RotationJournalHead(
+                sequence=self._events[-1].sequence,
+                digest=self._events[-1].event_digest,
+            )
+
+    def verify_head(self, *, expected_sequence: int, expected_digest: str | None) -> RotationJournalHead:
+        """Compare against an externally retained head; this method stores no trust pin."""
+        if type(expected_sequence) is not int or expected_sequence < 0:
+            raise RotationJournalError("expected journal sequence must be a non-negative integer")
+        if expected_digest is not None and (
+            not isinstance(expected_digest, str) or not _DIGEST.fullmatch(expected_digest)
+        ):
+            raise RotationJournalError("expected journal digest must be null or a SHA-256 digest")
+        current = self.head()
+        if current.sequence != expected_sequence or current.digest != expected_digest:
+            raise RotationJournalError("journal head does not match independently retained head")
+        return current
 
     def read(self, transition_id: str) -> PendingRotation | None:
         with self._lock:
