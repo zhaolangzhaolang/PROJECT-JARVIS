@@ -263,9 +263,19 @@ def verify_echo_approval_review_is_current(
     """
     verify_echo_approval_review_envelope(envelope)
     try:
+        current_time = _aware(now, "now")
+        generated_time = _aware(envelope.generated_at, "generated_at")
+        expiry_time = _aware(envelope.expires_at, "expires_at")
+        if current_time < generated_time or expiry_time <= current_time:
+            raise StorageError(
+                "APPROVAL_REVIEW_STALE",
+                "Review time is outside the current approval validity window.",
+            )
+        # Rebuild at the original generation instant so the digest comparison
+        # is stable; independently check expiry against the current Core time.
         current = build_echo_approval_review_envelope(
             repository, approval_id=envelope.approval_id,
-            canonical_input=canonical_input, now=now,
+            canonical_input=canonical_input, now=envelope.generated_at,
         )
     except StorageError as exc:
         raise CoreValidationError(
