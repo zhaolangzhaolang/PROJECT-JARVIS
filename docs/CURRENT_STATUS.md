@@ -1509,3 +1509,9 @@
 - #1572 的唯一失败是测试断言没有包含 CoreClock 的六位微秒格式；已修正，#1575 完整通过。
 - 新增 Runtime-owned Owner Authentication seam：READY 后绑定单一 `OwnerAuthenticationService` 与 Core-owned `SQLiteTaskRepository`；challenge issue 与 challenge redeem 不接受调用方时间，均使用一次 Runtime CoreClock reading；审计 timestamp 同样由 Core 覆盖。代码 commit `72062aa2780d7c35dec9803493c59f333196aa1d`，测试 commit `bcf4e90242d9f99b6f21d13abca0c282b6fa6cb6`，CI 尚待确认。
 - 此阶段只覆盖 Owner challenge issue/redeem 的时间来源。`require_current_owner` 仍必须在未来的特定受保护数据库事务内重验，不提供脱离事务的通用授权捷径；Owner Auth 仍不等同于对具体动作 review digest 的独立用户确认。
+
+
+## Owner Authentication CoreClock facade — CI 状态（2026-12-20）
+- Runtime Owner Auth facade 代码提交 `72062aa2780d7c35dec9803493c59f333196aa1d` 对应 Actions #1578（run `50618253893`）五个 jobs 全部 success。
+- 测试提交 `bcf4e90242d9f99b6f21d13abca0c282b6fa6cb6` 对应 Actions #1579（run `50618267783`）：Linux test、Windows native、MSIX manifest、package-wheel 已 success；Windows package smoke 尚在运行。待五项全完成后才能把代码+测试整体标记为 CI verified。
+- 新增 Runtime 只持有一个 OwnerAuthenticationService 的组装入口；challenge issue/redeem 都在 Runtime READY 后执行，CoreClock 时间替代外部时间，并覆盖 audit timestamp。尚未提供脱离事务的 owner-current 检查包装，也未将任何审批决定重新开放。
