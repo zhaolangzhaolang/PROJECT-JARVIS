@@ -1997,3 +1997,9 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - 已增加 verify_action_snapshot_v02_bytes，把 canonical byte parsing 与 typed validation 串成纯 verifier；新增篡改/缺失/多余字段测试。
 - Actions #50625152672 已验证此前基线五 jobs success；当前 per-section digest/byte-verifier 更新仍待独立 CI。
 - 下一步：确认最新 Actions；补全字段级关联（action/catalogue/provenance、grant-set revision 与时间边界），随后定义 live evidence verifier 的只读接口和稳定错误分类。暂不做 migration 或 consumer 切换。
+
+
+### V0.2 source identity closure
+- Action payload 已纳入 request_id，并与 source evidence 的 request/task/step 三元组交叉核对；新增请求身份替换测试。
+- Actions #50625707177 五 jobs success（section digest + byte verifier 前一提交）；最新 request_id 绑定更改仍待 CI。
+- 下一步：核验最新 CI，再检查完整字段 contract 与设计文档一致性；之后才设计只读 live-evidence verifier，不切换数据库/审批消费者。
