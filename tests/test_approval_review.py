@@ -156,6 +156,12 @@ class ApprovalReviewTests(unittest.TestCase):
         with self.assertRaises(StorageError):
             self.build()
 
+    def test_snapshot_database_row_identity_must_match_payload(self):
+        self.repo.conn.execute(
+            "UPDATE action_snapshots SET session_id='session_other'")
+        with self.assertRaisesRegex(StorageError, "APPROVAL_REVIEW_UNSUPPORTED"):
+            self.build()
+
     def test_envelope_tampering_is_rejected(self):
         envelope = self.build()
         altered = replace(envelope, expires_at="2026-12-20T14:00:00Z")
