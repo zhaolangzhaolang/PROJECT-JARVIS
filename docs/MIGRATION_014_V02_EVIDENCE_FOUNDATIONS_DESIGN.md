@@ -351,3 +351,71 @@ A complete SQL-reference scan of `jarvis_core/sqlite_store.py` found these actio
 - The durable `snapshot_json` plus unique `snapshot_digest` is the historical record used by approval binding; it contains the complete canonical snapshot, not merely a pointer to the mutable current task-step row.
 
 This closes the specific production repository mutation-path question for snapshots; it does not claim that all external database clients or undocumented manual maintenance scripts have been audited.
+
+
+## 14. Final pre-SQL contract corrections from repository implementation review
+
+### 14.1 Preserve V0.1 permission behavior; add separate V0.2 evidence readers
+
+A critical compatibility boundary was confirmed in `SQLiteTaskRepository`:
+
+- `claim_next_outbox` currently reads `session_permission_grants` using `revoked_at IS NULL` as part of the existing V0.1 dispatch authorization path.
+- `get_active_session_permissions` also exposes the existing V0.1 grant view.
+- Both existing grant APIs currently create/revoke rows without revision or expiry fields.
+
+Do **not** globally tighten these existing V0.1 readers to `grant_revision >= 1 AND expires_at > now`; that would silently invalidate legacy V0.1 grants and change the established V0.1 execution contract. Migration 014 must preserve V0.1 rows and readers byte-for-byte/semantically.
+
+Instead:
+- Keep existing V0.1 grant methods/readers operating under their existing contract until a separately versioned migration of V0.1 behavior is approved.
+- Add distinct V0.2 evidence methods that require `grant_revision >= 1`, an explicit `expires_at > CoreClock.wall_time_utc`, and `revoked_at IS NULL`; bind the exact observation/revision into the V0.2 snapshot.
+- V0.2 production preparation remains disabled until all V0.2 readers and commit-time rechecks use this new predicate consistently.
+- Never use a V0.1 reader result as proof of V0.2 grant validity.
+
+This supersedes any broad reading of Section 9/13 that would apply the V0.2 legacy-exclusion predicate to existing V0.1 dispatch.
+
+### 14.2 Existing write APIs and required versioned replacements
+
+| Existing API | Current behavior | V0.2-safe replacement requirement |
+|---|---|---|
+| `grant_session_permission` | Inserts grant with no revision/expiry | New explicit V0.2 grant API validates expiry and writes revision 1; existing method remains V0.1-compatible |
+| `revoke_session_permission` | One-way revoked_at update + audit | New V0.2 revoke API uses expected revision CAS, increments revision, binds audit and revocation event atomically |
+| `get_active_session_permissions` | Reads all non-revoked rows | Keep V0.1 semantics; add a separate V0.2 evidence query with revision/expiry/clock binding |
+| `add_skill_trust_root` | Inserts root and `trust_root.added` event in one transaction | New roots write `root_revision=1`; event includes the same revision |
+| `get_skill_trust_root` | Returns identity/status, no revision/history | Add revision-aware evidence reader and validate complete event chain/trust-root state |
+| `ingest_verified_skill_artifact` | Re-reads root and re-verifies signature inside `BEGIN IMMEDIATE` | Bind root revision in pre-read and transaction re-read; reject revision change even if identity/status appears unchanged |
+| `stage_skill_manifest` and verified-artifact staging branch | Two registry insertion/update paths | Both write explicit `registry_revision=1`; every subsequent identity/lifecycle/verification mutation uses CAS + audit |
+| `persist_action_snapshot` | Insert-only repository API, audit in same transaction | Keep V0.1 snapshot bytes unchanged; add database no-update/no-delete protection after compatibility tests |
+
+### 14.3 Concrete additive DDL constraints
+
+The eventual Migration 014 SQL should follow these rules:
+
+- `sessions.lifecycle_state`: `TEXT NOT NULL DEFAULT 'legacy_unknown'` with CHECK in `legacy_unknown, active, closed, expired`; `lifecycle_revision INTEGER NOT NULL DEFAULT 0 CHECK (>=0)`. SQLite ALTER TABLE defaults intentionally classify all existing rows as legacy. New session inserts explicitly set active/revision 1.
+- Add `session_lifecycle_events` with event ID, session ID, resulting revision, from/to states, actor, observed-at and canonical evidence JSON; unique `(session_id, lifecycle_revision)`; append-only triggers. A transition CAS, event, and audit must be one transaction.
+- `task_steps.proposal_revision INTEGER NOT NULL DEFAULT 0 CHECK (>=0)`. New Core-created proposals start at 1. Replacement API is CAS and only permits changes before execution. Ordinary status, attempt, result and recovery updates do not change proposal revision.
+- `session_permission_grants.grant_revision INTEGER NOT NULL DEFAULT 0 CHECK (>=0)`, `expires_at TEXT` (nullable only to preserve old rows). New V0.2 grants require explicit non-empty timezone-aware expiry and revision 1. Revoke increments revision by one with expected-revision CAS; legacy rows remain 0.
+- `skill_trust_roots.root_revision INTEGER NOT NULL DEFAULT 0 CHECK (>=0)`. New enrollments set 1; existing roots remain 0. Extend `skill_trust_root_events` with `root_revision INTEGER NOT NULL`; unique `(key_id, root_revision)`. New enrollment event revision 1; revoke event uses old revision + 1. Keep migration 007's one-way revocation trigger.
+- `skill_registry.registry_revision INTEGER NOT NULL DEFAULT 0 CHECK (>=0)`. Existing rows stay 0; new Core staging rows start at 1. Every state/evidence binding update uses explicit expected revision, increments once, and writes mandatory audit in the same transaction.
+- Add indexes only where query plans justify them: `(session_id, revoked_at, grant_revision, expires_at)`; `(key_id, root_revision)`; `(session_id, lifecycle_revision)`. Do not add redundant duplicate unique indexes if a unique constraint already creates one.
+- Catalogue and policy revisions use separate append-only tables; canonical bytes and digest are stored together. Inserts must be audited by Core APIs.
+
+### 14.4 Migration 014 test gates (must run through production runner)
+
+1. Apply migrations 001–013 and seed representative legacy rows in sessions, steps, grants, trust roots and registry; capture exact row values and V0.1 snapshot bytes.
+2. Apply 014 through `apply_migrations`; assert all legacy rows retain their original business fields and get only revision 0 / `legacy_unknown` defaults; assert no expiry or provenance history is invented.
+3. Insert new Core-style rows and assert revision 1, explicit lifecycle and explicit expiry.
+4. Assert invalid states, negative revisions, missing new-grant expiry, duplicate event revisions and malformed canonical JSON are rejected.
+5. Assert lifecycle, trust-root, grant and proposal CAS reject stale expected revisions; a losing concurrent connection observes zero changed rows or a defined busy/retry result and cannot duplicate event/audit.
+6. Assert event + audit + state mutation are atomic: force audit failure and verify state/event rollback.
+7. Assert snapshot UPDATE/DELETE fail at database level; verify approval/dispatch SELECT paths still work and snapshot bytes/digests remain identical.
+8. Assert V0.1 grant readers/dispatch continue to return the same result for legacy non-revoked grants; V0.2 evidence readers reject revision-zero grants and expired grants.
+9. Force a later statement failure in migration 014 and verify all 014 DDL and migration metadata roll back, while migrations 001–013 remain committed.
+10. Run all tests on measured SQLite 3.46.1 (Linux) and 3.49.1 (Windows).
+
+### 14.5 Remaining blockers before writing SQL
+
+- Complete the V0.1 vs V0.2 grant-reader callsite map outside `sqlite_store.py`; do not globally alter V0.1 semantics.
+- Inspect both skill-registry write paths in full and enumerate every registry state mutation before deciding exact revision increments.
+- Define the exact lifecycle transition matrix (active->closed/expired only; whether close reason is mandatory) and audit action names.
+- Confirm schema migration 014 table/column naming against all design docs and test fixture assumptions.
+- Only then author SQL and tests together. No SQL has been created or applied in this checkpoint.
