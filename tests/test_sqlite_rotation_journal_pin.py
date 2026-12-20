@@ -1,5 +1,6 @@
 """Tests for the local SQLite rotation journal pin store."""
 import tempfile
+import multiprocessing
 import subprocess
 import sqlite3
 import sys
@@ -71,6 +72,33 @@ class SQLiteRotationJournalPinStoreTests(unittest.TestCase):
         self.assertEqual(outcomes.count("won"), 1)
         self.assertEqual(outcomes.count("lost"), 1)
         self.assertIn(self.store.read(), targets)
+
+
+    def test_two_processes_racing_same_expected_pin_have_one_winner(self):
+        self.store.enroll(self.empty)
+        context = multiprocessing.get_context("spawn")
+        barrier = context.Barrier(2)
+        result_queue = context.Queue()
+        digests = ["sha256:" + "d" * 64, "sha256:" + "e" * 64]
+        processes = [
+            context.Process(target=_multiprocess_pin_advance,
+                            args=(str(self.path), digest, barrier, result_queue))
+            for digest in digests
+        ]
+        for process in processes:
+            process.start()
+        for process in processes:
+            process.join(timeout=40)
+        for process in processes:
+            if process.is_alive():
+                process.terminate()
+                process.join(timeout=5)
+                self.fail("SQLite Pin writer process did not finish")
+            self.assertEqual(process.exitcode, 0)
+        results = [result_queue.get(timeout=5) for _ in processes]
+        self.assertEqual([item[0] for item in results].count("won"), 1, results)
+        self.assertEqual([item[0] for item in results].count("lost"), 1, results)
+        self.assertIn(self.store.read(), [RotationJournalPin(1, d) for d in digests])
 
     def test_process_crash_during_uncommitted_advance_preserves_old_pin(self):
         self.store.enroll(self.empty)
