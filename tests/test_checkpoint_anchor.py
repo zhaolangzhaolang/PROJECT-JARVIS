@@ -1,5 +1,6 @@
 """Tests for independent checkpoint anchor contract."""
 import base64
+import threading
 import unittest
 
 from jarvis_core.checkpoint_anchor import (
@@ -42,6 +43,50 @@ class CheckpointAnchorTests(unittest.TestCase):
             self.store.advance(expected_digest=None, new_digest=second)
         current = self.store.advance(expected_digest=first, new_digest=second)
         self.assertEqual(current.checkpoint_digest, second)
+
+
+    def test_concurrent_compare_and_swap_allows_exactly_one_writer(self):
+        self.store.enroll(key_id="pinned-key", public_key_b64=self.public_key_b64)
+        first = "sha256:" + "a" * 64
+        candidates = ["sha256:" + "b" * 64, "sha256:" + "c" * 64]
+        barrier = threading.Barrier(2)
+        outcomes = []
+        outcome_lock = threading.Lock()
+
+        def advance(candidate):
+            barrier.wait()
+            try:
+                self.store.advance(expected_digest=first, new_digest=candidate)
+                result = "success"
+            except CheckpointAnchorError:
+                result = "conflict"
+            with outcome_lock:
+                outcomes.append((result, candidate))
+
+        self.store.advance(expected_digest=None, new_digest=first)
+        threads = [threading.Thread(target=advance, args=(candidate,)) for candidate in candidates]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=5)
+        self.assertTrue(all(not thread.is_alive() for thread in threads))
+        self.assertEqual([result for result, _ in outcomes].count("success"), 1)
+        self.assertEqual([result for result, _ in outcomes].count("conflict"), 1)
+        winning_digest = next(candidate for result, candidate in outcomes if result == "success")
+        self.assertEqual(self.store.read().checkpoint_digest, winning_digest)
+
+    def test_failed_advance_preserves_anchor_state(self):
+        enrolled = self.store.enroll(key_id="pinned-key", public_key_b64=self.public_key_b64)
+        first = "sha256:" + "a" * 64
+        self.store.advance(expected_digest=None, new_digest=first)
+        before = self.store.read()
+        with self.assertRaisesRegex(CheckpointAnchorError, "conflict"):
+            self.store.advance(expected_digest=None, new_digest="sha256:" + "b" * 64)
+        self.assertEqual(self.store.read(), before)
+        with self.assertRaisesRegex(CheckpointAnchorError, "SHA-256"):
+            self.store.advance(expected_digest=first, new_digest="invalid")
+        self.assertEqual(self.store.read(), before)
+        self.assertEqual(enrolled.key_id, self.store.read().key_id)
 
     def test_advance_fails_closed_without_enrollment(self):
         with self.assertRaisesRegex(CheckpointAnchorError, "not enrolled"):
