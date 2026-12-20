@@ -147,3 +147,20 @@ class CredentialedFakeInferenceTests(unittest.TestCase):
         self.assertEqual(self.adapter.calls, 1)
         self.assertEqual(self.audit.snapshot[0].outcome_code, "AUTHORIZED_READ")
 
+    def test_expired_or_wrong_scope_permit_never_reaches_adapter(self):
+        wrong = self.broker.issue(
+            self.provider,
+            request_id="request_other",
+            purpose=CredentialPurpose.PROVIDER_INFERENCE,
+            now="2026-12-20T10:00:00+00:00",
+            expires_at="2026-12-20T10:01:00+00:00",
+            binding_revision=self.bindings.get("provider_a").binding_revision,
+        )
+        with self.assertRaises(CredentialedFakeInferenceError):
+            self.call_bridge(permit=wrong)
+        self.assertEqual(self.adapter.calls, 0)
+        self.assertEqual(self.native.read_count, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
