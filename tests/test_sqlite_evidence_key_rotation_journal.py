@@ -92,6 +92,26 @@ class SQLiteEvidenceKeyRotationJournalTests(unittest.TestCase):
                 blocker.rollback()
             blocker.close()
 
+    def test_commit_lock_timeout_rolls_back_event_projection_and_head(self):
+        # In DELETE journal mode a reader can allow the writer's RESERVED lock
+        # but prevent the writer from obtaining the EXCLUSIVE lock at COMMIT.
+        blocker = sqlite3.connect(self.path, timeout=0, isolation_level=None)
+        self.journal.busy_timeout_ms = 50
+        try:
+            blocker.execute("BEGIN")
+            blocker.execute("SELECT * FROM rotation_journal_meta").fetchall()
+            with self.assertRaisesRegex(
+                    SQLiteEvidenceKeyRotationJournalError,
+                    "SQLite journal prepare failed"):
+                self.journal.prepare(self.record)
+            self.assertEqual(self.journal.head().sequence, 0)
+            self.assertEqual(self.journal.events(), ())
+            self.assertIsNone(self.journal.read(self.record.transition_id))
+        finally:
+            if blocker.in_transaction:
+                blocker.rollback()
+            blocker.close()
+
     def test_prepare_finalize_survive_close_and_reopen(self):
         self.journal.prepare(self.record)
         self.journal.finalize(self.record.transition_id)
