@@ -52,14 +52,14 @@ def _validate_domain(domain: str) -> None:
         raise EvidenceSigningError("EVIDENCE_DOMAIN_INVALID", "A namespaced evidence domain is required.")
 
 
-def _strict_b64(value: str, *, length: int, code: str) -> bytes:
+def _strict_b64(value: str, *, length: int | None, code: str) -> bytes:
     if not isinstance(value, str) or not value:
         raise EvidenceSigningError(code, "Base64 value is required.")
     try:
         raw = base64.b64decode(value, validate=True)
     except (ValueError, base64.binascii.Error) as exc:
         raise EvidenceSigningError(code, "Base64 value is malformed.") from exc
-    if len(raw) != length or base64.b64encode(raw).decode("ascii") != value:
+    if (length is not None and len(raw) != length) or base64.b64encode(raw).decode("ascii") != value:
         raise EvidenceSigningError(code, "Base64 value is non-canonical or has an invalid length.")
     return raw
 
@@ -141,7 +141,7 @@ def verify_evidence_signature(
     public_raw = _strict_b64(trusted_public_key_b64, length=32, code="EVIDENCE_PUBLIC_KEY_INVALID")
     if sha256_digest(public_raw) != envelope["key_fingerprint"]:
         raise EvidenceSigningError("EVIDENCE_KEY_FINGERPRINT_MISMATCH", "Public key fingerprint does not match.")
-    message = _strict_b64(envelope["message_b64"], length=len(base64.b64decode(envelope["message_b64"])) if isinstance(envelope["message_b64"], str) else 0, code="EVIDENCE_MESSAGE_INVALID")
+    message = _strict_b64(envelope["message_b64"], length=None, code="EVIDENCE_MESSAGE_INVALID")
     signature = _strict_b64(envelope["signature_b64"], length=64, code="EVIDENCE_SIGNATURE_INVALID")
     try:
         Ed25519PublicKey.from_public_bytes(public_raw).verify(signature, _signing_bytes(envelope))
