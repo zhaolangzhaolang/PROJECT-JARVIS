@@ -1019,3 +1019,13 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] Add metadata-only credential access audit receipt and tests for success/failure ordering, with no secret, raw reference, prompt or secret-derived values.
 - [ ] Review lock ordering and revoke/rebind race semantics before any Runtime integration.
 - [ ] Continue to keep real HTTP/SDK/network, real provider API keys, onboarding UI, rotation workflow and real model requests disabled until a separate security review and explicit approval.
+
+
+## 2026-12-20 — Credential Access Audit V0.1 verified; next integration gate
+
+- [x] 最终修正 head `3757f5370756bdee7f28b32787a023ebbc529d5d` 的 Actions run `50596960491` 五个 jobs 全部成功。
+- [x] Audit ledger V0.1 的 metadata-only、bounded、append-only、secret-shaped identifier rejection 测试通过。
+- [ ] 先设计并实现并发安全的 audit capacity reservation token：预留必须原子计数、单次提交/释放、TTL 或作用域清理语义明确；容量预留失败时不得读取 Credential Manager。
+- [ ] 将 reservation → permit consume → native secret read → binding revalidation → audit commit 串成 Core-owned 安全路径；任何读取失败也要提交稳定失败结果，若审计提交失败则丢弃/清理 lease 并 fail closed。
+- [ ] 评审 revoke/rebind 并发与 lease 生命周期；不要声称 Python bytearray 清零可保证内存擦除，也不要让 lease/secret bytes 离开 Core invocation seam。
+- [ ] 仅在上述设计与测试通过后，考虑 Runtime integration；当前仍不启用真实 provider SDK/HTTP、网络请求、真实模型调用、自动 fallback 或 Worker/IPC。
