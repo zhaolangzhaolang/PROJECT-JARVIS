@@ -1813,3 +1813,5 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [x] Owner Auth facade 代码提交 Actions #1578 五个 jobs 全部通过。
 - [ ] 测试提交 Actions #1579 尚待 Windows package smoke 最终状态；四个其他 jobs 已通过。
 - [ ] 五项完成后再将 Owner Auth 时间接线标记为整体 CI verified，并继续 Credential invocation seam。
+
+- [x] Actions #1579 最后一个 Windows package smoke 已通过；Owner Auth facade 代码和测试五个 jobs 全部 success。
