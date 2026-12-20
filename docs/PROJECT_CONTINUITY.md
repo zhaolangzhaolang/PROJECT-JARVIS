@@ -172,3 +172,10 @@ The five jobs are Linux tests, Windows native tests, package wheel, MSIX manifes
 - Added verify_action_snapshot_v02_bytes(raw), which parses canonical bytes and then validates the typed envelope, grant-set digest, section digests and cross-field constraints.
 - Added tamper and section-map shape tests. These newest commits still require their own Actions run; no success is claimed yet.
 - The verifier establishes canonical structural integrity only. It does not authenticate signatures/publishers/trust roots, query live database state, or grant approval/execution authority.
+
+
+## V0.2 request identity binding
+
+- Added request_id to the canonical action section and require exact equality with source evidence request_id, task_id and step_id. Added a request-identity substitution test.
+- Actions run 50625707177 completed all five jobs successfully for the per-section digest and byte-verifier baseline. The later request_id-binding commits have not yet received a separately confirmed run.
+- The design document status now accurately distinguishes implemented pure verification layers from still-unimplemented persistence, live evidence authentication and authority boundaries.
