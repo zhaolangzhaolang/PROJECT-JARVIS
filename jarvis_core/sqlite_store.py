@@ -2364,17 +2364,9 @@ class SQLiteTaskRepository:
         self.conn.execute("BEGIN IMMEDIATE")
         try:
             if principal is not None:
-                from jarvis_core.owner_auth import OwnerAuthorizationError, require_active_owner
-                owner_row = self.conn.execute(
-                    "SELECT status,key_fingerprint FROM core_owner_identities WHERE owner_id=?",
-                    (reviewer_id,),
-                ).fetchone()
-                if owner_row is None or owner_row["status"] != "active":
-                    raise OwnerAuthorizationError("OWNER_IDENTITY_NOT_ACTIVE",
-                                                  "Owner identity was revoked before review commit.")
+                from jarvis_core.owner_auth import require_active_owner
                 require_active_owner(
-                    principal, owner_id=reviewer_id, now=now,
-                    current_identity_revision=owner_row["key_fingerprint"],
+                    principal, owner_id=reviewer_id, now=now, repository=self,
                 )
             row = self.conn.execute(
                 """SELECT p.provenance_id,p.skill_id,p.skill_version,p.manifest_digest,
