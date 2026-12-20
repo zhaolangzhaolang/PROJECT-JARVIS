@@ -8,7 +8,7 @@ from jarvis_core.credential_audit import (
 )
 from jarvis_core.credential_boundary import CredentialAccessBroker, CredentialPurpose
 from jarvis_core.credential_invocation import CoreCredentialInvoker, CredentialInvocationError
-from jarvis_core.credential_provisioning import CredentialBindingRegistry
+from jarvis_core.credential_provisioning import CredentialBindingRegistry, CredentialProvisioningError
 from jarvis_core.provider_routing import ModelProvider, ProviderEndpointClass
 from jarvis_core.windows_credential_manager import (
     CredentialStoreIdentity, WindowsCredentialManagerAdapter,
@@ -177,6 +177,17 @@ class CoreCredentialInvocationTests(unittest.TestCase):
         self.assertTrue(rebound.is_set())
         self.assertEqual(invoked, [True])
         self.assertEqual(self.bindings.get("provider_a").credential_ref, "vault_handle_b")
+
+    def test_callback_cannot_reentrantly_revoke_pinned_binding(self):
+        def attempt_revoke(view):
+            try:
+                self.bindings.revoke("provider_a")
+            except CredentialProvisioningError as exc:
+                return exc.code
+            return "unexpected"
+
+        self.assertEqual(self.invoke(self.permit(), attempt_revoke), "CREDENTIAL_BINDING_BUSY")
+        self.assertIsNotNone(self.bindings.get("provider_a"))
 
     def test_callback_failure_wipes_and_releases_binding_lock(self):
         retained = []
