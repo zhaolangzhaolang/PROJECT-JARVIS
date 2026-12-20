@@ -1122,3 +1122,11 @@
 - [x] Exit 0 for clear, 4 for unresolved intents, 3 for diagnostic failure; no Runtime startup, services, mutation, retry or transport.
 - [x] Add CLI tests for empty and unresolved states, sensitive-field omission, database byte/mtime preservation and limit validation.
 - [ ] Verify final-head five-job Actions matrix.
+
+
+## Read-only acquisition recovery CLI V0.1 — CI verified
+
+- [x] Final-head GitHub Actions run `50604817983`: test, Windows-native, MSIX manifest, Windows package smoke and package wheel all passed.
+- CLI command `jarvis-core acquisition-recovery --database PATH [--limit 1..256]` validates schema history and reports unresolved acquisition intents without starting services.
+- Tests verify clear/unresolved exit codes, no sensitive metadata, no DB byte/mtime changes and invalid limit rejection.
+- Existing Runtime `diagnose` command and report schema remain unchanged; no reconciliation mutation, transport or network access.
