@@ -1594,3 +1594,15 @@
 - adversarial tests 覆盖 forged operation/target、source input、Core catalogue digest、只读 DB 和 Runtime READY/CoreClock 门禁。
 - Actions run `50622473775` 五个 jobs 全部成功：Linux tests、Windows native、package-wheel、Windows package smoke、MSIX manifest。
 - 仍需单独设计 source/snapshot/approval 在同一 SQLite read snapshot 中的一致性；不能将当前 ephemeral preview 当作审批授权或执行准备。
+
+
+## 2026-12-20：Source-bound Approval Review V0.1 — CI verified
+
+- 新增 source-driven read-only review builder：只接受 approval_id/task_id/step_id，由 Core 在同一个 SQLite deferred read transaction 内解析当前 task/step/session、读取当前不可信 step proposal、核验 pending approval 和持久化 Action Snapshot，并重建 Safe Preview。
+- 要求 task 为 ready 或 awaiting_approval、step 为 ready、未取消；step 的精确 skill/version 必须是 fixture；输入参数摘要必须与 persisted Action Snapshot 完全一致；approval/snapshot/task/step/session 全部绑定一致。
+- Preview 的 manifest digest 必须匹配固定 Core fixture catalogue digest；不接受任意 step/approval 声明的 manifest/operation/target/permissions。
+- 新增 source-bound stale-check：重新在单一 read snapshot 中解析 source + approval + snapshot；在原 envelope 的 generated_at 重建 digest，同时用当前 CoreClock 时间单独校验 expiry，避免时间自然前进导致合法 review 被误判 stale。
+- Runtime 新增 READY-only source-bound review build/current-check facade；调用者不能传入 CanonicalActionInput 或 now。旧的 caller-supplied CanonicalActionInput review facade 已改为 fail-closed，返回 `RUNTIME_APPROVAL_SOURCE_REQUIRED`。
+- 新增测试覆盖同一事务、source input 修改、task/step 状态、approval 状态、awaiting_approval、取消、过期、stale check 和只读副作用。
+- Actions run `50622988599` 五个 jobs 全部成功：Linux tests、Windows native、package-wheel、Windows package smoke、MSIX manifest。
+- 该阶段仍然只生成/核验 review envelope；没有批准/拒绝 API、review-bound challenge 消费、Capability、Outbox、Dispatch 或执行。
