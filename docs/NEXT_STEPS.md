@@ -1677,3 +1677,13 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [x] Add tests proving the authoritative snapshot verifier runs while the read transaction is active and that a caller-owned transaction is preserved.
 - [ ] Verify all five jobs in Actions run `50613458067` before calling this change CI-verified.
 - [ ] Continue reviewing WAL/read isolation, connection ownership, and stale-review semantics. A read snapshot only guarantees internally consistent review construction; it does not make the envelope current forever or authorize a decision.
+
+
+## Approval review stale-envelope detection
+
+- [x] Complete and verify the SQLite read-snapshot transaction change; Actions run `50613458067` passed all five jobs.
+- [x] Add read-only `verify_echo_approval_review_is_current`: rebuilds the exact fixture review from a fresh SQLite snapshot and compares the complete payload and digest.
+- [x] Fail closed with `APPROVAL_REVIEW_STALE` when the approval is no longer reviewable or approval/snapshot/review content differs.
+- [x] Add tests for unchanged envelope acceptance, approval status change, expiry change and persisted snapshot identity change.
+- [ ] Verify all five jobs in Actions run `50613664883` before calling stale-envelope detection CI-verified.
+- [ ] Explicitly preserve the limitation: a successful freshness check is only a point-in-time read result; it cannot prevent a later race. A future decision transaction must re-read and bind all state atomically with challenge consumption and audit.
