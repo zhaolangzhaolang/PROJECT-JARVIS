@@ -247,6 +247,61 @@ class CoreCredentialInvocationTests(unittest.TestCase):
             self.invoke(self.permit(), lambda view: ("result", (view,)))
         self.assertEqual(self.audit.snapshot[0].outcome_code, "AUTHORIZED_READ")
 
+    def test_repeated_concurrent_invoke_and_revoke_has_no_deadlock(self):
+        failures = []
+        start = threading.Barrier(3)
+
+        def invoke_many():
+            start.wait()
+            for index in range(40):
+                binding = self.bindings.get("provider_a")
+                if binding is None:
+                    continue
+                permit = self.broker.issue(
+                    self.provider, request_id=f"stress_{index}",
+                    purpose=CredentialPurpose.PROVIDER_INFERENCE,
+                    now="2026-12-20T10:00:00+00:00",
+                    expires_at="2026-12-20T10:01:00+00:00",
+                    binding_revision=binding.binding_revision,
+                )
+                try:
+                    self.invoker.invoke(
+                        self.provider, permit, request_id=f"stress_{index}",
+                        now="2026-12-20T10:00:10+00:00",
+                        operation=lambda view: "ok",
+                    )
+                except CredentialInvocationError:
+                    pass
+                except Exception as exc:
+                    failures.append(type(exc).__name__)
+
+        def mutate_many():
+            start.wait()
+            for index in range(40):
+                try:
+                    self.bindings.revoke("provider_a")
+                except CredentialProvisioningError:
+                    pass
+                try:
+                    self.bindings.bind(
+                        self.provider, credential_ref="vault_handle_a",
+                        confirmation_id=f"confirm_{index}",
+                    )
+                except CredentialProvisioningError:
+                    pass
+
+        threads = [
+            threading.Thread(target=invoke_many),
+            threading.Thread(target=mutate_many),
+        ]
+        for thread in threads:
+            thread.start()
+        start.wait()
+        for thread in threads:
+            thread.join(5)
+        self.assertTrue(all(not thread.is_alive() for thread in threads), "lock ordering deadlocked")
+        self.assertEqual(failures, [])
+
     def test_async_or_generator_operation_is_rejected(self):
         def generator_operation(view):
             yield bytes(view)
