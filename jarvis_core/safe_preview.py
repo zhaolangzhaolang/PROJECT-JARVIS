@@ -119,7 +119,7 @@ def build_echo_safe_preview(
             or snapshot.privacy != "local_only"
             or snapshot.risk_level != "L1"
             or snapshot.reversibility != "reversible"
-            or snapshot.policy_decision != "allowed"):
+            or snapshot.policy_decision not in {"allowed", "approval_required"}):
         raise CoreValidationError("SAFE_PREVIEW_BINDING_MISMATCH", "Snapshot is not the fixed inert echo fixture.")
     if (snapshot.parameters_digest != canonical_input.parameters_digest
             or snapshot.data_scope_digest != canonical_input.data_scope_digest):
@@ -179,7 +179,7 @@ def verify_echo_safe_preview(preview: SafePreviewProjection) -> None:
             or preview.privacy != "local_only"
             or preview.risk_level != "L1"
             or preview.reversibility != "reversible"
-            or preview.policy_decision != "allowed"
+            or preview.policy_decision not in {"allowed", "approval_required"}
             or any(not isinstance(value, str) or not value for value in (
                 preview.task_id, preview.step_id, preview.session_id,
             ))
