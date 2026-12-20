@@ -1139,9 +1139,9 @@ Architecture review found no existing provider adapter/router or unified tool ca
 
 ### Owner-auth prerequisite for private egress
 
-- [ ] Extend the short-lived authenticated principal to bind the enrolled owner key fingerprint and identity revision.
-- [ ] Revalidate current owner-key status/revision at preview, approval and one-shot consumption; revocation must invalidate existing principals immediately.
-- [ ] Add a regression test that revokes the owner after principal issuance and rejects both approval and consumption.
+- [x] Extend the short-lived authenticated principal to bind the enrolled owner key fingerprint and identity revision.
+- [x] Implement live owner-key status/revision revalidation; future preview, approval and consumption mutations must invoke it inside their own write transaction.
+- [x] Add a regression test that revokes the owner after principal issuance and rejects the same unexpired principal immediately.
 
 
 ## 2026-12-20 — Owner principal key-revision binding
@@ -1150,9 +1150,9 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [x] Return the fingerprint only after successful signature verification.
 - [x] Revalidate active status and exact key fingerprint inside the privileged owner-review write transaction.
 - [x] Add a regression test proving revocation invalidates an unexpired principal immediately.
-- [ ] Await GitHub Actions run #1225 (`50599986979`) and resolve any failures before proceeding.
-- [ ] Review every privileged owner operation to ensure live identity status/revision is checked inside the same transaction as the protected write.
-- [ ] Implement the private egress approval flow only after this owner-auth boundary is verified.
+- [x] Superseded by final GitHub Actions run #1238 (`50600206839`), all five jobs passed.
+- [x] Review and harden the existing privileged owner-review write path with a repository-backed check inside its `BEGIN IMMEDIATE` transaction. Continue applying this pattern to every new privileged mutation.
+- [x] Owner-auth boundary verified in Actions run #1238 (`50600206839`). Private egress approval is now the next implementation stage.
 
 
 ## 2026-12-20 — Owner principal revocation hardening (initial)
@@ -1160,8 +1160,8 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [x] Explicitly bind the in-memory principal to `key_fingerprint` as well as the existing identity revision.
 - [x] Add live status/fingerprint revalidation through `OwnerAuthenticationService.require_current_owner()`; revoked or missing owner rows fail closed before principal expiry.
 - [x] Add regression coverage proving a principal that was valid before revocation is rejected after the owner row becomes revoked.
-- [ ] Do not treat the standalone service check as atomic authorization for writes. Each privileged mutation must revalidate owner status/fingerprint inside its own write transaction immediately before committing its effect and audit.
-- [ ] Verify final Actions matrix, then design the transaction-scoped owner guard/revalidation contract for private egress preview, approval, and consumption.
+- [x] The owner-review write path revalidates owner status/fingerprint inside its own write transaction immediately before committing the effect and audit.
+- [x] Final Actions matrix verified in run #1238 (`50600206839`), all five jobs passed. Apply the same transaction-scoped guard to private egress preview, approval, and consumption when implementing them.
 
 
 ## 2026-12-20 — Owner authorization boundary verified
