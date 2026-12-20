@@ -579,3 +579,13 @@
 - The pipeline test verifies valid fake output and rejection of model-supplied tool-call authority fields. The adapter receives only an InferenceRequest.
 - Hardened builder message-count parameter validation order and bounds.
 - Runs #1019–#1022 are pending/in progress at this update; do not claim the validator or full fake pipeline is CI-green until these runs complete successfully.
+
+
+## 2026-12-20：Provider Inference 与 Orchestrator 阶段
+
+- Provider Registry、Inference Request Builder、Structured Response Validator 和 Fake Inference Pipeline 已加入。
+- GitHub Actions run 50573646065（run #1023）在修复结构化响应解析文件中的转义换行语法错误后，五个 jobs 全部成功：Linux tests、Windows native、package wheel、Windows package smoke、MSIX manifest。该 run 验证了修复后的分支状态；此前 #1015–#1022 的失败是修复前提交，不代表修复后仍失败。
+- 新增 `jarvis_core/inference_orchestrator.py`：Core 单次同步编排，执行 provider 路由、构造有界请求、只解析并调用被选中的 adapter 一次、严格验证响应。
+- 新增 `tests/test_inference_orchestrator.py` 与 `docs/INFERENCE_ORCHESTRATOR_DESIGN.md`。
+- Orchestrator 不做重试/回退、不加载凭据、不联网、不持久化、不调用工具、不签发权限；Adapter 异常文本被替换为稳定错误码，避免敏感内容泄露。
+- Orchestrator 相关最新提交：`0c8d0b95e501e0602e26190c5d18b94722ff46d9`；该提交及之后的 Actions 验证尚待完成，不能视为 CI 已通过。
