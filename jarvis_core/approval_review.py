@@ -104,6 +104,11 @@ def build_echo_approval_review_envelope(
         raise StorageError("APPROVAL_REVIEW_UNBOUND", "Legacy or missing snapshots are not reviewable.")
     expiry = _aware(row["expires_at"], "expires_at")
     created = _aware(row["created_at"], "created_at")
+    if generated < created:
+        raise StorageError(
+            "APPROVAL_REVIEW_NOT_YET_VALID",
+            "Review generation time cannot precede approval creation.",
+        )
     if expiry <= generated:
         raise StorageError("APPROVAL_REVIEW_EXPIRED", "Approval has expired.")
     if expiry <= created:
@@ -201,6 +206,11 @@ def verify_echo_approval_review_envelope(envelope: ApprovalReviewEnvelope) -> No
     created = _aware(envelope.created_at, "created_at")
     expires = _aware(envelope.expires_at, "expires_at")
     generated = _aware(envelope.generated_at, "generated_at")
+    if generated < created:
+        raise CoreValidationError(
+            "APPROVAL_REVIEW_NOT_YET_VALID",
+            "Envelope generation time cannot precede approval creation.",
+        )
     if expires <= created or expires <= generated:
         raise CoreValidationError("APPROVAL_REVIEW_EXPIRED", "Envelope is not within its approval validity window.")
     if sha256_digest(envelope.payload()) != envelope.review_digest:
