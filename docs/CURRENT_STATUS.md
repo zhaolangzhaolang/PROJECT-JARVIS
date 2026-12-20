@@ -1009,3 +1009,13 @@
 - The pure offline classifier accepts strict IPv4/IPv6 literals or standard ipaddress objects and returns an immutable canonical record only for globally routable addresses. It rejects private, loopback, link-local, multicast, unspecified, reserved, IPv4-mapped IPv6, hostnames, zone identifiers and non-canonical input.
 - This is classification only, not DNS resolution, URL authorization, provider ownership, socket pinning or network access. No production resolver or HTTP client exists.
 - The module, tests and design are committed. The final-head Actions matrix is pending; do not report these additions as verified until all five jobs pass.
+
+
+## 2026-12-20 — Offline provider source locator and destination IP policy CI verified; DNS policy pending
+
+- The source locator and destination-address implementation head (Actions #1316, run 50602418940) completed successfully across all five jobs: test, package-wheel, msix-manifest, windows-native and windows-package-smoke.
+- Added jarvis_core/provider_dns_policy.py, tests/test_provider_dns_policy.py and docs/PROVIDER_DNS_ANSWER_POLICY_DESIGN.md.
+- DNS policy defines an injected resolver Protocol only; there is no system resolver. It requires a complete bounded tuple of unique A/AAAA literals, validates every address, and rejects the entire set if any member is unsafe or malformed. It binds the immutable result to exact provider endpoint identity/revision and source locator digest.
+- Resolver exceptions are sanitized. The result is not a socket pin and does not stop DNS rebinding by itself; a future transport would have to pin the validated address while preserving TLS hostname verification and HTTP authority.
+- DNS policy implementation, tests and docs are committed; its final-head Actions matrix is pending. No DNS lookup, socket, TLS connection, HTTP client, network fetch, credential use, provider call or dispatch has been added.
+- Provider endpoint/publisher trust snapshots remain empty; no provider origin/key is enrolled and no claim is VERIFIED.
