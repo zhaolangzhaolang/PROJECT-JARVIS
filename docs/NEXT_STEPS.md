@@ -1925,3 +1925,15 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] Check all documentation Actions runs for continuity, status, protocol review and display contract commits.
 - [ ] Continue safe Core work that does not require selecting a device or opening approval decisions.
 - [ ] Do not implement device enrollment, challenge migration/API, UI, IPC, capability, Outbox, worker or execution before the trusted-display selection gate is met.
+
+
+## Production action preparation boundary review (2026-12-20)
+
+- [x] Reviewed fixture action resolver, source-bound approval review, Action Snapshot, Policy, skill registry/provenance, owner skill review, and session/grant schema.
+- [x] Added `docs/PRODUCTION_ACTION_PREPARATION_DESIGN_V0.1.md` describing the production prepare transaction and security gates.
+- [x] Identified explicit session lifecycle as a prerequisite: current sessions table has no active/revoked/expiry state; last_active_at is not authorization.
+- [ ] Next: define Session Lifecycle V0.1 (states, transitions, explicit close/revoke, expiry semantics, outstanding grant/preparation/approval invalidation, atomic audit).
+- [ ] In parallel at design level, define Core Operation Catalogue + strict manifest input schema contract; no dynamic import/execute.
+- [ ] Only after those designs, design the coherent Action Snapshot schema extension for artifact/provenance/owner-review/trust-root/grant/policy/source revisions.
+- [ ] Keep production preparation, approval decisions, capabilities, Outbox, workers, IPC, shell, network and execution disabled until implementation gates and CI are complete.
+- [ ] Verify Actions for commit `14000271fb0d05fdd692521a755f5936747bcca2`; do not claim CI passed until its run and all five jobs are visible.
