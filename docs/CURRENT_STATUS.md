@@ -1606,3 +1606,9 @@
 - 新增测试覆盖同一事务、source input 修改、task/step 状态、approval 状态、awaiting_approval、取消、过期、stale check 和只读副作用。
 - Actions run `50622988599` 五个 jobs 全部成功：Linux tests、Windows native、package-wheel、Windows package smoke、MSIX manifest。
 - 该阶段仍然只生成/核验 review envelope；没有批准/拒绝 API、review-bound challenge 消费、Capability、Outbox、Dispatch 或执行。
+
+
+## Continuity and current hand-off (2026-12-20)
+- Durable cross-conversation record: `docs/PROJECT_CONTINUITY.md`.
+- Latest verified source-bound approval review CI: Actions run `50622988599`, five jobs successful.
+- Current safe next focus: review-bound decision challenge and independent authenticator/trusted-display threat model. Approval decisions remain fail-closed; no real execution boundary is opened.
