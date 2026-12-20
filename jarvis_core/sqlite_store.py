@@ -1970,6 +1970,7 @@ class SQLiteTaskRepository:
         expected_types = ["trust_root.added"] + (["trust_root.revoked"] if revision == 2 else [])
         fingerprint = value["key_fingerprint"]
         normalized_events = []
+        audit_correlations = []
         for expected_revision, (event, expected_type) in enumerate(zip(events, expected_types), 1):
             if event["root_revision"] != expected_revision or event["event_type"] != expected_type:
                 raise StorageError("TRUST_ROOT_EVENT_CHAIN_INVALID",
@@ -1990,6 +1991,7 @@ class SQLiteTaskRepository:
                     "Trust-root revision must have exactly one matching Core audit.",
                 )
             audit = audits[0]
+            audit_correlations.append(audit["correlation_id"])
             try:
                 evidence = json.loads(event["evidence_json"])
             except (TypeError, ValueError) as exc:
@@ -2004,13 +2006,12 @@ class SQLiteTaskRepository:
                 "root_revision": event["root_revision"], "evidence": evidence,
             })
         enrollment_envelope = normalized_events[0]["evidence"]
-        enrollment_audit = audits[0]
         expected_enrollment_evidence = {
             "schema_version": "0.2",
             "key_id": key_id,
             "key_fingerprint": fingerprint,
             "root_revision": 1,
-            "correlation_id": enrollment_audit["correlation_id"],
+            "correlation_id": audit_correlations[0],
         }
         if (
             not isinstance(enrollment_envelope, dict)
@@ -2063,7 +2064,7 @@ class SQLiteTaskRepository:
                 "revoked_by": value["revoked_by"],
                 "revoked_at": value["revoked_at"],
                 "root_revision": 2,
-                "correlation_id": audit["correlation_id"],
+                "correlation_id": audit_correlations[1],
             }
             if (
                 not isinstance(revocation_evidence, dict)
