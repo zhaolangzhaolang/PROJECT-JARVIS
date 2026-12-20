@@ -1987,6 +1987,37 @@ class SQLiteTaskRepository:
                 "actor_id": event["actor_id"], "occurred_at": event["occurred_at"],
                 "root_revision": event["root_revision"], "evidence": evidence,
             })
+        enrollment = normalized_events[0]["evidence"]
+        identity_fields = (
+            "key_id", "publisher_id", "algorithm", "public_key_b64",
+            "key_fingerprint", "valid_from", "valid_until",
+        )
+        for field in identity_fields:
+            if enrollment.get(field) != value.get(field):
+                raise StorageError("TRUST_ROOT_IDENTITY_EVIDENCE_MISMATCH",
+                                   "Current trust-root identity differs from its enrollment evidence.")
+        if normalized_events[0]["actor_id"] != value["created_by"] or (
+            normalized_events[0]["occurred_at"] != value["created_at"]
+        ):
+            raise StorageError("TRUST_ROOT_ENROLLMENT_BINDING_MISMATCH",
+                               "Trust-root enrollment actor/time differs from its event.")
+        try:
+            from jarvis_core.provenance import validate_trust_root
+            validate_trust_root({
+                "schema_version": "0.1",
+                **{field: value[field] for field in identity_fields},
+                "status": value["status"],
+            })
+        except Exception as exc:
+            raise StorageError("TRUST_ROOT_IDENTITY_INVALID",
+                               "Stored trust-root identity failed cryptographic/schema validation.") from exc
+        if revision == 2:
+            revocation = normalized_events[1]
+            if revocation["actor_id"] != value["revoked_by"] or (
+                revocation["occurred_at"] != value["revoked_at"]
+            ):
+                raise StorageError("TRUST_ROOT_REVOCATION_BINDING_MISMATCH",
+                                   "Trust-root revocation actor/time differs from its event.")
         expected_status = "trusted" if revision == 1 else "revoked"
         if value["status"] != expected_status:
             raise StorageError("TRUST_ROOT_STATE_REVISION_MISMATCH",
