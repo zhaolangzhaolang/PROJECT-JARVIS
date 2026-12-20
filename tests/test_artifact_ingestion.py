@@ -168,15 +168,17 @@ class ArtifactIngestionTests(unittest.TestCase):
         self.repo._insert_audit(audit)
 
     def test_v02_trust_root_enrollment_writer_persists_bound_evidence(self):
-        trust_root = dict(self.trust_root)
-        self.conn.execute(
-            "DELETE FROM skill_trust_root_events WHERE key_id=?",
-            (trust_root["key_id"],),
+        private_key = Ed25519PrivateKey.generate()
+        public_key = private_key.public_key().public_bytes(
+            encoding=serialization.Encoding.Raw,
+            format=serialization.PublicFormat.Raw,
         )
-        self.conn.execute(
-            "DELETE FROM skill_trust_roots WHERE key_id=?",
-            (trust_root["key_id"],),
-        )
+        trust_root = {
+            **self.trust_root,
+            "key_id": "publisher-key-v02-writer",
+            "public_key_b64": base64.b64encode(public_key).decode("ascii"),
+            "key_fingerprint": sha256_digest(public_key),
+        }
         target = (
             f"trust-root:{trust_root['key_id']}:{trust_root['key_fingerprint']}#r1"
         )
