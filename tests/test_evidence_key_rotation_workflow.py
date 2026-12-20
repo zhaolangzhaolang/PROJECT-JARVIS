@@ -1,0 +1,108 @@
+"""Tests for journal + anchor evidence-key rotation workflow."""
+import base64
+import hashlib
+import unittest
+
+from jarvis_core.checkpoint_anchor import InMemoryCheckpointAnchorStore
+from jarvis_core.evidence_key_lifecycle import EvidenceKeyRecord, KeyLifecycleState, validate_evidence_key_rotation
+from jarvis_core.evidence_key_rotation_journal import InMemoryEvidenceKeyRotationJournal, RotationJournalState
+from jarvis_core.evidence_key_rotation_workflow import (
+    EvidenceKeyRotationWorkflowError,
+    execute_journaled_evidence_key_rotation,
+    recover_journaled_evidence_key_rotation,
+)
+
+
+def pub(seed):
+    return base64.b64encode(bytes((seed + i) % 256 for i in range(32))).decode("ascii")
+
+
+def fp(value):
+    return "sha256:" + hashlib.sha256(base64.b64decode(value)).hexdigest()
+
+
+class JournaledRotationWorkflowTests(unittest.TestCase):
+    def setUp(self):
+        self.old_pub, self.new_pub = pub(0), pub(32)
+        self.old = EvidenceKeyRecord("old", fp(self.old_pub), KeyLifecycleState.TRUSTED)
+        self.new = EvidenceKeyRecord("new", fp(self.new_pub), KeyLifecycleState.PENDING_ENROLLMENT)
+        self.boundary, self.prior = "sha256:" + "b" * 64, "sha256:" + "a" * 64
+        self.proposal = validate_evidence_key_rotation(
+            self.old, self.new, old_key_authorization_verified=True,
+            new_key_possession_verified=True, transition_checkpoint_digest=self.boundary,
+        )
+        self.anchor = InMemoryCheckpointAnchorStore()
+        self.anchor.enroll(key_id="old", public_key_b64=self.old_pub)
+        self.anchor.advance(expected_digest=None, new_digest=self.prior)
+        self.journal = InMemoryEvidenceKeyRotationJournal()
+        self.inputs = dict(
+            expected_generation=1, expected_anchor_digest=self.prior,
+            old_public_key_b64=self.old_pub, new_public_key_b64=self.new_pub,
+            old_key_authorization_verified=True, new_key_possession_verified=True,
+            transition_checkpoint_verified=True, rotation_authorization_verified=True,
+            verified_transition_checkpoint_digest=self.boundary,
+        )
+
+    def execute(self, **overrides):
+        args = dict(self.inputs)
+        args.update(overrides)
+        return execute_journaled_evidence_key_rotation(
+            self.journal, self.anchor, "rotation-1", self.proposal,
+            self.old, self.new, **args,
+        )
+
+    def recover(self, **overrides):
+        args = dict(self.inputs)
+        args.update(overrides)
+        return recover_journaled_evidence_key_rotation(
+            self.journal, self.anchor, "rotation-1", self.proposal,
+            self.old, self.new, **args,
+        )
+
+    def test_success_orders_prepare_anchor_and_finalize(self):
+        result = self.execute()
+        self.assertEqual(result.pending.state, RotationJournalState.FINALIZED)
+        self.assertEqual(self.anchor.read().generation, 2)
+        self.assertEqual(self.anchor.read().key_id, "new")
+
+    def test_failure_before_handoff_leaves_prepared_and_recoverable(self):
+        with self.assertRaises(EvidenceKeyRotationWorkflowError):
+            self.execute(new_key_possession_verified=False)
+        self.assertEqual(self.journal.read("rotation-1").state, RotationJournalState.PREPARED)
+        self.assertEqual(self.anchor.read().key_id, "old")
+        recovered = self.recover(new_key_possession_verified=True)
+        self.assertEqual(recovered.recovery.status.value, "not_committed")
+        self.assertEqual(recovered.pending.state, RotationJournalState.PREPARED)
+
+    def test_crash_after_handoff_is_reconciled_and_finalized(self):
+        self.journal.prepare(__import__(
+            "jarvis_core.evidence_key_rotation_workflow", fromlist=["_pending_record"]
+        )._pending_record("rotation-1", self.proposal, self.old, self.new, 1, self.prior))
+        self.anchor.rotate_key(
+            expected_generation=1, expected_key_id="old",
+            expected_public_key_b64=self.old_pub, expected_digest=self.prior,
+            new_key_id="new", new_public_key_b64=self.new_pub,
+            transition_checkpoint_digest=self.boundary,
+        )
+        recovered = self.recover()
+        self.assertEqual(recovered.recovery.status.value, "committed")
+        self.assertEqual(recovered.pending.state, RotationJournalState.FINALIZED)
+        self.assertEqual(self.anchor.read().generation, 2)
+
+    def test_unknown_anchor_state_keeps_journal_prepared(self):
+        self.journal.prepare(__import__(
+            "jarvis_core.evidence_key_rotation_workflow", fromlist=["_pending_record"]
+        )._pending_record("rotation-1", self.proposal, self.old, self.new, 1, self.prior))
+        self.anchor.advance(expected_digest=self.prior, new_digest="sha256:" + "c" * 64)
+        with self.assertRaises(EvidenceKeyRotationWorkflowError):
+            self.recover()
+        self.assertEqual(self.journal.read("rotation-1").state, RotationJournalState.PREPARED)
+
+    def test_repeated_transition_id_with_different_inputs_is_rejected(self):
+        self.execute()
+        with self.assertRaises(EvidenceKeyRotationWorkflowError):
+            self.execute(expected_anchor_digest="sha256:" + "c" * 64)
+
+
+if __name__ == "__main__":
+    unittest.main()
