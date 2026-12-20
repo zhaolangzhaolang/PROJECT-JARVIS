@@ -1446,3 +1446,10 @@
 - `jarvis_core/sqlite_store.py:utc_now()` 直接读取系统时钟，用于 Migration applied_at；`recover_interrupted_tasks(now=None)` 默认回退到 `utc_now()`。恢复时间影响审计/状态记录，仍应统一供时，但优先级低于授权有效期。
 - `jarvis_core/approval_inbox.py` 接收 `now` 并只用于展示过期状态；`jarvis_core/runtime.py` 的 CLI 调用处直接取系统时间。该路径是只读展示，不会改变审批状态或执行权限，但应统一时钟以避免 UI 时间不一致。
 - `jarvis_core/provenance.py`、`jarvis_core/policy.py` 的可选 `now` 回退是当前发现的两处必须先消除隐式 wall-clock 依赖的风险点。尚未完成全仓所有生产文件与构造器调用路径的 exhaustive inventory；本记录明确为第二轮，不代表全仓完成。
+
+
+## CoreClock 运行时接入计划 V0.1（设计文档）
+- 新增 `docs/CORE_CLOCK_RUNTIME_INTEGRATION_PLAN_V0.1.md`，commit `6b5a38d15b9f814130ef6edf78c2d31c6acc99d7`。
+- 第三轮确认：`TaskCoordinator.__init__` 默认 `clock=utc_now`；`CoreRuntimeComposition.create_task_coordinator` 构造时未显式注入 clock，因此实际 Runtime 路径仍会落回 SQLite Store 的系统 wall clock。当前 RuntimeComposition 没有 CoreClock ownership。
+- 设计计划提出单个 Runtime-owned CoreClock、一次安全操作固定一份 reading、移除 Policy/Publisher Trust 的隐式 wall-clock fallback，并分阶段接入 Owner Auth、Approval、Credential、Inference/Egress、Provider Evidence/Acquisition，最后统一日志与展示时间。
+- 这是设计计划，不是实现；没有修改任何运行时代码或授权行为。审批决定 API 仍保持 fail-closed。
