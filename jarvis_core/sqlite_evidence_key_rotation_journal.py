@@ -112,8 +112,16 @@ class SQLiteEvidenceKeyRotationJournal(EvidenceKeyRotationJournal):
 
     @staticmethod
     def _decode_record(raw: str) -> PendingRotation:
+        def reject_duplicate_keys(pairs):
+            value = {}
+            for key, item in pairs:
+                if key in value:
+                    raise ValueError("duplicate JSON key")
+                value[key] = item
+            return value
+
         try:
-            value = json.loads(raw)
+            value = json.loads(raw, object_pairs_hook=reject_duplicate_keys)
             if not isinstance(value, dict) or set(value) != {
                 "transition_id", "old_key_id", "old_key_fingerprint", "new_key_id",
                 "new_key_fingerprint", "prior_anchor_generation", "prior_checkpoint_digest",
@@ -121,7 +129,10 @@ class SQLiteEvidenceKeyRotationJournal(EvidenceKeyRotationJournal):
             }:
                 raise ValueError("record fields mismatch")
             value["state"] = RotationJournalState(value["state"])
-            return PendingRotation(**value)
+            record = PendingRotation(**value)
+            if raw != SQLiteEvidenceKeyRotationJournal._record_json(record):
+                raise ValueError("record JSON is not canonical")
+            return record
         except (TypeError, ValueError, KeyError, json.JSONDecodeError) as exc:
             raise SQLiteEvidenceKeyRotationJournalError("stored rotation record is malformed") from exc
 
@@ -176,28 +187,31 @@ class SQLiteEvidenceKeyRotationJournal(EvidenceKeyRotationJournal):
             raise SQLiteEvidenceKeyRotationJournalError("journal projection or head differs from verified event history")
         return events, latest
 
-    def events(self) -> tuple[RotationJournalEvent, ...]:
+    def _read_snapshot(self):
+        """Read all integrity surfaces from one SQLite snapshot."""
         conn = self._connect()
         try:
-            return tuple(self._verified_history(conn)[0])
+            conn.execute("BEGIN")
+            result = self._verified_history(conn)
+            conn.commit()
+            return result
+        except Exception:
+            if conn.in_transaction:
+                conn.rollback()
+            raise
         finally:
             conn.close()
+
+    def events(self) -> tuple[RotationJournalEvent, ...]:
+        return tuple(self._read_snapshot()[0])
 
     def head(self) -> RotationJournalHead:
-        conn = self._connect()
-        try:
-            events, _ = self._verified_history(conn)
-            return RotationJournalHead(len(events), events[-1].event_digest if events else None)
-        finally:
-            conn.close()
+        events, _ = self._read_snapshot()
+        return RotationJournalHead(len(events), events[-1].event_digest if events else None)
 
     def read(self, transition_id: str) -> PendingRotation | None:
-        conn = self._connect()
-        try:
-            _, records = self._verified_history(conn)
-            return records.get(transition_id)
-        finally:
-            conn.close()
+        _, records = self._read_snapshot()
+        return records.get(transition_id)
 
     def _transition(self, transition_id: str, target: RotationJournalState) -> PendingRotation:
         conn = self._connect()
