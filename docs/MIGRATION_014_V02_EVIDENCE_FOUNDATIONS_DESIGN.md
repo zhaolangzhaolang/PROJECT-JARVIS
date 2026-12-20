@@ -259,3 +259,56 @@ The production migration runner in `jarvis_core/sqlite_store.py` was reviewed to
 - The migration runner requires JSON1 and foreign keys, but it does not explicitly check a SQLite version number. Do not invent a minimum version from the Python requirement.
 - Existing migration 007 already enforces one-way trust-root revocation and append-only trust-root events. Migration 014 must preserve those triggers and add revision/event binding without weakening identity immutability.
 - No schema change was made in this review. Before authoring Migration 014, add a CI test that records `sqlite3.sqlite_version` on each supported runner and executes the exact migration/rollback/concurrency tests using the production runner.
+
+
+## 13. CI SQLite measurement and additive schema candidate (2026-12-20)
+
+### 13.1 Measured runner evidence
+
+- The first run with the reporting step, Actions `50627567684`, recorded Linux Python `3.12.16` and SQLite `3.46.1`. All five jobs in that run subsequently completed successfully.
+- Inspection of that run's Windows job logs showed that the Windows-native job did not yet contain the reporting step. The workflow edit initially instrumented only the Linux test job; this was corrected in commit `4069da23b88a188b36c6257d9db0f839808415e0`.
+- Therefore the Windows SQLite version is still unmeasured. The next CI run must confirm that both `test` and `windows-native` print their runtime versions before compatibility can be finalized.
+- The Linux measurement establishes one known-good baseline only; it is not a project-wide SQLite minimum-version declaration.
+
+### 13.2 Candidate additive columns
+
+The following is a schema candidate, not executable SQL. All existing records must remain explicitly legacy/inert; no historical lifecycle, proposal, grant expiry, or trust-root revision is synthesized.
+
+| Table | Candidate columns | Existing-row interpretation | New Core write |
+|---|---|---|---|
+| `sessions` | `lifecycle_state TEXT NOT NULL DEFAULT 'legacy_unknown'`; `lifecycle_revision INTEGER NOT NULL DEFAULT 0` | `legacy_unknown/0`; row existence does not mean active | Explicit `active/1` |
+| `task_steps` | `proposal_revision INTEGER NOT NULL DEFAULT 0` | Revision 0; current proposal is not retroactively declared versioned | Explicit revision 1 on Core-created step |
+| `session_permission_grants` | `grant_revision INTEGER NOT NULL DEFAULT 0`; `expires_at TEXT NULL` | Revision 0 and no invented expiry; excluded from new V0.2 authorization pending re-consent | Explicit revision 1; expiry required except for a separately defined, allowlisted non-expiring permission class |
+| `skill_trust_roots` | `root_revision INTEGER NOT NULL DEFAULT 0` | Revision 0; current status remains subject to existing one-way revocation trigger | Explicit revision 1 on enrollment |
+| `skill_registry` | `registry_revision INTEGER NOT NULL DEFAULT 0` | Existing rows revision 0; no synthetic verification/review history | Explicit revision 1 on new staging, and CAS increment for permitted state/binding transitions |
+ 
+The exact column names and whether registry revision is needed for V0.2 source evidence remain subject to the final source-binding contract. Do not introduce a generic `updated_at`-derived revision.
+
+### 13.3 Candidate append-only versioned evidence tables
+
+Prefer dedicated immutable tables for operation catalogue and policy revisions rather than mutable singleton rows:
+
+- `core_operation_catalogue_revisions`: revision ID, monotonically assigned catalogue revision, canonical document bytes/digest, schema version, created-at, Core actor; unique revision and digest.
+- `core_policy_revisions`: revision ID, monotonically assigned policy revision, canonical policy bytes/digest, policy-engine identity/version, created-at, Core actor; unique revision and digest.
+- Update/delete rejection triggers; inserts only through Core repository methods with mandatory audit. Catalogue entries bind operation ID, input-schema digest, target resolver, preview renderer, permissions, classification, risk, reversibility, side effects and dispatch eligibility.
+- Snapshot preparation must bind the exact catalogue and policy revision IDs/digests. A catalogue/policy revision is not valid merely because a row exists; the Core loader must validate canonical bytes and supported engine/schema identity.
+
+### 13.4 Candidate indexes and transactional invariants
+
+- Grant lookup: `(session_id, revoked_at, expires_at, grant_revision)`; query must use the exact CoreClock observation and the same predicate in both dispatch revalidation and public active-permission reads.
+- Trust-root event history: unique `(key_id, root_revision)`, plus ordered lookup `(key_id, root_revision)`; root mutation and matching append-only event plus audit are one transaction.
+- Step proposal lookup: `(step_id, proposal_revision)` only if a separate immutable proposal-history table is chosen. If only the current proposal row is retained, use CAS on `proposal_revision` and include the exact proposal digest in snapshot evidence.
+- Session lifecycle transitions: conditional update on expected revision, one-way terminal transition, lifecycle event and audit in one transaction.
+- Do not use timestamps as revision counters. Use explicit integer revisions and compare-and-swap row counts.
+- No network, model, skill, ZIP inspection, filesystem I/O, or provider call may occur while these write transactions are open.
+
+### 13.5 Open decisions before SQL authoring
+
+1. Confirm the Windows runner's SQLite version after commit `4069da2`.
+2. Decide whether proposal history is required for audit/review or whether current-row CAS plus snapshot digest is sufficient. The latter cannot reconstruct old proposals after replacement.
+3. Finalize the exact session lifecycle vocabulary and whether idle timeout is a terminal state or a separate expiration rule.
+4. Define the narrow allowlist, if any, for non-expiring grants; otherwise make `expires_at` mandatory for all new grants.
+5. Decide whether `skill_registry.registry_revision` is an evidence revision or whether immutable registry state events are required.
+6. Verify migration 014 DDL against both measured SQLite versions and exercise it through the production `apply_migrations` runner, including failure rollback and two-connection CAS races.
+
+No Migration 014 SQL has been authored or applied. This section records candidate shape only; V0.2 production preparation remains disabled until live evidence loaders, trust-root history checks, and commit-time revalidation exist.
