@@ -2,9 +2,11 @@
 import json
 import sqlite3
 import unittest
+from dataclasses import replace
 
 from jarvis_core.action_source import (
     ActionSourceError,
+    build_echo_safe_preview_from_source,
     resolve_echo_action_source,
 )
 from jarvis_core.canonical_action_input import verify_canonical_action_input
@@ -71,6 +73,31 @@ class ActionSourceTests(unittest.TestCase):
         )
         self.assertEqual(self.conn.total_changes, before)
         self.assertFalse(self.conn.in_transaction)
+
+    def test_builds_ephemeral_review_only_preview_from_resolved_source(self):
+        before = self.conn.total_changes
+        preview = build_echo_safe_preview_from_source(
+            self.resolve(), created_at="2026-12-20T12:00:00Z",
+        )
+        self.assertEqual(preview.operation_id, "jarvis.test.echo")
+        self.assertEqual(preview.target_id, "dry-run://echo")
+        self.assertEqual(preview.privacy, "local_only")
+        self.assertEqual(preview.policy_decision, "approval_required")
+        self.assertEqual(preview.message, "hello")
+        self.assertEqual(self.conn.total_changes, before)
+
+    def test_preview_rejects_forged_source_authority_fields(self):
+        source = self.resolve()
+        forged = replace(source, operation="shell.exec")
+        with self.assertRaisesRegex(ActionSourceError, "ACTION_SOURCE_FIXTURE_MISMATCH"):
+            build_echo_safe_preview_from_source(
+                forged, created_at="2026-12-20T12:00:00Z",
+            )
+        forged_target = replace(source, target_ref="file:///secret")
+        with self.assertRaises(ActionSourceError):
+            build_echo_safe_preview_from_source(
+                forged_target, created_at="2026-12-20T12:00:00Z",
+            )
 
     def test_rejects_duplicate_keys_nonfinite_and_malformed_json(self):
         for raw in (
