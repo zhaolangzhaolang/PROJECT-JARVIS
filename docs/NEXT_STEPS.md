@@ -1545,6 +1545,7 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [x] Migrate the SQLite snapshot test fixture to the canonical input builder after CI identified its legacy constructor call.
 - [x] Tighten canonical scope verification for exact shape, booleans, privacy, sorted unique permissions and external service identifiers.
 - [ ] Complete repository-wide call-site inventory and resolve any remaining compatibility callers before considering the API migration complete.
-- [ ] Poll all Actions runs for commits `49d5e512`, `a5c4ddb7`, `29caf8e0`, `755cbbb8`, `cd1ab915`, and `05789b84`; require all five jobs to pass.
+- [x] Migrate the visible SQLite test fixture; fix-head run `50609308717` passed all five jobs.
+- [ ] Poll strict-scope validation/adversarial-test heads `b4cbfa48` and `82012927`; require all five jobs to pass.
 - [x] Add canonical data-scope structure and strict value validation; reject malformed booleans, unsorted/duplicate permission entries and malformed service identifiers.
 - [ ] Only after full parity and call-site verification, design a minimal safe preview projection for fixture-only `jarvis.test.echo`. No raw action persistence by default.
