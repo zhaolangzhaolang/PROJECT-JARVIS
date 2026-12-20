@@ -44,6 +44,30 @@ BEGIN
     INSERT INTO session_lifecycle(session_id,lifecycle_state,lifecycle_revision,observed_at)
     VALUES(NEW.session_id,'legacy_unknown',0,NULL);
 END;
+
+CREATE TRIGGER trg_session_lifecycle_transition_one_way
+BEFORE UPDATE ON session_lifecycle
+WHEN NOT (
+    NEW.session_id=OLD.session_id
+    AND NEW.lifecycle_revision=OLD.lifecycle_revision+1
+    AND NEW.observed_at IS NOT NULL
+    AND (
+        (OLD.lifecycle_state='legacy_unknown' AND NEW.lifecycle_state='active')
+        OR (OLD.lifecycle_state='active' AND NEW.lifecycle_state IN ('closed','expired'))
+    )
+)
+BEGIN SELECT RAISE(ABORT,'session lifecycle transition is invalid'); END;
+CREATE TRIGGER trg_session_lifecycle_event_matches_state
+BEFORE INSERT ON session_lifecycle_events
+WHEN NOT EXISTS (
+    SELECT 1 FROM session_lifecycle
+    WHERE session_id=NEW.session_id
+      AND lifecycle_state=NEW.to_state
+      AND lifecycle_revision=NEW.lifecycle_revision
+      AND observed_at=NEW.observed_at
+)
+BEGIN SELECT RAISE(ABORT,'session lifecycle event must match committed state'); END;
+
 CREATE TRIGGER trg_session_lifecycle_events_no_update
 BEFORE UPDATE ON session_lifecycle_events
 BEGIN SELECT RAISE(ABORT,'session lifecycle events are append-only'); END;
