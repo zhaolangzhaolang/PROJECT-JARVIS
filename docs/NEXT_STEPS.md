@@ -2060,3 +2060,10 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - Added Section 11 to the Migration 014 design with exact repository method names, SQL read/write locations, test fixture boundaries, and trust-root ingestion race behavior.
 - The two direct grant-table readers found in `sqlite_store.py` are `claim_next_outbox` and `get_active_session_permissions`; both currently use revocation-only filtering. A repository-wide scan is still required before claiming there are no other readers.
 - Next: scan all modules/migrations for direct references and repository wrappers; inspect migration runner/SQLite minimum version and transaction tests; then decide if the schema can be implemented safely in staged commits. Do not create Migration 014 SQL before that gate.
+
+ 
+## 2026-12-20 — Migration runner review
+- Added Section 12 to the Migration 014 design after reviewing `apply_migrations`, `connect_database`, migration SQL and tests.
+- Runner guarantees are per-migration atomicity, checksums and contiguous versions; it has no downgrade path and commits earlier migrations even if a later pending migration fails.
+- SQLite minimum version is not declared; only Python >=3.12 and runtime JSON1/foreign-key requirements are visible. Record runner SQLite versions before selecting schema syntax.
+- Next: finish repository-wide direct-table/wrapper audit and CI runtime matrix; only then finalize an additive, staged Migration 014 plan. Use `apply_migrations` itself for rollback and compatibility tests.
