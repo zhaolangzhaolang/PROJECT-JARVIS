@@ -953,3 +953,16 @@
 - Added `docs/PROVIDER_DURABLE_CLAIM_REVIEW_DESIGN.md` describing append-only per-claim owner decisions, exact evidence/claim/source/publisher binding, idempotency, supersession, revocation, CAS revision and transaction-scoped live owner validation with atomic metadata-only audit.
 - Migration 013 and write API are deliberately not implemented: trusted complete-source review UI, independent publisher key enrollment and source-origin acquisition are not yet available. Accepting owner decisions through a model summary or untrusted prompt would be unsafe.
 - Review projection code/tests/design are under Actions #1288–#1290; last observed: #1288/#1289 core tests passed while Windows jobs were still running; #1290 queued/in progress. Final matrix not yet confirmed.
+
+
+
+## 2026-12-20 — Provider evidence review + read-only viewer bundle
+
+- Durable provider claim-review design head passed all five GitHub Actions jobs in run #1293 (`50601586857`): `test`, `windows-native`, `msix-manifest`, `windows-package-smoke`, and `package-wheel`.
+- Added `jarvis_core/provider_evidence_viewer.py`, tests and `docs/PROVIDER_EVIDENCE_VIEWER_DESIGN.md`.
+- The V0.1 builder returns an immutable presentation bundle containing the exact original artifact bytes (without decoding or truncation), canonical evidence bytes, recomputed artifact-integrity receipt, scope/effective-period/publisher metadata, optional signature result and the existing per-claim review projection.
+- Artifact bytes must be immutable `bytes`; existing 5 MiB hard limit and exact digest/media-type check are reused. Tampered or oversized bytes fail closed. Missing signature keeps claim status UNKNOWN.
+- This is a data contract only, not a graphical viewer or trusted approval UI. No HTML rendering, document parser, source acquisition, network, owner mutation, credentials, model call or egress dispatch.
+- Future renderer requirements documented: inert text-node rendering, no active HTML/scripts/macros/remote resources, no automatic source navigation, exact raw source distinct from separately hashed extraction, strict parser resource limits.
+- Pure DTO/projection inputs remain caller-constructible within the Core Python process; production integration must use Core-owned verifiers and protected stores. No publisher keys or owner claim decisions are enrolled; no claim is currently trusted by this bundle alone.
+- New viewer code/tests/docs commits: `1904df19`, `dde996b5`, `c7fba407`. Their Actions verification is pending; do not report them as passed until the final-head matrix completes.
