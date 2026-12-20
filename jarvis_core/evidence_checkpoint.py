@@ -11,7 +11,7 @@ from datetime import datetime
 
 from jarvis_core.provenance import canonical_json, sha256_digest
 from jarvis_core.evidence_signing import EvidenceSigningError, EvidenceSigningService, verify_evidence_signature
-from jarvis_core.checkpoint_anchor import CheckpointAnchorError, CheckpointAnchorStore
+from jarvis_core.checkpoint_anchor import CheckpointAnchorStore
 
 
 CANONICALIZATION = "jarvis-canonical-json-v1"
