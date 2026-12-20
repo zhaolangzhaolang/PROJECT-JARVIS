@@ -2038,3 +2038,11 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - Grants have audited create/revoke APIs, but active-grant readers and dispatch revalidation currently filter revocation only; expiry/revision must be wired consistently.
 - Trust-root enrollment is implemented with an append-only added event; no Core-owned trust-root revocation method was found in the audited source. Registry staging has two insertion paths; provenance and owner reviews are append-only.
 - Updated `docs/MIGRATION_014_V02_EVIDENCE_FOUNDATIONS_DESIGN.md` with the detailed inventory and explicit audit boundary. Next gate: review repository public methods and callers, design missing session/task-step creation and trust-root revocation APIs, then finalize migration semantics before authoring SQL.
+
+
+## 2026-12-20 — Core evidence repository API contracts
+- Confirmed Actions run `50626609951` completed successfully across all five jobs.
+- Expanded `docs/MIGRATION_014_V02_EVIDENCE_FOUNDATIONS_DESIGN.md` with proposed Core-only APIs for session creation/lifecycle, atomic request/task/step proposal creation and revisioned replacement, trust-root revocation, and grant expiry/revision semantics.
+- Explicitly preserved legacy rows as revision zero/unknown; new Core-created evidence starts at revision one. No synthetic legacy lifecycle, expiry, provenance, or revision facts are inferred.
+- Defined CAS, atomic audit/event, rollback, race, read-path parity, V0.1 byte-preservation, and no-external-calls-in-transaction test gates.
+- No Migration 014 SQL or runtime API implementation has been created. Next: map each proposed API to current callers and fixtures; produce the migration/test matrix before SQL authoring.
