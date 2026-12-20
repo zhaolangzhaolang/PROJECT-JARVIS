@@ -1869,6 +1869,196 @@ class SQLiteTaskRepository:
             return None
         return dict(row)
 
+    def add_skill_trust_root_v02(
+        self, *, trust_root: Mapping[str, Any], actor_id: str,
+        now: str, audit: Mapping[str, Any],
+    ) -> dict[str, Any]:
+        """Enroll a revision-1 trust root with a revision-bound event and audit."""
+        from jarvis_core.provenance import validate_trust_root, canonical_json
+
+        validate_trust_root(trust_root)
+        if trust_root.get("status") != "trusted" or not isinstance(actor_id, str) or not actor_id:
+            raise StorageError("TRUST_ROOT_INVALID", "A new V0.2 trust root must be trusted and have an owner actor.")
+        key_id = trust_root["key_id"]
+        fingerprint = trust_root["key_fingerprint"]
+        canonical_now, _ = _normalize_utc_timestamp(
+            now, code="TRUST_ROOT_TIME_INVALID", field="now"
+        )
+        target = f"trust-root:{key_id}:{fingerprint}#r1"
+        if (
+            not isinstance(audit, Mapping)
+            or audit.get("task_id") is not None or audit.get("step_id") is not None
+            or audit.get("actor_type") != "core" or audit.get("actor_id") != actor_id
+            or audit.get("action") != "trust_root.add.v02"
+            or audit.get("target_ref") != target
+            or audit.get("policy_decision") != "allowed"
+            or audit.get("timestamp") != canonical_now
+            or not audit.get("correlation_id")
+        ):
+            raise StorageError("TRUST_ROOT_AUDIT_MISMATCH", "V0.2 enrollment audit must bind to revision 1.")
+        event_id = str(uuid.uuid4())
+        evidence_json = canonical_json(dict(trust_root))
+        self.conn.execute("BEGIN IMMEDIATE")
+        try:
+            self.conn.execute(
+                """INSERT INTO skill_trust_roots
+                   (key_id,publisher_id,algorithm,public_key_b64,key_fingerprint,status,
+                    valid_from,valid_until,created_by,created_at,root_revision)
+                   VALUES(?,?,?,?,?,'trusted',?,?,?,?,1)""",
+                (key_id, trust_root["publisher_id"], trust_root["algorithm"],
+                 trust_root["public_key_b64"], fingerprint, trust_root["valid_from"],
+                 trust_root.get("valid_until"), actor_id, canonical_now),
+            )
+            self.conn.execute(
+                """INSERT INTO skill_trust_root_events
+                   (event_id,key_id,event_type,actor_id,occurred_at,evidence_json,root_revision)
+                   VALUES(?,?,'trust_root.added',?,?,?,1)""",
+                (event_id, key_id, actor_id, canonical_now, evidence_json),
+            )
+            self._insert_audit(audit)
+            self.conn.commit()
+            return {
+                "key_id": key_id, "publisher_id": trust_root["publisher_id"],
+                "key_fingerprint": fingerprint, "status": "trusted",
+                "root_revision": 1, "event_id": event_id,
+            }
+        except Exception:
+            if self.conn.in_transaction:
+                self.conn.rollback()
+            raise
+
+    def get_skill_trust_root_evidence_v02(self, *, key_id: str) -> dict[str, Any]:
+        """Return only a complete revisioned trust-root event/audit chain."""
+        if not isinstance(key_id, str) or not key_id:
+            raise StorageError("TRUST_ROOT_ID_INVALID", "A trust-root key ID is required.")
+        root = self.conn.execute(
+            """SELECT key_id,publisher_id,algorithm,public_key_b64,key_fingerprint,
+                      valid_from,valid_until,status,created_by,created_at,
+                      revoked_by,revoked_at,root_revision
+               FROM skill_trust_roots WHERE key_id=?""",
+            (key_id,),
+        ).fetchone()
+        if root is None:
+            raise StorageError("TRUST_ROOT_NOT_FOUND", "Trust root does not exist.")
+        value = dict(root)
+        revision = value["root_revision"]
+        if revision not in (1, 2):
+            raise StorageError("TRUST_ROOT_LEGACY_UNVERSIONED",
+                               "Legacy trust roots cannot provide V0.2 trust evidence.")
+        events = self.conn.execute(
+            """SELECT event_id,event_type,actor_id,occurred_at,evidence_json,root_revision
+               FROM skill_trust_root_events
+               WHERE key_id=? AND root_revision IS NOT NULL
+               ORDER BY root_revision""",
+            (key_id,),
+        ).fetchall()
+        if len(events) != revision:
+            raise StorageError("TRUST_ROOT_EVENT_CHAIN_INCOMPLETE",
+                               "Trust-root revision history is incomplete.")
+        expected_types = ["trust_root.added"] + (["trust_root.revoked"] if revision == 2 else [])
+        fingerprint = value["key_fingerprint"]
+        normalized_events = []
+        for expected_revision, (event, expected_type) in enumerate(zip(events, expected_types), 1):
+            if event["root_revision"] != expected_revision or event["event_type"] != expected_type:
+                raise StorageError("TRUST_ROOT_EVENT_CHAIN_INVALID",
+                                   "Trust-root event revisions or transitions are invalid.")
+            target = f"trust-root:{key_id}:{fingerprint}#r{expected_revision}"
+            action = "trust_root.add.v02" if expected_revision == 1 else "trust_root.revoke.v02"
+            audit = self.conn.execute(
+                """SELECT 1 FROM audit_events
+                   WHERE task_id IS NULL AND step_id IS NULL AND action=? AND target_ref=?
+                     AND actor_type='core' AND actor_id=? AND policy_decision='allowed'
+                     AND timestamp=? LIMIT 1""",
+                (action, target, event["actor_id"], event["occurred_at"]),
+            ).fetchone()
+            if audit is None:
+                raise StorageError("TRUST_ROOT_AUDIT_CHAIN_INCOMPLETE",
+                                   "Trust-root revision lacks its matching Core audit.")
+            try:
+                evidence = json.loads(event["evidence_json"])
+            except (TypeError, ValueError) as exc:
+                raise StorageError("TRUST_ROOT_EVENT_EVIDENCE_INVALID",
+                                   "Trust-root event evidence is malformed.") from exc
+            if not isinstance(evidence, dict):
+                raise StorageError("TRUST_ROOT_EVENT_EVIDENCE_INVALID",
+                                   "Trust-root event evidence must be an object.")
+            normalized_events.append({
+                "event_id": event["event_id"], "event_type": event["event_type"],
+                "actor_id": event["actor_id"], "occurred_at": event["occurred_at"],
+                "root_revision": event["root_revision"], "evidence": evidence,
+            })
+        expected_status = "trusted" if revision == 1 else "revoked"
+        if value["status"] != expected_status:
+            raise StorageError("TRUST_ROOT_STATE_REVISION_MISMATCH",
+                               "Trust-root status does not match its revision history.")
+        if (revision == 1 and (value["revoked_at"] is not None or value["revoked_by"] is not None)) or (
+            revision == 2 and (not value["revoked_at"] or not value["revoked_by"])
+        ):
+            raise StorageError("TRUST_ROOT_STATE_REVISION_MISMATCH",
+                               "Trust-root revocation fields do not match its revision history.")
+        value["events"] = normalized_events
+        return value
+
+    def revoke_skill_trust_root_v02(
+        self, *, key_id: str, expected_revision: int, revoked_by: str,
+        revoked_at: str, evidence: Mapping[str, Any], audit: Mapping[str, Any],
+    ) -> int:
+        """CAS-revoke a revisioned trust root, event and audit in one transaction."""
+        if not isinstance(key_id, str) or not key_id or not isinstance(revoked_by, str) or not revoked_by:
+            raise StorageError("TRUST_ROOT_INVALID", "Trust-root ID and revoking actor are required.")
+        if isinstance(expected_revision, bool) or not isinstance(expected_revision, int) or expected_revision != 1:
+            raise StorageError("TRUST_ROOT_REVISION_INVALID", "Only an active revision-1 trust root can be revoked.")
+        canonical_revoked, _ = _normalize_utc_timestamp(
+            revoked_at, code="TRUST_ROOT_TIME_INVALID", field="revoked_at"
+        )
+        if not isinstance(evidence, Mapping) or any(not isinstance(k, str) for k in evidence):
+            raise StorageError("TRUST_ROOT_EVENT_EVIDENCE_INVALID", "Revocation evidence must be an object.")
+        if not isinstance(audit, Mapping):
+            raise StorageError("TRUST_ROOT_AUDIT_MISMATCH", "A revision-bound revocation audit is required.")
+        self.conn.execute("BEGIN IMMEDIATE")
+        try:
+            current = self.get_skill_trust_root_evidence_v02(key_id=key_id)
+            if current["root_revision"] != expected_revision or current["status"] != "trusted":
+                raise StorageError("TRUST_ROOT_REVISION_CONFLICT", "Trust-root revision changed or is not trusted.")
+            if canonical_revoked < current["created_at"]:
+                raise StorageError("TRUST_ROOT_TIME_INVALID", "Revocation cannot precede enrollment.")
+            next_revision = expected_revision + 1
+            target = f"trust-root:{key_id}:{current['key_fingerprint']}#r{next_revision}"
+            if (
+                audit.get("task_id") is not None or audit.get("step_id") is not None
+                or audit.get("actor_type") != "core" or audit.get("actor_id") != revoked_by
+                or audit.get("action") != "trust_root.revoke.v02"
+                or audit.get("target_ref") != target
+                or audit.get("policy_decision") != "allowed"
+                or audit.get("timestamp") != canonical_revoked
+                or not audit.get("correlation_id")
+            ):
+                raise StorageError("TRUST_ROOT_AUDIT_MISMATCH",
+                                   "Revocation audit must bind to the exact next trust-root revision.")
+            changed = self.conn.execute(
+                """UPDATE skill_trust_roots
+                   SET status='revoked',revoked_by=?,revoked_at=?,root_revision=?
+                   WHERE key_id=? AND status='trusted' AND root_revision=?""",
+                (revoked_by, canonical_revoked, next_revision, key_id, expected_revision),
+            )
+            if changed.rowcount != 1:
+                raise StorageError("TRUST_ROOT_REVISION_CONFLICT", "Trust root changed during revocation.")
+            self.conn.execute(
+                """INSERT INTO skill_trust_root_events
+                   (event_id,key_id,event_type,actor_id,occurred_at,evidence_json,root_revision)
+                   VALUES(?,?,'trust_root.revoked',?,?,?,?)""",
+                (str(uuid.uuid4()), key_id, revoked_by, canonical_revoked,
+                 json.dumps(dict(evidence), sort_keys=True, separators=(",", ":"),
+                            ensure_ascii=False, allow_nan=False), next_revision),
+            )
+            self._insert_audit(audit)
+            self.conn.commit()
+            return next_revision
+        except Exception:
+            if self.conn.in_transaction:
+                self.conn.rollback()
+            raise
+
     def ingest_verified_skill_artifact(
         self, *, package: bytes, signed_statement: Mapping[str, Any],
         signature_b64: str, provenance_id: str, verifier_id: str,
