@@ -1783,3 +1783,14 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] 统一 Runtime audit 与 Approval Inbox CLI 展示时间；SQLite migration/recovery 与 operational log 时间列为后续低优先级。
 - [ ] Policy `evaluate_action` 的全仓调用图仍待完整确认；不得仅凭 helper 单测声称已接入生产执行链。
 - 安全限制不变：不启用真实 Worker、IPC、shell、网络、Provider SDK/模型 API、审批决定或执行。
+
+
+## CoreClock Phase 2 — 更新（2026-12-20）
+- [x] Runtime inference 移除调用者时间参数；Actions #1569 五个 jobs 全部通过。
+- [x] 记录上述变更的文档 CI；Actions #1570 五个 jobs 全部通过。
+- [x] 提交 Runtime-owned artifact ingestion facade：READY gate、单次 CoreClock reading、审计时间覆盖、同一时间传入 Repository。
+- [ ] 检查并修复 Artifact ingestion facade 最新代码/测试 CI；提交分别为 `f2ab5e2750922bde3f1e7d9c2b90d05b2c7bc67b`、`f1bcc7036955873fb329f2c66dfd82e0f0ceb4b3`。
+- [ ] 继续核查 Repository 低层 ingestion primitive 是否存在其他生产入口；确保生产调用只经 Runtime facade。
+- [ ] 下一阶段按顺序接入 Owner Auth、Credential、Approval Review 的 Core-owned time provider；每个事务/授权操作固定一次 reading，事务内重新读取状态并校验。
+- [ ] 再接 Private Egress、Provider Evidence/Acquisition，最后统一 CLI inbox、Runtime audit、SQLite migration/recovery 与 operational log 时间。
+- 不启用真实 Worker、IPC、shell、网络、Provider SDK/模型 API、审批决定或执行。
