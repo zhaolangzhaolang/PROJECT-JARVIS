@@ -774,6 +774,15 @@ finalization, and a final reopen check. The current CI matrix passed for these
 changes on Linux tests, Windows native tests, Windows package smoke, wheel
 build, and MSIX manifest validation.
 
+The test matrix additionally covers abrupt subprocess exit before commit
+(rollback to the prior state), abrupt exit immediately after a successful
+commit (committed state survives reopen), and two independent processes
+preparing distinct transitions without lost updates. Write-lock timeout tests
+for prepare, finalize, and abort verify stable adapter errors and fail-closed
+behavior: no event, head, or materialized-record transition is committed while
+the conflicting lock is held. The lock-timeout and process-level tests passed
+in the cross-platform CI matrix.
+
 This changes the status from design-only to **implemented local prototype**;
 it does not satisfy the production acceptance gates above. In particular:
 
