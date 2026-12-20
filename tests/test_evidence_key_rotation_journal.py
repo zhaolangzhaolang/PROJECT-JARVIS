@@ -103,6 +103,25 @@ class EvidenceKeyRotationJournalTests(unittest.TestCase):
         self.assertEqual(self.journal.abort("transition-001"), aborted)
         self.assertEqual(len(self.journal.events()), 2)
 
+
+    def test_verified_head_can_be_checked_against_external_pin(self):
+        empty = self.journal.head()
+        self.assertEqual((empty.sequence, empty.digest), (0, None))
+        self.journal.verify_head(expected_sequence=0, expected_digest=None)
+        self.journal.prepare(self.record)
+        head = self.journal.head()
+        self.assertEqual(head.sequence, 1)
+        self.assertTrue(head.digest.startswith("sha256:"))
+        self.journal.verify_head(expected_sequence=head.sequence, expected_digest=head.digest)
+        with self.assertRaisesRegex(RotationJournalError, "independently retained"):
+            self.journal.verify_head(expected_sequence=0, expected_digest=None)
+
+    def test_invalid_external_head_pin_is_rejected(self):
+        with self.assertRaisesRegex(RotationJournalError, "non-negative integer"):
+            self.journal.verify_head(expected_sequence=True, expected_digest=None)
+        with self.assertRaisesRegex(RotationJournalError, "SHA-256"):
+            self.journal.verify_head(expected_sequence=0, expected_digest="bad")
+
     def test_invalid_generation_and_digest_are_rejected(self):
         with self.assertRaisesRegex(RotationJournalError, "positive integer"):
             PendingRotation(**{**self.record.__dict__, "prior_anchor_generation": True})
