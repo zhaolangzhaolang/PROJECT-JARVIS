@@ -9,7 +9,6 @@ import json
 import sqlite3
 from dataclasses import dataclass
 
-from .provider_registry import ProviderRegistrySnapshot
 from .provider_routing import ModelProvider, ProviderEndpointClass
 
 
@@ -83,7 +82,7 @@ class SQLiteProviderConfigStore:
                 "SELECT provider_id, config_json, config_revision FROM model_provider_configs ORDER BY provider_id"
             ).fetchall()
             providers = tuple(_decode(item["config_json"]) for item in records)
-            if any(p.provider_id != row["provider_id"] for p, row in zip(providers, records)):
+            if any(p.provider_id != item["provider_id"] for p, item in zip(providers, records)):
                 raise ProviderConfigStoreError("PROVIDER_CONFIG_ID_MISMATCH")
             if any(p.config_revision != item["config_revision"] for p, item in zip(providers, records)):
                 raise ProviderConfigStoreError("PROVIDER_CONFIG_REVISION_MISMATCH")
