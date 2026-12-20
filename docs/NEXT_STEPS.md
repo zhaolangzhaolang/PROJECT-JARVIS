@@ -1815,3 +1815,13 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] 五项完成后再将 Owner Auth 时间接线标记为整体 CI verified，并继续 Credential invocation seam。
 
 - [x] Actions #1579 最后一个 Windows package smoke 已通过；Owner Auth facade 代码和测试五个 jobs 全部 success。
+
+
+## 下一步：Credential / Approval CoreClock 接线（2026-12-20）
+- [x] 建立 Runtime-owned CredentialInvoker 配置入口（STOPPED-only）与 READY-only 调用入口。
+- [x] Credential invocation/permit consumption 和审计统一使用单次 CoreClock reading；拒绝调用者传入 now。
+- [ ] 检查代码/测试两笔提交对应的五项 GitHub Actions；失败时读取日志修复。
+- [ ] 单独实现 Credential Permit issuance facade：Core 根据 Runtime Clock 计算短 TTL expiry，校验 provider registry 与当前 binding revision，不能让调用方提供 now/expires_at。
+- [ ] 为 Credential audit 提供 Runtime-owned immutable snapshot API，并审查锁持有期间的调用与停机语义。
+- [ ] 再接 Approval Review builder/stale-check 的 CoreClock 时间；保持审批决策 API fail-closed。
+- 继续禁止真实 Provider SDK/HTTP、模型 API、Worker、IPC、shell、审批决定及执行。
