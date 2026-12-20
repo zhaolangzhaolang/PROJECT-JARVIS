@@ -65,6 +65,37 @@ def verify_canonical_action_input(value: CanonicalActionInput) -> None:
         raise CoreValidationError(
             "CANONICAL_ACTION_INPUT_INVALID", "Canonical data-scope shape is invalid."
         )
+    if (type(scope["network_access"]) is not bool
+            or type(scope["sends_data_to_external_services"]) is not bool
+            or scope["privacy"] not in {"standard", "private", "local_only"}):
+        raise CoreValidationError(
+            "CANONICAL_ACTION_INPUT_INVALID", "Canonical data-handling values are invalid."
+        )
+    permissions = scope["permissions"]
+    services = scope["external_services"]
+    if not isinstance(permissions, list) or not isinstance(services, list):
+        raise CoreValidationError(
+            "CANONICAL_ACTION_INPUT_INVALID", "Canonical permission/service collections are invalid."
+        )
+    if any(
+        not isinstance(item, dict) or set(item) != {"type", "scope"}
+        or not isinstance(item["type"], str) or not item["type"]
+        or not isinstance(item["scope"], str) or not item["scope"]
+        for item in permissions
+    ):
+        raise CoreValidationError(
+            "CANONICAL_ACTION_INPUT_INVALID", "Canonical permission entry is invalid."
+        )
+    permission_keys = [(item["type"], item["scope"]) for item in permissions]
+    if permission_keys != sorted(set(permission_keys)):
+        raise CoreValidationError(
+            "CANONICAL_ACTION_INPUT_INVALID", "Canonical permissions must be sorted and unique."
+        )
+    if (any(not isinstance(item, str) or not item for item in services)
+            or services != sorted(set(services))):
+        raise CoreValidationError(
+            "CANONICAL_ACTION_INPUT_INVALID", "Canonical external services must be sorted and unique."
+        )
 
 
 def build_canonical_action_input(
