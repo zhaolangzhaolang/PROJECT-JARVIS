@@ -829,3 +829,12 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - Provider routing tests now use `unittest.TestCase` because CI invokes `python -m unittest discover`; inference tests also use unittest discovery. Secret-like credential references are rejected.
 - Latest code/test commit: `e3388b156b0077b7bf898548afce6eb93efe6e9e`. Actions returned no run at inspection; CI remains pending.
 - Next: verify Actions actually discovers and runs both new test modules on Linux and Windows. Fix any failures without weakening security checks. Only after green CI, consider a Core-owned provider registry and an explicit request-building boundary. Do not enable network providers, secrets, or model-driven tools.
+
+
+## Next milestone — Provider Registry V0.1 CI and request construction
+- Provider Registry V0.1 is implemented in `jarvis_core/provider_registry.py`; tests are in `tests/test_provider_registry.py`.
+- Registry operations are Core-owned, thread-safe and in-memory. Snapshots are immutable and sorted; provider config revisions and registry revisions advance on actual changes. No secrets, I/O, persistence, network, health checks or execution are involved.
+- Previous provider routing + fake inference baseline is green: Actions Run #998 (`50573122646`), all five jobs successful.
+- First verify the new registry commits through Linux and Windows Actions. Fix any genuine failures without weakening validation.
+- After green CI, design a typed Core-owned inference request builder that derives provider/model selection and bounded request metadata from validated Core state. Keep prompt policy, data classification and egress checks in Core.
+- Do not add real provider SDKs/HTTP/API keys/OAuth, silent fallback, model-driven tool execution, or real Worker/process/IPC activation in this phase.
