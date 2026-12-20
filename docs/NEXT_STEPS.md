@@ -984,3 +984,15 @@ Architecture review found no existing provider adapter/router or unified tool ca
 3. Implement a Core-owned credential resolver that consumes the one-shot CredentialAccessPermit and verifies provider/config revision before reading; never expose the native adapter to models or provider adapters.
 4. Bind provisioning confirmation, credential binding, native target, and provider configuration revision without persisting secret material.
 5. Keep real provider invocation disabled until resolver, permit consumption, audit, and revocation/rotation tests are complete and separately reviewed.
+
+
+## 2026-12-20 — Native Credential Manager boundary passed; next: Core-only credential resolver
+
+- [x] Fix Windows TokenStatistics ctypes information-class shadowing.
+- [x] Preserve the wrapper's generic exception contract for non-native adapters.
+- [x] Verify final head through all five GitHub Actions jobs: run #1126 (`50596580559`) — all successful, including Windows-native integration tests.
+- [ ] Design and implement a Core-only resolver that consumes a one-shot `CredentialAccessPermit`, verifies provider ID, provider-config revision, credential-binding revision, request ID and purpose before reading.
+- [ ] Ensure the resolver returns secret bytes only to a tightly scoped Core-owned invocation boundary; never expose them to model adapters, prompts, audit, logs, SQLite provider configuration or tool proposals.
+- [ ] Add tests for permit replay/expiry, provider/config/binding revision changes, revoked bindings, missing credentials, native identity mismatch, bounded read buffers and sanitized failures.
+- [ ] Add explicit audit metadata without secret values or secret-derived identifiers.
+- [ ] Keep real credential onboarding, Runtime activation, provider SDK/HTTP/network calls and real model requests disabled until resolver integration is fully tested and separately reviewed.
