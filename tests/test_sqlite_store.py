@@ -14,6 +14,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from jarvis_core.owner_auth import OwnerAuthenticationService
 
 from jarvis_core.action_snapshot import create_action_snapshot
+from jarvis_core.canonical_action_input import build_canonical_action_input
 from jarvis_core.dispatcher import CoreDispatcher, CoreDispatcherError
 from jarvis_core.receipt_bridge import CoreReceiptVerificationBridge
 from jarvis_core.recovery_coordinator import CoreRecoveryCoordinator
@@ -488,11 +489,18 @@ class SQLiteStoreTests(unittest.TestCase):
                VALUES(?,?,?,?,?,?,?,?,?,?)""",
             ("step_snap_1","task_0001",0,"jarvis.files.read","0.1","ready","{}","idem_snap_1",NOW,NOW))
         manifest = self.file_skill_manifest()
+        canonical_input = build_canonical_action_input(
+            parameters={"limit":1024},
+            permissions=manifest["permissions"],
+            network_access=manifest["data_handling"]["network_access"],
+            sends_data_to_external_services=manifest["data_handling"]["sends_data_to_external_services"],
+            external_services=manifest["data_handling"]["external_services"],
+            privacy="local_only",
+        )
         return create_action_snapshot(
             task_id="task_0001", step_id="step_snap_1", session_id="session_0001",
             manifest=manifest, manifest_digest=sha256_digest(manifest), operation="read",
-            target_ref="workspace:/reports/a.txt", parameters={"limit":1024},
-            data_scope=manifest["permissions"],
+            target_ref="workspace:/reports/a.txt", canonical_input=canonical_input,
             privacy="local_only", risk_level="L1", reversibility="reversible",
             policy_decision="approval_required", created_at=NOW)
 
