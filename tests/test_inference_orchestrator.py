@@ -72,7 +72,7 @@ class InferenceOrchestratorTests(unittest.TestCase):
         cloud = self.adapter("cloud-a")
         local = self.adapter("local-a")
         result = orchestrate_inference(
-            registry=self.registry, adapters={"cloud-a": cloud, "local-a": local},
+            registry=self.registry, authority=self.authority, adapters={"cloud-a": cloud, "local-a": local},
             route_request=self.private_route, **self.times,
         )
         self.assertEqual(result.envelope.route.provider_id, "local-a")
