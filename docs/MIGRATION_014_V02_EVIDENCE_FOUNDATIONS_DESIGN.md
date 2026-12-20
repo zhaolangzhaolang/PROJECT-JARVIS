@@ -244,3 +244,18 @@ The focused review of `SQLiteTaskRepository` and the directly related test files
 ### 11.5 Remaining audit boundary
 
 This pass inspected the complete `sqlite_store.py`, `dispatcher.py`, `action_source.py`, `tests/test_sqlite_store.py`, and `tests/test_artifact_ingestion.py`, plus the repository tree. It did not prove the absence of dynamic SQL or external integrations in every module. Before schema implementation, perform a repository-wide search for direct table references and for wrappers/callers of the repository methods, then review the migration runner's supported SQLite versions and transaction semantics. No Migration 014 SQL or runtime API implementation has been created.
+
+
+## 12. Migration runner and SQLite compatibility review (read-only, 2026-12-20)
+
+The production migration runner in `jarvis_core/sqlite_store.py` was reviewed together with the migration tests and schema package.
+
+- `connect_database` enables and verifies foreign keys, sets a 5-second busy timeout, and requires SQLite JSON support via `json_valid('{}')`.
+- `apply_migrations` sorts by version, rejects duplicate/non-positive versions and gaps, verifies the exact SHA-256 checksum of already-applied SQL, and applies each migration in its own `BEGIN IMMEDIATE` transaction. Each SQL statement is executed individually using `sqlite3.complete_statement`; `executescript` is deliberately not used.
+- A failed statement rolls back that migration's DDL and metadata. This is atomic failure rollback, not a post-deployment downgrade mechanism. Migration 014 must therefore be additive and must not rely on a destructive down-migration.
+- The runner's migration transaction is per migration, not across the entire pending migration list. If a later migration fails, earlier newly applied migrations remain committed. The implementation rollout must account for this and avoid a multi-version change whose intermediate state is unsafe.
+- Existing tests cover checksum drift, contiguous version enforcement, idempotent application, and rollback of DDL when a migration statement fails. The dedicated repository test uses the production runner; `tests/test_database_schema.py` also contains a separate helper for isolated schema tests, so Migration 014 runner guarantees must be tested through `apply_migrations` itself.
+- The project declares Python `>=3.12`, but the reviewed package metadata does not declare a minimum SQLite library version. CI and deployment runtime SQLite versions must be measured explicitly before choosing ALTER TABLE/CHECK/trigger syntax or relying on newer SQLite features.
+- The migration runner requires JSON1 and foreign keys, but it does not explicitly check a SQLite version number. Do not invent a minimum version from the Python requirement.
+- Existing migration 007 already enforces one-way trust-root revocation and append-only trust-root events. Migration 014 must preserve those triggers and add revision/event binding without weakening identity immutability.
+- No schema change was made in this review. Before authoring Migration 014, add a CI test that records `sqlite3.sqlite_version` on each supported runner and executes the exact migration/rollback/concurrency tests using the production runner.
