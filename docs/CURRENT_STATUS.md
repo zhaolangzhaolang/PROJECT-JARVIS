@@ -1096,7 +1096,7 @@
 - [x] Require the exact built-in single-use fake transport; durable reservation + audit must commit before fake exchange.
 - [x] Validate captured fixture response with existing strict response validator; commit exact artifact receipt or fixed metadata-only failure.
 - [x] Keep terminal-commit uncertainty unresolved; never retry an exchange or infer success after commit failure.
-- [ ] Verify final-head five-job Actions matrix for bridge code/tests and updated documentation.
+- [x] Final-head Actions run `50604283427` passed all five jobs (test, Windows-native, MSIX manifest, package smoke and wheel).
 - This is not a production acquisition path. No Runtime integration, live trust revalidation, owner approval UI, DNS, sockets, TLS, HTTP client, source download, credentials, provider SDK, model call or network access.
 
 ## Provider acquisition recovery projection V0.1 — implementation added, CI pending
@@ -1104,6 +1104,6 @@
 - [x] Add a bounded immutable read-only projection of unresolved reserved intents.
 - [x] Expose only request/provider/endpoint/evidence revision/method/time/status metadata; omit idempotency keys, digests, URLs, source bytes and transport details.
 - [x] Add tests for read-only behavior, immutability, truncation and fail-closed limits.
-- [ ] Verify final-head five-job Actions matrix.
+- [x] Final-head Actions run `50604422162` passed all five jobs.
 - No Runtime startup integration, automatic reconciliation, retry, transport, network, credentials or provider calls.
 
