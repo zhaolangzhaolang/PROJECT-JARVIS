@@ -784,3 +784,10 @@
 - Public-repository safety note: .gitignore now excludes common local secrets, keys, databases, logs, backups, and generated state for future commits. This does not remove already-tracked files or sanitize historical commits. The earlier keyword scan was limited and is not a complete history or Actions-log secret audit.
 
 - Next CI task: inspect Run #971. Fix remaining genuine test/runtime failures from logs, preserving the fail-closed execution and recovery boundaries. Do not weaken assertions merely to make CI green.
+
+
+## First fully provisioned CI run after public visibility — Run #971
+- GitHub-hosted Ubuntu and Windows runners now provision jobs and execute workflow steps; the earlier billing/pre-step block is no longer the observed failure mode.
+- package-wheel passed, including sdist rebuild, packaged migration/schema verification, isolated wheel installation and installed-wheel smoke test. msix-manifest passed. windows-package-smoke completed its substantive build/rebuild/install/smoke steps successfully; cleanup was still finishing at the time of inspection.
+- Both test jobs executed 486 tests and reported 6 failures plus 2 errors. The remaining diagnostics are concentrated in TaskCoordinator rollback/priority event validation, module lifecycle degraded-vs-failed state, and process-session/handle teardown test behavior. These are being investigated as code/test issues, not hidden by weakening assertions.
+- No full CI pass is claimed. Keep real process/worker activation disabled until lifecycle and ownership failures are resolved and verified.
