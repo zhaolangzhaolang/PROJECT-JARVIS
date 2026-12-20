@@ -324,3 +324,17 @@ The corrected workflow commit `4069da23b88a188b36c6257d9db0f839808415e0` complet
 | `windows-2025` (`windows-native`) | 3.12.10 | 3.49.1 |
 
 These are the actual CI runtime versions observed for this run. They establish compatibility targets for the project's current CI environments, not a universal minimum SQLite version. Migration 014 DDL and tests must pass on both versions. Do not use a feature introduced after SQLite 3.46.1 unless the supported runner matrix is deliberately changed and documented.
+
+
+### 13.7 Proposed resolution of the remaining design decisions
+
+Based on the existing immutable action snapshot and provenance schemas, the following choices are recommended for the Migration 014 implementation contract:
+
+1. **Step proposal history:** do not add a separate proposal-history table in the first migration. Use CAS on the current `task_steps.proposal_revision`; each accepted V0.2 action snapshot already stores the complete canonical snapshot JSON and unique digest. Migration 014 should add UPDATE/DELETE rejection triggers for new and existing `action_snapshots` so the approved historical proposal/evidence remains durable. This preserves the exact reviewed snapshot, while explicitly not claiming to reconstruct every unreviewed intermediate proposal.
+2. **Session lifecycle:** use exactly `active`, `closed`, and `expired`. Both terminal states are one-way; idle timeout is not inferred from `last_active_at` during reads. A Core-observed timeout must be committed as an explicit `active -> expired` transition with expected revision, event and audit. Legacy rows stay `legacy_unknown/0` and cannot satisfy V0.2 active-session checks.
+3. **Permission expiry:** require explicit `expires_at` for all new V0.2 grants in the initial implementation. Do not create non-expiring exceptions until a specific permission class and policy rationale are separately reviewed. Legacy grants remain revision 0 and do not authorize V0.2 actions.
+4. **Registry revision:** add an explicit `registry_revision`, starting at 0 for existing rows and 1 for new Core-created staged rows. Increment with CAS only when proposal/evidence identity or lifecycle/verification state changes; ordinary reads do not change it. Every mutation is atomic with its mandatory audit. Existing provenance and owner-review rows remain append-only evidence; no synthetic registry history is backfilled.
+5. **Snapshot immutability:** Migration 014 should enforce no UPDATE/DELETE for `action_snapshots`. This is required before relying on snapshot JSON as durable evidence for a previously reviewed proposal. Existing rows are preserved byte-for-byte and become protected by the new triggers.
+6. **Trust-root revisions:** existing roots remain revision 0. New roots start at 1. A revocation is a one-way CAS transition to revision 2 (or the next revision if the schema later admits other explicitly defined administrative states), and writes the matching unique revision event plus audit atomically. Since root identity is immutable, replacement remains a new key identity.
+
+These are design resolutions for implementation review, not applied schema. Before writing SQL, confirm that all existing snapshot mutation paths are absent (or are migrated to insert-only), and test that the new immutability triggers do not conflict with any documented retention operation. V0.1 records remain unchanged; only future writes use the new revision contracts.
