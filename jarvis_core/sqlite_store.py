@@ -1410,79 +1410,18 @@ class SQLiteTaskRepository:
     def decide_approval(self, *, approval_id: str, decision: str,
                         principal: Any, now: str,
                         audit: Mapping[str, Any]) -> str:
-        """Record an owner-authenticated decision bound to the live enrolled key.
+        """Deprecated legacy decision API; fail closed without touching storage.
 
-        The current owner row is re-read inside this same BEGIN IMMEDIATE
-        transaction, so revocation cannot race the approval state change.
+        Owner-key authentication alone does not prove that the owner reviewed
+        the exact human-readable approval envelope. A future decision path must
+        bind a one-time challenge to that review digest and independent user
+        presence. Keep this signature temporarily for compatibility diagnostics,
+        but do not inspect arguments, read or mutate the database, or append audit.
         """
-        from jarvis_core.owner_auth import require_active_owner
-
-        actor_id = getattr(principal, "owner_id", None)
-        if decision not in {"approved", "rejected"} or not actor_id:
-            raise StorageError("APPROVAL_DECISION_INVALID",
-                               "Decision must be approved/rejected by an authenticated owner.")
-        if (audit.get("actor_type") != "user"
-                or audit.get("actor_id") != actor_id):
-            raise StorageError("APPROVAL_DECISION_PRINCIPAL_MISMATCH",
-                               "Decision audit must identify the authenticated owner.")
-        self.conn.execute("BEGIN IMMEDIATE")
-        try:
-            require_active_owner(
-                principal, owner_id=actor_id, now=now, repository=self,
-            )
-            row = self.conn.execute(
-                "SELECT * FROM approvals WHERE approval_id=?",
-                (approval_id,),
-            ).fetchone()
-            if row is None or row["status"] != "pending":
-                raise StorageError("APPROVAL_NOT_DECIDABLE",
-                                   "Only an existing pending approval can be decided.")
-            expected_target = f"action-snapshot:{row['snapshot_id']}" if row["snapshot_id"] else f"approval:{approval_id}"
-            if (audit.get("approval_ref") != approval_id
-                    or audit.get("task_id") != row["task_id"]
-                    or audit.get("step_id") != row["step_id"]
-                    or audit.get("action") != "approval.decide"
-                    or audit.get("target_ref") != expected_target
-                    or audit.get("actor_id") != actor_id
-                    or audit.get("result") != decision):
-                raise StorageError("APPROVAL_AUDIT_MISMATCH",
-                                   "Decision audit must bind to the exact approval, actor and decision.")
-            self._verify_bound_approval_snapshot(row)
-            if row["expires_at"] <= now:
-                changed = self.conn.execute(
-                    "UPDATE approvals SET status='expired' WHERE approval_id=? AND status='pending'",
-                    (approval_id,),
-                )
-                if changed.rowcount != 1:
-                    raise StorageError("APPROVAL_NOT_DECIDABLE", "Approval state changed concurrently.")
-                expired_audit = dict(audit)
-                expired_audit.update({"action":"approval.expire","result":"expired",
-                                      "policy_decision":"not_applicable"})
-                self._insert_audit(expired_audit)
-                self.conn.commit()
-                return "expired"
-            if decision == "approved":
-                changed = self.conn.execute(
-                    """UPDATE approvals SET status='approved', approved_by=?, approved_at=?
-                       WHERE approval_id=? AND status='pending' AND expires_at>?""",
-                    (actor_id, now, approval_id, now),
-                )
-            else:
-                changed = self.conn.execute(
-                    """UPDATE approvals SET status='rejected'
-                       WHERE approval_id=? AND status='pending' AND expires_at>?""",
-                    (approval_id, now),
-                )
-            if changed.rowcount != 1:
-                raise StorageError("APPROVAL_NOT_DECIDABLE",
-                                   "Approval expired or changed while recording the decision.")
-            self._insert_audit(audit)
-            self.conn.commit()
-            return decision
-        except Exception:
-            if self.conn.in_transaction:
-                self.conn.rollback()
-            raise
+        raise StorageError(
+            "APPROVAL_REVIEW_AUTH_REQUIRED",
+            "Legacy approval decisions are disabled; an authenticated review-bound decision path is required.",
+        )
 
     def consume_approval_and_prepare_invocation(
         self, *, approval_id: str, invocation: Mapping[str, Any],
