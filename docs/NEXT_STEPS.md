@@ -1877,3 +1877,16 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] 加入快照绑定、source tamper、过期/错误状态、无副作用和只读数据库验证；完整五 job CI 通过后再接入更高层 Review。
 - [ ] 后续若要把 Safe Preview 与现有 Approval Review 组合，必须设计同一 SQLite read snapshot 下的 source/snapshot/approval 一致性；禁止两个独立读事务之间产生 TOCTOU 误判。
 - [ ] Approval decision API 继续 fail-closed；真实执行、Worker、IPC、shell、外网、Provider SDK 和模型 API 继续关闭。
+
+
+## Fixture-only Safe Preview V0.1 — CI verified（2026-12-20）
+
+- [x] 从 Core resolver 的 fixture source 构造 ephemeral ActionSnapshot 和 SafePreviewProjection。
+- [x] Preview manifest digest 来自固定 Core fixture catalogue；明确不是签名 publisher manifest / production registry 证据。
+- [x] 固定 preview-only `approval_required`，不创建审批、不签发 capability、不写 Outbox、不 dispatch、不执行。
+- [x] Runtime READY-only facade 仅接收 task_id/step_id，使用 Runtime CoreClock；不公开 CanonicalActionInput/source object。
+- [x] 增加 source tamper、operation/target 伪造、只读数据库和 Runtime facade tests。
+- [x] Actions run `50622473775` 五个 jobs 全部通过。
+- [ ] 下一阶段审查并设计同一 SQLite read snapshot 内的 source + approval + snapshot 绑定；现有 Approval Review builder 自己管理独立只读事务，不可直接串联两个事务来声称一致。
+- [ ] 在同一快照/一致性设计完成前，不提供 source-driven Approval Review 或审批决定。
+- [ ] Approval decision API 继续 fail-closed；不启用 Worker、IPC、shell、外网、Provider SDK、真实模型 API 或执行。
