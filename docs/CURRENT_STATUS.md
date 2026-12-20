@@ -1734,3 +1734,10 @@
 - 关键阻塞：sessions 缺少 lifecycle/status revision；task_steps 缺少 step_version；permission grants 缺少 revision/expiry；无持久化生产 operation catalogue、policy revision/config record；CoreClock 仅进程内；trust root 无显式 revision。现有 provenance/owner-review 表有数据字段，但仍须真正验证签名、live trust/revocation 和关联摘要。
 - 因此当前不能实现可信的 production live evidence loader 或 production V0.2 preparation；禁止把 updated_at、row existence 或 digest 字符串冒充 revision/active state/authentication。
 - 新审计只读、文档化；没有创建 Migration 014 或更改执行边界。
+
+
+## V0.1 inbox correction and Migration 014 design gate
+
+- Actions run #50626129516 已五个 jobs 全部 completed/success；此 run 覆盖 Approval Inbox 的 `v01_integrity_verified` / `v01_integrity_only_not_provenance_verified` 状态修正，以及 live evidence audit 文档。
+- 新增 `docs/MIGRATION_014_V02_EVIDENCE_FOUNDATIONS_DESIGN.md`：明确旧 sessions/steps/grants/trust roots 采用 legacy_unknown/0，不虚构历史版本；新记录显式从 1 开始；定义 session lifecycle、proposal_revision、grant expiry/revision、trust-root revision、immutable operation catalogue 和 policy revision 的设计门槛。
+- Migration 014 仍未创建或应用；设计文档提交触发 Actions #50626244490，当前 queued/in progress，待核验。
