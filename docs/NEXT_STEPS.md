@@ -1221,3 +1221,15 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] Build provider data-handling evidence provenance, human review, expiry and revocation. Every current claim remains UNKNOWN.
 - [ ] Keep preview approval-ineligible until verified endpoint identity, evidence and trusted complete-payload UI are present.
 - [ ] No DNS, sockets, HTTP, SDK, credentials, model calls, automatic fallback, workers or IPC.
+
+
+## Provider handling evidence model — implementation started
+
+- [x] Add immutable provider-handling evidence and claim records with exact source digest, service/product/account-plan/region scope, effective interval and source locator binding.
+- [x] Add Core-injected exact-digest trust snapshot with mutually exclusive VERIFIED/CONTRADICTED/CONFLICTED/REVOKED states; absence is UNKNOWN and validity interval expiry is EXPIRED.
+- [x] Ensure a missing claim dimension remains UNKNOWN even when other dimensions in the same evidence record are trusted.
+- [x] Add offline tests for digest binding, trust states, expiry, conflicts, revocation, duplicate dimensions and malformed source/validity data.
+- [ ] Verify final-head Actions for evidence model and latest type-hardening change; runs #1264/#1265 and subsequent run are pending.
+- [ ] Keep trust snapshots empty until a Core-owned source-authenticity verifier and human review flow are implemented. Do not insert invented provider claims.
+- [ ] Integrate exact endpoint identity and evidence trust snapshots into diagnostic candidate projection; candidate remains approval-ineligible until complete-payload trusted UI and owner-bound durable preview/audit exist.
+- [ ] No source scraping, network, provider SDK, credentials, real model requests, fallback, workers or IPC.
