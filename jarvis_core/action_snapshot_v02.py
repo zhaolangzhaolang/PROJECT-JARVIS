@@ -115,10 +115,20 @@ def validate_action_snapshot_v02(payload: Mapping[str, Any]) -> ActionSnapshotV0
         "data_scope_digest", "privacy_mode", "risk_level", "reversibility",
         "policy_decision", "created_at",
     }, "action")
-    evidence_raw = _exact_object(payload["evidence"], set(_FIELDS), "evidence")
+    evidence_raw = _exact_object(payload["evidence"], set(_FIELDS) | {"section_digests"}, "evidence")
     sections: dict[str, Mapping[str, Any]] = {}
     for name, fields in _FIELDS.items():
         sections[name] = _exact_object(evidence_raw[name], fields, name)
+    declared_section_digests = _exact_object(
+        evidence_raw["section_digests"], set(_FIELDS), "evidence.section_digests"
+    )
+    for name, section in sections.items():
+        _digest(declared_section_digests[name], f"section_digests.{name}")
+        computed = action_snapshot_v02_digest({
+            "schema_version": "0.2", "section": name, "record": section,
+        })
+        if declared_section_digests[name] != computed:
+            _fail(f"{name} evidence digest does not match its canonical record.")
 
     for key in ("task_id", "step_id", "session_id", "skill_id", "skill_version",
                 "operation_id", "target_ref"):
@@ -223,4 +233,6 @@ def validate_action_snapshot_v02(payload: Mapping[str, Any]) -> ActionSnapshotV0
     digest = action_snapshot_v02_digest(payload)
     frozen_payload = _freeze(dict(payload))
     frozen_evidence = frozen_payload["evidence"]
-    return ActionSnapshotV02(frozen_payload, digest, ActionSnapshotV02Evidence(frozen_evidence))
+    return ActionSnapshotV02(frozen_payload, digest, ActionSnapshotV02Evidence(
+        MappingProxyType({name: frozen_evidence[name] for name in _FIELDS})
+    ))
