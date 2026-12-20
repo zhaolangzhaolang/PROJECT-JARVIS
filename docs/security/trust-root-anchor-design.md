@@ -781,7 +781,12 @@ preparing distinct transitions without lost updates. Write-lock timeout tests
 for prepare, finalize, and abort verify stable adapter errors and fail-closed
 behavior: no event, head, or materialized-record transition is committed while
 the conflicting lock is held. The lock-timeout and process-level tests passed
-in the cross-platform CI matrix.
+in the cross-platform CI matrix. Initialization also performs a real metadata
+write within its schema transaction, so an existing read-only database cannot
+be mistaken for a writable journal merely because idempotent schema DDL
+succeeded. A read-only initialization test verifies fail-closed behavior and
+confirms that the previously committed journal head and record remain
+unchanged. The full Linux/Windows CI matrix passed with this check.
 
 This changes the status from design-only to **implemented local prototype**;
 it does not satisfy the production acceptance gates above. In particular:
