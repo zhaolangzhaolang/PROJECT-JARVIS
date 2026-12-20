@@ -650,3 +650,10 @@
 - Runtime integration tests added. Check Actions runs for commits `0b70cb0`, `3559dfa`, and `82424db`; do not claim full verification until all five CI jobs pass.
 
 - CI caught an integration-boundary issue: the store's write result initially returned the caller's in-memory credential handle even though the database omitted it. Corrected in `9d8d2d6`: the write result now mirrors the persisted representation and clears `credential_ref` before Runtime publishes it. The corrective Actions run is pending; prior runtime test failure is not being hidden.
+
+
+## 2026-12-20 — Provider configuration CI verified; credential boundary V0.1 added
+- Provider configuration Runtime integration passed all five Actions jobs on run #1072; documentation commit run #1073 also passed all five jobs.
+- CI had caught credential_ref leaking back through the provider store write return value; fixed by returning the persisted representation with credential_ref=None. Final verified code includes this correction.
+- Added `jarvis_core/credential_boundary.py` and focused tests: scoped, one-shot, <=15-minute provider-inference permits; provider/revision/request binding; expiry, replay and capacity fail-closed behavior.
+- The broker issues/consumes authorization metadata only. It does not resolve, store, return or transmit secrets. New credential-boundary CI is pending.
