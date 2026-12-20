@@ -2046,5 +2046,60 @@ class SQLiteStoreTests(unittest.TestCase):
         )
 
 
+    def test_v02_session_creation_activates_and_audits_atomically(self):
+        created = self.repo.create_session_v02(
+            session_id="session_v02_new", source="desktop_text", privacy_mode="private",
+            created_at=NOW, observed_at=NOW, actor_id="jarvis-core",
+            event_id="lifecycle_v02_new",
+            evidence={"creation": "core"},
+            audit=self.lifecycle_audit(
+                audit_id="audit_v02_new", session_id="session_v02_new",
+                target_state="active", revision=1,
+            ),
+        )
+        self.assertEqual(created["lifecycle_state"], "active")
+        self.assertEqual(created["lifecycle_revision"], 1)
+        evidence = self.repo.get_session_lifecycle_evidence(session_id="session_v02_new")
+        self.assertEqual(evidence["privacy_mode"], "private")
+        self.assertEqual(evidence["lifecycle_state"], "active")
+        self.assertEqual(evidence["lifecycle_revision"], 1)
+        event = self.conn.execute(
+            "SELECT from_state,to_state,lifecycle_revision FROM session_lifecycle_events WHERE event_id=?",
+            ("lifecycle_v02_new",),
+        ).fetchone()
+        self.assertEqual(tuple(event), ("legacy_unknown", "active", 1))
+
+    def test_v02_session_creation_rolls_back_session_event_and_audit_together(self):
+        self.repo.create_session_v02(
+            session_id="session_v02_first", source="api", privacy_mode="standard",
+            created_at=NOW, observed_at=NOW, actor_id="jarvis-core",
+            event_id="lifecycle_v02_shared", evidence={},
+            audit=self.lifecycle_audit(
+                audit_id="audit_v02_first", session_id="session_v02_first",
+                target_state="active", revision=1,
+            ),
+        )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.repo.create_session_v02(
+                session_id="session_v02_second", source="api", privacy_mode="standard",
+                created_at=NOW, observed_at=NOW, actor_id="jarvis-core",
+                event_id="lifecycle_v02_shared", evidence={},
+                audit=self.lifecycle_audit(
+                    audit_id="audit_v02_second", session_id="session_v02_second",
+                    target_state="active", revision=1,
+                ),
+            )
+        self.assertIsNone(self.conn.execute(
+            "SELECT 1 FROM sessions WHERE session_id='session_v02_second'"
+        ).fetchone())
+        self.assertIsNone(self.conn.execute(
+            "SELECT 1 FROM session_lifecycle WHERE session_id='session_v02_second'"
+        ).fetchone())
+        self.assertIsNone(self.conn.execute(
+            "SELECT 1 FROM audit_events WHERE audit_id='audit_v02_second'"
+        ).fetchone())
+
+
+
 if __name__ == "__main__":
     unittest.main()
