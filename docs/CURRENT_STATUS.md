@@ -1711,3 +1711,10 @@
 - Action envelope 增加 request_id，并要求与 Source evidence 的 request_id 精确一致；source/task/step 三元身份现在统一绑定，避免请求上下文被替换而 task/step ID 保持不变。
 - 新增 request identity mismatch 测试。
 - Actions #50625707177 已全部五 jobs success，覆盖 per-section digest 与纯 byte verifier 的前一提交；request_id binding 的新提交尚未取得独立 CI 结果。
+
+
+## V0.2 preparation-time consistency checks
+
+- Active grant records now require granted_at <= action.created_at and, when expires_at exists, expires_at > action.created_at; expired or future-issued grants are rejected from the active set.
+- action.created_at must exactly equal the bound CoreClock wall_time_utc observation; added tests for grant time-window violations and clock timestamp mismatch.
+- Latest relevant run #50625893142: test and msix-manifest completed success; windows-native, package-wheel and windows-package-smoke were still running at last check. It covers the byte verifier, request identity and grant-window changes up to its checkout commit, but not the newest CoreClock timestamp consistency change. Newest CI status remains unconfirmed.
