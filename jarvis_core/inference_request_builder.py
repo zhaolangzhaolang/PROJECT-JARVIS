@@ -95,6 +95,12 @@ class InferenceEnvelopeAuthority:
         tag = hmac.new(self.__key, self._canonical(envelope), hashlib.sha256).digest()
         return replace(envelope, auth_tag=tag)
 
+    def canonical_bytes(self, envelope: CoreInferenceEnvelope) -> bytes:
+        """Return the canonical signed envelope bytes for Core-owned preview hashing."""
+        if not self.verify(envelope):
+            raise ValueError("INFERENCE_ENVELOPE_AUTHENTICITY_FAILED")
+        return self._canonical(envelope)
+
     def verify(self, envelope: CoreInferenceEnvelope) -> bool:
         if not isinstance(envelope, CoreInferenceEnvelope) or type(envelope.auth_tag) is not bytes:
             return False
