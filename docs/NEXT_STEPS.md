@@ -1984,3 +1984,9 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - 对外结果标注为 structural validation only；不能将其误称为已验证签名/真实来源或已授权快照。
 - 已增加 adversarial tests；schema 提交后的 CI 仍待检查。
 - 下一步：核验 schema CI；修正测试/类型问题后，再补 grant-set digest 重算与 evidence-specific sub-digests/full verifier。仍不做 Migration 014 或任何执行/审批开放。
+
+
+### V0.2 typed schema hardening
+- 验证结果现在递归不可变；grant-set digest 从规范化 grant records 重算并比对，增加 digest 篡改测试。
+- 初始 schema commit 的 Actions #50624973391 五个 jobs 均 success；其后 deep-freeze、grant digest 与测试提交的 Actions 仍待核验。
+- 下一步先检查新 CI；再补 source/evidence sub-digest contract 与 verifier 对 live record 的调用边界设计。任何结构验证都不能替代签名验证/实时授权复核。
