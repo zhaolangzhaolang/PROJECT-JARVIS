@@ -1937,3 +1937,12 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] Only after those designs, design the coherent Action Snapshot schema extension for artifact/provenance/owner-review/trust-root/grant/policy/source revisions.
 - [ ] Keep production preparation, approval decisions, capabilities, Outbox, workers, IPC, shell, network and execution disabled until implementation gates and CI are complete.
 - [ ] Verify Actions for commit `14000271fb0d05fdd692521a755f5936747bcca2`; do not claim CI passed until its run and all five jobs are visible.
+
+
+## Core Session Lifecycle V0.1 design (2026-12-20)
+- [x] Added `docs/CORE_SESSION_LIFECYCLE_DESIGN_V0.1.md` (design only).
+- [x] Defined active → closed/revoked terminal transitions, no reopen, atomic grant revocation, same-transaction active checks, and stale review/challenge handling.
+- [ ] Next: define Core Operation Catalogue V0.1 and strict manifest input-schema contract, including how operation/target are derived without trusting proposal authority fields.
+- [ ] Decide expiry semantics explicitly before migration; do not infer from last_active_at.
+- [ ] Then design coherent Action Snapshot evidence binding across manifest/artifact/provenance/owner review/trust root/grants/policy/source.
+- [ ] No production prepare API, schema migration, approval decision, capability, Outbox, Worker, IPC, shell, network or execution until gates are satisfied.
