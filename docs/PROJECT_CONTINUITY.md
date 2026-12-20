@@ -116,3 +116,10 @@ The five jobs are Linux tests, Windows native tests, package wheel, MSIX manifes
 - Production Action Preparation design is recorded in `docs/PRODUCTION_ACTION_PREPARATION_DESIGN_V0.1.md`.
 - Session lifecycle design is recorded in `docs/CORE_SESSION_LIFECYCLE_DESIGN_V0.1.md`.
 - Actions run `50624017870` verified the production preparation design with all five jobs successful. The session lifecycle and follow-up documentation commits were queued/in progress at last check; verify before claiming green.
+
+
+## CI follow-up (2026-12-20)
+- Production action preparation design commit `14000271`: run `50624017870`, all five jobs successful.
+- Session lifecycle design commit `7fc5848e`: run `50624093572`, all five jobs successful.
+- Core Operation Catalogue commit `604b4176`: run `50624165853`, still in progress at last check.
+- Continuity/status updates and the latest catalogue-related doc updates have runs `50624179836`, `50624187198`, and `50624195398`; these were not all complete at last check. Recheck before claiming green.
