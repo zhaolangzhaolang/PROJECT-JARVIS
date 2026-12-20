@@ -1903,3 +1903,10 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] 下一步仅进行 review-bound decision challenge 与独立可信显示/user-presence 认证器的设计审查；复核现有 `APPROVAL_REVIEW_DECISION_CHALLENGE_DESIGN.md` 和 `APPROVAL_AUTHENTICATOR_THREAT_MODEL_V0.1.md`，列出协议状态机、持久化/事务边界、重放/并发/撤销/恢复故障矩阵。
 - [ ] 不假设用户已有第二设备、Windows Hello/FIDO2 或其他认证器；在具体设备与可信显示路径未确定前，不新增 challenge migration/decision API。
 - [ ] 审批决策 API 继续 fail-closed；不签发 capability、不写 Outbox、不 dispatch、不启用 Worker/IPC/shell/network/provider SDK/model egress。
+
+
+## Continuity record established (2026-12-20)
+- [x] Added `docs/PROJECT_CONTINUITY.md` (commit `814740f137135d84a1c275f8cfd17ceec169f651`).
+- [x] Verified source-bound approval review milestone: Actions run `50622988599`, all five jobs successful.
+- [ ] Next: review the review-digest-bound one-time decision challenge and authenticator threat model; produce protocol/state-machine and adversarial failure matrix.
+- [ ] No decision API, challenge migration, second-device assumption, or execution path until trusted display and user-presence requirements are resolved.
