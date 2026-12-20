@@ -477,6 +477,17 @@ class ArtifactIngestionTests(unittest.TestCase):
             self.conn.execute("SELECT count(*) FROM audit_events WHERE action='trust_root.revoke.v02'").fetchone()[0],0,
         )
 
+    def test_v02_trust_root_reader_rejects_unbound_revocation_evidence(self):
+        self._revoke_v02_fixture_root()
+        self.conn.execute("DROP TRIGGER trg_skill_trust_root_events_no_update")
+        self.conn.execute(
+            """UPDATE skill_trust_root_events SET evidence_json='{}'
+               WHERE key_id=? AND root_revision=2""",
+            (self.trust_root["key_id"],),
+        )
+        with self.assertRaisesRegex(StorageError,"TRUST_ROOT_REVOCATION_EVIDENCE_MISMATCH"):
+            self.repo.get_skill_trust_root_evidence_v02(key_id=self.trust_root["key_id"])
+
     def test_v02_revoked_trust_root_cannot_ingest_artifact(self):
         self._revoke_v02_fixture_root()
         with self.assertRaisesRegex(StorageError,"TRUST_ROOT_NOT_ACTIVE"):
