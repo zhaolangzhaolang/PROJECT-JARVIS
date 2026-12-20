@@ -1820,7 +1820,8 @@ Architecture review found no existing provider adapter/router or unified tool ca
 ## 下一步：Credential / Approval CoreClock 接线（2026-12-20）
 - [x] 建立 Runtime-owned CredentialInvoker 配置入口（STOPPED-only）与 READY-only 调用入口。
 - [x] Credential invocation/permit consumption 和审计统一使用单次 CoreClock reading；拒绝调用者传入 now。
-- [ ] 检查代码/测试两笔提交对应的五项 GitHub Actions；失败时读取日志修复。
+- [x] 根据首次 CI 失败日志修正 Runtime invoker 字段初始化和契约 imports。
+- [ ] 检查最新 Actions run `50619238857` 的五项结果；全部通过后再标记验证完成。
 - [ ] 单独实现 Credential Permit issuance facade：Core 根据 Runtime Clock 计算短 TTL expiry，校验 provider registry 与当前 binding revision，不能让调用方提供 now/expires_at。
 - [ ] 为 Credential audit 提供 Runtime-owned immutable snapshot API，并审查锁持有期间的调用与停机语义。
 - [ ] 再接 Approval Review builder/stale-check 的 CoreClock 时间；保持审批决策 API fail-closed。
