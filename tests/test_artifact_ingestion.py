@@ -506,6 +506,19 @@ class ArtifactIngestionTests(unittest.TestCase):
         with self.assertRaisesRegex(StorageError, "TRUST_ROOT_REVOCATION_EVIDENCE_MISMATCH"):
             self.repo.get_skill_trust_root_evidence_v02(key_id=self.trust_root["key_id"])
 
+    def test_v02_trust_root_reader_rejects_ambiguous_revocation_audit(self):
+        self._revoke_v02_fixture_root()
+        self.conn.execute(
+            """INSERT INTO audit_events
+               (audit_id,task_id,step_id,actor_type,actor_id,action,target_ref,
+                policy_decision,approval_ref,result,error_code,timestamp,correlation_id)
+               SELECT 'duplicate-revoke-audit',task_id,step_id,actor_type,actor_id,action,target_ref,
+                      policy_decision,approval_ref,result,error_code,timestamp,correlation_id
+               FROM audit_events WHERE action='trust_root.revoke.v02'"""
+        )
+        with self.assertRaisesRegex(StorageError, "TRUST_ROOT_AUDIT_CHAIN_AMBIGUOUS"):
+            self.repo.get_skill_trust_root_evidence_v02(key_id=self.trust_root["key_id"])
+
     def test_v02_trust_root_reader_rejects_mismatched_revocation_audit_correlation(self):
         self._revoke_v02_fixture_root()
         row = self.conn.execute(
