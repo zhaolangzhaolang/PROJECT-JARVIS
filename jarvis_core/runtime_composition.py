@@ -491,8 +491,6 @@ class CoreRuntimeComposition:
                 )
             except CoreClockError:
                 raise RuntimeCompositionError("RUNTIME_CLOCK_UNAVAILABLE") from None
-            except CoreClockError:
-                raise RuntimeCompositionError("RUNTIME_CLOCK_UNAVAILABLE") from None
             except Exception as exc:
                 code = getattr(exc, "code", None)
                 if isinstance(code, str) and code:
@@ -522,6 +520,8 @@ class CoreRuntimeComposition:
                     repository, envelope=envelope,
                     canonical_input=canonical_input, now=core_now,
                 )
+            except CoreClockError:
+                raise RuntimeCompositionError("RUNTIME_CLOCK_UNAVAILABLE") from None
             except Exception as exc:
                 code = getattr(exc, "code", None)
                 if isinstance(code, str) and code:
