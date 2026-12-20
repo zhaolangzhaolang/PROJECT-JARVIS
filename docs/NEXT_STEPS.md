@@ -922,3 +922,11 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [x] Add tests and persistence security contract.
 - [ ] Verify the full five-job Actions matrix for migration, store and tests.
 - [ ] Next after green CI: design audited, STOPPED-only Runtime synchronization and startup hydration. Keep credential resolution separate and disabled.
+
+
+## Provider Configuration Persistence — verification gate
+- [x] Diagnose migration-gap test after introducing Migration 012.
+- [x] Correct contiguous migration test to reject version 14 after versions 1–13 are present.
+- [x] Fix provider-row identity validation and add corruption-binding tests.
+- [ ] Verify latest corrective commits through the full five-job Actions matrix.
+- [ ] Only after green CI, proceed to Runtime hydration and STOPPED-only, audited registry synchronization.
