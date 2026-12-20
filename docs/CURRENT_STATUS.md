@@ -681,3 +681,10 @@
 - Added `docs/WINDOWS_PROVIDER_SECRET_STORAGE_DECISION.md`: selects Windows Credential Manager generic credentials as the proposed first backend, with current-user/logon-context scope, 2,048-byte application limit, explicit same-user malware limitation, rotation/revocation rules and implementation gates.
 - Added `docs/WINDOWS_CREDENTIAL_MANAGER_ADAPTER_CONTRACT.md`: defines the Windows-only native adapter interface, identity checks, buffer ownership, stable error codes and native CI acceptance tests.
 - These are design documents only. No Windows Credential Manager/DPAPI calls, secret storage, secret resolver, credential UI or real provider network invocation exists. The next implementation is a fake-injected adapter contract and Windows-only native tests; real secret onboarding remains blocked pending review.
+
+
+## 2026-12-20 — Credential Manager contract prototype submitted (CI pending)
+- Added `jarvis_core/windows_credential_manager.py`: a Windows-platform-guarded, injected-native-API contract wrapper with user SID/logon-session pinning, identity checks at each operation boundary, strict provider target names, a 2,048-byte cap, mutable-buffer handling and stable redacted failures.
+- Added `tests/test_windows_credential_manager.py` with a fake native API. These tests validate Core-side contract behavior only; no native Windows API was called and no real secret was stored.
+- Write operations wipe the adapter-owned temporary copy. Read operations return a bounded mutable buffer to the future Core resolver and wipe malformed buffers.
+- The actual CredWriteW/CredReadW/CredDeleteW adapter, trusted confirmation UI, Core-only resolver and real provider calls remain unimplemented. GitHub Actions verification is pending.
