@@ -193,3 +193,11 @@ The five jobs are Linux tests, Windows native tests, package wheel, MSIX manifes
 - The inbox previously emitted the ambiguous status `verified` after V0.1 checksum/binding checks. It now emits `v01_integrity_verified` and warning `v01_integrity_only_not_provenance_verified`, making clear this is not production provenance/publisher authentication.
 - Tests were updated to assert the explicit profile and warning. The inbox change's own Actions run is not yet confirmed.
 - Actions run `50625933822` passed all five jobs for grant time-window and CoreClock/action timestamp consistency. Documentation run `50625957114` also passed all five jobs.
+
+
+## V0.2 live evidence availability audit
+
+- Added docs/ACTION_SNAPSHOT_V02_LIVE_EVIDENCE_AVAILABILITY.md after read-only inspection of migrations 001–013 and current Core source.
+- Current schema gaps: sessions lack lifecycle status/version; task_steps lack step_version; session grants lack revision/expiry; no persisted production operation catalogue or policy config revision; CoreClock is process-local; trust roots have no explicit revision. Provenance and owner-review records exist but still require real signature, trust-root and digest-link verification.
+- A production live-evidence loader or production V0.2 preparation cannot honestly be implemented until these models and revision semantics exist. Do not substitute updated_at, row existence or digest syntax for missing evidence.
+- Audit only; no Migration 014, production resolver, approval/dispatch changes or execution authority added.
