@@ -1240,3 +1240,11 @@
 - Added an adversarial test proving a forged canonical object with a recomputed digest but non-boolean network flag is rejected.
 - Fix commits: SQLite fixture `1b9a83e41dd8361b8a8a7bd86f289cb67651fdad`; strict scope validator `b4cbfa4815f9cf5e877d563667ca87ceb9d840a2`; adversarial test `820129271dcbba99f2cedb0ddc225b081f16940e`.
 - Earlier Actions runs `50609166612` through `50609251339` failed because that old test fixture had not yet been migrated. The fix-head Actions verification is pending; do not mark the migration verified until all five jobs pass.
+
+
+## Canonical Action Input — verification checkpoint
+
+- The SQLite fixture migration head `1b9a83e41dd8361b8a8a7bd86f289cb67651fdad` passed all five GitHub Actions jobs in run `50609308717`.
+- Strict canonical-scope validation commit `b4cbfa4815f9cf5e877d563667ca87ceb9d840a2` and adversarial test commit `820129271dcbba99f2cedb0ddc225b081f16940e`: their latest observed test jobs passed; the remaining Windows/package jobs were still running at this checkpoint.
+- The earlier failures are resolved at the SQLite fixture level; do not treat the newest strict-validation code head as fully CI-verified until its five-job matrix completes.
+- The code search connector did not return indexed call-site matches, so production call-site inventory remains explicitly open; the visible SQLite test fixture was migrated. No assumption of zero external callers is made.
