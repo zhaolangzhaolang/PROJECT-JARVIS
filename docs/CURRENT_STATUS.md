@@ -1641,3 +1641,10 @@
 - Added `docs/CORE_SESSION_LIFECYCLE_DESIGN_V0.1.md` (design only).
 - Session schema gap documented: current table has no lifecycle state; proposed terminal close/revoke semantics atomically revoke active grants and invalidate dependent reviews.
 - No expiry is inferred from last_active_at. No migration or runtime behavior changed.
+
+
+## Core Operation Catalogue V0.1 design (2026-12-20)
+- Added `docs/CORE_OPERATION_CATALOGUE_DESIGN_V0.1.md` (design only): Core-owned operation IDs, exact input schema, typed target resolver, manifest agreement, Core-authored preview labels and revision invalidation.
+- Added `docs/CORE_SESSION_LIFECYCLE_DESIGN_V0.1.md` (design only): monotonic active → closed/revoked lifecycle, atomic grant revocation, same-transaction checks; expiry semantics intentionally unresolved.
+- Added `docs/PRODUCTION_ACTION_PREPARATION_DESIGN_V0.1.md` (design only): production prepare transaction and required evidence binding.
+- Actions run `50624017870` for production preparation design passed all five jobs. Session lifecycle and subsequent docs CI must still be checked.
