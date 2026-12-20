@@ -1289,3 +1289,12 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] Verify the projection code, tests, design and final documentation heads in GitHub Actions.
 - [ ] Next: design durable append-only owner review decisions, with live owner identity revalidation inside the same SQLite transaction as review + audit.
 - [ ] Keep trusted source viewer, independent publisher key provenance and source acquisition as separate prerequisites. No current claim is VERIFIED.
+
+
+## Durable provider claim review
+
+- [x] Document append-only owner-bound per-claim decision model, exact claim/evidence binding, immutable history, supersession/revocation, idempotency, CAS and transaction-scoped owner validation + atomic audit.
+- [ ] Verify projection code/test/design and current status docs in Actions #1288–#1292.
+- [ ] Do not implement durable mutation until trusted complete-source UI, independent publisher key provenance and source-origin authentication exist.
+- [ ] Once prerequisites are met, implement migration 013 and repository writes with `BEGIN IMMEDIATE`, live owner revalidation, latest-event CAS, single-use idempotency and atomic metadata-only audit.
+- [ ] Current publisher trust snapshot and claim-review snapshot remain empty; no provider claim is verified.
