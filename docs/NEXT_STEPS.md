@@ -867,3 +867,17 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - A CI SyntaxError in the validator JSON parser was diagnosed from Actions logs and corrected in commit `b34a74f8b838bba15a5d105ea97d46492a691bfc`.
 - Verify the correction and pipeline tests on Linux and Windows. Fix any remaining failures without weakening the trust boundary.
 - After CI is green, consider a Core-owned inference orchestration service that composes these already-tested primitives without granting providers tool execution authority. Do not enable real provider network access or model-driven execution.
+
+
+## 2026-12-20 下一阶段：Inference Orchestrator 验证与接入准备
+
+- [x] Provider Registry V0.1
+- [x] Core Inference Request Builder V0.1
+- [x] Structured Response Validator V0.1
+- [x] Fake inference pipeline test
+- [x] Core Inference Orchestrator V0.1（单次、同步、无回退）
+- [ ] 等待 Orchestrator 最新提交的完整 GitHub Actions 结果；若失败，先按 Linux/Windows 日志修复并重跑。
+- [ ] 将编排器接入 Core Runtime 的显式 API（仍只允许 Fake adapter），增加运行状态/取消/审计接口设计；先做接口和纯内存测试，不接真实网络。
+- [ ] 为请求和响应增加明确的数据分类/脱敏审计摘要；不得记录 prompt、模型原始输出或 credential。
+- [ ] 设计持久化 Provider 配置与健康状态的只读快照；凭据存储另行威胁建模。
+- 暂不实现自动 fallback、真实 SDK/HTTP、API key/OAuth、流式输出、模型工具调用执行、真实 Worker 或桌面自动化。
