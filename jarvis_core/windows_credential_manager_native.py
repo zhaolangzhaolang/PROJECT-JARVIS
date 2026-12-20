@@ -81,14 +81,14 @@ class WindowsCredentialManagerNativeApi:
             if not size.value:
                 raise CredentialStoreError("CREDENTIAL_IDENTITY_UNAVAILABLE")
             user_buffer = ctypes.create_string_buffer(size.value)
-            if not self._kernel32.GetTokenInformation(token, _TOKEN_USER, user_buffer, size, ctypes.byref(size)):
+            if not self._advapi32.GetTokenInformation(token, _TOKEN_USER, user_buffer, size.value, ctypes.byref(size)):
                 raise CredentialStoreError("CREDENTIAL_IDENTITY_UNAVAILABLE")
             sid_pointer = ctypes.cast(user_buffer, ctypes.POINTER(ctypes.c_void_p))[0]
             if not self._advapi32.ConvertSidToStringSidW(sid_pointer, ctypes.byref(sid_text)):
                 raise CredentialStoreError("CREDENTIAL_IDENTITY_UNAVAILABLE")
             stats = _TOKEN_STATISTICS()
             stats_size = wintypes.DWORD()
-            if not self._kernel32.GetTokenInformation(token, _TOKEN_STATISTICS, ctypes.byref(stats), ctypes.sizeof(stats), ctypes.byref(stats_size)):
+            if not self._advapi32.GetTokenInformation(token, _TOKEN_STATISTICS, ctypes.byref(stats), ctypes.sizeof(stats), ctypes.byref(stats_size)):
                 raise CredentialStoreError("CREDENTIAL_IDENTITY_UNAVAILABLE")
             luid = stats.AuthenticationId
             session = f"{luid.HighPart & 0xffffffff:08x}{luid.LowPart:08x}"
