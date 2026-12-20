@@ -154,6 +154,8 @@ def verify_provider_evidence_statement(
         status = "revoked"
     elif record.trust_root_revision > trust.revision:
         status = "trust_snapshot_stale"
+    elif evidence.trust_root_revision != record.trust_root_revision:
+        status = "trust_root_revision_mismatch"
     elif instant < _parse_time(record.valid_from) or instant >= _parse_time(record.valid_until):
         status = "publisher_key_expired"
     else:
