@@ -234,6 +234,7 @@ class EvidenceKeyLifecycleTests(unittest.TestCase):
             commit_evidence_key_rotation(
                 proposal, old, substituted, transition_checkpoint_verified=True,
                 rotation_authorization_verified=True,
+                verified_transition_checkpoint_digest=self.boundary,
             )
 
     def test_rotation_commit_rejects_forged_proposal_digest(self):
