@@ -1289,3 +1289,11 @@
 - Added `docs/APPROVAL_REVIEW_ENVELOPE_V0.1.md` documenting scope and limits.
 - Code head at this checkpoint: `ed97a09cc0ee2245dd30ccac29a67be9cd755fe7`; Actions run `50610241391` was still in progress when recorded. Do not mark the envelope implementation CI-verified until all five jobs pass on the latest code head.
 - No preview persistence, owner decision mutation, review-digest challenge, independent user-presence proof, UI, IPC, capability, Outbox, Worker, shell, network, credential or model call was added.
+
+
+## Approval Review Envelope V0.1 — CI verified
+
+- Latest implementation/test head `ed97a09cc0ee2245dd30ccac29a67be9cd755fe7` passed all five GitHub Actions jobs in run `50610249465`: Linux tests, Windows native tests, Windows package smoke, MSIX manifest validation and wheel/package verification.
+- This verifies only the fixture-only read-only `jarvis.test.echo` review envelope and its adversarial tests; it does not establish generic approval review support or any execution path.
+- The review helper remains transient and read-only. It does not persist preview content or raw action data, mutate approval state, write audit, issue capabilities, create Outbox entries, dispatch, start a Worker, invoke shell/IPC/UI/network, access credentials or call a model.
+- Owner decision still does not bind the review digest or independent user-presence proof. No decision controls are authorized by this milestone.
