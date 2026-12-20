@@ -8,7 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import re
 from contextlib import contextmanager
-from threading import RLock
+from threading import RLock, local
 from typing import Iterator
 from typing import Protocol
 
@@ -60,12 +60,14 @@ class CredentialBindingRegistry:
         self._verifier = verifier
         self._max_bindings = max_bindings
         self._lock = RLock()
+        self._guard_state = local()
         self._bindings: dict[str, CredentialBinding] = {}
         self._revision = 0
 
     def bind(
         self, provider: ModelProvider, *, credential_ref: str, confirmation_id: str
     ) -> CredentialBindingSnapshot:
+        self._reject_reentrant_mutation()
         if not isinstance(provider, ModelProvider) or not provider.enabled:
             raise CredentialProvisioningError("CREDENTIAL_PROVIDER_NOT_ELIGIBLE")
         if not isinstance(credential_ref, str) or not _REF_RE.fullmatch(credential_ref):
@@ -99,6 +101,7 @@ class CredentialBindingRegistry:
             return self.snapshot()
 
     def revoke(self, provider_id: str) -> CredentialBindingSnapshot:
+        self._reject_reentrant_mutation()
         if not isinstance(provider_id, str) or not _PROVIDER_RE.fullmatch(provider_id):
             raise CredentialProvisioningError("CREDENTIAL_PROVIDER_ID_INVALID")
         with self._lock:
@@ -108,11 +111,20 @@ class CredentialBindingRegistry:
             self._revision += 1
             return self.snapshot()
 
+    def _reject_reentrant_mutation(self) -> None:
+        if getattr(self._guard_state, "depth", 0):
+            raise CredentialProvisioningError("CREDENTIAL_BINDING_BUSY")
+
     @contextmanager
     def guard(self, provider_id: str) -> Iterator[CredentialBinding | None]:
-        """Hold the registry lock while a Core operation uses one binding."""
+        """Pin a binding; same-thread callbacks cannot re-enter mutation APIs."""
         with self._lock:
-            yield self._bindings.get(provider_id)
+            depth = getattr(self._guard_state, "depth", 0)
+            self._guard_state.depth = depth + 1
+            try:
+                yield self._bindings.get(provider_id)
+            finally:
+                self._guard_state.depth = depth
 
     def get(self, provider_id: str) -> CredentialBinding | None:
         with self._lock:
