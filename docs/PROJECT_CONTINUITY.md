@@ -131,3 +131,11 @@ The five jobs are Linux tests, Windows native tests, package wheel, MSIX manifes
 - This is design-only. No migration, code, production resolver, approval decision, capability, Outbox, worker, IPC, shell, network, provider egress or execution was enabled.
 - The four previously pending documentation CI runs are now verified: #50624165853, #50624179836, #50624187198 and #50624195398 each completed all five jobs successfully.
 - Next: inspect the actual migration sequence and every snapshot/approval/inbox/review consumer; finalize canonical evidence serialization and test vectors before implementing V0.2 types/verifier. Do not assume Migration 014 is free until checked.
+
+
+## 2026-12-20 — Snapshot consumer inventory
+
+- Inspected migration directory: current sequence is 001–013; 014 is the next available migration number at this inspection point (must recheck before implementation).
+- Inspected `database/004_action_snapshots.sql`, `jarvis_core/action_snapshot.py`, `sqlite_store.py`, `approval_inbox.py`, `approval_review.py`, `action_source.py`, dispatcher and directly related test files.
+- Added section 13 to `docs/ACTION_SNAPSHOT_V0.2_EVIDENCE_BINDING_DESIGN.md` (commit `3536009f3b5381ae4ece9fb26d33f1b77b55db64`) identifying the exact consumers. Important: Approval Inbox currently labels V0.1 checksum/binding integrity as `verified`; V0.2 must separate integrity/profile/evidence states so this is not mistaken for production provenance verification.
+- The `consume_approval_and_prepare_invocation` repository method is a security-sensitive approval-consumption/invocation/outbox/capability boundary and must be included in coordinated V0.2 gating. No execution path was enabled.
