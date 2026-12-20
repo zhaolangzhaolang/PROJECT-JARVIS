@@ -1,4 +1,5 @@
 import unittest
+from threading import Event, Thread
 from dataclasses import FrozenInstanceError
 
 from jarvis_core.provider_registry import ProviderRegistry
@@ -57,6 +58,37 @@ class ProviderRegistryTests(unittest.TestCase):
             registry.get("local-a")
         with self.assertRaisesRegex(KeyError, "NOT_FOUND"):
             registry.remove("missing")
+
+    def test_guard_pins_snapshot_until_core_operation_finishes(self):
+        registry = ProviderRegistry((provider(),))
+        entered = Event()
+        release = Event()
+        updated = Event()
+
+        def guarded_operation():
+            with registry.guard() as snapshot:
+                self.assertEqual(snapshot.revision, 1)
+                entered.set()
+                self.assertTrue(release.wait(2))
+
+        def update_registry():
+            self.assertTrue(entered.wait(2))
+            registry.set_enabled("local-a", False)
+            updated.set()
+
+        worker = Thread(target=guarded_operation)
+        updater = Thread(target=update_registry)
+        worker.start()
+        updater.start()
+        self.assertTrue(entered.wait(2))
+        self.assertFalse(updated.wait(0.05))
+        release.set()
+        worker.join(2)
+        updater.join(2)
+        self.assertFalse(worker.is_alive())
+        self.assertFalse(updater.is_alive())
+        self.assertTrue(updated.is_set())
+        self.assertEqual(registry.revision, 2)
 
     def test_invalid_types_are_rejected(self):
         registry = ProviderRegistry()
