@@ -87,7 +87,8 @@ class InMemoryCheckpointAnchorStore:
             if self._anchor.checkpoint_digest != expected_digest:
                 raise CheckpointAnchorError("anchor compare-and-swap conflict")
             self._anchor = CheckpointAnchor(
-                self._anchor.key_id, self._anchor.public_key_b64, new_digest
+                self._anchor.key_id, self._anchor.public_key_b64, new_digest,
+                self._anchor.generation,
             )
             return self._anchor
 
