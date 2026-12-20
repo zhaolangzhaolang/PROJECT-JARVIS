@@ -77,6 +77,19 @@ class CheckpointBundleTests(unittest.TestCase):
         with self.assertRaisesRegex(CheckpointBundleError, "fields"):
             import_checkpoint_bundle(altered)
 
+    def test_noncanonical_json_is_rejected(self):
+        payload = export_checkpoint_bundle(self.checkpoint)
+        with self.assertRaisesRegex(CheckpointBundleError, "canonical"):
+            import_checkpoint_bundle(payload + b" ")
+
+    def test_malformed_signature_envelope_is_rejected(self):
+        import json
+        bundle = json.loads(export_checkpoint_bundle(self.checkpoint))
+        bundle["checkpoint"]["signature"]["unexpected"] = "value"
+        payload = json.dumps(bundle, sort_keys=True, separators=(",", ":")).encode()
+        with self.assertRaisesRegex(CheckpointBundleError, "signature envelope"):
+            import_checkpoint_bundle(payload)
+
     def test_import_does_not_claim_signature_verification(self):
         imported = import_checkpoint_bundle(export_checkpoint_bundle(self.checkpoint))
         imported["signature"]["signature_b64"] = "A" * 88
