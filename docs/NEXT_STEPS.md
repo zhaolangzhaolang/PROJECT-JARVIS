@@ -1342,3 +1342,8 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [x] Add adversarial tests and docs/PROVIDER_SOURCE_LOCATOR_DESIGN.md; final-head Actions verification is pending.
 - [ ] Confirm all five Actions jobs pass for the source locator implementation and documentation before marking it verified.
 - [ ] Next: add offline IP-address classification (no DNS) and fake-only resolver/transport protocol contracts; no production resolver or HTTP client.
+
+- [x] Add offline public-destination IP classification for explicit literals; reject non-global, special-use and IPv4-mapped IPv6 addresses. No DNS or sockets.
+- [x] Add adversarial IPv4/IPv6 tests and docs/PROVIDER_DESTINATION_ADDRESS_DESIGN.md; final-head CI remains pending.
+- [ ] Confirm the final Actions matrix for the source locator and destination-address modules before marking either verified.
+- [ ] Next: define a fake-only DNS resolver protocol that returns complete A/AAAA answer sets; policy must reject the entire set if any answer is prohibited. No production resolver or socket connector.
