@@ -1244,3 +1244,15 @@ Architecture review found no existing provider adapter/router or unified tool ca
 
 
 - [x] Follow-up type-hardening head c667f78398e1033190b6790caf2f1b080d463c53 passed all five Actions jobs in #1266 (50600778057). Docs-only head #1267 remains in progress.
+
+
+## Provider evidence source authenticity — implementation started
+
+- [x] Add offline Ed25519 verifier for exact canonical provider evidence statements.
+- [x] Bind publisher key to exact publisher/provider/service/product/account-plan scope, fingerprint, trust-root revision, validity and revocation.
+- [x] Add tests for signature tampering, wrong scope, revoked/expired keys, stale trust snapshot and malformed signatures.
+- [ ] Verify final-head GitHub Actions for source authenticity code/tests.
+- [ ] Design owner-authenticated publisher key enrollment, independent out-of-band identity confirmation, trust-root rotation/revocation and atomic audit. No publisher key is currently trusted.
+- [ ] Design exact source artifact acquisition/digest check; signature on structured evidence does not itself verify the referenced original document bytes.
+- [ ] Keep claim review separate from signature authenticity. Never automatically elevate signed claims to VERIFIED.
+- [ ] Integrate verified endpoint identity + reviewed evidence into diagnostic preview only after Core-owned trust state and durable transaction boundaries are implemented.
