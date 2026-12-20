@@ -233,7 +233,9 @@ def validate_action_snapshot_v02(payload: Mapping[str, Any]) -> ActionSnapshotV0
 
     for key in ("clock_id", "epoch_id"):
         _identifier(clock[key], f"clock.{key}")
-    _timestamp(clock["wall_time_utc"], "clock.wall_time_utc")
+    clock_wall_time = _timestamp(clock["wall_time_utc"], "clock.wall_time_utc")
+    if clock_wall_time != action_created_at:
+        _fail("Action creation time must match the bound CoreClock wall-time observation.")
     if clock["health"] != "healthy":
         _fail("CoreClock must be healthy at preparation.")
     _revision(clock["observation_sequence"], "clock.observation_sequence")
