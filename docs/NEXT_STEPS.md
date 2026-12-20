@@ -956,3 +956,13 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - Require an atomic, single-use trusted confirmation consumption operation bound to provider ID and opaque credential reference. Reject reusable verification tokens.
 - Review `docs/WINDOWS_PROVIDER_SECRET_STORAGE_THREAT_MODEL.md` before choosing Credential Manager or DPAPI CurrentUser. Do not implement either until the identity, recovery, ACL, memory and crash-handling decisions are settled.
 - After the design review, implement a Windows-only storage adapter contract and isolated native tests. Keep secrets out of Python model/adapters, audit, logs and provider configuration SQLite.
+
+
+## 2026-12-20 — Credential security design review gates
+- [x] Verify credential provisioning's final one-time-confirmation implementation across the full five-job Actions matrix: runs #1092–#1095 all succeeded.
+- [x] Record a platform choice for the first Windows secret store: Credential Manager generic credentials, current user/logon context only; no machine-wide scope.
+- [x] Define a narrow native adapter contract, identity checks, bounded buffers, secret-redacted failures and Windows CI acceptance tests.
+- [ ] Implement only the injected native adapter protocol and fake-based cross-platform contract tests; do not load Windows DLLs or access real secrets in this step.
+- [ ] Add the actual Windows native adapter in a later isolated step, with Windows CI tests for write/read/delete, identity, size limits, buffer cleanup and rotation failure.
+- [ ] After native tests, implement a Core-only resolver bound to provider/request/config revision/binding revision and one-shot permit. Never expose secret bytes or permits to models/adapters.
+- [ ] Keep real secret onboarding and real provider network calls disabled until the complete native/resolver security review and a separate explicit user approval.
