@@ -142,6 +142,8 @@ class WindowsProcessHandleMonitor:
             if self._result is not None:
                 return self._result
             if self._process_exited:
+                if release_on_exit and self._state == "exited_handle_owned":
+                    raise WindowsProcessMonitorError("PROCESS_HANDLE_NOT_OWNED")
                 assert self._exit_code is not None
                 result = ProcessWaitResult(ProcessWaitStatus.EXITED, self._exit_code)
                 if self._handle is None:
