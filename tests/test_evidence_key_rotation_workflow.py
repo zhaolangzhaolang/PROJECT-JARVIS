@@ -343,6 +343,59 @@ class JournaledRotationWorkflowTests(unittest.TestCase):
             self.assertEqual(reopened_journal.events()[0].sequence, 1)
             self.assertEqual(reopened_journal.head().sequence, 1)
 
+    def test_sqlite_recovery_reconciles_finalized_event_after_pin_interruption(self):
+        from jarvis_core.rotation_journal_pin import JournalPinError
+
+        class FailSecondAdvance:
+            def __init__(self, store):
+                self.store = store
+                self.calls = 0
+
+            def read(self):
+                return self.store.read()
+
+            def enroll(self, pin):
+                return self.store.enroll(pin)
+
+            def advance(self, *, expected, new):
+                self.calls += 1
+                if self.calls == 2:
+                    raise JournalPinError("simulated interruption after journal finalize")
+                return self.store.advance(expected=expected, new=new)
+
+        with tempfile.TemporaryDirectory() as directory:
+            journal_path = Path(directory) / "journal.sqlite3"
+            pin_path = Path(directory) / "pin.sqlite3"
+            journal = SQLiteEvidenceKeyRotationJournal(journal_path)
+            pin = SQLiteRotationJournalPinStore(pin_path)
+            pin.enroll(RotationJournalPin(0, None))
+
+            with self.assertRaises(EvidenceKeyRotationWorkflowError):
+                execute_journaled_evidence_key_rotation(
+                    journal, self.anchor, "finalized-unpinned",
+                    self.proposal, self.old, self.new,
+                    journal_pin_store=FailSecondAdvance(pin), **self.inputs,
+                )
+
+            reopened_journal = SQLiteEvidenceKeyRotationJournal(journal_path)
+            reopened_pin = SQLiteRotationJournalPinStore(pin_path)
+            self.assertEqual(reopened_journal.head().sequence, 2)
+            self.assertEqual(reopened_journal.read("finalized-unpinned").state,
+                             RotationJournalState.FINALIZED)
+            self.assertEqual(reopened_pin.read().sequence, 1)
+            self.assertEqual(self.anchor.read().key_id, "new")
+
+            recovered = recover_journaled_evidence_key_rotation(
+                reopened_journal, self.anchor, "finalized-unpinned",
+                self.proposal, self.old, self.new,
+                journal_pin_store=reopened_pin, **self.inputs,
+            )
+            self.assertEqual(recovered.recovery.status.value, "committed")
+            self.assertEqual(recovered.pending.state, RotationJournalState.FINALIZED)
+            self.assertEqual(reopened_pin.read().sequence, 2)
+            self.assertEqual(reopened_pin.read().digest, reopened_journal.head().digest)
+            self.assertEqual(reopened_journal.head().sequence, 2)
+
     def test_repeated_transition_id_with_different_inputs_is_rejected(self):
         self.execute()
         with self.assertRaises(EvidenceKeyRotationWorkflowError):
