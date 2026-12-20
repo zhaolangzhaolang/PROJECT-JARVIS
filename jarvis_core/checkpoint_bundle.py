@@ -10,6 +10,7 @@ import json
 from typing import Any
 
 from jarvis_core.evidence_checkpoint import checkpoint_statement_bytes
+from jarvis_core.evidence_signing import SCHEMA_VERSION, SIGNATURE_ALGORITHM
 
 
 BUNDLE_FORMAT = "jarvis-evidence-checkpoint-bundle"
@@ -37,8 +38,19 @@ def _reject_constant(value: str) -> None:
 def _validate_signed_checkpoint(checkpoint: object) -> dict[str, Any]:
     if not isinstance(checkpoint, dict) or set(checkpoint) != {"statement", "signature"}:
         raise CheckpointBundleError("signed checkpoint must contain exactly statement and signature")
-    if not isinstance(checkpoint["signature"], dict):
-        raise CheckpointBundleError("signature must be an object")
+    signature = checkpoint["signature"]
+    signature_fields = {
+        "schema_version", "domain", "algorithm", "key_id",
+        "key_fingerprint", "message_b64", "signature_b64",
+    }
+    if not isinstance(signature, dict) or set(signature) != signature_fields:
+        raise CheckpointBundleError("signature envelope fields are missing or unexpected")
+    if any(not isinstance(value, str) for value in signature.values()):
+        raise CheckpointBundleError("signature envelope values must be strings")
+    if signature["schema_version"] != SCHEMA_VERSION:
+        raise CheckpointBundleError("unsupported signature envelope schema")
+    if signature["algorithm"] != SIGNATURE_ALGORITHM:
+        raise CheckpointBundleError("unsupported signature algorithm")
     try:
         checkpoint_statement_bytes(checkpoint["statement"])
     except (TypeError, ValueError) as exc:
@@ -89,4 +101,10 @@ def import_checkpoint_bundle(payload: bytes) -> dict[str, Any]:
     if bundle["schema_version"] != BUNDLE_SCHEMA_VERSION:
         raise CheckpointBundleError("unsupported checkpoint bundle schema version")
     checkpoint = _validate_signed_checkpoint(bundle["checkpoint"])
+    canonical = json.dumps(
+        bundle, ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+        allow_nan=False,
+    ).encode("utf-8")
+    if canonical != payload:
+        raise CheckpointBundleError("bundle JSON is not in canonical form")
     return checkpoint
