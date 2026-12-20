@@ -119,15 +119,18 @@ class TaskCoordinator:
                     correlation_id=trace,
                 )
             except StorageError as exc:
-                self._scheduler.acknowledge_stopped(
-                    task_id=lease.task_id, claim=lease, stopped=True
-                )
                 if exc.code in stale_codes:
+                    self._scheduler.acknowledge_stopped(
+                        task_id=lease.task_id, claim=lease, stopped=True
+                    )
                     continue
+                self._scheduler.release_claim_for_retry(
+                    task_id=lease.task_id, claim=lease
+                )
                 raise TaskCoordinatorError("TASK_COORDINATOR_DURABLE_CLAIM_FAILED") from exc
             except Exception:
-                self._scheduler.acknowledge_stopped(
-                    task_id=lease.task_id, claim=lease, stopped=True
+                self._scheduler.release_claim_for_retry(
+                    task_id=lease.task_id, claim=lease
                 )
                 raise
             coordinated_claim = CoordinatedTaskClaim(
