@@ -6,7 +6,6 @@ It is not a production key-custody provider and exposes no private-key export AP
 from __future__ import annotations
 
 import base64
-import hashlib
 import re
 from typing import Protocol, runtime_checkable
 
@@ -19,7 +18,6 @@ from jarvis_core.provenance import canonical_json, sha256_digest
 
 SCHEMA_VERSION = "0.1"
 SIGNATURE_ALGORITHM = "ed25519"
-EVIDENCE_DOMAIN_PREFIX = "JARVIS_EVIDENCE_"
 _DOMAIN_RE = re.compile(r"^JARVIS_EVIDENCE_[A-Z0-9_]{1,80}$")
 
 
@@ -52,8 +50,8 @@ def _validate_domain(domain: str) -> None:
         raise EvidenceSigningError("EVIDENCE_DOMAIN_INVALID", "A namespaced evidence domain is required.")
 
 
-def _strict_b64(value: str, *, length: int | None, code: str) -> bytes:
-    if not isinstance(value, str) or not value:
+def _strict_b64(value: str, *, length: int | None, code: str, allow_empty: bool = False) -> bytes:
+    if not isinstance(value, str) or (not value and not allow_empty):
         raise EvidenceSigningError(code, "Base64 value is required.")
     try:
         raw = base64.b64decode(value, validate=True)
@@ -141,7 +139,7 @@ def verify_evidence_signature(
     public_raw = _strict_b64(trusted_public_key_b64, length=32, code="EVIDENCE_PUBLIC_KEY_INVALID")
     if sha256_digest(public_raw) != envelope["key_fingerprint"]:
         raise EvidenceSigningError("EVIDENCE_KEY_FINGERPRINT_MISMATCH", "Public key fingerprint does not match.")
-    message = _strict_b64(envelope["message_b64"], length=None, code="EVIDENCE_MESSAGE_INVALID")
+    message = _strict_b64(envelope["message_b64"], length=None, code="EVIDENCE_MESSAGE_INVALID", allow_empty=True)
     signature = _strict_b64(envelope["signature_b64"], length=64, code="EVIDENCE_SIGNATURE_INVALID")
     try:
         Ed25519PublicKey.from_public_bytes(public_raw).verify(signature, _signing_bytes(envelope))
