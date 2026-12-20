@@ -117,3 +117,21 @@ race orderings and must prove that no lock inversion deadlocks.
 - Audit commit failure after native read wipes the secret and blocks callback.
 - Permit replay/expiry/scope mismatch blocks native read.
 - No deadlock under repeated concurrent invoke/revoke/rebind attempts.
+
+
+## Implementation status — V0.1 verified
+
+The design above has been implemented and verified on the repository head.
+
+- `CoreCredentialInvoker` requires concrete Core-owned broker, binding registry, credential-store adapter and audit-ledger dependencies. Audit reservation is mandatory and happens before native secret-store access.
+- The binding registry guard spans permit consumption, native read, binding revalidation, audit commit, the trusted synchronous callback and lease cleanup. The registry rejects same-thread reentrant bind/revoke while guarded.
+- The facade returns only a constrained non-secret result; it does not return the lease or borrowed view. Awaitable/generator results and mutable/custom result objects are rejected.
+- Tests cover both revoke/invoke orderings, rebind during native read, callback exception cleanup, audit capacity and commit failure, permit scope, view cleanup and repeated concurrent invoke/revoke attempts.
+- Final head `da6c89c74738d144e03f38c4f07b05f45058f907` passed all five Actions jobs in run #1163 (`50597943485`).
+
+### V0.1 implementation limitations
+
+- The binding registry uses one process-local registry-wide lock; this serializes credential invocations across providers.
+- Python buffer wiping is best-effort only and is not guaranteed memory erasure. The callback is trusted Core code, not a sandbox; it must not copy or encode secret material into its result or retain the borrowed view.
+- The legacy resolver `resolve()` method remains for compatibility and still returns a lease. Production invocation must use the mandatory-audit `CoreCredentialInvoker` path.
+- This seam is not connected to Runtime or a real provider transport. No SDK, HTTP, external network or real model request is enabled.
