@@ -1297,3 +1297,12 @@
 - This verifies only the fixture-only read-only `jarvis.test.echo` review envelope and its adversarial tests; it does not establish generic approval review support or any execution path.
 - The review helper remains transient and read-only. It does not persist preview content or raw action data, mutate approval state, write audit, issue capabilities, create Outbox entries, dispatch, start a Worker, invoke shell/IPC/UI/network, access credentials or call a model.
 - Owner decision still does not bind the review digest or independent user-presence proof. No decision controls are authorized by this milestone.
+
+
+## Review-bound owner decision challenge — design only
+
+- Inspected the current owner-authentication boundary: `AuthenticatedPrincipal` is short-lived; the generic Ed25519 owner challenge binds owner/challenge/nonce/timestamps but not an approval, snapshot, review digest or intended decision.
+- Inspected `decide_approval`: it correctly revalidates the live owner key inside `BEGIN IMMEDIATE` and atomically updates approval + audit, but it does not yet bind a human review digest or transaction-specific signature.
+- Added `docs/APPROVAL_REVIEW_DECISION_CHALLENGE_DESIGN.md`: a separate versioned one-time challenge scoped to owner/key fingerprint, approval, snapshot, review digest and exact intended decision; issue/redeem must preserve live owner checks and atomic decision+audit.
+- Critical distinction recorded: Ed25519 key possession is not proof the owner saw the exact action. An independent user-presence authenticator and trusted-display threat model must be selected before decision controls are considered.
+- Design only: no migration, challenge API, signature path, approval mutation, UI, IPC, capability or execution path was added.
