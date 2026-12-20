@@ -1,6 +1,7 @@
 """Tests for canonical skill provenance evidence validation."""
 import base64
 import unittest
+from datetime import datetime, timezone
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -13,6 +14,7 @@ from jarvis_core.provenance import (
 
 
 NOW = "2026-12-19T12:00:00Z"
+NOW_DT = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc)
 
 
 class ProvenanceValidationTests(unittest.TestCase):
@@ -69,7 +71,7 @@ class ProvenanceValidationTests(unittest.TestCase):
         signature = base64.b64encode(
             private_key.sign(signed_statement_bytes(statement))
         ).decode("ascii")
-        verify_release_signature(root, statement, signature)
+        verify_release_signature(root, statement, signature, now=NOW_DT)
 
     def test_ed25519_rejects_tampered_statement(self):
         root = self.trust_root()
@@ -82,7 +84,7 @@ class ProvenanceValidationTests(unittest.TestCase):
         ).decode("ascii")
         statement["artifact_digest"] = "sha256:"+"e"*64
         with self.assertRaisesRegex(ProvenanceValidationError,"PROVENANCE_SIGNATURE_INVALID"):
-            verify_release_signature(root, statement, signature)
+            verify_release_signature(root, statement, signature, now=NOW_DT)
 
     def test_ed25519_rejects_revoked_trust_root(self):
         root = self.trust_root()
@@ -91,7 +93,7 @@ class ProvenanceValidationTests(unittest.TestCase):
         statement["publisher_id"] = root["publisher_id"]
         statement["key_fingerprint"] = root["key_fingerprint"]
         with self.assertRaisesRegex(ProvenanceValidationError,"TRUST_ROOT_NOT_ACTIVE"):
-            verify_release_signature(root, statement, base64.b64encode(b"x"*64).decode("ascii"))
+            verify_release_signature(root, statement, base64.b64encode(b"x"*64).decode("ascii"), now=NOW_DT)
 
     def test_ed25519_rejects_expired_trust_root(self):
         root = self.trust_root()
@@ -101,6 +103,16 @@ class ProvenanceValidationTests(unittest.TestCase):
         statement["key_fingerprint"] = root["key_fingerprint"]
         with self.assertRaisesRegex(ProvenanceValidationError,"TRUST_ROOT_EXPIRED"):
             verify_release_signature(root, statement, base64.b64encode(b"x"*64).decode("ascii"))
+
+    def test_trust_root_validation_requires_explicit_trusted_time(self):
+        root = self.trust_root()
+        statement = self.statement()
+        statement["publisher_id"] = root["publisher_id"]
+        statement["key_fingerprint"] = root["key_fingerprint"]
+        with self.assertRaisesRegex(ProvenanceValidationError, "PROVENANCE_TRUSTED_TIME_REQUIRED"):
+            verify_release_signature(
+                root, statement, base64.b64encode(b"x"*64).decode("ascii")
+            )
 
     def test_trust_root_fingerprint_mismatch_is_rejected(self):
         root = self.trust_root()
