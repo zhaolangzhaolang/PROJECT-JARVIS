@@ -946,3 +946,10 @@
 - A claim is projected VERIFIED only when all three gates match the exact evidence/claim digests. Missing or mismatched inputs yield UNKNOWN; CONTRADICTED/CONFLICTED/REVOKED remain distinct. Each claim is evaluated independently.
 - Added `docs/PROVIDER_EVIDENCE_REVIEW_PROJECTION_DESIGN.md`. This is a pure diagnostic projection only; no durable review mutation, owner UI or owner-review workflow exists. Current review snapshot remains empty; no claim is VERIFIED.
 - Latest projection code/tests/design and status docs are awaiting Actions.
+
+
+## Durable provider claim review design — design gate
+
+- Added `docs/PROVIDER_DURABLE_CLAIM_REVIEW_DESIGN.md` describing append-only per-claim owner decisions, exact evidence/claim/source/publisher binding, idempotency, supersession, revocation, CAS revision and transaction-scoped live owner validation with atomic metadata-only audit.
+- Migration 013 and write API are deliberately not implemented: trusted complete-source review UI, independent publisher key enrollment and source-origin acquisition are not yet available. Accepting owner decisions through a model summary or untrusted prompt would be unsafe.
+- Review projection code/tests/design are under Actions #1288–#1290; last observed: #1288/#1289 core tests passed while Windows jobs were still running; #1290 queued/in progress. Final matrix not yet confirmed.
