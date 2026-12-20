@@ -173,6 +173,21 @@ class SQLiteEvidenceKeyRotationJournal(EvidenceKeyRotationJournal):
             digest = _event_digest(expected_sequence, record.transition_id, state, record, previous)
             if row["event_digest"] != digest:
                 raise SQLiteEvidenceKeyRotationJournalError("journal event digest mismatch")
+            prior = latest.get(record.transition_id)
+            if prior is None:
+                if state is not RotationJournalState.PREPARED:
+                    raise SQLiteEvidenceKeyRotationJournalError(
+                        "rotation history must begin with PREPARED")
+            else:
+                if prior.state is not RotationJournalState.PREPARED:
+                    raise SQLiteEvidenceKeyRotationJournalError(
+                        "rotation history contains an event after a terminal state")
+                if state not in (RotationJournalState.FINALIZED, RotationJournalState.ABORTED):
+                    raise SQLiteEvidenceKeyRotationJournalError(
+                        "PREPARED may transition only to FINALIZED or ABORTED")
+                if PendingRotation(**{**record.__dict__, "state": prior.state}) != prior:
+                    raise SQLiteEvidenceKeyRotationJournalError(
+                        "rotation identity changed between journal events")
             event = RotationJournalEvent(expected_sequence, record.transition_id, state,
                                          record, previous, digest)
             events.append(event)
