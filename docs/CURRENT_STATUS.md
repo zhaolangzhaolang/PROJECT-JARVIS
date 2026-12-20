@@ -1209,3 +1209,12 @@
 - Defined a single immutable Core-owned canonical action-input contract and migration/acceptance gates for policy, snapshots and future safe preview.
 - Design only at this stage: no code, schema, migration, preview persistence, UI, approval mutation or execution path changed. Before signature migration, inventory production call sites and snapshot persistence/verification paths.
 - The new design-document commit is `042b3c75effdc793434d4de4a0d2e8de3c478af4`; its Actions verification is pending.
+
+
+## Canonical Action Input — initial implementation
+
+- Added `jarvis_core/canonical_action_input.py` with frozen `CanonicalActionInput`, deterministic finite-JSON canonicalization and a Core-derived data-scope payload builder.
+- Refactored `policy.evaluate_action` to use the shared builder after its existing manifest-permission scope equality check. Existing policy exports `canonical_json` and `sha256_digest` by importing the shared implementations, preserving current import compatibility.
+- Added policy tests for mapping/permission/service ordering, Unicode, meaningful list-order preservation, non-finite rejection and strict boolean data-handling flags.
+- Commits: module `ee67d5ad45e91b458bded3e01537f09746f97581`; policy integration `432afb93b5e4e2c37a0a9d9ec77b26e3e132bbbc`; tests `ef0aa9ba9b312e98f6a11406ea1cc64628dfc799`.
+- Important: Action Snapshot still independently hashes raw `data_scope`; parity is NOT yet fixed. No snapshot signature, persistence schema, preview, approval flow or execution authority changed. The new implementation's Actions run is pending.
