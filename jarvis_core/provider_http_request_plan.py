@@ -54,7 +54,7 @@ class ProviderHttpRequestPlan:
     def __post_init__(self) -> None:
         if self.method not in {"GET", "HEAD"}:
             raise ProviderHttpRequestPlanError("SOURCE_METHOD_NOT_ALLOWED")
-        if not self.request_target.startswith("/") or any(
+        if not self.request_target.startswith("/") or self.request_target.startswith("//") or any(
             char in self.request_target for char in ("?", "#", "\\", "\r", "\n")
         ):
             raise ProviderHttpRequestPlanError("INVALID_HTTP_REQUEST_TARGET")
