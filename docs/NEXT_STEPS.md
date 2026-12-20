@@ -1233,3 +1233,11 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] Keep trust snapshots empty until a Core-owned source-authenticity verifier and human review flow are implemented. Do not insert invented provider claims.
 - [ ] Integrate exact endpoint identity and evidence trust snapshots into diagnostic candidate projection; candidate remains approval-ineligible until complete-payload trusted UI and owner-bound durable preview/audit exist.
 - [ ] No source scraping, network, provider SDK, credentials, real model requests, fallback, workers or IPC.
+
+
+## Provider evidence model verification update
+
+- [x] Endpoint identity offline primitives passed all five Actions jobs in #1257 (50600624494).
+- [x] Provider handling evidence record/trust-state model and tests passed all five Actions jobs in #1265 (50600760759).
+- [ ] Confirm follow-up type-hardening head in Actions #1266 and documentation head #1267; do not mark these as passed until complete.
+- [ ] Next design gate: define source-authenticity and owner-review semantics. A signed source proves bytes/key association, not truth or operational compliance; the term verified must not overstate what JARVIS can know.
