@@ -466,12 +466,34 @@ class ArtifactIngestionTests(unittest.TestCase):
             f"trust-root:{self.trust_root['key_id']}:{self.fingerprint}#r2",
             "audit_root_revoke_v02",
         )
+        audit["correlation_id"] = "trace_distinct_revocation"
         return self.repo.revoke_skill_trust_root_v02(
             key_id=self.trust_root["key_id"], expected_revision=1,
             revoked_by="owner", revoked_at="2026-12-19T13:00:00Z",
             evidence={"reason":"owner_revoked"} if evidence is None else evidence,
             audit={**audit,"timestamp":"2026-12-19T13:00:00Z"},
         )
+
+    def test_v02_trust_root_revisions_use_their_own_audit_correlations(self):
+        self._revoke_v02_fixture_root()
+        evidence = self.repo.get_skill_trust_root_evidence_v02(
+            key_id=self.trust_root["key_id"],
+        )
+        self.assertEqual(evidence["root_revision"], 2)
+        enrollment = self.conn.execute(
+            """SELECT evidence_json FROM skill_trust_root_events
+               WHERE key_id=? AND root_revision=1""",
+            (self.trust_root["key_id"],),
+        ).fetchone()
+        revocation = self.conn.execute(
+            """SELECT evidence_json FROM skill_trust_root_events
+               WHERE key_id=? AND root_revision=2""",
+            (self.trust_root["key_id"],),
+        ).fetchone()
+        self.assertEqual(json.loads(enrollment["evidence_json"])["correlation_id"],
+                         "trace_provenance")
+        self.assertEqual(json.loads(revocation["evidence_json"])["correlation_id"],
+                         "trace_distinct_revocation")
 
     def test_v02_trust_root_revocation_commits_complete_revision_two_chain(self):
         self.assertEqual(self._revoke_v02_fixture_root(),2)
