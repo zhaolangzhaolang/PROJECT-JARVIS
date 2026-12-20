@@ -912,3 +912,13 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [x] Add unit tests and a security/design contract.
 - [ ] Verify the full five-job Actions matrix for Provider Health V0.1.
 - [ ] After green CI, design durable provider configuration snapshots separately from credentials. Do not add secrets, real provider network calls, automatic health probes, retries/fallback, model-driven tools, or real Worker/process/IPC.
+
+
+## 2026-12-20 — Provider Configuration Persistence V0.1
+- [x] Provider Health V0.1 full CI matrix passed (Actions runs #1045–#1049).
+- [x] Add Migration 012 for versioned provider configuration snapshots.
+- [x] Add SQLite store with atomic replacement and optimistic revision check.
+- [x] Exclude credential references and all secret material from persistence.
+- [x] Add tests and persistence security contract.
+- [ ] Verify the full five-job Actions matrix for migration, store and tests.
+- [ ] Next after green CI: design audited, STOPPED-only Runtime synchronization and startup hydration. Keep credential resolution separate and disabled.
