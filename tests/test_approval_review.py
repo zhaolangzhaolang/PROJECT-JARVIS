@@ -185,6 +185,17 @@ class ApprovalReviewTests(unittest.TestCase):
         with self.assertRaises(StorageError):
             self.build("2026-12-20T12:00:00")
 
+    def test_verifier_normalizes_all_malformed_timestamp_failures(self):
+        envelope = self.build()
+        for field in ("created_at", "expires_at", "generated_at"):
+            for value in ("not-a-time", "2026-12-20T12:00:00"):
+                with self.subTest(field=field, value=value):
+                    altered = replace(envelope, **{field: value})
+                    with self.assertRaisesRegex(
+                        CoreValidationError, "APPROVAL_REVIEW_TIMESTAMP_INVALID"
+                    ):
+                        verify_echo_approval_review_envelope(altered)
+
 
 if __name__ == "__main__":
     unittest.main()
