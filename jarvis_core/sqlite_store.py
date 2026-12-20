@@ -2665,11 +2665,21 @@ class SQLiteTaskRepository:
         )[1]:
             return []
         rows = self.conn.execute(
-            """SELECT grant_id,permission_type,scope,grant_revision,granted_at,expires_at
-               FROM session_permission_grants
-               WHERE session_id=? AND grant_revision>=1 AND revoked_at IS NULL
-                 AND expires_at IS NOT NULL AND expires_at>?
-               ORDER BY permission_type,scope,grant_id""",
+            """SELECT g.grant_id,g.permission_type,g.scope,g.grant_revision,
+                      g.granted_at,g.expires_at,g.granted_by
+               FROM session_permission_grants g
+               WHERE g.session_id=? AND g.grant_revision=1 AND g.revoked_at IS NULL
+                 AND g.expires_at IS NOT NULL AND g.expires_at>?
+                 AND EXISTS (
+                    SELECT 1 FROM audit_events a
+                    WHERE a.task_id IS NULL AND a.step_id IS NULL
+                      AND a.action='session.permission.grant.v02'
+                      AND a.target_ref=('session:' || g.session_id || ':' || g.permission_type
+                          || ':' || g.scope || '#grant:' || g.grant_id || ':r1')
+                      AND a.actor_type='core' AND a.actor_id=g.granted_by
+                      AND a.policy_decision='allowed' AND a.timestamp=g.granted_at
+                 )
+               ORDER BY g.permission_type,g.scope,g.grant_id""",
             (session_id, canonical_observed),
         ).fetchall()
         return [dict(row) for row in rows]
