@@ -143,7 +143,8 @@ class SourceBoundApprovalReviewTests(unittest.TestCase):
             step_id="step_1", now=NOW,
         )
         self.conn.execute(
-            "UPDATE task_steps SET input_json='{"message":"changed"}' WHERE step_id='step_1'"
+            "UPDATE task_steps SET input_json=? WHERE step_id=?",
+            ('{"message":"changed"}', "step_1"),
         )
         with self.assertRaisesRegex(CoreValidationError, "APPROVAL_REVIEW_STALE"):
             verify_echo_approval_review_from_step_is_current(
@@ -181,7 +182,8 @@ class SourceBoundApprovalReviewTests(unittest.TestCase):
 
     def test_step_change_prevents_review_of_old_snapshot(self):
         self.conn.execute(
-            "UPDATE task_steps SET input_json='{"message":"not approved"}'"
+            "UPDATE task_steps SET input_json=? WHERE step_id=?",
+            ('{"message":"not approved"}', "step_1"),
         )
         with self.assertRaisesRegex(ActionSourceError, "ACTION_SOURCE_APPROVAL_REVIEW_FAILED"):
             self.build()
