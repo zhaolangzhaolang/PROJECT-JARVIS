@@ -31,7 +31,11 @@ class SQLiteEvidenceKeyRotationJournal(EvidenceKeyRotationJournal):
             raise SQLiteEvidenceKeyRotationJournalError("busy timeout must be 1..60000 ms")
         self.path = str(path)
         self.busy_timeout_ms = busy_timeout_ms
-        self._initialize()
+        try:
+            self._initialize()
+        except sqlite3.Error as exc:
+            raise SQLiteEvidenceKeyRotationJournalError(
+                "SQLite journal initialization failed") from exc
 
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.path, timeout=self.busy_timeout_ms / 1000,
