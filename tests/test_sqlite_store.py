@@ -2553,5 +2553,124 @@ class SQLiteStoreTests(unittest.TestCase):
 
 
 
+    def test_v02_step_proposal_two_connection_race_commits_one_revision(self):
+        with tempfile.TemporaryDirectory() as temp:
+            database = Path(temp) / "v02-proposal-race.db"
+            conn = connect_database(str(database))
+            migrations = [
+                Migration(1, "001_initial_schema.sql", INITIAL),
+                Migration(2, "002_execution_outbox.sql", OUTBOX),
+                Migration(3, "003_core_registry.sql", REGISTRY),
+                Migration(4, "004_action_snapshots.sql", SNAPSHOTS),
+                Migration(5, "005_execution_capabilities.sql", CAPABILITIES),
+                Migration(6, "006_skill_provenance.sql", PROVENANCE),
+                Migration(7, "007_trust_root_revocation.sql", REVOCATION),
+                Migration(8, "008_skill_owner_reviews.sql", OWNER_REVIEWS),
+                Migration(9, "009_owner_identity.sql", OWNER_IDENTITY),
+                Migration(10, "010_task_scheduling.sql", SCHEDULING),
+                Migration(11, "011_execution_receipts.sql", RECEIPTS),
+                Migration(12, "012_provider_configurations.sql", PROVIDER_CONFIGS),
+                Migration(13, "013_provider_acquisition_ledger.sql", PROVIDER_ACQUISITION),
+                Migration(14, "014_v02_evidence_foundations.sql", MIGRATION_014),
+            ]
+            apply_migrations(conn, migrations)
+            conn.execute(
+                """INSERT INTO task_steps
+                   (step_id,task_id,ordinal,skill_id,skill_version,status,input_json,
+                    idempotency_key,created_at,updated_at)
+                   VALUES(?,?,?,?,?,?,?,?,?,?)""",
+                ("step_proposal_race", "task_0001", 0, "demo.old", "1.0", "pending",
+                 "{}", "idem_proposal_race_old", NOW, NOW),
+            )
+            conn.close()
+
+            barrier = threading.Barrier(2)
+            outcomes = []
+
+            def replace_from_independent_connection(index):
+                local = connect_database(str(database))
+                try:
+                    repository = SQLiteTaskRepository(local)
+                    input_value = {"candidate": index}
+                    idempotency_key = f"idem_proposal_race_{index}"
+                    digest = sha256_digest({
+                        "skill_id": "demo.race", "skill_version": "2.0",
+                        "input": input_value, "idempotency_key": idempotency_key,
+                    })
+                    correlation = "trace_proposal_race"
+                    event = {
+                        "schema_version": "0.1",
+                        "event_id": f"event_proposal_race_{index}",
+                        "task_id": "task_0001",
+                        "step_id": "step_proposal_race",
+                        "sequence": 1,
+                        "event_type": "task.step.proposal_replaced",
+                        "actor": {"type": "core", "id": "jarvis-core"},
+                        "timestamp": NOW,
+                        "payload": {"proposal_revision": 1, "proposal_digest": digest},
+                        "correlation_id": correlation,
+                    }
+                    audit = self.audit(f"audit_proposal_race_{index}")
+                    audit.update({
+                        "task_id": "task_0001",
+                        "step_id": "step_proposal_race",
+                        "actor_type": "core",
+                        "actor_id": "jarvis-core",
+                        "action": "task.step.proposal.replace.v02",
+                        "target_ref": "task-step:step_proposal_race#proposal:r1",
+                        "policy_decision": "allowed",
+                        "result": "success",
+                        "timestamp": NOW,
+                        "correlation_id": correlation,
+                    })
+                    barrier.wait(timeout=5)
+                    try:
+                        repository.replace_step_proposal_v02(
+                            step_id="step_proposal_race", expected_revision=0,
+                            skill_id="demo.race", skill_version="2.0",
+                            input_value=input_value, idempotency_key=idempotency_key,
+                            updated_at=NOW, event=event, audit=audit,
+                        )
+                        outcomes.append("success")
+                    except StorageError as exc:
+                        outcomes.append(exc.code)
+                finally:
+                    local.close()
+
+            workers = [
+                threading.Thread(target=replace_from_independent_connection, args=(index,))
+                for index in (1, 2)
+            ]
+            for worker in workers:
+                worker.start()
+            for worker in workers:
+                worker.join(timeout=10)
+            self.assertTrue(all(not worker.is_alive() for worker in workers))
+            self.assertEqual(outcomes.count("success"), 1)
+            self.assertEqual(outcomes.count("TASK_STEP_PROPOSAL_REVISION_CONFLICT"), 1)
+
+            verify = connect_database(str(database))
+            try:
+                row = verify.execute(
+                    "SELECT proposal_revision FROM task_steps WHERE step_id='step_proposal_race'"
+                ).fetchone()
+                self.assertEqual(row["proposal_revision"], 1)
+                self.assertEqual(
+                    verify.execute(
+                        "SELECT count(*) FROM task_events WHERE event_type='task.step.proposal_replaced'"
+                    ).fetchone()[0],
+                    1,
+                )
+                self.assertEqual(
+                    verify.execute(
+                        "SELECT count(*) FROM audit_events WHERE action='task.step.proposal.replace.v02'"
+                    ).fetchone()[0],
+                    1,
+                )
+            finally:
+                verify.close()
+
+
+
 if __name__ == "__main__":
     unittest.main()
