@@ -688,3 +688,13 @@
 - Added `tests/test_windows_credential_manager.py` with a fake native API. These tests validate Core-side contract behavior only; no native Windows API was called and no real secret was stored.
 - Write operations wipe the adapter-owned temporary copy. Read operations return a bounded mutable buffer to the future Core resolver and wipe malformed buffers.
 - The actual CredWriteW/CredReadW/CredDeleteW adapter, trusted confirmation UI, Core-only resolver and real provider calls remain unimplemented. GitHub Actions verification is pending.
+
+
+## Windows Credential Manager native boundary — 2026-12-20
+- Added `jarvis_core/windows_credential_manager_native.py`: lazy Windows-only Advapi32 implementation using generic CredWriteW/CredReadW/CredDeleteW and CredFree.
+- Credentials use CRED_PERSIST_SESSION; no machine-wide persistence or fallback store.
+- Identity derives from process-token user SID plus AuthenticationId (logon-session LUID), rechecked immediately before each native operation.
+- Native read allocations are freed in finally; wrapper wipes its adapter-owned write copy and malformed read buffers. Python cannot guarantee erasure of every transient copy.
+- Added Windows-only integration tests with unique CI fixture targets; Linux remains contract/fake-only.
+- No provider credential resolver, Core integration, real API key, or model network call exists yet.
+- Validation at documentation update: prior contract suite run 50576855160 (#1108) passed all five jobs. Native implementation runs #1109–#1112 were queued/in progress; do not treat them as passed until all jobs complete.
