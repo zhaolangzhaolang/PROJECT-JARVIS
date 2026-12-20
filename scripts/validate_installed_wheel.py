@@ -26,7 +26,7 @@ import jarvis_core.artifact_inspection
 assert "Request" in protocol_schema["$defs"]
 assert "TrustRoot" in provenance_schema["$defs"]
 migrations = expected_migrations()
-assert len(migrations) == 11, f"expected 11 migrations, got {len(migrations)}"
+assert len(migrations) == 12, f"expected 12 migrations, got {len(migrations)}"
 assert VERSION == "0.1.0-dev", VERSION
 database = Path(sys.argv[2]) / "jarvis-installed-wheel.db"
 initialized = initialize_database(database)
