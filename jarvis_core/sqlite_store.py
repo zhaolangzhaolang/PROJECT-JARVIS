@@ -1861,7 +1861,7 @@ class SQLiteTaskRepository:
         """Resolve a trust root by the signed publisher/key identity."""
         row = self.conn.execute(
             """SELECT key_id,publisher_id,algorithm,public_key_b64,key_fingerprint,
-                      valid_from,valid_until,status
+                      valid_from,valid_until,status,root_revision
                FROM skill_trust_roots WHERE publisher_id=? AND key_fingerprint=?""",
             (publisher_id, key_fingerprint),
         ).fetchone()
@@ -2141,6 +2141,17 @@ class SQLiteTaskRepository:
         if initial_root is None:
             raise StorageError("TRUST_ROOT_NOT_FOUND", "No Core-owned trust root matches the signed publisher/key.")
         initial_root = {"schema_version": "0.1", **initial_root}
+        initial_root_revision = initial_root.get("root_revision", 0)
+        if initial_root_revision:
+            if initial_root_revision not in (1, 2):
+                raise StorageError("TRUST_ROOT_REVISION_UNSUPPORTED",
+                                   "Artifact ingestion requires a supported trust-root revision.")
+            revisioned_evidence = self.get_skill_trust_root_evidence_v02(
+                key_id=initial_root["key_id"]
+            )
+            if revisioned_evidence["root_revision"] != initial_root_revision:
+                raise StorageError("TRUST_ROOT_CHANGED",
+                                   "Trust-root revision changed before artifact inspection.")
         try:
             inspection = verify_and_inspect_skill_archive(
                 package, trust_root=initial_root, signed_statement=statement,
@@ -2160,15 +2171,24 @@ class SQLiteTaskRepository:
         try:
             trust_row = self.conn.execute(
                 """SELECT key_id,publisher_id,algorithm,public_key_b64,key_fingerprint,
-                          valid_from,valid_until,status
+                          valid_from,valid_until,status,root_revision
                    FROM skill_trust_roots WHERE publisher_id=? AND key_fingerprint=?""",
                 (statement.get("publisher_id"), statement.get("key_fingerprint")),
             ).fetchone()
             if trust_row is None:
                 raise StorageError("TRUST_ROOT_NOT_FOUND", "No Core-owned trust root matches the signed publisher/key.")
             trust_root = {"schema_version": "0.1", **dict(trust_row)}
-            if trust_root["key_id"] != initial_root["key_id"]:
-                raise StorageError("TRUST_ROOT_CHANGED", "Trust-root identity changed during artifact inspection.")
+            if (trust_root["key_id"] != initial_root["key_id"]
+                    or trust_root.get("root_revision", 0) != initial_root_revision):
+                raise StorageError("TRUST_ROOT_CHANGED",
+                                   "Trust-root identity or revision changed during artifact inspection.")
+            if initial_root_revision:
+                locked_evidence = self.get_skill_trust_root_evidence_v02(
+                    key_id=trust_root["key_id"]
+                )
+                if locked_evidence["root_revision"] != initial_root_revision:
+                    raise StorageError("TRUST_ROOT_CHANGED",
+                                       "Trust-root evidence revision changed during artifact inspection.")
             try:
                 verify_release_signature(trust_root, statement, signature_b64, now=verified_at)
             except ProvenanceValidationError as exc:
