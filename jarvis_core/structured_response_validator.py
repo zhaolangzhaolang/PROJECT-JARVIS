@@ -80,6 +80,19 @@ def _reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return result
 
 
+def _reject_nonstandard_constant(value: str) -> None:
+    raise StructuredResponseError("NONSTANDARD_JSON_CONSTANT")
+
+
+def _freeze_json(value: Any) -> Any:
+    from types import MappingProxyType
+    if isinstance(value, dict):
+        return MappingProxyType({key: _freeze_json(child) for key, child in value.items()})
+    if isinstance(value, list):
+        return tuple(_freeze_json(child) for child in value)
+    return value
+
+
 def _json_type_matches(value: Any, expected: str) -> bool:
     if expected == "null":
         return value is None
@@ -124,7 +137,7 @@ def validate_structured_response(
         raise StructuredResponseError("STRUCTURED_RESPONSE_NOT_COMPLETE")
 
     try:
-        data = json.loads(response.content, object_pairs_hook=_reject_duplicate_keys)
+        data = json.loads(\n            response.content,\n            object_pairs_hook=_reject_duplicate_keys,\n            parse_constant=_reject_nonstandard_constant,\n        )
     except StructuredResponseError:
         raise
     except (json.JSONDecodeError, TypeError, ValueError) as exc:
@@ -164,7 +177,7 @@ def validate_structured_response(
         provider_id=response.provider_id,
         model_id=response.model_id,
         schema_id=schema.schema_id,
-        data=MappingProxyType(data),
+        data=_freeze_json(data),
         output_bytes=len(response.content.encode("utf-8")),
         finish_reason=response.finish_reason,
     )
