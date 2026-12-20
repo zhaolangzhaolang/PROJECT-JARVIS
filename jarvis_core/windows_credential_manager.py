@@ -35,9 +35,9 @@ class CredentialManagerNativeApi(Protocol):
     """Injected native boundary. A production implementation must use Cred*W."""
 
     def current_identity(self) -> CredentialStoreIdentity: ...
-    def write_generic(self, target: str, secret: bytearray) -> None: ...
-    def read_generic(self, target: str) -> bytearray | None: ...
-    def delete_generic(self, target: str) -> None: ...
+    def write_generic(self, target: str, secret: bytearray, *, expected_identity: CredentialStoreIdentity) -> None: ...
+    def read_generic(self, target: str, *, expected_identity: CredentialStoreIdentity) -> bytearray | None: ...
+    def delete_generic(self, target: str, *, expected_identity: CredentialStoreIdentity) -> None: ...
 
 
 def _target(provider_id: str) -> str:
@@ -99,7 +99,7 @@ class WindowsCredentialManagerAdapter:
         self._check_identity()
         temporary = bytearray(secret)
         try:
-            self._native.write_generic(target, temporary)
+            self._native.write_generic(target, temporary, expected_identity=self._identity)
         except Exception:
             raise CredentialStoreError("CREDENTIAL_NATIVE_OPERATION_FAILED") from None
         finally:
@@ -109,7 +109,7 @@ class WindowsCredentialManagerAdapter:
         target = _target(provider_id)
         self._check_identity()
         try:
-            result = self._native.read_generic(target)
+            result = self._native.read_generic(target, expected_identity=self._identity)
         except Exception:
             raise CredentialStoreError("CREDENTIAL_NATIVE_OPERATION_FAILED") from None
         if result is None:
@@ -124,7 +124,7 @@ class WindowsCredentialManagerAdapter:
         target = _target(provider_id)
         self._check_identity()
         try:
-            self._native.delete_generic(target)
+            self._native.delete_generic(target, expected_identity=self._identity)
         except KeyError:
             raise CredentialStoreError("CREDENTIAL_NOT_FOUND") from None
         except Exception:
