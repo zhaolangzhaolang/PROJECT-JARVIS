@@ -172,6 +172,15 @@ class ApprovalReviewTests(unittest.TestCase):
         with self.assertRaises(CoreValidationError):
             verify_echo_approval_review_envelope(altered)
 
+    def test_review_cannot_be_generated_before_approval_creation(self):
+        with self.assertRaisesRegex(StorageError, "APPROVAL_REVIEW_NOT_YET_VALID"):
+            self.build("2026-12-20T11:59:59Z")
+
+        envelope = self.build()
+        altered = replace(envelope, generated_at="2026-12-20T11:59:59Z")
+        with self.assertRaisesRegex(CoreValidationError, "APPROVAL_REVIEW_NOT_YET_VALID"):
+            verify_echo_approval_review_envelope(altered)
+
     def test_naive_time_is_rejected(self):
         with self.assertRaises(StorageError):
             self.build("2026-12-20T12:00:00")
