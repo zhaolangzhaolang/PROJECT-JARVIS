@@ -108,6 +108,27 @@ class ApprovalReviewTests(unittest.TestCase):
             canonical_input=canonical or self.canonical, now=now,
         )
 
+    def test_snapshot_verification_runs_inside_one_read_transaction(self):
+        original = self.repo._verify_bound_approval_snapshot
+        observed = []
+
+        def verify_inside_transaction(row):
+            observed.append(self.repo.conn.in_transaction)
+            return original(row)
+
+        self.repo._verify_bound_approval_snapshot = verify_inside_transaction
+        envelope = self.build()
+        self.assertEqual(envelope.approval_id, "approval_review")
+        self.assertEqual(observed, [True])
+        self.assertFalse(self.repo.conn.in_transaction)
+
+    def test_existing_transaction_is_not_taken_over(self):
+        self.repo.conn.execute("BEGIN")
+        with self.assertRaisesRegex(StorageError, "APPROVAL_REVIEW_TRANSACTION_ACTIVE"):
+            self.build()
+        self.assertTrue(self.repo.conn.in_transaction)
+        self.repo.conn.rollback()
+
     def test_valid_envelope_is_exact_immutable_and_read_only(self):
         before = self.repo.conn.total_changes
         rows_before = self.repo.conn.execute("SELECT * FROM approvals").fetchall()
