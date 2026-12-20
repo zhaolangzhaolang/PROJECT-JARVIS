@@ -242,3 +242,11 @@ The five jobs are Linux tests, Windows native tests, package wheel, MSIX manifes
 - Trust-root ingestion already performs an in-transaction re-read and signature re-verification, but no explicit root revision/event-history binding exists. Trust-root revocation is currently only simulated with direct SQL in tests; no Core-owned revoke method exists.
 - Both registry insertion paths and immutable owner-review methods are mapped. Session and task/step proposal creation APIs remain absent; dispatch/recovery status writes must not change proposal revision.
 - No migration SQL, runtime APIs, or execution authority were added. Next gate: repository-wide table-reference/caller scan and SQLite migration-runner compatibility review.
+
+ 
+## Migration runner / SQLite compatibility review (2026-12-20)
+- Added Section 12 to `docs/MIGRATION_014_V02_EVIDENCE_FOUNDATIONS_DESIGN.md`.
+- Production migration runner applies each version separately under `BEGIN IMMEDIATE`, checks contiguous versions and SHA-256 checksums, executes complete statements individually, and rolls back failed DDL + migration metadata.
+- This is atomic failure rollback, not downgrade support; earlier migrations remain committed if a later pending migration fails.
+- Runtime requirements observed: Python >=3.12, SQLite JSON1, foreign keys; no declared SQLite minimum version. CI must record `sqlite3.sqlite_version` and test exact migration syntax on each supported runner.
+- No Migration 014 SQL, API, or authority changes were made.
