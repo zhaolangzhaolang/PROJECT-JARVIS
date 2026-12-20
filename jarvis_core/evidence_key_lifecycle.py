@@ -205,6 +205,7 @@ def commit_evidence_key_rotation(
     *,
     transition_checkpoint_verified: bool,
     rotation_authorization_verified: bool,
+    verified_transition_checkpoint_digest: str,
 ) -> EvidenceKeyRotationResult:
     """Return both successor states together; never mutate either input record.
 
@@ -232,6 +233,11 @@ def commit_evidence_key_rotation(
         raise KeyLifecycleError("rotation proposal checkpoint digest is invalid")
     if transition_checkpoint_verified is not True:
         raise KeyLifecycleError("transition checkpoint is not independently verified")
+    if (
+        not _valid_checkpoint_digest(verified_transition_checkpoint_digest)
+        or verified_transition_checkpoint_digest != proposal.transition_checkpoint_digest
+    ):
+        raise KeyLifecycleError("proposal does not match the independently verified checkpoint digest")
     if rotation_authorization_verified is not True:
         raise KeyLifecycleError("rotation authorization is not independently verified")
     retired = EvidenceKeyRecord(
