@@ -1969,7 +1969,7 @@ class SQLiteTaskRepository:
             target = f"trust-root:{key_id}:{fingerprint}#r{expected_revision}"
             action = "trust_root.add.v02" if expected_revision == 1 else "trust_root.revoke.v02"
             audit = self.conn.execute(
-                """SELECT 1 FROM audit_events
+                """SELECT correlation_id FROM audit_events
                    WHERE task_id IS NULL AND step_id IS NULL AND action=? AND target_ref=?
                      AND actor_type='core' AND actor_id=? AND policy_decision='allowed'
                      AND timestamp=? AND result='success' AND error_code IS NULL
@@ -2025,12 +2025,13 @@ class SQLiteTaskRepository:
                                    "Trust-root revocation actor/time differs from its event.")
             revocation_evidence = revocation["evidence"]
             expected_revocation_evidence = {
-                "schema_version": "0.1",
+                "schema_version": "0.2",
                 "key_id": key_id,
                 "key_fingerprint": fingerprint,
                 "revoked_by": value["revoked_by"],
                 "revoked_at": value["revoked_at"],
                 "root_revision": 2,
+                "correlation_id": audit["correlation_id"],
             }
             if (
                 not isinstance(revocation_evidence, dict)
@@ -2101,12 +2102,13 @@ class SQLiteTaskRepository:
             if changed.rowcount != 1:
                 raise StorageError("TRUST_ROOT_REVISION_CONFLICT", "Trust root changed during revocation.")
             bound_evidence = {
-                "schema_version": "0.1",
+                "schema_version": "0.2",
                 "key_id": key_id,
                 "key_fingerprint": current["key_fingerprint"],
                 "revoked_by": revoked_by,
                 "revoked_at": canonical_revoked,
                 "root_revision": next_revision,
+                "correlation_id": audit["correlation_id"],
                 "details": dict(evidence),
             }
             self.conn.execute(
