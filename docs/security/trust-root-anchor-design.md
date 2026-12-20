@@ -220,3 +220,77 @@ If the independent anchor is unavailable, corrupt, or has only a stale backup, t
 8. Any failed lifecycle transition leaves the independently retained anchor unchanged.
 
 These are design contracts only. The repository does not yet implement this lifecycle state machine, transition record, revocation policy, or recovery ceremony.
+
+## 11. Rotation crash consistency and anchor handoff (design-only)
+
+The current lifecycle helpers return immutable in-memory records only. The current
+`CheckpointAnchorStore` contract pins one `key_id` and public key for its
+generation, and `advance()` changes only the checkpoint digest. It cannot
+atomically replace the pinned key. Therefore, a lifecycle result must not be
+persisted or treated as committed independently of an anchor handoff.
+
+### Required transition envelope
+
+A future rotation transition must bind all of the following in one canonical,
+versioned statement:
+
+- transition ID and schema version;
+- old and successor key IDs, algorithms, and public-key fingerprints;
+- the exact prior anchor generation, pinned old key identity, and prior checkpoint digest;
+- the signed transition checkpoint digest and its previous-checkpoint link;
+- independently verified old-key authorization and successor-key possession proof references;
+- the exact boundary rule: the transition checkpoint is accepted under the old key,
+  and the first successor-signed checkpoint must extend that transition checkpoint;
+- resulting anchor generation and audit correlation.
+
+The successor key must not authorize its own enrollment merely by appearing in
+the transition statement. The verifier must separately validate proof of
+possession against the canonical transition context. The old-key authorization
+and successor possession checks are distinct requirements.
+
+### Prepare, commit, and recovery semantics
+
+A production design must use a durable, recoverable transition protocol rather
+than sequentially updating unrelated stores and calling the sequence atomic.
+
+1. **Prepare:** Read and pin the current anchor generation and digest. Verify
+   the old-key-signed transition checkpoint extends that exact digest. Verify
+   successor possession and the selected independent authorization policy.
+   Persist a durable pending-transition record without changing the active anchor.
+2. **Anchor handoff:** Perform one atomic, generation-bound CAS operation that
+   replaces the old key pin with the successor key pin and sets the retained
+   digest to the transition checkpoint digest. The CAS must compare the old
+   generation, old key identity/fingerprint, and old digest, and install the
+   specified new generation. A generic digest-only `advance()` is insufficient.
+3. **Finalize:** Persist the lifecycle result and mark the pending transition
+   committed, retaining the old public key and transition evidence for history.
+   The first successor-signed checkpoint must link to the transition checkpoint.
+4. **Recover:** On restart, reconcile the pending record with the independently
+   retained anchor generation. If the anchor still has the exact old generation,
+   the transition was not handed off and may be safely retried or abandoned
+   according to policy. If it has the exact new generation and transition
+   digest, finalize idempotently. Any other generation, key pin, or digest is an
+   integrity conflict and must fail closed for manual recovery.
+
+The durable pending record and independent anchor need explicit crash semantics.
+A process crash after anchor handoff but before local finalization must be
+recoverable by the above reconciliation; it must not trigger re-enrollment,
+rollback, or selection of a local SQLite head. The anchor's generation change
+must itself be durable and acknowledged before finalization is considered.
+
+### Required tests before implementation can be considered safe
+
+- Old-key transition checkpoint with wrong prior digest is rejected without mutation.
+- Successor proof of possession is checked independently and is bound to the transition ID.
+- A stale anchor generation or substituted old/new fingerprint fails the handoff CAS.
+- A competing writer cannot both advance the old generation and rotate it.
+- Crash before handoff leaves old generation active and pending state recoverable.
+- Crash after handoff but before finalization recovers by recognizing the exact new generation.
+- Unknown or conflicting anchor state fails closed and never auto-enrolls.
+- The first successor-signed checkpoint must extend the transition checkpoint and be verified with the successor pin.
+- Historical verification retains the old public key and the signed transition proof.
+
+These requirements are design-only. The repository currently has no durable
+pending-transition journal, generation-bound key handoff API, production anchor
+adapter, or crash-recovery coordinator. The in-memory lifecycle result and
+single-key anchor adapter do not provide cross-store atomicity.
