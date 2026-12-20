@@ -167,3 +167,21 @@ No secret storage, credential resolution, network/provider acquisition, dynamic 
 ## 12. Decision
 
 V0.2 is an end-to-end typed evidence contract, not a few extra digest columns. Implement the pure schema/verifier first, preserve V0.1 as legacy, and keep all authority-changing and execution boundaries fail-closed until live evidence and independent user-review gates are complete.
+
+
+## 13. Repository consumer inventory (2026-12-20 source inspection)
+
+The default branch currently has migrations 001 through 013; Migration 014 is therefore the next available sequential number at this inspection point, subject to rechecking immediately before implementation.
+
+The initial consumer inventory confirms that V0.2 cannot be implemented only in action_snapshot.py:
+
+- database/004_action_snapshots.sql: current immutable snapshot table and nullable approval snapshot bindings. Preserve V0.1 rows; design additive profile/evidence storage.
+- jarvis_core/action_snapshot.py: V0.1 dataclass, payload digest, approval_binding and verification.
+- jarvis_core/sqlite_store.py: _verify_bound_approval_snapshot, approval creation/binding, and consume_approval_and_prepare_invocation. The latter is a security-sensitive approval-consumption/invocation/outbox/capability boundary and must not rely on V0.1 partial binding for any future enabled path.
+- jarvis_core/approval_inbox.py: joins snapshot JSON, invokes repository verifier and projects metadata; must distinguish legacy V0.1 from verified V0.2 and never label legacy evidence as production verified.
+- jarvis_core/approval_review.py: fixture-only read-only review; must remain fixture-scoped until a V0.2 review projection and live evidence checks exist.
+- jarvis_core/action_source.py: fixture-only source resolver; must not silently begin emitting production snapshots.
+- jarvis_core/dispatcher.py and runtime composition: future dispatch/claim freshness gates require inventory and tests before any activation.
+- tests/test_action_snapshot.py, test_action_source.py, test_action_source_approval_review.py, test_approval_inbox.py, test_approval_review.py and test_runtime_action_source.py are the directly identified test suites; repository-wide references and SQL call sites must be searched again before code changes.
+
+Important finding: the current inbox labels a snapshot "verified" after the existing V0.1 checksum/binding checks. That wording is only V0.1 integrity status and must not be interpreted as production provenance verification. V0.2 should expose separate explicit integrity/profile/evidence states rather than overloading "verified".
