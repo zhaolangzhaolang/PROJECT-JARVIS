@@ -1537,3 +1537,9 @@
 - Added unit tests for binding scope, TTL, expiry and Runtime registry/time sourcing. Test commit: 5b7850de8eac180ead58faf8a4390084098242b5; Runtime facade commit: 497010e42dc0d2422f212e1bded4e1a137f38501; test commit: b93f5d21e3f75df9ec74d6cfea9726b8eadc4a9d.
 - CI status: latest implementation/test commits have not yet been confirmed by all five GitHub Actions jobs.
 - Limitations: the invoker remains explicitly configured by trusted composition code; this does not add credential onboarding, native secret provisioning, provider SDK/HTTP, model egress or worker execution.
+
+
+## CoreClock Credential Permit Issuance — CI verified (2026-12-20)
+- Credential permit issue and Runtime facade implementation/tests are verified: Actions run 50619600751 and 50619613644 each passed all five jobs.
+- Runtime only accepts provider_id/request_id/ttl_seconds, pins the live provider registry record, reads CoreClock once, and invokes the binding-pinned issuer. TTL is capped at 120 seconds; permit includes exact provider config and binding revisions.
+- Runtime credential audit view now uses the invoker's immutable audit_snapshot property.
