@@ -1604,7 +1604,7 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [x] Inspect `decide_approval` transaction: current owner key is revalidated under `BEGIN IMMEDIATE`, but review digest and intended-decision signature are not bound.
 - [x] Add `docs/APPROVAL_REVIEW_DECISION_CHALLENGE_DESIGN.md` for a separate versioned, one-time challenge bound to owner/key fingerprint, approval, snapshot, review digest and intended decision.
 - [x] Explicitly distinguish key possession from informed user presence; no trusted-display guarantee is assumed.
-- [ ] Threat-model and select an independent user-presence authenticator, including trusted display, unlock/PIN/touch semantics, key storage, recovery and compromised-host assumptions.
+- [x] Threat-model the authenticator candidates and document why ordinary Windows Hello/FIDO2 touch cannot prove informed review. Authenticator selection remains open pending confirmation of an available independent trusted-display device.
 - [ ] Only after authenticator selection, design a separate challenge migration and atomic issue/redeem/decision repository operation. Keep generic owner-auth challenge semantics unchanged.
 - [ ] Add replay, concurrency, owner-revocation, stale-review, decision-substitution and audit-rollback tests.
 - [ ] Keep approval UI controls, IPC, capability, Outbox, Worker, shell, network and real model egress disabled.
@@ -1617,7 +1617,7 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [x] Record provisional direction: investigate an independent device that verifies and displays the exact Core-authenticated transaction; do not claim this is available or selected.
 - [x] Keep approval decision controls disabled; no authenticator integration or execution path added.
 - [ ] Confirm the intended deployment has an acceptable independent trusted-display device before selecting an authenticator protocol.
-- [ ] Complete the repository-wide `create_action_snapshot` call-site inventory. The current inspected set found only test invocations, but GitHub code search returned no indexed matches with incomplete results; this is not a complete inventory.
+- [x] Complete textual scan of all 172 Python files in the default-branch tree (85 Core, 82 tests, 5 scripts). No production caller of `create_action_snapshot` or `persist_action_snapshot` found; all observed invocations are test fixtures. Scope limitations are recorded in `CURRENT_STATUS.md`.
 - [ ] Once both gates are resolved, design the separate review-bound challenge migration and atomic issue/redeem/decision transaction. Preserve generic owner-auth semantics.
 - [ ] Add replay, concurrency, owner-revocation, stale-review, decision-substitution and audit-rollback tests.
 - [ ] Keep approval UI decision controls, IPC, capability, Outbox, Worker, shell, network and real model egress disabled.
