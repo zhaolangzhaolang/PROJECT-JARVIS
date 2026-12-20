@@ -169,7 +169,14 @@ class ArtifactIngestionTests(unittest.TestCase):
 
     def test_v02_trust_root_enrollment_writer_persists_bound_evidence(self):
         trust_root = dict(self.trust_root)
-        trust_root["key_id"] = "publisher-key-v02"
+        self.conn.execute(
+            "DELETE FROM skill_trust_root_events WHERE key_id=?",
+            (trust_root["key_id"],),
+        )
+        self.conn.execute(
+            "DELETE FROM skill_trust_roots WHERE key_id=?",
+            (trust_root["key_id"],),
+        )
         target = (
             f"trust-root:{trust_root['key_id']}:{trust_root['key_fingerprint']}#r1"
         )
