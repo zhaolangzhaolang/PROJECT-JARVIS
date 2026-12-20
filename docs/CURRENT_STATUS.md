@@ -648,3 +648,5 @@
 - Added bounded metadata-only in-memory configuration audit. Credential references remain excluded from persistence and audit.
 - Registry now supports atomic complete-snapshot replacement.
 - Runtime integration tests added. Check Actions runs for commits `0b70cb0`, `3559dfa`, and `82424db`; do not claim full verification until all five CI jobs pass.
+
+- CI caught an integration-boundary issue: the store's write result initially returned the caller's in-memory credential handle even though the database omitted it. Corrected in `9d8d2d6`: the write result now mirrors the persisted representation and clears `credential_ref` before Runtime publishes it. The corrective Actions run is pending; prior runtime test failure is not being hidden.
