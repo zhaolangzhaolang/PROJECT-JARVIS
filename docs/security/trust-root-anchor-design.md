@@ -858,9 +858,26 @@ retained in a separately administered monotonic trust domain before it can
 serve as an anti-rollback control. It is not wired into production runtime
 and must not be represented as production rollback resistance.
 
-The initial tests cover one-time enrollment, close/reopen persistence,
+The test matrix now covers one-time enrollment, close/reopen persistence,
 compare-and-swap, stale-writer rejection, no mutation on conflict, and two
-independent connections racing against the same expected Pin. Further work
-must add process-level crash tests, disk-full/permission failure tests,
-stale-backup restoration exercises, and platform-specific durability
-validation before even local operational use is considered.
+independent connections racing against the same expected Pin. Subprocess
+tests also terminate immediately before an uncommitted Pin update and
+immediately after a committed advancement; reopen verifies rollback to the
+old Pin in the first case and persistence of the new Pin in the second.
+Lock-timeout tests verify stable fail-closed errors for enrollment and
+advancement, and a corrupt database file is rejected during initialization.
+
+An end-to-end workflow test uses two separate SQLite files for Journal and
+Pin, reopens both after a pre-handoff failure, recovers the PREPARED state,
+retries the rotation, and verifies the FINALIZED Journal head and Pin agree
+after another reopen. These checks demonstrate local restart persistence and
+the tested recovery path only. They do not protect against coordinated
+restoration or privileged rewriting of both files, and they do not turn the
+Pin into an independently administered monotonic trust authority.
+
+Remaining acceptance work includes cross-process Pin CAS contention,
+read-only and filesystem permission failures, disk-full/commit fault
+injection, stale-backup restoration exercises, real OS ACL and filesystem
+durability validation, and an independently administered monotonic Pin
+provider. The local SQLite Pin is not wired into production runtime and must
+not be represented as production rollback resistance.
