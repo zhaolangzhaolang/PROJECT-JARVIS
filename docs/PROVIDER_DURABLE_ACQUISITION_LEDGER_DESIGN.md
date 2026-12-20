@@ -104,3 +104,17 @@ The store does not enroll provider origins, verify publisher keys, approve claim
 6. Only later design a Core-owned acquisition coordinator that checks current trust snapshots and calls a fake-only transport after durable intent commit.
 
 No real transport is part of this stage.
+
+
+## V0.1 implementation
+
+The first durable-store implementation is now present:
+- Migration 013 creates immutable acquisition intent identity, one-way terminal state, and append-only event tables/triggers.
+- `SQLiteProviderAcquisitionStore` atomically inserts the reserved intent and `intent_reserved` event under `BEGIN IMMEDIATE`.
+- Reservation refuses to proceed while any unresolved reserved intent exists, enforcing the conservative single-outstanding-intent policy.
+- Completion requires exact request/provider/endpoint/revision/identity/locator/request-plan binding plus expected artifact SHA-256 and media type. The accepted byte count is bounded to 5 MiB.
+- Failure, cancellation and explicit interrupted reconciliation persist no artifact digest or size.
+- Capacity is bounded by total retained intents; no pruning or deletion API exists.
+- Tests cover atomicity, audit rollback, duplicate keys, capacity, exact receipt binding, append-only triggers and unresolved-intent reconciliation.
+
+This implementation is still storage-only. It does not validate the trust snapshots itself, call a transport, resolve DNS, open sockets, perform TLS/HTTP, fetch source bytes, or enable any network side effect. A reserved row is not permission to perform transport; a future Core coordinator must validate current trust and owner approval separately after the durable reservation and before transport.
