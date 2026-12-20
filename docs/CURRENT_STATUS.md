@@ -599,3 +599,13 @@
 - Added runtime composition tests for READY gating, successful FakeProviderAdapter round trip, registration lifecycle, and unregistered-provider rejection without adapter invocation.
 - This remains offline/fake-only: no real SDK/HTTP, credential resolution, persistent provider config, retries/fallback, tool execution, or model-generated authority.
 - Runtime integration commit: `b5ff39a0632068e39fb555e11c7a0ae7e71f068f`; tests commit: `ade119d700cc4d43409c2cedca3b6d842b01f5dc`. CI for these commits and the documentation update is pending; do not treat as passed until the latest Actions matrix completes.
+
+
+## 2026-12-20 — Inference Audit V0.1 (CI verification pending)
+
+- Added `jarvis_core/inference_audit.py`: immutable, strictly bounded metadata events and a thread-safe append-only in-memory ledger.
+- Runtime now reserves audit capacity before inference; a full ledger refuses the attempt before adapter invocation. Success and failure outcomes are recorded through the Core boundary.
+- Events contain only safe identifiers, registry revision, data classification, Core timestamp, bounded byte counts and stable outcome codes. Prompt text, raw model output, credentials, capability/approval data, tool proposals and exception text are excluded.
+- Added ledger unit tests and runtime success/failure audit assertions. Added `docs/INFERENCE_AUDIT_DESIGN.md`.
+- This is in-memory metadata audit only, not a durable compliance log; no database migration or external sink was added.
+- GitHub Actions must complete the full Linux/Windows/package matrix before this milestone is marked verified. No local test execution is claimed.
