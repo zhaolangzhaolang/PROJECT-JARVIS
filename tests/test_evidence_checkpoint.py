@@ -82,6 +82,52 @@ class EvidenceCheckpointTests(unittest.TestCase):
             verify_and_advance_checkpoint(checkpoint, anchor)
         self.assertIsNone(anchor.read().checkpoint_digest)
 
+
+    def test_chain_mismatch_does_not_advance_anchor(self):
+        signer = EphemeralEd25519TestSigner(key_id="checkpoint-test-key")
+        anchor = InMemoryCheckpointAnchorStore()
+        anchor.enroll(key_id=signer.key_id, public_key_b64=signer.public_key_b64)
+        anchor.advance(expected_digest=None, new_digest="sha256:" + "f" * 64)
+        before = anchor.read()
+        statement = build_checkpoint_statement(**self.valid_kwargs())
+        checkpoint = create_signed_checkpoint(statement, EvidenceSigningService(signer))
+        with self.assertRaisesRegex(CheckpointValidationError, "independently retained"):
+            verify_and_advance_checkpoint(checkpoint, anchor)
+        self.assertEqual(anchor.read(), before)
+
+    def test_anchor_storage_failure_is_not_reported_as_success(self):
+        signer = EphemeralEd25519TestSigner(key_id="checkpoint-test-key")
+        anchor = InMemoryCheckpointAnchorStore()
+        anchor.enroll(key_id=signer.key_id, public_key_b64=signer.public_key_b64)
+        statement = build_checkpoint_statement(**self.valid_kwargs())
+        checkpoint = create_signed_checkpoint(statement, EvidenceSigningService(signer))
+
+        class FailingAdvanceStore:
+            def read(self):
+                return anchor.read()
+
+            def advance(self, *, expected_digest, new_digest):
+                raise OSError("simulated durable anchor failure")
+
+        with self.assertRaisesRegex(OSError, "durable anchor failure"):
+            verify_and_advance_checkpoint(checkpoint, FailingAdvanceStore())
+        self.assertIsNone(anchor.read().checkpoint_digest)
+
+    def test_anchor_read_failure_is_not_treated_as_empty_or_success(self):
+        signer = EphemeralEd25519TestSigner(key_id="checkpoint-test-key")
+        statement = build_checkpoint_statement(**self.valid_kwargs())
+        checkpoint = create_signed_checkpoint(statement, EvidenceSigningService(signer))
+
+        class FailingReadStore:
+            def read(self):
+                raise OSError("simulated anchor read failure")
+
+            def advance(self, *, expected_digest, new_digest):
+                self.fail("advance must not be called")
+
+        with self.assertRaisesRegex(OSError, "anchor read failure"):
+            verify_and_advance_checkpoint(checkpoint, FailingReadStore())
+
     def _signed_checkpoint(self, signer, *, checkpoint_id, previous_digest):
         kwargs = self.valid_kwargs()
         kwargs["checkpoint_id"] = checkpoint_id
