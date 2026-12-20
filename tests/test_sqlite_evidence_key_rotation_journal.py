@@ -98,6 +98,27 @@ class SQLiteEvidenceKeyRotationJournalTests(unittest.TestCase):
         with self.assertRaisesRegex(RotationJournalError, "projection or head"):
             self.journal.head()
 
+    def test_duplicate_or_noncanonical_record_json_is_rejected(self):
+        self.journal.prepare(self.record)
+        canonical = self.journal._record_json(self.record)
+        duplicate = canonical.replace('"transition_id":"transition-001"',
+                                      '"transition_id":"transition-001","transition_id":"transition-001"')
+        conn = sqlite3.connect(self.path)
+        try:
+            conn.execute("UPDATE rotation_journal_events SET record_json=? WHERE sequence=1",
+                         (duplicate,))
+            conn.commit()
+        finally:
+            conn.close()
+        with self.assertRaisesRegex(RotationJournalError, "malformed"):
+            self.journal.events()
+
+    def test_reads_validate_projection_from_a_consistent_snapshot(self):
+        self.journal.prepare(self.record)
+        self.assertEqual(self.journal.read(self.record.transition_id), self.record)
+        self.assertEqual(self.journal.head().sequence, 1)
+        self.assertEqual(len(self.journal.events()), 1)
+
     def test_schema_version_mismatch_fails_closed(self):
         conn = sqlite3.connect(self.path)
         try:
