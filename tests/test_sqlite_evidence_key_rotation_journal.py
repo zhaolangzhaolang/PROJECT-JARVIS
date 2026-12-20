@@ -1,5 +1,7 @@
 """Durability and integrity tests for the SQLite rotation journal adapter."""
 import sqlite3
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -104,6 +106,41 @@ class SQLiteEvidenceKeyRotationJournalTests(unittest.TestCase):
         self.assertEqual(self.journal.head().sequence, 0)
         self.assertEqual(self.journal.events(), ())
         self.assertIsNone(self.journal.read(self.record.transition_id))
+
+    def test_process_crash_during_uncommitted_append_recovers_old_state(self):
+        script = r"""
+import os
+import sys
+from pathlib import Path
+from jarvis_core.evidence_key_rotation_journal import PendingRotation
+from jarvis_core.sqlite_evidence_key_rotation_journal import SQLiteEvidenceKeyRotationJournal
+
+path = Path(sys.argv[1])
+journal = SQLiteEvidenceKeyRotationJournal(path)
+record = PendingRotation(
+    transition_id="crash-transition", old_key_id="old-key",
+    old_key_fingerprint="sha256:" + "a" * 64,
+    new_key_id="new-key", new_key_fingerprint="sha256:" + "b" * 64,
+    prior_anchor_generation=3, prior_checkpoint_digest="sha256:" + "c" * 64,
+    transition_checkpoint_digest="sha256:" + "d" * 64,
+)
+append = journal._append
+def append_then_crash(conn, value):
+    append(conn, value)
+    os._exit(73)
+journal._append = append_then_crash
+journal.prepare(record)
+"""
+        child = subprocess.run(
+            [sys.executable, "-c", script, str(self.path)],
+            capture_output=True, text=True, timeout=30,
+        )
+        self.assertEqual(child.returncode, 73, child.stderr)
+
+        recovered = SQLiteEvidenceKeyRotationJournal(self.path)
+        self.assertEqual(recovered.head().sequence, 0)
+        self.assertEqual(recovered.events(), ())
+        self.assertIsNone(recovered.read("crash-transition"))
 
     def test_event_tampering_is_detected(self):
         self.journal.prepare(self.record)
