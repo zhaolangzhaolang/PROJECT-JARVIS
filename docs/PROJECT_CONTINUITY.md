@@ -266,3 +266,11 @@ The five jobs are Linux tests, Windows native tests, package wheel, MSIX manifes
 - Added Section 13 to docs/MIGRATION_014_V02_EVIDENCE_FOUNDATIONS_DESIGN.md: candidate revision/expiry columns, legacy-zero semantics, immutable catalogue/policy revision tables, indexes and CAS/atomicity requirements.
 - Outstanding design decisions: proposal history vs current-row CAS, session lifecycle vocabulary/idle expiry, whether any permission can be non-expiring, and registry revision vs immutable registry events.
 - No Migration 014 SQL, database changes or runtime APIs created. V0.2 production prep remains disabled.
+
+
+## Confirmed runtime matrix and action snapshot review (2026-12-20)
+- CI #50627758974 passed all five jobs. Runtime versions: Linux Python 3.12.16 / SQLite 3.46.1; Windows Python 3.12.10 / SQLite 3.49.1.
+- Migration 014 design Sections 13.6–13.8 record runtime evidence, proposed resolution of remaining schema choices, and the action snapshot SQL mutation-path review.
+- Action snapshots have one INSERT path in SQLiteTaskRepository and read-only consumers; no repository UPDATE/DELETE path was found. Candidate migration will add database immutability triggers after test/maintenance compatibility is checked.
+- No Migration 014 SQL/runtime changes yet. V0.2 production preparation remains disabled.
+- Last observed docs CI: #50627893186 and #50627923711 in progress; continuity updates #50627845605, #50627850597 and #50627854870 succeeded.
