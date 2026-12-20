@@ -407,3 +407,25 @@ The workflow also relies on caller-supplied verification assertions. A
 production implementation requires durable adapters, explicit write/flush
 semantics, independently verifiable transition evidence, and crash/restart
 fault-injection tests at every boundary.
+
+
+## 16. Rotation journal event integrity (tamper-evident test contract)
+
+The in-memory journal now records each PREPARED, FINALIZED, and ABORTED
+transition as an ordered event. Each event binds its sequence, transition ID,
+state, complete non-secret pending record, and previous event digest. The
+journal verifies sequence continuity, hash-chain linkage, event digest, and
+agreement between the event history and its materialized current-state map
+before reads or state transitions.
+
+Tests exercise event mutation, event deletion/reordering, and tampering with
+the materialized record. These checks detect accidental or partial alteration
+inside the current process-local representation.
+
+A hash chain alone is not an independent trust anchor: an attacker able to
+rewrite the entire journal and recompute every digest can create a new
+self-consistent history. The current journal is also volatile, so it cannot
+detect restoration of an older complete in-memory snapshot after process
+restart. Production rollback detection requires independently retained
+checkpoints or monotonic state outside the journal's storage/backup boundary,
+plus authenticated event signatures and durable append/flush semantics.
