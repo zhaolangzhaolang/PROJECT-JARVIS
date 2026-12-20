@@ -8,7 +8,7 @@ Define a Core-owned authorization gate for future provider credential resolution
 - Permit scope binds provider ID, credential reference, provider configuration revision, request ID and the sole allowed purpose (`provider_inference`).
 - Permit TTL is bounded to at most 15 minutes; request IDs and timestamps are validated.
 - Consumption revalidates the exact issued permit, current provider metadata/revision, enabled state, request binding and expiry. Replay, mismatch, expiry and capacity exhaustion fail closed.
-- The outstanding permit ledger is bounded and never silently evicts entries. Consumed permits are removed from the outstanding set.
+- The outstanding permit ledger is bounded. Expired permits are reclaimed when issuing new permits; consumed permits are removed immediately. No unbounded replay-history set is retained, and unknown/replayed permits fail closed.
 - A successful consume returns non-secret receipt metadata only. It does not return a key, token, password, OAuth grant, network handle or provider adapter.
 
 ## Explicitly not implemented
@@ -19,3 +19,9 @@ Define a Core-owned authorization gate for future provider credential resolution
 
 ## Security rule
 Models and adapters never receive credential references or permits. Only a separately reviewed Core-owned resolver may consume a permit in a future milestone. No real credentials are accepted by this V0.1 implementation.
+
+
+## Hardening follow-up
+- Removed the unbounded consumed-permit ID set. A consumed permit is no longer in the issued ledger, so replay is rejected as unknown without retaining an ever-growing history.
+- New issuance reclaims expired outstanding permits before checking capacity. Expired permits therefore cannot permanently exhaust the bounded in-memory ledger.
+- Regression test verifies expired permit reclamation and rejection of the expired permit.
