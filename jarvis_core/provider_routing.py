@@ -59,7 +59,7 @@ class ModelProvider:
             raise ValueError("invalid provider_id")
         if not isinstance(self.endpoint_class, ProviderEndpointClass):
             raise ValueError("invalid endpoint_class")
-        if not self.model_ids or any(
+        if not isinstance(self.model_ids, tuple) or not self.model_ids or any(
             not isinstance(item, str) or not _ID_RE.fullmatch(item)
             for item in self.model_ids
         ):
