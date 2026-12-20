@@ -488,6 +488,18 @@ journal.prepare(record)
 
         self.assertEqual(blocking_file.read_text(encoding="utf-8"), "occupied")
 
+    def test_database_path_that_is_a_directory_fails_closed(self):
+        directory_path = Path(self.temp.name) / "database-directory"
+        directory_path.mkdir()
+
+        with self.assertRaisesRegex(
+                SQLiteEvidenceKeyRotationJournalError,
+                "SQLite journal initialization failed"):
+            SQLiteEvidenceKeyRotationJournal(directory_path)
+
+        self.assertTrue(directory_path.is_dir())
+        self.assertEqual(list(directory_path.iterdir()), [])
+
     def test_schema_version_mismatch_fails_closed(self):
         conn = sqlite3.connect(self.path)
         try:
