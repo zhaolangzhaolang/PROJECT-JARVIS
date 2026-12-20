@@ -1468,3 +1468,11 @@
 - Initial CI run 50615346005 exposed one expected diagnostic-contract test update: CLI readiness now correctly reports the additional core_clock check. Updated tests/test_runtime.py in commit 99dd87bf3d13b3ad6499374eafe863fc7a43d272; the corrected commit's CI is pending. This was a test expectation mismatch, not a runtime test failure in the new clock injection itself.
 
 - Windows CI run 50615405960 then exposed a second test-only issue: wall-clock discontinuity detection correctly latched unhealthy when long-running Windows CI elapsed between clock reads. Production fail-closed behavior was retained. Added a private CoreRuntimeComposition clock injection seam for trusted deterministic tests and switched restart/task-coordinator tests to a stable paired clock (code commit 823bd2015af66efb7a1a61ec3cf2071ebbc1b692; test commit 306be5d8b126aab1d9c42523ec26b358e399beeb). The corrected five-job run 50615530191 is in progress.
+
+## CoreClock Runtime Phase 1 + security-time API hardening (2026-12-20)
+- RuntimeComposition now owns one CoreClock, gates readiness on clock health, and injects Core-owned UTC time into TaskCoordinator. Code/test CI runs 50615115741 and 50615130993 passed all five jobs.
+- Policy approval validation no longer falls back to datetime.now; an approval-bearing call without an explicit timezone-aware timestamp fails closed with POLICY_TRUSTED_TIME_REQUIRED / POLICY_TRUSTED_TIME_INVALID.
+- Publisher trust-root validity no longer falls back to system wall time; signature verification requires an explicit timezone-aware timestamp and fails closed with PROVENANCE_TRUSTED_TIME_REQUIRED / PROVENANCE_TIME_INVALID.
+- Added deterministic tests for missing trusted time and updated provenance signature tests to supply a fixed timestamp.
+- Latest code/test commits: 5819cdc5f49d33ebc533d5d4e52e570b9ac4e5cc, f6c6d3cbef2165c7a3a706bb7b5caedfe1d43293, d2337af14d1316ff2abe0b8f757cd0d200c36aff, a60cfe95a84b4120b7d72e665f80d89f10ef1afd. Five-job CI for this hardening is pending; do not call it verified until complete.
+- Scope: this hardens helper APIs but does not yet prove production callers supply the Runtime-owned CoreClock. The full production caller graph still needs inspection and migration. No worker, approval decision, IPC, shell, network or real model egress enabled.
