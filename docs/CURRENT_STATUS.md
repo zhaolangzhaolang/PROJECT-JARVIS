@@ -1818,3 +1818,14 @@
 - Reviewed tests: no action_snapshots UPDATE/DELETE path; registry manifest-drift test intentionally mutates registry directly, so no blanket registry UPDATE trigger. Two registry write paths found: stage insert and artifact-ingest insert/bind update. Owner review is append-only/read-only against registry.
 - Trust-root ingestion currently rechecks identity under BEGIN IMMEDIATE; V0.2 must additionally compare exact root_revision and revisioned event chain.
 - No Migration 014 SQL or runtime API changes. Last CI: #50628231393 succeeded; #50628330678 was in progress at last check.
+
+
+## 2026-12-20 — Migration 014 implemented and CI-verified
+- Added canonical SQL database/014_v02_evidence_foundations.sql and byte-identical packaged resource jarvis_core/migrations/014_v02_evidence_foundations.sql.
+- Migration adds session_lifecycle side table while preserving the original five-column sessions table and positional V0.1 inserts. Existing sessions and V0.1-created sessions default to legacy_unknown/revision 0.
+- Added one-way lifecycle transition/revision triggers and matching append-only lifecycle event checks.
+- Added legacy-zero revision columns for task proposals, grants, trust roots and skill registry; added nullable legacy-compatible grant expiry and nullable historical trust-root event revision with partial unique index.
+- Added database-level action snapshot UPDATE/DELETE rejection and evidence indexes.
+- Added migration tests for legacy compatibility, unchanged V0.1 permission projection, immutable snapshots, lifecycle rules, idempotency/contiguous versions, and full Migration 014 DDL + metadata rollback.
+- GitHub Actions #50628888758: all five jobs succeeded (Linux tests, Windows-native tests, wheel/package checks, MSIX manifest).
+- No V0.2 repository write/read APIs or production live-evidence preparation have been enabled. V0.1 permission readers/writers remain unchanged. Next work is implementing versioned Core repository APIs and atomic audit/CAS tests, then live evidence loaders/rechecks.
