@@ -125,6 +125,20 @@ def apply_migrations(conn: sqlite3.Connection, migrations: Iterable[Migration]) 
             raise
 
 
+def _normalize_utc_timestamp(value: str, *, code: str, field: str) -> tuple[str, datetime]:
+    """Parse an offset-aware timestamp and normalize it to a stable UTC Z form."""
+    if not isinstance(value, str) or not value:
+        raise StorageError(code, f"{field} must be a timezone-aware ISO-8601 timestamp.")
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            raise ValueError("timezone required")
+    except ValueError as exc:
+        raise StorageError(code, f"{field} must be a timezone-aware ISO-8601 timestamp.") from exc
+    normalized = parsed.astimezone(timezone.utc)
+    return normalized.isoformat().replace("+00:00", "Z"), normalized
+
+
 class SQLiteTaskRepository:
     """Small transactional repository; no external calls occur inside its transactions."""
 
@@ -2472,6 +2486,164 @@ class SQLiteTaskRepository:
             if self.conn.in_transaction:
                 self.conn.rollback()
             raise
+
+    def grant_session_permission_v02(
+        self, *, grant_id: str, session_id: str, permission_type: str,
+        scope: str, granted_by: str, granted_at: str, expires_at: str,
+        audit: Mapping[str, Any],
+    ) -> dict[str, Any]:
+        """Create an expiring revision-1 grant for an active V0.2 session."""
+        values = (grant_id, session_id, permission_type, scope, granted_by)
+        if any(not isinstance(value, str) or not value for value in values):
+            raise StorageError("SESSION_GRANT_INVALID", "Grant identity, permission and scope are required.")
+        canonical_granted, granted_dt = _normalize_utc_timestamp(
+            granted_at, code="SESSION_GRANT_TIMESTAMP_INVALID", field="granted_at"
+        )
+        canonical_expiry, expiry_dt = _normalize_utc_timestamp(
+            expires_at, code="SESSION_GRANT_TIMESTAMP_INVALID", field="expires_at"
+        )
+        if expiry_dt <= granted_dt:
+            raise StorageError("SESSION_GRANT_EXPIRY_INVALID", "Grant expiry must be later than grant time.")
+        if not isinstance(audit, Mapping):
+            raise StorageError("SESSION_GRANT_AUDIT_MISMATCH", "A bound grant audit is required.")
+        expected_target = (
+            f"session:{session_id}:{permission_type}:{scope}#grant:{grant_id}:r1"
+        )
+        if (
+            audit.get("task_id") is not None or audit.get("step_id") is not None
+            or audit.get("actor_type") != "core" or audit.get("actor_id") != granted_by
+            or audit.get("action") != "session.permission.grant.v02"
+            or audit.get("target_ref") != expected_target
+            or audit.get("policy_decision") != "allowed"
+            or audit.get("timestamp") != canonical_granted
+            or not audit.get("correlation_id")
+        ):
+            raise StorageError("SESSION_GRANT_AUDIT_MISMATCH",
+                               "Grant audit must bind to the exact V0.2 grant and expiry.")
+        self.conn.execute("BEGIN IMMEDIATE")
+        try:
+            lifecycle = self.conn.execute(
+                """SELECT lifecycle_state,lifecycle_revision,observed_at
+                   FROM session_lifecycle WHERE session_id=?""",
+                (session_id,),
+            ).fetchone()
+            if lifecycle is None or lifecycle["lifecycle_state"] != "active" or lifecycle["lifecycle_revision"] < 1:
+                raise StorageError("SESSION_LIFECYCLE_NOT_ACTIVE",
+                                   "V0.2 grants require a revisioned active session.")
+            active_at, active_dt = _normalize_utc_timestamp(
+                lifecycle["observed_at"], code="SESSION_LIFECYCLE_EVIDENCE_INVALID",
+                field="lifecycle observed_at",
+            )
+            if granted_dt < active_dt:
+                raise StorageError("SESSION_GRANT_TIMESTAMP_INVALID",
+                                   "Grant time cannot precede the active lifecycle observation.")
+            self.conn.execute(
+                """INSERT INTO session_permission_grants
+                   (grant_id,session_id,permission_type,scope,granted_by,granted_at,
+                    grant_revision,expires_at)
+                   VALUES(?,?,?,?,?,?,1,?)""",
+                (grant_id, session_id, permission_type, scope, granted_by,
+                 canonical_granted, canonical_expiry),
+            )
+            self._insert_audit(audit)
+            self.conn.commit()
+            return {
+                "grant_id": grant_id, "session_id": session_id,
+                "permission_type": permission_type, "scope": scope,
+                "grant_revision": 1, "granted_at": canonical_granted,
+                "expires_at": canonical_expiry,
+            }
+        except Exception:
+            if self.conn.in_transaction:
+                self.conn.rollback()
+            raise
+
+    def revoke_session_permission_v02(
+        self, *, grant_id: str, expected_revision: int,
+        revoked_by: str, revoked_at: str, audit: Mapping[str, Any],
+    ) -> int:
+        """CAS-revoke a V0.2 grant and append its mandatory audit atomically."""
+        if not isinstance(grant_id, str) or not grant_id or not isinstance(revoked_by, str) or not revoked_by:
+            raise StorageError("SESSION_GRANT_INVALID", "Grant ID and revoking actor are required.")
+        if isinstance(expected_revision, bool) or not isinstance(expected_revision, int) or expected_revision < 1:
+            raise StorageError("SESSION_GRANT_REVISION_INVALID", "Expected grant revision must be positive.")
+        canonical_revoked, _ = _normalize_utc_timestamp(
+            revoked_at, code="SESSION_GRANT_TIMESTAMP_INVALID", field="revoked_at"
+        )
+        if not isinstance(audit, Mapping):
+            raise StorageError("SESSION_GRANT_AUDIT_MISMATCH", "A bound revoke audit is required.")
+        self.conn.execute("BEGIN IMMEDIATE")
+        try:
+            row = self.conn.execute(
+                """SELECT session_id,permission_type,scope,grant_revision
+                   FROM session_permission_grants
+                   WHERE grant_id=? AND revoked_at IS NULL""",
+                (grant_id,),
+            ).fetchone()
+            if row is None:
+                raise StorageError("SESSION_GRANT_NOT_ACTIVE", "Grant is missing or already revoked.")
+            if row["grant_revision"] != expected_revision or row["grant_revision"] < 1:
+                raise StorageError("SESSION_GRANT_REVISION_CONFLICT", "Grant revision changed or is legacy.")
+            next_revision = expected_revision + 1
+            expected_target = (
+                f"session:{row['session_id']}:{row['permission_type']}:{row['scope']}"
+                f"#grant:{grant_id}:r{next_revision}"
+            )
+            if (
+                audit.get("task_id") is not None or audit.get("step_id") is not None
+                or audit.get("actor_type") != "core" or audit.get("actor_id") != revoked_by
+                or audit.get("action") != "session.permission.revoke.v02"
+                or audit.get("target_ref") != expected_target
+                or audit.get("policy_decision") != "allowed"
+                or audit.get("timestamp") != canonical_revoked
+                or not audit.get("correlation_id")
+            ):
+                raise StorageError("SESSION_GRANT_AUDIT_MISMATCH",
+                                   "Revoke audit must bind to the exact V0.2 grant revision.")
+            changed = self.conn.execute(
+                """UPDATE session_permission_grants
+                   SET revoked_by=?,revoked_at=?,grant_revision=?
+                   WHERE grant_id=? AND grant_revision=? AND revoked_at IS NULL""",
+                (revoked_by, canonical_revoked, next_revision, grant_id, expected_revision),
+            )
+            if changed.rowcount != 1:
+                raise StorageError("SESSION_GRANT_REVISION_CONFLICT", "Grant changed during revocation.")
+            self._insert_audit(audit)
+            self.conn.commit()
+            return next_revision
+        except Exception:
+            if self.conn.in_transaction:
+                self.conn.rollback()
+            raise
+
+    def get_active_session_permissions_v02(
+        self, *, session_id: str, observed_at: str,
+    ) -> list[dict[str, Any]]:
+        """Return only unexpired revisioned grants for an active V0.2 session."""
+        if not isinstance(session_id, str) or not session_id:
+            raise StorageError("SESSION_ID_INVALID", "A session ID is required.")
+        canonical_observed, _ = _normalize_utc_timestamp(
+            observed_at, code="SESSION_GRANT_TIMESTAMP_INVALID", field="observed_at"
+        )
+        lifecycle = self.conn.execute(
+            """SELECT lifecycle_state,lifecycle_revision FROM session_lifecycle
+               WHERE session_id=?""",
+            (session_id,),
+        ).fetchone()
+        if lifecycle is None:
+            raise StorageError("SESSION_LIFECYCLE_EVIDENCE_MISSING",
+                               "V0.2 session lifecycle evidence is unavailable.")
+        if lifecycle["lifecycle_state"] != "active" or lifecycle["lifecycle_revision"] < 1:
+            return []
+        rows = self.conn.execute(
+            """SELECT grant_id,permission_type,scope,grant_revision,granted_at,expires_at
+               FROM session_permission_grants
+               WHERE session_id=? AND grant_revision>=1 AND revoked_at IS NULL
+                 AND expires_at IS NOT NULL AND expires_at>?
+               ORDER BY permission_type,scope,grant_id""",
+            (session_id, canonical_observed),
+        ).fetchall()
+        return [dict(row) for row in rows]
 
     def revoke_session_permission(
         self, *, grant_id: str, revoked_by: str, now: str,
