@@ -698,3 +698,12 @@
 - Added Windows-only integration tests with unique CI fixture targets; Linux remains contract/fake-only.
 - No provider credential resolver, Core integration, real API key, or model network call exists yet.
 - Validation at documentation update: prior contract suite run 50576855160 (#1108) passed all five jobs. Native implementation runs #1109–#1112 were queued/in progress; do not treat them as passed until all jobs complete.
+
+
+## 2026-12-20 — Windows Credential Manager Native Adapter V0.1 verified
+
+- Latest head Actions run #1126 (`50596580559`, commit `6330171717804f8a3e19fd0a03870e4411e113f7`) completed successfully: all five jobs passed — `windows-native`, `windows-package-smoke`, `package-wheel`, `test`, and `msix-manifest`.
+- The Windows-native integration tests now pass after correcting the TokenStatistics information-class constant/structure name collision in ctypes. The wrapper also preserves the generic error contract for non-native adapter exceptions.
+- Run #1125 was an intermediate failure; it is superseded by the successful final-head run #1126 and is retained as history.
+- The native adapter uses current-user/logon-session scoped Windows Credential Manager generic credentials with session persistence and bounded values. This is CI verification on GitHub-hosted Windows, not a claim of testing on the user's PC.
+- Still absent: Core credential resolver, permit consumption integration, secret onboarding UI, rotation workflow, real provider API keys, external model/network calls, and Runtime integration. No real provider request has been made.
