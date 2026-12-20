@@ -1552,3 +1552,12 @@
 - CanonicalActionInput remains a trusted transient Core input. The wrapper is not a public UI/CLI/model entry point; no raw parameters or data scope are reconstructed from digests.
 
 - Follow-up source review caught a duplicate unreachable CoreClock exception clause in the builder and a missing explicit clock-error mapping in the stale-check wrapper. Corrected in commit 967d6dbb24ee80a908617746da92e8927ba62cfb; its Actions run is queued. The latest commit, not earlier green test runs, is the validation target.
+
+
+## Core Action Source Provenance Design V0.1（2026-12-20）
+- Runtime echo-review facade 修正提交 `d65185f2ec0af9395821b82d7097a071cc15d220` 对应 Actions run `50620572030`，五个 jobs 全部 success：Linux tests、Windows native、package-wheel、MSIX manifest、Windows package smoke。
+- 新增 `docs/CORE_ACTION_SOURCE_PROVENANCE_DESIGN_V0.1.md`（commit `8d1c71bd500830bd2ce253f5419a76b35fed86bc`），明确 `task_steps.input_json` 只是可能包含模型规划内容的不可信 proposal，持久化不提升信任等级。
+- 发现当前 `build_echo_approval_review` 接收 transient `CanonicalActionInput`；类型/摘要校验只能证明结构一致，不能证明输入由 Core 根据 task/step/session、已启用 manifest、权限 grants 和 Policy 自己构建。不得将它作为 UI/模型/插件/CLI 的公共入口。
+- 设计先限定于无副作用的 echo fixture：未来 resolver 只接受 task_id/step_id，从同一 SQLite read snapshot 解析 task/step/session，并严格解析唯一 message 字段；拒绝重复 JSON key、NaN/Infinity、额外字段、错误状态和任何外部权限。Fixture 不进入生产 skill registry，不获得 dispatch 路由。
+- 生产 Action Snapshot 路径仍未实现。通用生产 resolver 必须绑定 Core registry manifest digest、实时 session grants、Core operation catalogue、Policy、CoreClock，并在写事务中重验任务/步骤/manifest/grants，原子持久化 snapshot 与 audit。
+- 本阶段只提交设计，不新增代码、migration、UI、approval decision、capability、Outbox、Worker、IPC、shell、network 或 model egress。
