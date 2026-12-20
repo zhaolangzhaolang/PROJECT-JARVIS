@@ -82,6 +82,57 @@ class EvidenceCheckpointTests(unittest.TestCase):
             verify_and_advance_checkpoint(checkpoint, anchor)
         self.assertIsNone(anchor.read().checkpoint_digest)
 
+    def _signed_checkpoint(self, signer, *, checkpoint_id, previous_digest):
+        kwargs = self.valid_kwargs()
+        kwargs["checkpoint_id"] = checkpoint_id
+        kwargs["previous_checkpoint_digest"] = previous_digest
+        statement = build_checkpoint_statement(**kwargs)
+        return create_signed_checkpoint(statement, EvidenceSigningService(signer))
+
+    def test_two_checkpoint_chain_verifies_and_advances(self):
+        signer = EphemeralEd25519TestSigner(key_id="chain-key")
+        anchor = InMemoryCheckpointAnchorStore()
+        anchor.enroll(key_id=signer.key_id, public_key_b64=signer.public_key_b64)
+        first = self._signed_checkpoint(signer, checkpoint_id="chain-1", previous_digest=None)
+        first_result = verify_and_advance_checkpoint(first, anchor)
+        second = self._signed_checkpoint(
+            signer, checkpoint_id="chain-2",
+            previous_digest=first_result["checkpoint_digest"],
+        )
+        second_result = verify_and_advance_checkpoint(second, anchor)
+        self.assertEqual(anchor.read().checkpoint_digest, second_result["checkpoint_digest"])
+        self.assertNotEqual(first_result["checkpoint_digest"], second_result["checkpoint_digest"])
+
+    def test_replay_and_forked_checkpoint_are_rejected(self):
+        signer = EphemeralEd25519TestSigner(key_id="chain-key")
+        anchor = InMemoryCheckpointAnchorStore()
+        anchor.enroll(key_id=signer.key_id, public_key_b64=signer.public_key_b64)
+        first = self._signed_checkpoint(signer, checkpoint_id="chain-1", previous_digest=None)
+        first_result = verify_and_advance_checkpoint(first, anchor)
+        with self.assertRaisesRegex(CheckpointValidationError, "independently retained"):
+            verify_and_advance_checkpoint(first, anchor)
+        fork = self._signed_checkpoint(
+            signer, checkpoint_id="fork", previous_digest="sha256:" + "f" * 64,
+        )
+        with self.assertRaisesRegex(CheckpointValidationError, "independently retained"):
+            verify_and_advance_checkpoint(fork, anchor)
+        self.assertEqual(anchor.read().checkpoint_digest, first_result["checkpoint_digest"])
+
+    def test_anchor_cas_conflict_does_not_overwrite_concurrent_advance(self):
+        signer = EphemeralEd25519TestSigner(key_id="chain-key")
+        anchor = InMemoryCheckpointAnchorStore()
+        anchor.enroll(key_id=signer.key_id, public_key_b64=signer.public_key_b64)
+        checkpoint = self._signed_checkpoint(signer, checkpoint_id="chain-1", previous_digest=None)
+        class RacingStore:
+            def read(inner_self):
+                return anchor.read()
+            def advance(inner_self, *, expected_digest, new_digest):
+                anchor.advance(expected_digest=expected_digest, new_digest="sha256:" + "c" * 64)
+                return anchor.advance(expected_digest=expected_digest, new_digest=new_digest)
+        with self.assertRaisesRegex(Exception, "conflict"):
+            verify_and_advance_checkpoint(checkpoint, RacingStore())
+        self.assertEqual(anchor.read().checkpoint_digest, "sha256:" + "c" * 64)
+
     def test_strict_schema_rejects_unknown_fields_and_version(self):
         statement = build_checkpoint_statement(**self.valid_kwargs())
         statement["unexpected"] = True
