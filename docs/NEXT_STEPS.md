@@ -1771,3 +1771,15 @@ Architecture review found no existing provider adapter/router or unified tool ca
 2. Trace every production callsite of evaluate_action and verify_release_signature, then route trusted timestamps from Runtime-owned CoreClock rather than caller-controlled or implicit system time.
 3. Continue the complete production time-source inventory, then migrate Owner Auth, Credential, Approval Review, Inference/Egress and provider evidence/acquisition one bounded stage at a time.
 4. Preserve fail-closed approval decision API and keep real execution, workers, IPC, shell, external network and model egress disabled.
+
+
+## CoreClock Phase 2 — 当前实施状态（2026-12-20）
+- [x] Policy approval 与 Publisher Trust signature helper 移除隐式系统时钟 fallback；缺少显式 timezone-aware 时间时 fail closed。
+- [x] Artifact Inspection 外层 API 要求显式 timezone-aware 时间；其固定时间测试已由 Actions #1566 五个 jobs 全部验证通过。
+- [x] Runtime inference 不再接受调用者传入 `now` / `received_at`；单次 Runtime CoreClock reading 同时绑定请求接收时间与 inference audit timestamp。
+- [ ] 等待 Actions #1567（run `50617810231`）验证 Runtime inference 时间接线及测试；如失败先读日志修复。
+- [ ] 为 `ingest_verified_skill_artifact` 增加 Runtime/Core-owned facade，在一次调用中取得 CoreClock reading，并让 ZIP 检查及事务内 trust-root revalidation 复用该时间；不得让模型、CLI 或外部调用者指定授权时间。
+- [ ] 继续追踪并接线 Owner Auth、Credential、Approval Review、Private Egress、Provider Evidence/Acquisition 的 Core-owned 时间入口；每个安全操作固定一次 reading，并在同一事务中复核有效期。
+- [ ] 统一 Runtime audit 与 Approval Inbox CLI 展示时间；SQLite migration/recovery 与 operational log 时间列为后续低优先级。
+- [ ] Policy `evaluate_action` 的全仓调用图仍待完整确认；不得仅凭 helper 单测声称已接入生产执行链。
+- 安全限制不变：不启用真实 Worker、IPC、shell、网络、Provider SDK/模型 API、审批决定或执行。
