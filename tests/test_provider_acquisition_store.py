@@ -1,5 +1,7 @@
 """Durable provider acquisition ledger tests; no network or transport is used."""
 import sqlite3
+import tempfile
+import threading
 import unittest
 from pathlib import Path
 
@@ -163,6 +165,58 @@ class ProviderAcquisitionStoreTests(unittest.TestCase):
         with self.assertRaisesRegex(ProviderAcquisitionStoreError, "INTENT_INVALID"):
             self.store.reserve(replace(bad, method="POST"))
         self.assertFalse(self.conn.in_transaction)
+
+
+    def test_concurrent_reservations_are_serialized_by_begin_immediate(self):
+        with tempfile.TemporaryDirectory() as temp:
+            database = Path(temp) / "acquisition.db"
+            setup = sqlite3.connect(database, isolation_level=None)
+            setup.execute("PRAGMA foreign_keys=ON")
+            apply_migrations(setup, [
+                Migration(int(p.name[:3]), p.name, p.read_text(encoding="utf-8"))
+                for p in MIGRATIONS
+            ])
+            setup.close()
+
+            barrier = threading.Barrier(2)
+            outcomes = []
+            lock = threading.Lock()
+
+            def reserve(request_id, idem):
+                conn = sqlite3.connect(database, isolation_level=None, timeout=5)
+                conn.execute("PRAGMA foreign_keys=ON")
+                conn.execute("PRAGMA busy_timeout=5000")
+                store = SQLiteProviderAcquisitionStore(conn)
+                barrier.wait(timeout=5)
+                try:
+                    store.reserve(make_intent(request_id, idem))
+                    outcome = "reserved"
+                except ProviderAcquisitionStoreError as exc:
+                    outcome = exc.code
+                finally:
+                    conn.close()
+                with lock:
+                    outcomes.append(outcome)
+
+            threads = [
+                threading.Thread(target=reserve, args=("acq_thread_1", "idem_thread_1")),
+                threading.Thread(target=reserve, args=("acq_thread_2", "idem_thread_2")),
+            ]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join(timeout=10)
+            self.assertTrue(all(not thread.is_alive() for thread in threads))
+            self.assertEqual(outcomes.count("reserved"), 1)
+            self.assertEqual(
+                outcomes.count("UNRESOLVED_INTENT_REQUIRES_RECONCILIATION"), 1
+            )
+            check = sqlite3.connect(database)
+            self.assertEqual(
+                check.execute("SELECT count(*) FROM provider_acquisition_intents").fetchone()[0],
+                1,
+            )
+            check.close()
 
 
 if __name__ == "__main__":
