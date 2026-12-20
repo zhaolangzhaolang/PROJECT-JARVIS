@@ -10,6 +10,30 @@ from jarvis_core.checkpoint_anchor import (
 )
 
 
+    def test_anchor_record_rejects_invalid_generation_values(self):
+        from jarvis_core.checkpoint_anchor import CheckpointAnchor
+
+        for generation in (0, -1, True, False, 1.0, "1", None):
+            with self.subTest(generation=generation):
+                with self.assertRaisesRegex(CheckpointAnchorError, "positive integer"):
+                    CheckpointAnchor(
+                        key_id="pinned-key",
+                        public_key_b64=self.public_key_b64,
+                        checkpoint_digest=None,
+                        generation=generation,
+                    )
+
+    def test_anchor_record_rejects_malformed_checkpoint_digest(self):
+        from jarvis_core.checkpoint_anchor import CheckpointAnchor
+
+        with self.assertRaisesRegex(CheckpointAnchorError, "SHA-256"):
+            CheckpointAnchor(
+                key_id="pinned-key",
+                public_key_b64=self.public_key_b64,
+                checkpoint_digest="not-a-digest",
+            )
+
+
 class CheckpointAnchorTests(unittest.TestCase):
     def setUp(self):
         self.store = InMemoryCheckpointAnchorStore()
