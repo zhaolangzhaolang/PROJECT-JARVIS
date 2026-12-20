@@ -116,6 +116,28 @@ class EvidenceKeyLifecycleTests(unittest.TestCase):
             SignatureStatus.DISPUTED_COMPROMISE,
         )
 
+    def test_retired_key_accepts_only_signatures_before_retirement_boundary(self):
+        retired = self.transition(
+            self.transition(self.pending, State.TRUSTED, "enrollment"),
+            State.RETIRED, "rotation", boundary=self.boundary,
+        )
+        self.assertEqual(
+            assess_historical_signature(
+                retired, signed_checkpoint_sequence=4,
+                retirement_effective_sequence=5,
+            ),
+            SignatureStatus.ACCEPTED_HISTORICAL,
+        )
+        self.assertEqual(
+            assess_historical_signature(
+                retired, signed_checkpoint_sequence=5,
+                retirement_effective_sequence=5,
+            ),
+            SignatureStatus.NOT_CURRENTLY_AUTHORIZED,
+        )
+        with self.assertRaisesRegex(KeyLifecycleError, "retirement effective sequence"):
+            assess_historical_signature(retired, signed_checkpoint_sequence=4)
+
     def test_revoked_key_requires_explicit_effective_sequence(self):
         revoked = self.transition(
             self.transition(self.pending, State.TRUSTED, "enrollment"),
