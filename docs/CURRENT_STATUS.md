@@ -1085,5 +1085,6 @@
 - [x] Add migration 013 to both packaged migration resources and source-checkout database migrations.
 - [x] Add `SQLiteProviderAcquisitionStore` with atomic `BEGIN IMMEDIATE` reservation + metadata audit, exact receipt binding, terminal transitions, explicit interrupted reconciliation and bounded retained history.
 - [x] Add offline SQLite tests for rollback, idempotency, capacity, receipt mismatch, immutability, append-only audit and restart-style unresolved-intent handling.
-- [ ] Verify final-head GitHub Actions across test, Windows-native, MSIX manifest, package smoke and wheel jobs.
+- [x] Verify final-head GitHub Actions run `50603938519`: test, Windows-native, MSIX manifest, Windows package smoke and package wheel all passed.
+- [x] Add a concurrent-reservation regression test; final-head run `50604040019` passed all five jobs.
 - No transport, DNS, TLS, HTTP, source retrieval, credential access, provider SDK, model call or dispatch is integrated. Endpoint and publisher trust snapshots remain empty; no provider claim is VERIFIED.
