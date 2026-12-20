@@ -29,6 +29,7 @@ class AuthenticatedPrincipal:
     session_id: str
     authenticated_at: str
     expires_at: str
+    identity_revision: str
     _seal: object = field(repr=False, compare=False)
 
     def is_active(self, *, now: str) -> bool:
@@ -88,11 +89,15 @@ class OwnerAuthenticationService:
             session_id=secrets.token_urlsafe(24),
             authenticated_at=authenticated_at.isoformat().replace("+00:00", "Z"),
             expires_at=expires_at.isoformat().replace("+00:00", "Z"),
+            identity_revision=result["key_fingerprint"],
             _seal=_PRINCIPAL_SEAL,
         )
 
 
-def require_active_owner(principal: Any, *, owner_id: str, now: str) -> None:
+def require_active_owner(
+    principal: Any, *, owner_id: str, now: str,
+    current_identity_revision: str,
+) -> None:
     if (not isinstance(principal, AuthenticatedPrincipal)
             or principal._seal is not _PRINCIPAL_SEAL):
         raise OwnerAuthorizationError("OWNER_PRINCIPAL_REQUIRED",
@@ -103,3 +108,8 @@ def require_active_owner(principal: Any, *, owner_id: str, now: str) -> None:
     if not principal.is_active(now=now):
         raise OwnerAuthorizationError("OWNER_PRINCIPAL_EXPIRED",
                                       "Owner authentication has expired.")
+    if (not isinstance(current_identity_revision, str)
+            or not current_identity_revision
+            or principal.identity_revision != current_identity_revision):
+        raise OwnerAuthorizationError("OWNER_IDENTITY_REVISION_MISMATCH",
+                                      "Authenticated owner key is no longer current.")
