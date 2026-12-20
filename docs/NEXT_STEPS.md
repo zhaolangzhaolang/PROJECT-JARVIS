@@ -1687,3 +1687,16 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [x] Add tests for unchanged envelope acceptance, approval status change, expiry change and persisted snapshot identity change.
 - [ ] Verify all five jobs in Actions run `50613664883` before calling stale-envelope detection CI-verified.
 - [ ] Explicitly preserve the limitation: a successful freshness check is only a point-in-time read result; it cannot prevent a later race. A future decision transaction must re-read and bind all state atomically with challenge consumption and audit.
+
+
+## 2026-12-20 最新进展：Review stale-check 已通过完整 CI
+- Actions run `50613664883` 五个 jobs 全部成功（Linux tests、Windows native、wheel/package、MSIX manifest、Windows package smoke）。
+- `verify_echo_approval_review_is_current` 已实现并验证：审批状态、过期时间或 Snapshot 身份发生变化时，旧 Review Envelope 被拒绝为 stale。
+- 该方法只做只读点时检查，不授权、不消费审批，也不保证返回后状态不变。
+
+## 下一项工作：审批决策边界的实现前审查
+1. 保持公开的旧 `decide_approval` fail-closed；禁止仅凭 owner principal 或 owner ID 作出决策。
+2. 在任何新代码前，完成独立可信显示认证器的可用平台/协议评估；当前没有选定第二设备，不得假设用户已有设备。
+3. 进一步审查 SQLite 事务、owner live-row 验证、challenge 持久化和 audit rollback 的组合约束，形成可测试的事务状态机与故障矩阵。
+4. 只有可信显示与用户在场机制被明确选定后，才设计新的 migration 和 review-bound challenge API。决策事务必须重建并核验完整 Review Envelope、重验 live owner key、验证精确 challenge/decision、一次性消费 challenge、更新 approval、写 Audit，全部位于同一 `BEGIN IMMEDIATE`。
+5. 不在此阶段添加决策 UI、IPC、能力签发、Outbox、Worker 或任何真实执行路径。
