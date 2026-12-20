@@ -1596,3 +1596,15 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] The challenge must be consumed and owner identity revalidated inside the same `BEGIN IMMEDIATE` transaction as decision + audit; replay, stale review, changed decision and owner revocation must fail closed.
 - [ ] Separately threat-model and select a user-presence authenticator before any approval decision controls or UI are considered.
 - [ ] Keep preview persistence, UI decision controls, IPC, capability, Outbox, Worker, shell, network, provider SDK and real model egress disabled.
+
+
+## Review-bound owner decision challenge — design checkpoint
+
+- [x] Inspect current short-lived `AuthenticatedPrincipal`, generic owner challenge payload and live owner-key validation.
+- [x] Inspect `decide_approval` transaction: current owner key is revalidated under `BEGIN IMMEDIATE`, but review digest and intended-decision signature are not bound.
+- [x] Add `docs/APPROVAL_REVIEW_DECISION_CHALLENGE_DESIGN.md` for a separate versioned, one-time challenge bound to owner/key fingerprint, approval, snapshot, review digest and intended decision.
+- [x] Explicitly distinguish key possession from informed user presence; no trusted-display guarantee is assumed.
+- [ ] Threat-model and select an independent user-presence authenticator, including trusted display, unlock/PIN/touch semantics, key storage, recovery and compromised-host assumptions.
+- [ ] Only after authenticator selection, design a separate challenge migration and atomic issue/redeem/decision repository operation. Keep generic owner-auth challenge semantics unchanged.
+- [ ] Add replay, concurrency, owner-revocation, stale-review, decision-substitution and audit-rollback tests.
+- [ ] Keep approval UI controls, IPC, capability, Outbox, Worker, shell, network and real model egress disabled.
