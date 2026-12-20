@@ -153,6 +153,18 @@ class CredentialedFakeInferenceTests(unittest.TestCase):
             self.call_bridge(envelope=wrong_envelope)
         self.assertEqual(self.native.read_count, 0)
 
+    def test_stale_registry_snapshot_is_rejected_before_secret_read(self):
+        self.registry.set_enabled("provider_a", False)
+        with self.assertRaisesRegex(CredentialedFakeInferenceError, "REGISTRY_STALE"):
+            self.call_bridge()
+        self.assertEqual(self.native.read_count, 0)
+
+    def test_provider_must_match_current_registry_record(self):
+        changed = replace(self.provider, priority=1)
+        with self.assertRaisesRegex(CredentialedFakeInferenceError, "REGISTRY_STALE"):
+            self.call_bridge(provider=changed)
+        self.assertEqual(self.native.read_count, 0)
+
     def test_private_data_cannot_use_cloud_provider_even_with_forged_envelope(self):
         cloud_provider = replace(self.provider, endpoint_class=ProviderEndpointClass.CLOUD)
         forged_route = replace(self.envelope.route, provider_id="provider_a")
