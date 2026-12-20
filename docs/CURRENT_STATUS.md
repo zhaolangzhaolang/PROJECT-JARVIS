@@ -1078,3 +1078,12 @@
 - Added docs/PROVIDER_DURABLE_ACQUISITION_LEDGER_DESIGN.md: migration 013 proposal, unique request/idempotency keys, immutable binding columns, append-only audit events, BEGIN IMMEDIATE intent-before-transport transaction, terminal result transaction, bounded capacity and explicit interrupted-intent recovery.
 - Durable migration/repository are not yet implemented. No transport, DNS, TLS, HTTP, download or provider request exists. Unresolved intent must never be automatically replayed after crash.
 - Endpoint/publisher trust snapshots remain empty; no origin is enrolled and no claim is VERIFIED.
+
+
+## Durable provider acquisition ledger V0.1 — implementation added, CI pending
+
+- [x] Add migration 013 to both packaged migration resources and source-checkout database migrations.
+- [x] Add `SQLiteProviderAcquisitionStore` with atomic `BEGIN IMMEDIATE` reservation + metadata audit, exact receipt binding, terminal transitions, explicit interrupted reconciliation and bounded retained history.
+- [x] Add offline SQLite tests for rollback, idempotency, capacity, receipt mismatch, immutability, append-only audit and restart-style unresolved-intent handling.
+- [ ] Verify final-head GitHub Actions across test, Windows-native, MSIX manifest, package smoke and wheel jobs.
+- No transport, DNS, TLS, HTTP, source retrieval, credential access, provider SDK, model call or dispatch is integrated. Endpoint and publisher trust snapshots remain empty; no provider claim is VERIFIED.
