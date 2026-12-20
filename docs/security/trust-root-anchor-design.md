@@ -795,6 +795,15 @@ unchanged empty journal. This is an injected SQLite error-path test, not a
 real filesystem-quota or physically exhausted-volume test; real disk-capacity
 exhaustion remains a platform acceptance item.
 
+The adapter now converts the supplied filesystem path to an expanded
+absolute path at construction time. This prevents later operations—which
+open fresh SQLite connections—from silently targeting a different database
+if the process changes its current working directory. A regression test
+constructs the adapter with a relative path, changes directories, then
+verifies that writes and reads still address the original database. This is
+path stability only; it does not prevent hostile replacement of the file or
+its parent directory.
+
 Initialization-path tests also cover a parent-path component that is a
 regular file and a database path that is itself an existing directory; both
 must fail with the normalized initialization error without modifying the
