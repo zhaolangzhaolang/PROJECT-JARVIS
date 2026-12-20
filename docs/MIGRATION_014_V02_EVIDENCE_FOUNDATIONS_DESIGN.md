@@ -338,3 +338,16 @@ Based on the existing immutable action snapshot and provenance schemas, the foll
 6. **Trust-root revisions:** existing roots remain revision 0. New roots start at 1. A revocation is a one-way CAS transition to revision 2 (or the next revision if the schema later admits other explicitly defined administrative states), and writes the matching unique revision event plus audit atomically. Since root identity is immutable, replacement remains a new key identity.
 
 These are design resolutions for implementation review, not applied schema. Before writing SQL, confirm that all existing snapshot mutation paths are absent (or are migrated to insert-only), and test that the new immutability triggers do not conflict with any documented retention operation. V0.1 records remain unchanged; only future writes use the new revision contracts.
+
+
+### 13.8 Action snapshot mutation-path verification
+
+A complete SQL-reference scan of `jarvis_core/sqlite_store.py` found these action-snapshot operations:
+
+- One INSERT path: `persist_action_snapshot` (around line 1305).
+- Remaining references are SELECTs for snapshot retrieval, approval binding, and dispatch/approval revalidation.
+- No UPDATE or DELETE statement for `action_snapshots` exists in the inspected repository implementation. The table is therefore already insert-only at the repository API layer, although the database does not yet enforce that property with triggers.
+- Migration 014 can safely add database-level UPDATE/DELETE rejection triggers, subject to the test suite confirming no direct SQL maintenance/retention path relies on mutation. The current schema has no documented snapshot retention/deletion operation.
+- The durable `snapshot_json` plus unique `snapshot_digest` is the historical record used by approval binding; it contains the complete canonical snapshot, not merely a pointer to the mutable current task-step row.
+
+This closes the specific production repository mutation-path question for snapshots; it does not claim that all external database clients or undocumented manual maintenance scripts have been audited.
