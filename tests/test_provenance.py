@@ -102,7 +102,7 @@ class ProvenanceValidationTests(unittest.TestCase):
         statement["publisher_id"] = root["publisher_id"]
         statement["key_fingerprint"] = root["key_fingerprint"]
         with self.assertRaisesRegex(ProvenanceValidationError,"TRUST_ROOT_EXPIRED"):
-            verify_release_signature(root, statement, base64.b64encode(b"x"*64).decode("ascii"))
+            verify_release_signature(root, statement, base64.b64encode(b"x"*64).decode("ascii"), now=NOW_DT)
 
     def test_trust_root_validation_requires_explicit_trusted_time(self):
         root = self.trust_root()
