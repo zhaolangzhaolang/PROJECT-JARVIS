@@ -18,6 +18,7 @@ class FakeVerifiedRepository:
             "INSERT INTO skill_trust_roots(key_id) VALUES(?)",
             [(key,) for key in roots],
         )
+        self.conn.commit()
         self.evidence = roots
 
     def get_skill_trust_root_evidence_v02(self, *, key_id):
