@@ -2223,6 +2223,15 @@ class SQLiteStoreTests(unittest.TestCase):
                 grant_id="grant_expired_v02",
             ),
         )
+        # A forged revision-1 row without its exact Core audit is not V0.2 evidence.
+        self.conn.execute(
+            """INSERT INTO session_permission_grants
+               (grant_id,session_id,permission_type,scope,granted_by,granted_at,
+                grant_revision,expires_at)
+               VALUES(?,?,?,?,?,?,1,?)""",
+            ("grant_forged", "session_grants_filter", "filesystem.write",
+             "workspace:/forged", "jarvis-core", NOW, "2099-01-01T00:00:00Z"),
+        )
         self.assertEqual(
             self.repo.get_active_session_permissions_v02(
                 session_id="session_grants_filter", observed_at="2026-12-19T14:00:00Z",
@@ -2233,7 +2242,8 @@ class SQLiteStoreTests(unittest.TestCase):
         self.assertEqual(
             self.repo.get_active_session_permissions(session_id="session_grants_filter"),
             [{"type": "filesystem.read", "scope": "workspace:/legacy"},
-             {"type": "filesystem.write", "scope": "workspace:/expired"}],
+             {"type": "filesystem.write", "scope": "workspace:/expired"},
+             {"type": "filesystem.write", "scope": "workspace:/forged"}],
         )
 
     def test_v02_grant_audit_failure_rolls_back_grant_insert(self):
