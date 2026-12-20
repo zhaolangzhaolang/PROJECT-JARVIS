@@ -1077,3 +1077,16 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] Keep the fake-only adapter restriction and prove private/local-only data cannot route to cloud even if a caller supplies a forged or stale envelope.
 - [ ] Review the end-to-end flow from ProviderRegistry snapshot → request builder → route decision → credential permit → invocation facade → response validator. Add stale-registry and mismatched-envelope tests.
 - [ ] Keep bridge disconnected from Runtime. No SDK, HTTP, network, real model request, API onboarding, automatic fallback or Worker/IPC without separate security design and explicit approval.
+
+
+## 2026-12-20 — Envelope and registry checks verified; next: provenance and classification integrity
+
+- [x] Replace bare `InferenceRequest` with `CoreInferenceEnvelope` in the fake-only bridge.
+- [x] Enforce provider/model/config-revision correlation and endpoint egress policy before credential access.
+- [x] Require current registry revision and exact current provider record.
+- [x] Pin one registry snapshot with `ProviderRegistry.guard()` for the full operation; add concurrent mutation regression test.
+- [x] Final head `626db2b8085e636ae440ebd26e170a62f46e52` passed all five GitHub Actions jobs in run #1182 (`50598740552`).
+- [ ] Design an authenticated envelope provenance mechanism covering every security-relevant field; tampering via direct construction or `dataclasses.replace` must fail before credential access.
+- [ ] Remove caller-controlled data-classification authority. Derive classification from Core-trusted intake/provenance; use conservative defaults and make downgrade impossible.
+- [ ] Add tamper tests for classification downgrade, message/source/content, request bounds, route/config revision, schema and registry revision.
+- [ ] Keep the bridge fake-only and disconnected from Runtime. No SDK, HTTP, network, real model request, API onboarding, automatic fallback or Worker/IPC without separate security design and explicit approval.
