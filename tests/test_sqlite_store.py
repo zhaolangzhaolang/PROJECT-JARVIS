@@ -2101,5 +2101,178 @@ class SQLiteStoreTests(unittest.TestCase):
 
 
 
+    def grant_v02_audit(self, *, audit_id, session_id, permission_type, scope,
+                        grant_id, action="session.permission.grant.v02", revision=1):
+        audit = self.audit(audit_id)
+        audit.update({
+            "task_id": None,
+            "step_id": None,
+            "actor_type": "core",
+            "actor_id": "jarvis-core",
+            "action": action,
+            "target_ref": (
+                f"session:{session_id}:{permission_type}:{scope}#grant:{grant_id}:r{revision}"
+            ),
+            "policy_decision": "allowed",
+            "result": "success",
+            "timestamp": NOW,
+            "correlation_id": "trace_v02_grant",
+        })
+        return audit
+
+    def test_v02_expiring_grant_is_revisioned_and_revoke_uses_cas(self):
+        self.repo.create_session_v02(
+            session_id="session_grants_v02", source="api", privacy_mode="standard",
+            created_at=NOW, observed_at=NOW, actor_id="jarvis-core",
+            event_id="lifecycle_grants_v02", evidence={},
+            audit=self.lifecycle_audit(
+                audit_id="audit_session_grants_v02", session_id="session_grants_v02",
+                target_state="active", revision=1,
+            ),
+        )
+        grant = self.repo.grant_session_permission_v02(
+            grant_id="grant_v02_read", session_id="session_grants_v02",
+            permission_type="filesystem.read", scope="workspace:/reports",
+            granted_by="jarvis-core", granted_at=NOW,
+            expires_at="2026-12-19T13:00:00Z",
+            audit=self.grant_v02_audit(
+                audit_id="audit_grant_v02", session_id="session_grants_v02",
+                permission_type="filesystem.read", scope="workspace:/reports",
+                grant_id="grant_v02_read",
+            ),
+        )
+        self.assertEqual(grant["grant_revision"], 1)
+        self.assertEqual(
+            self.repo.get_active_session_permissions_v02(
+                session_id="session_grants_v02", observed_at=NOW,
+            )[0]["grant_id"],
+            "grant_v02_read",
+        )
+        # The V0.1 projection intentionally retains its old, revision-agnostic behavior.
+        self.assertEqual(
+            self.repo.get_active_session_permissions(session_id="session_grants_v02"),
+            [{"type": "filesystem.read", "scope": "workspace:/reports"}],
+        )
+        with self.assertRaisesRegex(StorageError, "SESSION_GRANT_REVISION_CONFLICT"):
+            self.repo.revoke_session_permission_v02(
+                grant_id="grant_v02_read", expected_revision=0,
+                revoked_by="jarvis-core", revoked_at=NOW,
+                audit=self.grant_v02_audit(
+                    audit_id="audit_grant_stale", session_id="session_grants_v02",
+                    permission_type="filesystem.read", scope="workspace:/reports",
+                    grant_id="grant_v02_read", action="session.permission.revoke.v02",
+                    revision=1,
+                ),
+            )
+        revision = self.repo.revoke_session_permission_v02(
+            grant_id="grant_v02_read", expected_revision=1,
+            revoked_by="jarvis-core", revoked_at=NOW,
+            audit=self.grant_v02_audit(
+                audit_id="audit_grant_revoke", session_id="session_grants_v02",
+                permission_type="filesystem.read", scope="workspace:/reports",
+                grant_id="grant_v02_read", action="session.permission.revoke.v02",
+                revision=2,
+            ),
+        )
+        self.assertEqual(revision, 2)
+        self.assertEqual(
+            self.repo.get_active_session_permissions_v02(
+                session_id="session_grants_v02", observed_at=NOW,
+            ),
+            [],
+        )
+        row = self.conn.execute(
+            "SELECT grant_revision,revoked_at FROM session_permission_grants WHERE grant_id=?",
+            ("grant_v02_read",),
+        ).fetchone()
+        self.assertEqual(row["grant_revision"], 2)
+        self.assertIsNotNone(row["revoked_at"])
+
+    def test_v02_grant_reader_excludes_legacy_and_expired_grants(self):
+        self.repo.create_session_v02(
+            session_id="session_grants_filter", source="api", privacy_mode="standard",
+            created_at=NOW, observed_at=NOW, actor_id="jarvis-core",
+            event_id="lifecycle_grants_filter", evidence={},
+            audit=self.lifecycle_audit(
+                audit_id="audit_session_grants_filter", session_id="session_grants_filter",
+                target_state="active", revision=1,
+            ),
+        )
+        self.repo.grant_session_permission(
+            grant_id="grant_legacy", session_id="session_grants_filter",
+            permission_type="filesystem.read", scope="workspace:/legacy",
+            granted_by="jarvis-core", now=NOW,
+            audit={
+                **self.grant_v02_audit(
+                    audit_id="audit_legacy_grant", session_id="session_grants_filter",
+                    permission_type="filesystem.read", scope="workspace:/legacy",
+                    grant_id="grant_legacy",
+                ),
+                "action": "session.permission.grant",
+                "target_ref": "session:session_grants_filter:filesystem.read:workspace:/legacy",
+            },
+        )
+        self.repo.grant_session_permission_v02(
+            grant_id="grant_expired_v02", session_id="session_grants_filter",
+            permission_type="filesystem.write", scope="workspace:/expired",
+            granted_by="jarvis-core", granted_at=NOW,
+            expires_at="2026-12-19T13:00:00Z",
+            audit=self.grant_v02_audit(
+                audit_id="audit_expired_v02", session_id="session_grants_filter",
+                permission_type="filesystem.write", scope="workspace:/expired",
+                grant_id="grant_expired_v02",
+            ),
+        )
+        self.assertEqual(
+            self.repo.get_active_session_permissions_v02(
+                session_id="session_grants_filter", observed_at="2026-12-19T14:00:00Z",
+            ),
+            [],
+        )
+        # Legacy V0.1 grant is still visible to the legacy reader.
+        self.assertEqual(
+            self.repo.get_active_session_permissions(session_id="session_grants_filter"),
+            [{"type": "filesystem.read", "scope": "workspace:/legacy"},
+             {"type": "filesystem.write", "scope": "workspace:/expired"}],
+        )
+
+    def test_v02_grant_audit_failure_rolls_back_grant_insert(self):
+        self.repo.create_session_v02(
+            session_id="session_grants_rollback", source="api", privacy_mode="standard",
+            created_at=NOW, observed_at=NOW, actor_id="jarvis-core",
+            event_id="lifecycle_grants_rollback", evidence={},
+            audit=self.lifecycle_audit(
+                audit_id="audit_session_grants_rollback", session_id="session_grants_rollback",
+                target_state="active", revision=1,
+            ),
+        )
+        first_audit = self.grant_v02_audit(
+            audit_id="audit_grant_duplicate", session_id="session_grants_rollback",
+            permission_type="filesystem.read", scope="workspace:/one",
+            grant_id="grant_one",
+        )
+        self.repo.grant_session_permission_v02(
+            grant_id="grant_one", session_id="session_grants_rollback",
+            permission_type="filesystem.read", scope="workspace:/one",
+            granted_by="jarvis-core", granted_at=NOW,
+            expires_at="2026-12-19T13:00:00Z", audit=first_audit,
+        )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.repo.grant_session_permission_v02(
+                grant_id="grant_two", session_id="session_grants_rollback",
+                permission_type="filesystem.read", scope="workspace:/two",
+                granted_by="jarvis-core", granted_at=NOW,
+                expires_at="2026-12-19T13:00:00Z",
+                audit=self.grant_v02_audit(
+                    audit_id="audit_grant_duplicate", session_id="session_grants_rollback",
+                    permission_type="filesystem.read", scope="workspace:/two",
+                    grant_id="grant_two",
+                ),
+            )
+        self.assertIsNone(self.conn.execute(
+            "SELECT 1 FROM session_permission_grants WHERE grant_id='grant_two'"
+        ).fetchone())
+
+
 if __name__ == "__main__":
     unittest.main()
