@@ -1101,3 +1101,17 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] Add dataclass-replacement/direct-construction tamper tests and assert no audit reservation, permit consumption, native read or adapter call on rejection.
 - [ ] Run and verify the complete five-job Actions matrix before marking the security gate complete.
 - [ ] Keep the bridge fake-only and disconnected from Runtime. No SDK, HTTP, network, real model request, API onboarding, automatic fallback or Worker/IPC.
+
+
+## 2026-12-20 — Core inference envelope authenticity V0.1 verified
+
+- [x] Implement process-local HMAC-SHA-256 envelope authority with canonical serialization and constant-time verification.
+- [x] Bind all security-relevant envelope fields: request, route/config revision, schema, classification, message sources/content, input size and registry revision.
+- [x] Make user/history/retrieved input PRIVATE by default; caller-supplied PUBLIC/INTERNAL cannot downgrade it. Preserve LOCAL_ONLY as a stricter choice.
+- [x] Require the same Core-owned authority in orchestrator, structured response validator and credentialed fake bridge; verify before adapter invocation or credential access.
+- [x] Add tamper and foreign-authority tests, including assertions that rejection causes no audit reservation, native secret read or adapter invocation.
+- [x] Final head `e53c7dc57f4a604650f634982777e8c1b736844b` passed all five Actions jobs in run #1209 (`50599424297`).
+- [ ] Expand tamper tests to cover every remaining field individually: request ID, deadline, output bound, schema ID, registry revision, message source, input byte count and route provider/model.
+- [ ] Design a trusted public-source provenance registry before any input may be classified PUBLIC; no caller or model may assert public provenance directly.
+- [ ] Review whether authority creation/rotation belongs exclusively to the runtime composition lifecycle; keep process-local envelopes non-persistent and reject them after restart.
+- [ ] Keep real provider transport, SDK, HTTP/network, API onboarding, automatic fallback, Worker/process/IPC disabled until separately designed and explicitly approved.
