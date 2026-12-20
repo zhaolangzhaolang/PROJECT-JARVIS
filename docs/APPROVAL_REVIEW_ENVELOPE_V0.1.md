@@ -2,7 +2,7 @@
 
 ## Status
 
-Implemented as a read-only, fixture-only Core helper. GitHub Actions verification is pending; do not treat this implementation as CI-verified until the latest code head completes all five jobs.
+Implemented as a read-only, fixture-only Core helper. The earlier implementation passed all five CI jobs; timestamp error-contract hardening is in progress in Actions run `50613144103`. Do not treat that latest change as CI-verified until all five jobs complete.
 
 ## Supported case
 
@@ -32,7 +32,10 @@ The envelope verifier rechecks the preview, duplicated binding fields, timezone-
 - The current implementation does not persist preview content or raw action parameters/data scope.
 - This is not a generic operation catalogue and does not support arbitrary skills, targets or parameter schemas.
 - The helper is read-only: no status changes, audit writes, approval decisions, capability issuance, Outbox, dispatch, Worker, shell, IPC, UI, network, credential or model calls.
-- The envelope is a review projection, not an approval authority. Existing owner-authenticated decision path is not yet bound to `review_digest` or an independent user-presence proof.
+- The envelope is a review projection, not an approval authority. Existing owner-authenticated decision path is disabled fail-closed; no replacement decision path exists yet.
+- `review_digest` is an unkeyed content-integrity checksum. It detects field changes when verified against the supplied digest, but it is not a signature, does not establish Core provenance, and does not prove that a trusted display showed the content to the owner. An attacker able to replace both the envelope and digest can recompute it.
+- The verifier maps malformed, missing and timezone-naive envelope timestamps to stable `CoreValidationError` code `APPROVAL_REVIEW_TIMESTAMP_INVALID`; builder-side invalid timestamps remain `StorageError`.
+- Review generation time must not precede approval creation time, both when building and when verifying an envelope.
 - No UI decision controls may be added on the strength of this fixture implementation.
 
 ## Acceptance tests
