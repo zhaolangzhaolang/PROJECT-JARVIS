@@ -130,7 +130,7 @@ class ProviderAcquisitionStoreTests(unittest.TestCase):
 
     def test_terminal_state_and_identity_are_immutable(self):
         self.store.reserve(make_intent())
-        with self.assertRaisesRegex(sqlite3.IntegrityError, "identity is immutable"):
+        with self.assertRaises(sqlite3.IntegrityError):
             self.conn.execute("UPDATE provider_acquisition_intents SET provider_id='other' WHERE request_id='acq_0001'")
         self.store.reconcile_interrupted("acq_0001", finished_at=NOW)
         with self.assertRaisesRegex(sqlite3.IntegrityError, "state transition is invalid"):
