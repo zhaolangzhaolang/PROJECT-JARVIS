@@ -468,3 +468,39 @@ The side-table approach is now the preferred contract:
 - Preserve all V0.1 readers, writers, positional session inserts, and legacy event rows. New V0.2 evidence methods are separate and fail closed on revision 0/unknown evidence.
 
 No SQL has been authored or applied. This refinement prevents a migration designed for V0.2 evidence from silently breaking the existing V0.1 table/API contract.
+
+
+## 16. Repository callsite map update (2026-12-20)
+
+### 16.1 Registry mutation paths found in SQLiteTaskRepository
+
+A full read of both registry writers confirms the current production write surface inside sqlite_store.py:
+
+1. stage_skill_manifest: INSERT staged/pending_review registry row. Under Migration 014, the new row must explicitly start at registry_revision=1.
+2. ingest_verified_skill_artifact, staged branch: may INSERT a new staged registry row (revision 1), or bind provenance to an existing unbound staged row with one UPDATE (revision CAS + increment). The current UPDATE sets verification_status, artifact_digest, provenance_id and updated_at; the future versioned path must additionally predicate on expected registry_revision and set registry_revision=expected+1.
+3. _record_skill_owner_review: reads registry/provenance binding and appends an immutable review row; it does not update skill_registry lifecycle state.
+4. No other skill_registry INSERT/UPDATE/DELETE was found in the inspected sqlite_store.py implementation. Existing tests intentionally perform direct UPDATE for manifest-drift/tamper simulation; do not add a blanket database UPDATE prohibition to skill_registry.
+
+This is a repository-file scope finding, not a claim that every external script or uninspected test utility has been exhaustively searched.
+
+### 16.2 Trust-root revision race boundary
+
+ingest_verified_skill_artifact currently reads a trust root before bounded ZIP inspection, then re-reads it under BEGIN IMMEDIATE and re-verifies the signature. The current comparison checks key_id identity but has no revision field. With Migration 014, the V0.2 path must capture root_revision in the first read and require exact equality in the transactional re-read, as well as require a complete revisioned event chain and currently trusted status. A change/revoke/re-enroll race must fail closed even if the key identity is unchanged. Keep the V0.1 path behavior separate until its versioned replacement is ready.
+
+### 16.3 Other inspected repository consumers
+
+- action_source._resolve_echo_action_source_in_snapshot reads task/session/step proposal fields inside an existing read transaction. It is explicitly a fixture echo resolver; it must remain fixture-only. A future V0.2 production resolver must read lifecycle side-table state and proposal_revision in the same consistent read snapshot.
+- approval_inbox is a read-only projection over approvals/action_snapshots and verifies snapshot binding. It has no snapshot write path.
+- dispatcher, recovery_coordinator, receipt_bridge, task_coordinator and task_scheduler inspected here do not contain direct SQL references to the session grant, trust-root, registry or action-snapshot tables; their persistence calls route through SQLiteTaskRepository.
+- The two V0.1 grant readers remain claim_next_outbox and get_active_session_permissions in sqlite_store.py. The V0.2 grant evidence reader must be a distinct API; do not change either V0.1 query as part of this migration.
+
+### 16.4 Implementation order after this audit
+
+1. Write migration DDL and migration-level schema tests together, but do not yet wire V0.2 preparation.
+2. Run the complete 001–014 chain via the production apply_migrations runner on both CI platforms.
+3. Verify legacy fixtures, including positional sessions inserts, still pass.
+4. Implement new versioned Core repository APIs with separate V0.2 evidence reads and CAS writes.
+5. Add transaction rollback and two-connection race tests.
+6. Keep production V0.2 action preparation disabled until the live source/session/catalogue/grant/policy/trust-root loaders and final commit-time rechecks are implemented.
+
+No Migration 014 SQL or production runtime APIs have been added in this audit checkpoint.
