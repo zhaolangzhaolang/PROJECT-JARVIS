@@ -1807,3 +1807,9 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] 等待 Owner Auth facade 代码/测试 CI（代码 `72062aa2780d7c35dec9803493c59f333196aa1d`；测试 `bcf4e90242d9f99b6f21d13abca0c282b6fa6cb6`），失败时读取日志修复。
 - [ ] 接着为 Credential Permit/Invocation 建立 Runtime-owned facade，确保同一调用时间和审计时间来自 CoreClock。
 - [ ] 再接 Approval Review 的 build/stale-check 时间；审批决定仍保持 fail-closed，直到 review-bound challenge 与独立 user-presence 设计完成。
+
+
+## Owner Auth facade CI follow-up（2026-12-20）
+- [x] Owner Auth facade 代码提交 Actions #1578 五个 jobs 全部通过。
+- [ ] 测试提交 Actions #1579 尚待 Windows package smoke 最终状态；四个其他 jobs 已通过。
+- [ ] 五项完成后再将 Owner Auth 时间接线标记为整体 CI verified，并继续 Credential invocation seam。
