@@ -121,6 +121,12 @@ class SafePreviewTests(unittest.TestCase):
         with self.assertRaisesRegex(CoreValidationError, "SAFE_PREVIEW_MISMATCH"):
             verify_echo_safe_preview(altered)
 
+    def test_preview_byte_count_rejects_boolean_integer_alias(self):
+        _, _, preview = self.make_preview("x")
+        altered = replace(preview, message_utf8_bytes=True)
+        with self.assertRaisesRegex(CoreValidationError, "SAFE_PREVIEW_INVALID"):
+            verify_echo_safe_preview(altered)
+
     def test_projection_cannot_change_core_authored_labels(self):
         _, _, preview = self.make_preview()
         altered = replace(preview, operation_label="Run arbitrary action")
