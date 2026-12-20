@@ -40,7 +40,9 @@ class InferenceAuditEvent:
         for name in ("request_id", "provider_id", "model_id", "schema_id"):
             value = getattr(self, name)
             if value is not None and (
-                not isinstance(value, str) or not _SAFE_ID.fullmatch(value)
+                not isinstance(value, str)
+                or not _SAFE_ID.fullmatch(value)
+                or value.startswith(("sk-", "ghp_", "github_pat_", "AKIA"))
             ):
                 raise ValueError("INVALID_AUDIT_IDENTIFIER")
         if self.registry_revision is not None and (
