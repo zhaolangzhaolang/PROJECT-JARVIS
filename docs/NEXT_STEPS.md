@@ -1608,3 +1608,16 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] Only after authenticator selection, design a separate challenge migration and atomic issue/redeem/decision repository operation. Keep generic owner-auth challenge semantics unchanged.
 - [ ] Add replay, concurrency, owner-revocation, stale-review, decision-substitution and audit-rollback tests.
 - [ ] Keep approval UI controls, IPC, capability, Outbox, Worker, shell, network and real model egress disabled.
+
+
+## Approval authenticator threat model V0.1 — design checkpoint
+
+- [x] Compare Windows Hello/platform WebAuthn, generic FIDO2 touch/PIN, independent trusted-display device and app PIN/password confirmation.
+- [x] Record that key possession, biometric/PIN verification and generic security-key touch do not prove the owner saw the exact review content.
+- [x] Record provisional direction: investigate an independent device that verifies and displays the exact Core-authenticated transaction; do not claim this is available or selected.
+- [x] Keep approval decision controls disabled; no authenticator integration or execution path added.
+- [ ] Confirm the intended deployment has an acceptable independent trusted-display device before selecting an authenticator protocol.
+- [ ] Complete the repository-wide `create_action_snapshot` call-site inventory. The current inspected set found only test invocations, but GitHub code search returned no indexed matches with incomplete results; this is not a complete inventory.
+- [ ] Once both gates are resolved, design the separate review-bound challenge migration and atomic issue/redeem/decision transaction. Preserve generic owner-auth semantics.
+- [ ] Add replay, concurrency, owner-revocation, stale-review, decision-substitution and audit-rollback tests.
+- [ ] Keep approval UI decision controls, IPC, capability, Outbox, Worker, shell, network and real model egress disabled.
