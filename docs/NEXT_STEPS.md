@@ -1389,3 +1389,13 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [x] Add adversarial tests and docs/PROVIDER_ACQUISITION_AUDIT_DESIGN.md. CI verification pending.
 - [ ] Confirm all five final-head Actions jobs pass.
 - [ ] Next: design durable SQLite acquisition intent/outcome ledger with unique request/idempotency constraints, atomic transaction and crash recovery; no transport integration until durable intent exists and owner approval/trust enrollment prerequisites are met.
+
+
+## Durable SQLite acquisition ledger design
+
+- [x] Confirm acquisition audit V0.1 module, tests and design each passed all five Actions jobs (runs #1328–#1330); latest status-doc run #1331 also passed all five jobs.
+- [x] Inspect existing migration runner, schema through version 012, Core-owned SQLite connection conventions, owner identity transaction boundary and provider config store.
+- [x] Specify proposed migration 013, append-only audit events, unique idempotency, atomic BEGIN IMMEDIATE reservation/terminal commit, bounded capacity and explicit crash reconciliation in docs/PROVIDER_DURABLE_ACQUISITION_LEDGER_DESIGN.md.
+- [ ] Implement migration 013 and SQLite repository with immutable identity fields, append-only events, terminal one-way state transitions and metadata-only persistence.
+- [ ] Add crash-recovery, capacity, concurrency, rollback, idempotency and exact-receipt binding tests; update migration fixtures/package checks.
+- [ ] Do not add any transport call. Startup must not replay unresolved acquisition intents.
