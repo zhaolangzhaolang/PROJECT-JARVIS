@@ -1,0 +1,149 @@
+"""Tests for the fake-only credentialed inference integration seam."""
+import unittest
+
+from jarvis_core.credential_audit import CredentialAuditLedger
+from jarvis_core.credential_boundary import CredentialAccessBroker, CredentialPurpose
+from jarvis_core.credential_invocation import CoreCredentialInvoker
+from jarvis_core.credential_provisioning import CredentialBindingRegistry
+from jarvis_core.credentialed_fake_inference import (
+    CredentialedFakeInferenceError,
+    invoke_credentialed_fake_inference,
+)
+from jarvis_core.provider_inference import FakeProviderAdapter, InferenceRequest, InferenceResponse
+from jarvis_core.provider_routing import ModelProvider, ProviderEndpointClass
+from jarvis_core.windows_credential_manager import (
+    CredentialStoreIdentity,
+    WindowsCredentialManagerAdapter,
+)
+
+
+class Verifier:
+    def consume_confirmation(self, confirmation_id, *, provider_id, credential_ref):
+        return True
+
+
+class NativeFake:
+    def __init__(self):
+        self.identity = CredentialStoreIdentity("S-1-test", "session-test")
+        self.values = {"PROJECT-JARVIS/Provider/provider_a": bytearray(b"fixture-secret")}
+        self.read_count = 0
+
+    def current_identity(self):
+        return self.identity
+
+    def read_generic(self, target, *, expected_identity):
+        self.read_count += 1
+        value = self.values.get(target)
+        return None if value is None else bytearray(value)
+
+    def write_generic(self, target, secret, *, expected_identity):
+        self.values[target] = bytearray(secret)
+
+    def delete_generic(self, target, *, expected_identity):
+        self.values.pop(target, None)
+
+
+class CredentialedFakeInferenceTests(unittest.TestCase):
+    def setUp(self):
+        self.provider = ModelProvider(
+            provider_id="provider_a",
+            endpoint_class=ProviderEndpointClass.LOCAL,
+            model_ids=("model_a",),
+            capabilities=frozenset({"structured_output"}),
+            modalities=frozenset({"text"}),
+            credential_ref="vault_handle_a",
+            config_revision=2,
+        )
+        self.bindings = CredentialBindingRegistry(Verifier())
+        binding = self.bindings.bind(
+            self.provider,
+            credential_ref="vault_handle_a",
+            confirmation_id="confirm_1",
+        ).bindings[0]
+        self.broker = CredentialAccessBroker()
+        self.audit = CredentialAuditLedger(capacity=4)
+        self.native = NativeFake()
+        store = WindowsCredentialManagerAdapter(self.native, platform_name="nt")
+        self.invoker = CoreCredentialInvoker(
+            self.broker, self.bindings, store, self.audit
+        )
+        self.request = InferenceRequest(
+            request_id="request_1",
+            provider_id="provider_a",
+            model_id="model_a",
+            deadline="2026-12-20T10:02:00+00:00",
+            max_output_bytes=1024,
+        )
+        self.permit = self.broker.issue(
+            self.provider,
+            request_id="request_1",
+            purpose=CredentialPurpose.PROVIDER_INFERENCE,
+            now="2026-12-20T10:00:00+00:00",
+            expires_at="2026-12-20T10:01:00+00:00",
+            binding_revision=binding.binding_revision,
+        )
+        self.adapter = FakeProviderAdapter(InferenceResponse(
+            request_id="request_1",
+            provider_id="provider_a",
+            model_id="model_a",
+            content='{"ok":true}',
+            finish_reason="stop",
+            started_at="2026-12-20T10:00:01+00:00",
+            completed_at="2026-12-20T10:00:02+00:00",
+        ))
+
+    def call_bridge(self, **overrides):
+        args = dict(
+            invoker=self.invoker,
+            provider=self.provider,
+            permit=self.permit,
+            request=self.request,
+            adapter=self.adapter,
+            now="2026-12-20T10:00:10+00:00",
+            received_at="2026-12-20T10:00:11+00:00",
+        )
+        args.update(overrides)
+        return invoke_credentialed_fake_inference(**args)
+
+    def test_success_returns_validated_response_and_audits_read(self):
+        response = self.call_bridge()
+        self.assertEqual(response.content, '{"ok":true}')
+        self.assertEqual(self.adapter.calls, 1)
+        self.assertEqual(self.native.read_count, 1)
+        self.assertEqual(self.audit.snapshot[0].outcome_code, "AUTHORIZED_READ")
+
+    def test_custom_or_real_adapter_is_rejected_before_secret_read(self):
+        class CustomAdapter:
+            def invoke(self, request):
+                raise AssertionError("must not be called")
+        with self.assertRaisesRegex(CredentialedFakeInferenceError, "ADAPTER_DISABLED"):
+            self.call_bridge(adapter=CustomAdapter())
+        self.assertEqual(self.native.read_count, 0)
+
+    def test_request_provider_mismatch_is_rejected_before_secret_read(self):
+        wrong = InferenceRequest(
+            request_id="request_1",
+            provider_id="provider_other",
+            model_id="model_a",
+            deadline="2026-12-20T10:02:00+00:00",
+            max_output_bytes=1024,
+        )
+        with self.assertRaisesRegex(CredentialedFakeInferenceError, "SCOPE_MISMATCH"):
+            self.call_bridge(request=wrong)
+        self.assertEqual(self.native.read_count, 0)
+
+    def test_response_validation_failure_occurs_after_audited_core_use(self):
+        self.adapter = FakeProviderAdapter(InferenceResponse(
+            request_id="wrong_request",
+            provider_id="provider_a",
+            model_id="model_a",
+            content="bad",
+            finish_reason="stop",
+            started_at="2026-12-20T10:00:01+00:00",
+            completed_at="2026-12-20T10:00:02+00:00",
+        ))
+        with self.assertRaisesRegex(CredentialedFakeInferenceError, "VALIDATION_FAILED"):
+            self.call_bridge()
+        self.assertEqual(self.adapter.calls, 1)
+        self.assertEqual(self.audit.snapshot[0].outcome_code, "AUTHORIZED_READ")
+
