@@ -1968,7 +1968,8 @@ class SQLiteTaskRepository:
                 """SELECT 1 FROM audit_events
                    WHERE task_id IS NULL AND step_id IS NULL AND action=? AND target_ref=?
                      AND actor_type='core' AND actor_id=? AND policy_decision='allowed'
-                     AND timestamp=? LIMIT 1""",
+                     AND timestamp=? AND result='success' AND error_code IS NULL
+                     AND length(correlation_id)>0 LIMIT 1""",
                 (action, target, event["actor_id"], event["occurred_at"]),
             ).fetchone()
             if audit is None:
