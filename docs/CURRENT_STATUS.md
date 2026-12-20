@@ -1159,3 +1159,13 @@
 - Every Action Snapshot digest and exact approval binding must be revalidated; corruption fails closed. Expiry is a display-only derived state in this read path; no status mutation or audit write.
 - No migration, GUI, new decision API, capability issuance, dispatch, Worker, network or provider execution.
 - Next implementation requires immutable DTOs, bounded repository query, exact snapshot verification, side-effect-free tests and final five-job Actions verification.
+
+
+## Read-only Approval Inbox Projection V0.1 — implementation added, CI pending
+
+- Added `jarvis_core/approval_inbox.py` with frozen `ApprovalInboxItem` / `ApprovalInboxSnapshot` DTOs and a bounded (1..256) read-only projection over existing approvals and Action Snapshots.
+- Uses the repository's authoritative `_verify_bound_approval_snapshot` for every ticket with a snapshot; additionally checks the snapshot manifest digest against the persisted snapshot row. Missing/tampered snapshots fail closed.
+- Exposes only allowlisted metadata and digests; raw snapshot JSON, parameters, data scope, prompts, credentials and capability tokens are never returned. Legacy tickets are visibly marked `legacy_unbound`.
+- Expiry is derived for display only; a pending row can display `expired` while persisted status remains `pending`. No mutation, audit write, capability issuance or dispatch.
+- Added `tests/test_approval_inbox.py` for immutability, metadata minimization, expiry side-effect behavior, bounds/status filters, deterministic risk ordering, has-more and verifier invocation.
+- Actions verification pending; this is a repository implementation, not a graphical or trusted owner UI.
