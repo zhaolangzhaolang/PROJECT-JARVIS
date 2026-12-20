@@ -2274,5 +2274,19 @@ class SQLiteStoreTests(unittest.TestCase):
         ).fetchone())
 
 
+    def test_v02_session_evidence_fails_closed_without_matching_event_and_audit(self):
+        self.conn.execute(
+            """UPDATE session_lifecycle SET lifecycle_state='active',
+               lifecycle_revision=1,observed_at=? WHERE session_id=?""",
+            (NOW, "session_0001"),
+        )
+        with self.assertRaisesRegex(StorageError, "SESSION_LIFECYCLE_EVENT_MISSING"):
+            self.repo.get_session_lifecycle_evidence(session_id="session_0001")
+        with self.assertRaisesRegex(StorageError, "SESSION_LIFECYCLE_EVENT_MISSING"):
+            self.repo.get_active_session_permissions_v02(
+                session_id="session_0001", observed_at=NOW,
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
