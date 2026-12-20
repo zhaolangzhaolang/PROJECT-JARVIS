@@ -783,3 +783,12 @@
 - Final head `626db2b8085e636ae440ebd26e170a62f46e52` passed GitHub Actions run #1182 (`50598740552`): all five jobs succeeded — `test`, `windows-native`, `package-wheel`, `windows-package-smoke`, and `msix-manifest`.
 - Security limitation identified for the next stage: the envelope is a frozen dataclass but can still be forged/replaced; `data_classification` currently originates from caller-supplied `ModelRouteRequest`. Registry pinning does not authenticate envelope provenance and cannot prevent a caller from downgrading PRIVATE to PUBLIC. The bridge remains test-only and is not a production-safe inference API.
 - No real provider transport, SDK, HTTP/network, API onboarding, Runtime integration, automatic fallback, Worker or IPC was enabled.
+
+
+## Inference envelope provenance design recorded
+
+- Added `docs/INFERENCE_ENVELOPE_PROVENANCE_DESIGN.md` after identifying that frozen dataclasses and registry revision checks do not authenticate envelope contents or caller-supplied classification.
+- The design separates two requirements: (1) Core-derived classification from trusted intake provenance with conservative PRIVATE defaults, and (2) process-local HMAC authenticity covering every security-relevant envelope field.
+- The bridge must verify authenticity before audit reservation, permit consumption or native secret access, while pinning the registry snapshot for the entire call.
+- HMAC does not make caller-selected classification trustworthy; the design explicitly requires an independently Core-owned classification source. Python module privacy is not treated as an in-process sandbox.
+- Implementation and tests are not yet complete. Fake-only bridge remains disconnected from Runtime and all real provider/network execution remains disabled.
