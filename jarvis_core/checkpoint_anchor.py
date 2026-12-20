@@ -19,6 +19,7 @@ class CheckpointAnchor:
     key_id: str
     public_key_b64: str
     checkpoint_digest: str | None
+    generation: int = 1
 
 
 _DIGEST_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
@@ -35,6 +36,12 @@ class CheckpointAnchorStore(Protocol):
     def enroll(self, *, key_id: str, public_key_b64: str) -> CheckpointAnchor: ...
 
     def advance(self, *, expected_digest: str | None, new_digest: str) -> CheckpointAnchor: ...
+
+    def rotate_key(
+        self, *, expected_generation: int, expected_key_id: str,
+        expected_public_key_b64: str, expected_digest: str | None,
+        new_key_id: str, new_public_key_b64: str, transition_checkpoint_digest: str,
+    ) -> CheckpointAnchor: ...
 
 
 class InMemoryCheckpointAnchorStore:
@@ -81,5 +88,58 @@ class InMemoryCheckpointAnchorStore:
                 raise CheckpointAnchorError("anchor compare-and-swap conflict")
             self._anchor = CheckpointAnchor(
                 self._anchor.key_id, self._anchor.public_key_b64, new_digest
+            )
+            return self._anchor
+
+
+    def rotate_key(
+        self, *, expected_generation: int, expected_key_id: str,
+        expected_public_key_b64: str, expected_digest: str | None,
+        new_key_id: str, new_public_key_b64: str,
+        transition_checkpoint_digest: str,
+    ) -> CheckpointAnchor:
+        """TEST ONLY generation-bound key handoff; caller must verify transition proofs."""
+        if type(expected_generation) is not int or expected_generation < 1:
+            raise CheckpointAnchorError("expected_generation must be a positive integer")
+        if not isinstance(expected_key_id, str) or not expected_key_id.strip():
+            raise CheckpointAnchorError("expected_key_id must be non-empty")
+        if not isinstance(new_key_id, str) or not new_key_id.strip():
+            raise CheckpointAnchorError("new_key_id must be non-empty")
+        if new_key_id == expected_key_id:
+            raise CheckpointAnchorError("rotation requires a distinct key ID")
+        if not isinstance(expected_public_key_b64, str) or not expected_public_key_b64:
+            raise CheckpointAnchorError("expected public key pin is invalid")
+        if not isinstance(new_public_key_b64, str) or not new_public_key_b64:
+            raise CheckpointAnchorError("new public key pin is invalid")
+        try:
+            new_public_key = base64.b64decode(new_public_key_b64, validate=True)
+        except (binascii.Error, ValueError) as exc:
+            raise CheckpointAnchorError("new public key must be valid Base64") from exc
+        if len(new_public_key) != 32 or base64.b64encode(new_public_key).decode("ascii") != new_public_key_b64:
+            raise CheckpointAnchorError("new public key must be canonical 32-byte Ed25519 public key")
+        if new_public_key_b64 == expected_public_key_b64:
+            raise CheckpointAnchorError("rotation requires a distinct public key")
+        if expected_digest is not None and (
+            not isinstance(expected_digest, str) or not _DIGEST_RE.fullmatch(expected_digest)
+        ):
+            raise CheckpointAnchorError("expected_digest must be null or a SHA-256 digest")
+        if not isinstance(transition_checkpoint_digest, str) or not _DIGEST_RE.fullmatch(transition_checkpoint_digest):
+            raise CheckpointAnchorError("transition checkpoint digest must be a SHA-256 digest")
+        with self._lock:
+            current = self._anchor
+            if current is None:
+                raise CheckpointAnchorError("anchor is not enrolled")
+            if (
+                current.generation != expected_generation
+                or current.key_id != expected_key_id
+                or current.public_key_b64 != expected_public_key_b64
+                or current.checkpoint_digest != expected_digest
+            ):
+                raise CheckpointAnchorError("anchor generation-bound rotation conflict")
+            self._anchor = CheckpointAnchor(
+                key_id=new_key_id,
+                public_key_b64=new_public_key_b64,
+                checkpoint_digest=transition_checkpoint_digest,
+                generation=current.generation + 1,
             )
             return self._anchor
