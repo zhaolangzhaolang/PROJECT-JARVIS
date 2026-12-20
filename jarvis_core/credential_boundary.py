@@ -41,6 +41,7 @@ class CredentialAccessPermit:
     provider_config_revision: int
     purpose: CredentialPurpose
     expires_at: str
+    binding_revision: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,6 +54,7 @@ class CredentialAccessReceipt:
     provider_config_revision: int
     purpose: CredentialPurpose
     consumed_at: str
+    binding_revision: int = 0
 
 
 def _timestamp(value: str, field: str) -> datetime:
@@ -82,7 +84,7 @@ class CredentialAccessBroker:
 
     def issue(
         self, provider: ModelProvider, *, request_id: str, purpose: CredentialPurpose,
-        now: str, expires_at: str,
+        now: str, expires_at: str, binding_revision: int = 0,
     ) -> CredentialAccessPermit:
         if not isinstance(provider, ModelProvider) or not provider.enabled:
             raise CredentialBoundaryError("CREDENTIAL_PROVIDER_NOT_ELIGIBLE")
@@ -90,6 +92,8 @@ class CredentialAccessBroker:
             raise CredentialBoundaryError("CREDENTIAL_REFERENCE_UNAVAILABLE")
         if not isinstance(request_id, str) or not _ID_RE.fullmatch(request_id):
             raise CredentialBoundaryError("CREDENTIAL_REQUEST_ID_INVALID")
+        if type(binding_revision) is not int or binding_revision < 0:
+            raise CredentialBoundaryError("CREDENTIAL_BINDING_REVISION_INVALID")
         if purpose is not CredentialPurpose.PROVIDER_INFERENCE:
             raise CredentialBoundaryError("CREDENTIAL_PURPOSE_NOT_ALLOWED")
         current = _timestamp(now, "now")
@@ -105,6 +109,7 @@ class CredentialAccessBroker:
             provider_config_revision=provider.config_revision,
             purpose=purpose,
             expires_at=expiry.isoformat(),
+            binding_revision=binding_revision,
         )
         with self._lock:
             # Expired outstanding permits cannot be used and are safe to discard.
@@ -147,6 +152,7 @@ class CredentialAccessBroker:
                 provider_config_revision=permit.provider_config_revision,
                 purpose=permit.purpose,
                 consumed_at=current.isoformat(),
+                binding_revision=permit.binding_revision,
             )
 
     @property
