@@ -70,7 +70,7 @@ class InferenceRequestBuilderTests(unittest.TestCase):
         kwargs["route_request"] = route_request(DataClassification.LOCAL_ONLY)
         envelope = build_inference_envelope(**kwargs)
         self.assertEqual(envelope.route.provider_id, "local-a")
-        self.assertEqual(envelope.data_classification, "private")
+        self.assertEqual(envelope.data_classification, "local_only")
 
     def test_envelope_authentication_detects_field_tampering(self):
         from dataclasses import replace
