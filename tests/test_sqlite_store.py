@@ -29,6 +29,11 @@ from jarvis_core.policy import sha256_digest
 from jarvis_core.sqlite_store import (
     Migration, SQLiteTaskRepository, StorageError, apply_migrations, connect_database,
 )
+from jarvis_core.trust_root_snapshot import build_trust_root_checkpoint_statement
+from jarvis_core.evidence_signing import EphemeralEd25519TestSigner, EvidenceSigningService
+from jarvis_core.evidence_checkpoint import create_signed_checkpoint, verify_and_advance_checkpoint
+from jarvis_core.checkpoint_anchor import InMemoryCheckpointAnchorStore
+from jarvis_core.checkpoint_bundle import export_checkpoint_bundle, import_checkpoint_bundle
 
 ROOT = Path(__file__).resolve().parents[1]
 INITIAL = (ROOT / "database" / "001_initial_schema.sql").read_text(encoding="utf-8")
@@ -2716,6 +2721,36 @@ class SQLiteStoreTests(unittest.TestCase):
             "valid_until": None,
             "status": "trusted",
         }
+
+    def test_migration_014_snapshot_signed_bundle_offline_verification_pipeline(self):
+        root = self.trust_root_v02_fixture("publisher-key-checkpoint-integration")
+        target = f"trust-root:{root['key_id']}:{root['key_fingerprint']}#r1"
+        self.repo.add_skill_trust_root_v02(
+            trust_root=root, actor_id="jarvis-core", now=NOW,
+            audit=self.trust_root_v02_audit(
+                action="trust_root.add.v02", target=target,
+                audit_id="audit_trust_root_checkpoint_integration",
+            ),
+        )
+
+        statement = build_trust_root_checkpoint_statement(
+            self.repo, checkpoint_id="integration-checkpoint-001",
+            created_at=NOW, repository_instance_id="sqlite-test-instance",
+            previous_checkpoint_digest=None,
+        )
+        self.assertEqual(len(statement["trust_root_revision_heads"]), 1)
+        self.assertEqual(statement["trust_root_revision_heads"][0]["key_id"], root["key_id"])
+
+        signer = EphemeralEd25519TestSigner(key_id="integration-checkpoint-test-key")
+        checkpoint = create_signed_checkpoint(statement, EvidenceSigningService(signer))
+        bundle = export_checkpoint_bundle(checkpoint)
+        imported = import_checkpoint_bundle(bundle)
+
+        anchor = InMemoryCheckpointAnchorStore()
+        anchor.enroll(key_id=signer.key_id, public_key_b64=signer.public_key_b64)
+        verified = verify_and_advance_checkpoint(imported, anchor)
+        self.assertTrue(verified["checkpoint_digest"].startswith("sha256:"))
+        self.assertEqual(anchor.read().checkpoint_digest, verified["checkpoint_digest"])
 
     def test_v02_trust_root_enrollment_and_revocation_are_revisioned(self):
         root = self.trust_root_v02_fixture()
