@@ -1029,3 +1029,16 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] 将 reservation → permit consume → native secret read → binding revalidation → audit commit 串成 Core-owned 安全路径；任何读取失败也要提交稳定失败结果，若审计提交失败则丢弃/清理 lease 并 fail closed。
 - [ ] 评审 revoke/rebind 并发与 lease 生命周期；不要声称 Python bytearray 清零可保证内存擦除，也不要让 lease/secret bytes 离开 Core invocation seam。
 - [ ] 仅在上述设计与测试通过后，考虑 Runtime integration；当前仍不启用真实 provider SDK/HTTP、网络请求、真实模型调用、自动 fallback 或 Worker/IPC。
+
+
+## 2026-12-20 — Atomic credential audit and resolver integration verified
+
+- [x] Implement atomic, single-use audit reservations with concurrent capacity accounting.
+- [x] Integrate optional metadata-only audit into `CoreCredentialResolver`; reserve before native read and commit allowlisted outcomes.
+- [x] Add resolver integration tests: successful read audited; audit capacity exhaustion blocks native read; binding mismatch audited without native read.
+- [x] Final head `78e19c361a4b5ada381bf960a3feb6f0292baecf` passed all five Actions jobs in run #1148 (`50597321266`).
+- [ ] Make audit injection mandatory at the Core-owned invocation facade; do not allow production code to construct an unaudited resolver path.
+- [ ] Design a scoped credential invocation seam that never returns a lease to model/provider adapters and constrains the lease to one synchronous Core-owned operation.
+- [ ] Resolve revocation semantics: document lock ordering and choose a linearization point for binding revoke versus active credential use; test revoke racing with read and with lease use.
+- [ ] Add tests for native read failure audit outcomes and audit-commit failure wiping; preserve fail-closed behavior.
+- [ ] Only after the invocation seam and race tests pass, consider Runtime integration. Keep actual provider SDK/HTTP/network, API onboarding, real model requests, automatic fallback and Worker/IPC disabled.
