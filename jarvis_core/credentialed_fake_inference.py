@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from .credential_invocation import CoreCredentialInvoker, CredentialInvocationError
 from .credential_boundary import CredentialAccessPermit
+from .inference_request_builder import CoreInferenceEnvelope
 from .provider_inference import (
     FakeProviderAdapter,
     InferenceRequest,
@@ -15,7 +16,7 @@ from .provider_inference import (
     ProviderResponseError,
     validate_response,
 )
-from .provider_routing import ModelProvider
+from .provider_routing import DataClassification, ModelProvider, ProviderEndpointClass
 
 
 class CredentialedFakeInferenceError(RuntimeError):
@@ -31,7 +32,7 @@ def invoke_credentialed_fake_inference(
     invoker: CoreCredentialInvoker,
     provider: ModelProvider,
     permit: CredentialAccessPermit,
-    request: InferenceRequest,
+    envelope: CoreInferenceEnvelope,
     adapter: FakeProviderAdapter,
     now: str,
     received_at: str,
@@ -49,13 +50,37 @@ def invoke_credentialed_fake_inference(
         raise CredentialedFakeInferenceError("CREDENTIAL_PROVIDER_INVALID")
     if provider.credential_ref is None:
         raise CredentialedFakeInferenceError("CREDENTIAL_REFERENCE_UNAVAILABLE")
+    if not isinstance(envelope, CoreInferenceEnvelope):
+        raise CredentialedFakeInferenceError("INFERENCE_ENVELOPE_INVALID")
+    request = envelope.request
     if not isinstance(request, InferenceRequest):
         raise CredentialedFakeInferenceError("INFERENCE_REQUEST_INVALID")
     if (
         request.provider_id != provider.provider_id
         or request.model_id not in provider.model_ids
+        or envelope.route.provider_id != provider.provider_id
+        or envelope.route.model_id != request.model_id
+        or envelope.route.config_revision != provider.config_revision
     ):
-        raise CredentialedFakeInferenceError("INFERENCE_REQUEST_SCOPE_MISMATCH")
+        raise CredentialedFakeInferenceError("INFERENCE_ENVELOPE_SCOPE_MISMATCH")
+    try:
+        classification = DataClassification(envelope.data_classification)
+    except (TypeError, ValueError):
+        raise CredentialedFakeInferenceError("DATA_CLASSIFICATION_INVALID") from None
+    allowed = {
+        DataClassification.PUBLIC: {
+            ProviderEndpointClass.CLOUD, ProviderEndpointClass.LOCAL, ProviderEndpointClass.TEST
+        },
+        DataClassification.INTERNAL: {
+            ProviderEndpointClass.CLOUD, ProviderEndpointClass.LOCAL, ProviderEndpointClass.TEST
+        },
+        DataClassification.PRIVATE: {
+            ProviderEndpointClass.LOCAL, ProviderEndpointClass.TEST
+        },
+        DataClassification.LOCAL_ONLY: {ProviderEndpointClass.LOCAL},
+    }
+    if provider.endpoint_class not in allowed[classification]:
+        raise CredentialedFakeInferenceError("DATA_EGRESS_POLICY_DENIED")
     if type(adapter) is not FakeProviderAdapter:
         raise CredentialedFakeInferenceError("REAL_OR_CUSTOM_ADAPTER_DISABLED")
 
