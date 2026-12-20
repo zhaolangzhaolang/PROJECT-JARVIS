@@ -500,3 +500,37 @@ store, authenticated pin updates, crash-safe ordering between journal append
 and pin advancement, recovery for either side advancing first, and explicit
 multi-device conflict semantics. No production pin provider or cross-store
 transaction is implemented by this change.
+
+
+## 20. Journal-first / independent-pin-second crash recovery
+
+The safe ordering contract is append the journal event first, then advance the
+independent head pin with compare-and-swap. A production journal append must
+be durably committed before pin reconciliation begins. The new
+`reconcile_rotation_journal_pin` helper models recovery after a crash between
+those steps:
+
+- If journal head equals the pin, recovery is already complete and is
+  idempotent.
+- If exactly one new event extends the pinned digest, recovery may CAS the pin
+  forward to that event's sequence/digest.
+- If the pin is ahead of the journal, the journal may have been rolled back;
+  recovery fails closed.
+- If more than one event is unpinned, or the new event does not directly
+  extend the pinned digest, recovery is ambiguous and fails closed.
+- A concurrent recovery that already advanced to the exact target is accepted
+  after re-reading; other CAS conflicts remain failures.
+
+This deliberately chooses journal-first ordering. The system must never
+advance the independent pin before the corresponding journal event is
+durably appended. A pin-ahead state is not auto-repaired by guessing or by
+rewinding the pin. If a crash occurs after pin advancement, a retry observes
+matching heads and is idempotent.
+
+The current helper and adapters are TEST ONLY and in-memory. They do not
+provide durable flush guarantees, cross-device coordination, signed pin
+updates, or protection if both stores are rolled back together. Recovery only
+adopts one precisely linked event; it does not infer the semantic correctness
+of the transition itself. Cryptographic authorization, anchor state and
+transition proofs must still be independently verified by the higher-level
+rotation coordinator.
