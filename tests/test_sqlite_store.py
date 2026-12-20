@@ -12,6 +12,7 @@ from pathlib import Path
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from jarvis_core.owner_auth import OwnerAuthenticationService
+from jarvis_core.validation import CoreValidationError
 
 from jarvis_core.action_snapshot import create_action_snapshot
 from jarvis_core.canonical_action_input import build_canonical_action_input
@@ -2537,7 +2538,7 @@ class SQLiteStoreTests(unittest.TestCase):
             event_id="event_proposal_rollback_duplicate", audit_id="audit_proposal_rollback_2",
             step_id="step_proposal_rollback", revision=2, proposal_digest=second_digest,
         )
-        with self.assertRaises(sqlite3.IntegrityError):
+        with self.assertRaisesRegex(CoreValidationError, "EVENT_ID_DUPLICATE"):
             self.repo.replace_step_proposal_v02(
                 step_id="step_proposal_rollback", expected_revision=1,
                 skill_id="demo.next", skill_version="2.0", input_value=second_input,
