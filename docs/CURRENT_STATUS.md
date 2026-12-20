@@ -976,3 +976,10 @@
 - Integrated optional derived text into `ProviderEvidenceViewerBundle` only for `text/plain`; all other media types remain opaque original bytes.
 - No HTML/PDF/JSON/office parser, OCR, decompression, browser/HTML renderer, source fetch, network, approval mutation, credentials, model or provider call was added.
 - New implementation/test/design commits: `76652105`, `dd95ef9a`, `793b62b8`, `16c2ffb0`, `7c648a89`, plus viewer-doc update. New final-head Actions verification is pending.
+
+
+### CI correction — provider evidence text-view integration
+
+- GitHub Actions #1304 and #1305 exposed a wiring regression: `text_view` was accidentally passed to the claim projection function instead of the viewer bundle constructor. The test job failed; this was not hidden or treated as passed.
+- Corrected `jarvis_core/provider_evidence_viewer.py` so text_view is attached only to `ProviderEvidenceViewerBundle`; the independent claim projection receives only its declared inputs.
+- Fix commit: `1eee7d4d`. A fresh final-head Actions matrix is pending.
