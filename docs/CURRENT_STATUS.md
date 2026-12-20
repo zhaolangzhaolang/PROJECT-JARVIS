@@ -1230,3 +1230,13 @@
 - Actions runs for these code commits are being queued/executed. No test pass is claimed yet.
 - Important integration limitation: this change updates the snapshot constructor contract, but repository-wide production call-site inventory still needs completion. Do not treat an absent code-search result as proof that no external callers exist.
 - No preview persistence, schema migration, UI, owner decision mutation, worker, shell, IPC, network, provider SDK or real model egress was added.
+
+
+## Canonical Action Snapshot migration — CI feedback and compatibility update
+
+- Initial Actions runs exposed an un-migrated SQLite test fixture still calling the old `parameters=` / `data_scope=` snapshot constructor. The failure was in test setup, not in a runtime dispatch path.
+- Migrated `tests/test_sqlite_store.py::snapshot_fixture` to build its canonical input from the fixture manifest's permissions and data-handling facts, then pass that exact object into snapshot construction.
+- Tightened canonical scope verification: exact fields, strict booleans, allowed privacy values, sorted unique permission entries and sorted unique external service identifiers.
+- Added an adversarial test proving a forged canonical object with a recomputed digest but non-boolean network flag is rejected.
+- Fix commits: SQLite fixture `1b9a83e41dd8361b8a8a7bd86f289cb67651fdad`; strict scope validator `b4cbfa4815f9cf5e877d563667ca87ceb9d840a2`; adversarial test `820129271dcbba99f2cedb0ddc225b081f16940e`.
+- Earlier Actions runs `50609166612` through `50609251339` failed because that old test fixture had not yet been migrated. The fix-head Actions verification is pending; do not mark the migration verified until all five jobs pass.
