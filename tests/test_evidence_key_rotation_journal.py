@@ -91,6 +91,18 @@ class EvidenceKeyRotationJournalTests(unittest.TestCase):
         with self.assertRaisesRegex(RotationJournalError, "materialized state"):
             self.journal.read("transition-001")
 
+
+    def test_abort_is_recorded_in_verified_event_history(self):
+        self.journal.prepare(self.record)
+        aborted = self.journal.abort("transition-001")
+        events = self.journal.events()
+        self.assertEqual(aborted.state, RotationJournalState.ABORTED)
+        self.assertEqual([event.state for event in events], [
+            RotationJournalState.PREPARED, RotationJournalState.ABORTED,
+        ])
+        self.assertEqual(self.journal.abort("transition-001"), aborted)
+        self.assertEqual(len(self.journal.events()), 2)
+
     def test_invalid_generation_and_digest_are_rejected(self):
         with self.assertRaisesRegex(RotationJournalError, "positive integer"):
             PendingRotation(**{**self.record.__dict__, "prior_anchor_generation": True})
