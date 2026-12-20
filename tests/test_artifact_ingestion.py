@@ -167,6 +167,32 @@ class ArtifactIngestionTests(unittest.TestCase):
         audit["result"]=audit_result
         self.repo._insert_audit(audit)
 
+    def test_v02_trust_root_enrollment_writer_persists_bound_evidence(self):
+        trust_root = dict(self.trust_root)
+        trust_root["key_id"] = "publisher-key-v02"
+        target = (
+            f"trust-root:{trust_root['key_id']}:{trust_root['key_fingerprint']}#r1"
+        )
+        audit = self.audit("trust_root.add.v02", target, "audit_root_v02_writer")
+        audit["correlation_id"] = "trace_v02_enrollment_writer"
+        result = self.repo.add_skill_trust_root_v02(
+            trust_root=trust_root, actor_id="owner", now=NOW, audit=audit,
+        )
+        self.assertEqual(result["root_revision"], 1)
+        evidence = self.repo.get_skill_trust_root_evidence_v02(
+            key_id=trust_root["key_id"],
+        )
+        self.assertEqual(evidence["root_revision"], 1)
+        self.assertEqual(evidence["events"][0]["evidence"], trust_root)
+        stored = self.conn.execute(
+            """SELECT evidence_json FROM skill_trust_root_events
+               WHERE key_id=? AND root_revision=1""",
+            (trust_root["key_id"],),
+        ).fetchone()
+        envelope = json.loads(stored["evidence_json"])
+        self.assertEqual(envelope["correlation_id"], "trace_v02_enrollment_writer")
+        self.assertEqual(envelope["root_revision"], 1)
+
     def test_v02_trust_root_reader_rejects_mismatched_enrollment_audit_correlation(self):
         self._convert_fixture_root_to_v02()
         row = self.conn.execute(
