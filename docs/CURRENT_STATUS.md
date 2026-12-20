@@ -1041,3 +1041,13 @@
 - This is a plan only. No TLS handshake, socket, HTTP client, DNS lookup, redirects, credentials, source download, provider API or dispatch exists. Future transport must independently enforce every field and cannot be assumed safe merely because this plan is immutable.
 - New endpoint-method and HTTP-plan final-head Actions matrix is pending; do not report it verified until all five jobs pass.
 - Provider endpoint/publisher trust snapshots remain empty; no origin/key is enrolled and no claim is VERIFIED.
+
+
+## 2026-12-20 — HTTP request target hardening and offline response validation (CI pending)
+
+- DNS policy run #1320 and connection-pin plan run #1321 both passed all five Actions jobs.
+- Initial HTTP request-plan run #1324 exposed one failing adversarial test: the immutable plan constructor accepted a network-path request target beginning with `//`. Fixed in commit 06f6eb863e86068db5290b743c3fe93acaac273c by rejecting `//` targets. The original run is correctly recorded as failed; the fix is awaiting CI rerun.
+- Added jarvis_core/provider_http_response.py, tests/test_provider_http_response.py and docs/PROVIDER_HTTP_RESPONSE_VALIDATION_DESIGN.md.
+- The offline response validator requires HTTP 200, unique safe headers, exact media type, identity content encoding, consistent optional Content-Length, non-empty body <= 5 MiB and exact expected SHA-256. It rejects redirects, cookies, Location/auth challenges and transfer-encoding.
+- TLS metadata checks require TLS 1.2/1.3, exact SNI hostname and positive chain/hostname flags, but these are explicitly caller-supplied transport claims, not cryptographic proof. No publisher or claim trust is conferred.
+- No DNS, socket, TLS handshake, HTTP client, download, credential access, provider API or dispatch is implemented. Latest request/response code and docs Actions verification is pending.
