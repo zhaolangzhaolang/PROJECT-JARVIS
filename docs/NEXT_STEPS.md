@@ -1571,3 +1571,16 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] Next: implement a fixture-only read-only Approval Review Envelope. It must load one exact pending approval and persisted snapshot, verify the repository binding, accept only Core-built canonical input for the exact echo fixture, regenerate the preview in memory, and bind approval ID, snapshot ID/digest, expiry, generated time and preview digest into an immutable envelope.
 - [ ] Add adversarial tests for missing/legacy approval, non-pending status, expiry, snapshot corruption, approval-to-snapshot mismatch, canonical-input mismatch, tampered preview/envelope and no database writes/mtime changes. Keep the helper read-only.
 - [ ] Do not persist raw parameters or data scope; do not add approval decisions, owner challenge, UI, IPC, capability, Outbox, Worker, shell, network, provider SDK or real model egress.
+
+
+## Approval Review Envelope V0.1 — fixture implementation
+
+- [x] Implement read-only fixture-only envelope for `jarvis.test.echo`, bound to one existing pending approval and persisted Action Snapshot.
+- [x] Verify repository snapshot binding, Action Snapshot digest, approval fields, persisted row identity, canonical-input digests and exact expiry window.
+- [x] Bind approval/status/task/step/snapshot/manifest/skill/timestamps/policy and complete safe preview into an immutable review digest.
+- [x] Add adversarial tests for no-write behavior, legacy/missing/non-pending/expired approvals, corrupt or mismatched snapshots, canonical input mismatch, tampered preview/envelope and naive timestamps.
+- [x] Document the implementation and explicit non-goals in `docs/APPROVAL_REVIEW_ENVELOPE_V0.1.md`.
+- [ ] Poll the latest five-job Actions matrix for code head `ed97a09cc0ee2245dd30ccac29a67be9cd755fe7` and fix any failures before claiming verification.
+- [ ] Complete repository-wide `create_action_snapshot` call-site inventory; indexed search is inconclusive.
+- [ ] Next design: bind `review_digest` and intended decision to a fresh, one-time owner challenge, with owner-key revocation rechecked inside the existing decision transaction and a separately threat-modelled user-presence authenticator.
+- [ ] Keep preview persistence, UI decision controls, IPC, capability, Outbox, Worker, shell, network, provider SDK and real model egress disabled.
