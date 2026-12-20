@@ -1976,3 +1976,11 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - 已实现纯 canonical JSON/域分离 digest 基础：`jarvis_core/action_snapshot_v02_canonical.py`，测试 `tests/test_action_snapshot_v02_canonical.py`。
 - 仍需完成 exact typed evidence schema、字段/枚举/跨字段关系验证、完整快照 verifier 和 adversarial test vectors；当前不做 Migration 014。
 - 等待并核验 CI 结果后再进入下一层实现。
+
+
+### V0.2 typed evidence schema — implementation checkpoint
+- Canonical serializer/test run #50624765197 已全部五个 jobs success。
+- 已增加 `jarvis_core/action_snapshot_v02.py`：固定根/分区字段集合，类型、digest、identifier、revision、UTC timestamp、排序 grant IDs，以及 source/session/catalogue/provenance/policy/clock 的交叉一致性检查。
+- 对外结果标注为 structural validation only；不能将其误称为已验证签名/真实来源或已授权快照。
+- 已增加 adversarial tests；schema 提交后的 CI 仍待检查。
+- 下一步：核验 schema CI；修正测试/类型问题后，再补 grant-set digest 重算与 evidence-specific sub-digests/full verifier。仍不做 Migration 014 或任何执行/审批开放。
