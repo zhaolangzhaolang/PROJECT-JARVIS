@@ -6,6 +6,7 @@ authority-bearing field from a fixed Core catalogue and never mutates storage.
 from __future__ import annotations
 
 import json
+from datetime import datetime
 from dataclasses import dataclass
 from typing import Any
 
@@ -315,9 +316,18 @@ def verify_echo_approval_review_from_step_is_current(
 
     verify_echo_approval_review_envelope(envelope)
     try:
+        current_time = datetime.fromisoformat(now.replace("Z", "+00:00"))
+        generated_time = datetime.fromisoformat(envelope.generated_at.replace("Z", "+00:00"))
+        expiry_time = datetime.fromisoformat(envelope.expires_at.replace("Z", "+00:00"))
+        if (current_time.tzinfo is None or generated_time.tzinfo is None
+                or expiry_time.tzinfo is None
+                or current_time < generated_time or expiry_time <= current_time):
+            raise ActionSourceError("ACTION_SOURCE_REVIEW_EXPIRED")
+        # Rebuild at the original generation instant for stable digest comparison;
+        # current Core time is still checked against the persisted expiry above.
         current = build_echo_approval_review_from_step(
             repository, approval_id=envelope.approval_id,
-            task_id=task_id, step_id=step_id, now=now,
+            task_id=task_id, step_id=step_id, now=envelope.generated_at,
         )
     except ActionSourceError as exc:
         raise CoreValidationError(
