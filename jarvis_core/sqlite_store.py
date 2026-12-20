@@ -3004,6 +3004,10 @@ class SQLiteTaskRepository:
         ).fetchone()
         if row is None:
             raise StorageError("TASK_STEP_NOT_FOUND", "Task step does not exist.")
+        input_value = json.loads(row["input_json"])
+        if not isinstance(input_value, dict) or any(not isinstance(key, str) for key in input_value):
+            raise StorageError("TASK_STEP_PROPOSAL_CORRUPT",
+                               "Persisted step input is not a JSON object.")
         proposal = {
             "step_id": row["step_id"],
             "task_id": row["task_id"],
@@ -3011,7 +3015,7 @@ class SQLiteTaskRepository:
             "ordinal": row["ordinal"],
             "skill_id": row["skill_id"],
             "skill_version": row["skill_version"],
-            "input": json.loads(row["input_json"]),
+            "input": input_value,
             "idempotency_key": row["idempotency_key"],
             "proposal_revision": row["proposal_revision"],
             "proposal_status": "versioned" if row["proposal_revision"] >= 1 else "legacy_unversioned",
