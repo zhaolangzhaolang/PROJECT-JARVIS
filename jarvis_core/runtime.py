@@ -169,6 +169,14 @@ def build_parser() -> argparse.ArgumentParser:
                           help="explicit path to an existing JARVIS SQLite database")
     diagnose.add_argument("--policy", required=True, metavar="PATH",
                           help="explicit path to a local JSON policy file (maximum 64 KiB)")
+    recovery = commands.add_parser(
+        "acquisition-recovery",
+        help="read-only report of unresolved provider acquisition intents; starts no services",
+    )
+    recovery.add_argument("--database", required=True, metavar="PATH",
+                          help="explicit path to an existing JARVIS SQLite database")
+    recovery.add_argument("--limit", type=int, default=256,
+                          help="maximum unresolved metadata items to display (1..256)")
     return parser
 
 
@@ -183,6 +191,67 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 3
         print(json.dumps(result, ensure_ascii=False))
         return 0
+    if args.command == "acquisition-recovery":
+        from jarvis_core.provider_acquisition_recovery import (
+            ProviderAcquisitionRecoveryProjectionError,
+            build_provider_acquisition_recovery_snapshot,
+        )
+        from jarvis_core.provider_acquisition_store import SQLiteProviderAcquisitionStore
+        if type(args.limit) is not int or not 1 <= args.limit <= 256:
+            print(json.dumps({
+                "status": "diagnostic_error",
+                "error": "recovery limit must be between 1 and 256",
+            }, ensure_ascii=False), file=sys.stderr)
+            return 3
+        conn = None
+        try:
+            check_database(args.database)
+            db_path = Path(args.database).expanduser()
+            if db_path.is_symlink() or not db_path.is_file():
+                raise HealthError("database path must refer to an existing regular file")
+            uri = db_path.resolve().as_uri() + "?mode=ro"
+            conn = sqlite3.connect(uri, uri=True, timeout=2.0)
+            conn.execute("PRAGMA query_only = ON")
+            if conn.execute("PRAGMA query_only").fetchone()[0] != 1:
+                raise HealthError("SQLite read-only mode could not be enforced")
+            snapshot = build_provider_acquisition_recovery_snapshot(
+                SQLiteProviderAcquisitionStore(conn), limit=args.limit,
+            )
+            result = {
+                "status": "attention_required" if snapshot.has_unresolved else "clear",
+                "unresolved_count": snapshot.unresolved_count,
+                "truncated": snapshot.truncated,
+                "items": [
+                    {
+                        "request_id": item.request_id,
+                        "provider_id": item.provider_id,
+                        "endpoint_id": item.endpoint_id,
+                        "endpoint_revision": item.endpoint_revision,
+                        "evidence_id": item.evidence_id,
+                        "evidence_revision": item.evidence_revision,
+                        "method": item.method,
+                        "created_at": item.created_at,
+                        "state": item.status,
+                    }
+                    for item in snapshot.items
+                ],
+                "read_only": True,
+                "services_started": False,
+                "automatic_retry": False,
+            }
+            encoded = json.dumps(result, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        except (HealthError, ProviderAcquisitionRecoveryProjectionError, OSError,
+                sqlite3.Error, ValueError):
+            print(json.dumps({
+                "status": "diagnostic_error",
+                "error": "database or recovery diagnostics are invalid or unavailable",
+            }, ensure_ascii=False), file=sys.stderr)
+            return 3
+        finally:
+            if conn is not None:
+                conn.close()
+        print(encoded)
+        return 4 if result["status"] == "attention_required" else 0
     if args.command == "diagnose":
         from jarvis_core.runtime_composition import (
             CoreRuntimeComposition, RuntimeCompositionError,
