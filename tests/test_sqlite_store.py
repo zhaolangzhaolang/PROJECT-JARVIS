@@ -2787,6 +2787,47 @@ class SQLiteStoreTests(unittest.TestCase):
         finally:
             self.conn.rollback()
 
+    def test_migration_014_snapshot_orders_multiple_roots_and_mixed_revisions(self):
+        roots = [
+            self.trust_root_v02_fixture("publisher-key-zeta"),
+            self.trust_root_v02_fixture("publisher-key-alpha"),
+        ]
+        for index, root in enumerate(roots):
+            target = f"trust-root:{root['key_id']}:{root['key_fingerprint']}#r1"
+            self.repo.add_skill_trust_root_v02(
+                trust_root=root, actor_id="jarvis-core", now=NOW,
+                audit=self.trust_root_v02_audit(
+                    action="trust_root.add.v02", target=target,
+                    audit_id=f"audit_trust_root_multi_{index}",
+                ),
+            )
+        alpha = roots[1]
+        revoke_target = f"trust-root:{alpha['key_id']}:{alpha['key_fingerprint']}#r2"
+        self.repo.revoke_skill_trust_root_v02(
+            key_id=alpha["key_id"], expected_revision=1, revoked_by="jarvis-core",
+            revoked_at="2026-12-19T13:00:00Z",
+            evidence={"reason": "mixed revision snapshot test"},
+            audit={
+                **self.trust_root_v02_audit(
+                    action="trust_root.revoke.v02", target=revoke_target,
+                    audit_id="audit_trust_root_multi_revoke",
+                ),
+                "timestamp": "2026-12-19T13:00:00Z",
+            },
+        )
+
+        statement = build_trust_root_checkpoint_statement(
+            self.repo, checkpoint_id="multi-root-checkpoint",
+            created_at=NOW, repository_instance_id="sqlite-test-instance",
+            previous_checkpoint_digest=None,
+        )
+        heads = statement["trust_root_revision_heads"]
+        self.assertEqual([head["key_id"] for head in heads], [
+            "publisher-key-alpha", "publisher-key-zeta",
+        ])
+        self.assertEqual([head["revision"] for head in heads], [2, 1])
+        self.assertTrue(all(head["event_digest"].startswith("sha256:") for head in heads))
+
     def test_v02_trust_root_enrollment_and_revocation_are_revisioned(self):
         root = self.trust_root_v02_fixture()
         target = f"trust-root:{root['key_id']}:{root['key_fingerprint']}#r1"
