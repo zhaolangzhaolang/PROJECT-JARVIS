@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 
 from jarvis_core.policy import canonical_json, evaluate_action, sha256_digest
 from jarvis_core.canonical_action_input import build_canonical_action_input
+from jarvis_core.action_snapshot import create_action_snapshot
 from jarvis_core.validation import CoreValidationError
 
 
@@ -93,6 +94,29 @@ class PolicyTests(unittest.TestCase):
             build_canonical_action_input(parameters={"x": float("inf")}, **common)
         with self.assertRaisesRegex(CoreValidationError, "POLICY_INPUT_INVALID"):
             build_canonical_action_input(parameters={}, **{**common, "network_access": 1})
+
+    def test_policy_and_snapshot_share_exact_canonical_digests(self):
+        args = self.context()
+        decision = evaluate_action(**args)
+        handling = args["manifest"]["data_handling"]
+        canonical = build_canonical_action_input(
+            parameters=args["parameters"],
+            permissions=args["manifest"]["permissions"],
+            network_access=handling["network_access"],
+            sends_data_to_external_services=handling["sends_data_to_external_services"],
+            external_services=handling["external_services"],
+            privacy=args["privacy"],
+        )
+        snapshot = create_action_snapshot(
+            task_id="task_1", step_id="step_1", session_id="session_1",
+            manifest=args["manifest"], manifest_digest="sha256:" + "a" * 64,
+            operation=args["operation"], target_ref=decision.action["target_ref"],
+            canonical_input=canonical, privacy=args["privacy"],
+            risk_level=decision.risk_level, reversibility=decision.reversibility,
+            policy_decision=decision.decision, created_at="2026-12-19T12:00:00Z",
+        )
+        self.assertEqual(decision.action["parameters_digest"], snapshot.parameters_digest)
+        self.assertEqual(decision.action["data_scope_digest"], snapshot.data_scope_digest)
 
     def test_non_finite_parameters_are_rejected(self):
         with self.assertRaisesRegex(CoreValidationError,"POLICY_INPUT_INVALID"):
