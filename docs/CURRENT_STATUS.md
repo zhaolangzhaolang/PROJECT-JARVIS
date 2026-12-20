@@ -674,3 +674,10 @@
 - Added regression coverage for confirmation replay rejection.
 - Added `docs/WINDOWS_PROVIDER_SECRET_STORAGE_THREAT_MODEL.md`: compares Windows Credential Manager and DPAPI CurrentUser, documents same-user malware limits, profile/password-reset recovery risks, ACL/path concerns, memory/logging controls and required implementation gates.
 - No real secrets, Windows credential APIs, persistence or resolver integration have been implemented. CI for the new hardening commits is pending.
+
+
+## 2026-12-20 — Credential provisioning CI verified; Windows storage decision documented
+- Credential provisioning hardening runs #1092–#1095 completed successfully across all five Actions jobs (Linux tests, Windows native, package wheel, Windows package smoke and MSIX manifest). Run #1091 was an intermediate failure caused by the test fake still using the old reusable-verification method; the implementation/test contract was corrected to atomic one-time `consume_confirmation` and later full-matrix runs are green.
+- Added `docs/WINDOWS_PROVIDER_SECRET_STORAGE_DECISION.md`: selects Windows Credential Manager generic credentials as the proposed first backend, with current-user/logon-context scope, 2,048-byte application limit, explicit same-user malware limitation, rotation/revocation rules and implementation gates.
+- Added `docs/WINDOWS_CREDENTIAL_MANAGER_ADAPTER_CONTRACT.md`: defines the Windows-only native adapter interface, identity checks, buffer ownership, stable error codes and native CI acceptance tests.
+- These are design documents only. No Windows Credential Manager/DPAPI calls, secret storage, secret resolver, credential UI or real provider network invocation exists. The next implementation is a fake-injected adapter contract and Windows-only native tests; real secret onboarding remains blocked pending review.
