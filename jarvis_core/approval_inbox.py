@@ -76,7 +76,10 @@ def build_approval_inbox_snapshot(
 
     placeholders = ",".join("?" for _ in status_filter)
     rows = repository.conn.execute(
-        f"""SELECT a.*, s.snapshot_json, s.manifest_digest AS snapshot_manifest_digest
+        f"""SELECT a.*, s.snapshot_json, s.task_id AS snapshot_task_id,
+                   s.step_id AS snapshot_step_id, s.skill_id AS snapshot_skill_id,
+                   s.skill_version AS snapshot_skill_version,
+                   s.manifest_digest AS snapshot_manifest_digest
             FROM approvals a
             LEFT JOIN action_snapshots s ON s.snapshot_id=a.snapshot_id
             WHERE a.status IN ({placeholders})
@@ -102,8 +105,21 @@ def build_approval_inbox_snapshot(
                 raise StorageError("APPROVAL_SNAPSHOT_MISMATCH", "Persisted action snapshot is invalid.") from exc
             if not isinstance(payload, dict):
                 raise StorageError("APPROVAL_SNAPSHOT_MISMATCH", "Persisted action snapshot is invalid.")
-            if payload.get("manifest_digest") != row["snapshot_manifest_digest"]:
-                raise StorageError("APPROVAL_SNAPSHOT_MISMATCH", "Snapshot manifest binding is inconsistent.")
+            row_bindings = {
+                "task_id": row["snapshot_task_id"],
+                "step_id": row["snapshot_step_id"],
+                "skill_id": row["snapshot_skill_id"],
+                "skill_version": row["snapshot_skill_version"],
+                "manifest_digest": row["snapshot_manifest_digest"],
+            }
+            if any(payload.get(key) != value for key, value in row_bindings.items()):
+                raise StorageError("APPROVAL_SNAPSHOT_MISMATCH", "Snapshot identity differs from its persisted row.")
+            if (payload.get("privacy") not in {"standard", "private", "local_only"}
+                    or payload.get("risk_level") not in {"L1", "L2", "L3"}
+                    or payload.get("reversibility") not in {"reversible", "irreversible", "unknown"}
+                    or payload.get("policy_decision") != "approval_required"):
+                raise StorageError("APPROVAL_SNAPSHOT_MISMATCH", "Snapshot review metadata is invalid.")
+            _parse_aware(payload.get("created_at"), "snapshot.created_at")
             integrity = "verified"
             skill_version = payload["skill_version"]
             privacy = payload["privacy"]
