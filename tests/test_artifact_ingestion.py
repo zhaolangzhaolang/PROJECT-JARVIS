@@ -497,6 +497,7 @@ class ArtifactIngestionTests(unittest.TestCase):
         ).fetchone()
         evidence = json.loads(row["evidence_json"])
         evidence["key_fingerprint"] = "tampered-fingerprint"
+        self.conn.execute("DROP TRIGGER trg_skill_trust_root_events_no_update")
         self.conn.execute(
             """UPDATE skill_trust_root_events SET evidence_json=?
                WHERE key_id=? AND root_revision=2""",
