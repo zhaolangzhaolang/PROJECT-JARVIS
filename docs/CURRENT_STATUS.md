@@ -1775,3 +1775,11 @@
 - Exact trust-root methods: `add_skill_trust_root`, `get_skill_trust_root`, and `ingest_verified_skill_artifact`. Ingestion already re-reads and re-verifies the trust root inside `BEGIN IMMEDIATE`, but does not bind an explicit root revision or ordered revocation-event history. No Core-owned revoke method exists.
 - Exact registry insertion paths: `stage_skill_manifest` and the staged-row branch of `ingest_verified_skill_artifact`. Owner reviews remain append-only. Session and step proposal creation APIs are absent; dispatch/recovery writes only workflow state and must not alter proposal revision.
 - No Migration 014 SQL or runtime API implementation was created. Next gate: repository-wide direct-table/wrapper search, migration-runner SQLite compatibility review, and final transaction/rollback design before SQL authoring.
+
+
+## 2026-12-20 — Migration runner / SQLite compatibility gate
+- Reviewed production `apply_migrations`: contiguous version/checksum enforcement, per-migration `BEGIN IMMEDIATE`, statement-by-statement execution, and rollback of failed DDL + metadata.
+- Confirmed rollback is failure atomicity, not a post-deployment downgrade path; a sequence of pending migrations commits each version separately.
+- `connect_database` requires foreign keys and SQLite JSON1; package metadata requires Python >=3.12 but does not declare a minimum SQLite version.
+- Existing tests cover checksum drift, version gaps, idempotence and failed-DDL rollback; Migration 014 must add tests through the production runner and record actual SQLite versions on supported CI runners.
+- Added Section 12 to the Migration 014 design. No SQL or runtime changes were made.
