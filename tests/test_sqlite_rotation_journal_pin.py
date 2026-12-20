@@ -14,6 +14,22 @@ from jarvis_core.sqlite_rotation_journal_pin import (
 )
 
 
+def _multiprocess_pin_advance(path, target_digest, barrier, result_queue):
+    """Spawn-safe worker for cross-process Pin CAS contention."""
+    try:
+        store = SQLiteRotationJournalPinStore(path)
+        expected = RotationJournalPin(0, None)
+        target = RotationJournalPin(1, target_digest)
+        barrier.wait(timeout=20)
+        store.advance(expected=expected, new=target)
+        result_queue.put(("won", target.digest))
+    except JournalPinError:
+        result_queue.put(("lost", target_digest))
+    except BaseException as exc:
+        result_queue.put(("error", repr(exc)))
+        raise
+
+
 class SQLiteRotationJournalPinStoreTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
