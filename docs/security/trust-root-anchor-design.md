@@ -837,3 +837,30 @@ it does not satisfy the production acceptance gates above. In particular:
 Accordingly, the prototype demonstrates a durable local SQLite journal
 commit/reopen path under the tested conditions, not production-grade rollback
 resistance, independently durable recovery, or end-to-end crash safety.
+
+
+24.6 Local SQLite journal-head Pin prototype
+
+A separate local SQLite Pin adapter now exists in
+`jarvis_core/sqlite_rotation_journal_pin.py`. It stores only the journal
+head sequence and digest in a dedicated database file, separate from the
+rotation Journal database. It uses a bounded busy timeout,
+`synchronous=FULL`, `journal_mode=DELETE`, transactional one-time
+enrollment, and `BEGIN IMMEDIATE` compare-and-swap advancement. It is
+intended to provide a restart-persistent local CAS implementation of the
+Pin protocol, not an independent security boundary.
+
+The adapter is deliberately named and documented as a local persistence
+prototype. A separate file on the same host or volume is not sufficient to
+detect coordinated restoration of both databases, restoration of an older
+Pin copy, privileged tampering, or storage-level rollback. The Pin must be
+retained in a separately administered monotonic trust domain before it can
+serve as an anti-rollback control. It is not wired into production runtime
+and must not be represented as production rollback resistance.
+
+The initial tests cover one-time enrollment, close/reopen persistence,
+compare-and-swap, stale-writer rejection, no mutation on conflict, and two
+independent connections racing against the same expected Pin. Further work
+must add process-level crash tests, disk-full/permission failure tests,
+stale-backup restoration exercises, and platform-specific durability
+validation before even local operational use is considered.
