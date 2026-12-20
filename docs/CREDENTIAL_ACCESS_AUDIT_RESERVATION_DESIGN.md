@@ -42,3 +42,24 @@ consume the last slot between those operations.
 
 No SQLite persistence, Runtime activation, onboarding UI, provider SDK/HTTP,
 network request, real model invocation, automatic fallback or Worker/IPC.
+
+
+## Resolver integration — verified on Actions run #1148
+
+The resolver can be constructed with a ledger. When supplied, it reserves a slot
+before binding/permit/native-store operations, commits a fixed outcome for
+binding/permit/store failures, rechecks binding after native read, and commits
+`AUTHORIZED_READ` before returning a lease. If the audit capacity is exhausted,
+native read does not occur. If success audit commit fails, the secret buffer is
+wiped and no lease is returned.
+
+The audit dependency is currently optional for compatibility with existing
+callers. This is not acceptable as a production Core entry point: the future
+Core-owned invocation facade must inject the ledger unconditionally and must
+not expose an unaudited resolver constructor path.
+
+The resolver still returns a `CredentialLease`. This is an intermediate seam,
+not a final transport boundary. A future Core-owned synchronous invocation API
+must keep the lease inside the Core, never pass it to a model/provider adapter,
+and define revoke-versus-use linearization. A post-read binding recheck alone
+does not make revocation atomic with lease use.
