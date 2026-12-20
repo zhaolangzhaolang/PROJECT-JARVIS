@@ -881,3 +881,13 @@
 - LOCAL_ONLY is hard-denied. Tampered/foreign envelopes, stale registry, missing/disabled provider, unsupported model, non-cloud target and expired deadline are rejected.
 - This is diagnostic-only: it does not persist, require owner approval, read credentials, call an adapter, create a dispatch intent or access the network. It deliberately marks approval ineligible because provider data-handling evidence and verified endpoint identity are not available, and owner-bound durable preview/audit is not implemented.
 - Final head `53d541080f0dcbddc3b5ae59b77d7c3a80ca1193` passed all five GitHub Actions jobs in run #1253 (`50600529128`): `test`, `windows-native`, `package-wheel`, `windows-package-smoke`, and `msix-manifest`.
+
+
+## Provider endpoint identity primitives V0.1 — CI pending
+
+- Added `jarvis_core/provider_endpoint_identity.py`: immutable HTTPS endpoint identity, provider/endpoint revision binding, IDNA hostname canonicalization, conservative path validation, canonical identity digest and exact-digest trust-snapshot check.
+- Added offline tests for HTTPS-only policy, userinfo/query/fragment/IP literal rejection, ambiguous host/path rejection, IDNA, port validation, immutability, revision digest changes and exact trust digest matching.
+- The trust snapshot is Core-injected and currently empty; syntactic validity is not provider ownership. No real endpoint is configured or verified.
+- No DNS, sockets, HTTP, SDK, credential access or network calls.
+- Commits: `7c5a2fdd`, `901852d6`, `6fc7d5d4`, `9409b7c0`. Actions #1254-#1257 were queued/in progress at documentation time; do not treat this code as verified until final-head CI completes.
+- Added `docs/PROVIDER_ENDPOINT_IDENTITY_DESIGN.md` and `docs/PROVIDER_HANDLING_EVIDENCE_DESIGN.md` describing the endpoint trust and provider data-handling evidence gates. All provider handling claims remain UNKNOWN.
