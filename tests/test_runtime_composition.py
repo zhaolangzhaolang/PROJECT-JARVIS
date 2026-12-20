@@ -391,6 +391,39 @@ class RuntimeCompositionTests(unittest.TestCase):
         self.assertIsNone(audit[0].provider_id)
         runtime.stop()
 
+    def test_owner_authentication_uses_only_runtime_core_clock_time(self):
+        from unittest.mock import patch
+
+        runtime = CoreRuntimeComposition(
+            {"database": lambda: True}, _core_clock=_stable_core_clock()
+        )
+        connection = sqlite3.connect(":memory:")
+        repository = SQLiteTaskRepository(connection)
+        with self.assertRaisesRegex(RuntimeCompositionError, "RUNTIME_CORE_NOT_READY"):
+            runtime.create_owner_authentication_service(repository)
+        runtime.start(correlation_id="runtime_owner_auth_clock_001")
+        runtime.create_owner_authentication_service(repository)
+        service = runtime._owner_authentication_service
+        audit = {
+            "actor_type": "core", "actor_id": "jarvis-core",
+            "action": "owner.auth.challenge.issue", "timestamp": "1999-01-01T00:00:00Z",
+        }
+        with patch.object(service, "issue_challenge", return_value={"challenge_id": "challenge-fixture"}) as issue:
+            result = runtime.issue_owner_auth_challenge(owner_id="owner-fixture", audit=audit)
+            self.assertEqual(result["challenge_id"], "challenge-fixture")
+            self.assertEqual(issue.call_args.kwargs["now"], "2026-12-20T00:00:00.000000Z")
+            self.assertEqual(issue.call_args.kwargs["audit"]["timestamp"], issue.call_args.kwargs["now"])
+        with patch.object(service, "authenticate", return_value="principal-fixture") as authenticate:
+            result = runtime.authenticate_owner(
+                challenge_id="challenge-fixture", signature_b64="signature-fixture",
+                audit={"timestamp": "1999-01-01T00:00:00Z"},
+            )
+            self.assertEqual(result, "principal-fixture")
+            self.assertEqual(authenticate.call_args.kwargs["now"], "2026-12-20T00:00:00.000000Z")
+            self.assertEqual(authenticate.call_args.kwargs["audit"]["timestamp"], authenticate.call_args.kwargs["now"])
+        runtime.stop()
+        connection.close()
+
     def test_artifact_ingestion_uses_only_runtime_core_clock_time(self):
         from unittest.mock import patch
 
