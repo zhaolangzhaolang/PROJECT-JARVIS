@@ -22,3 +22,9 @@ Provide a narrow Core-side gate for associating a provider with an opaque creden
 2. Design and review a Windows-backed secret storage implementation, including user profile scope, ACLs, DPAPI/key management, backup/restore, rotation and recovery.
 3. Design a trusted confirmation UI and authority proof that cannot be fabricated by model output.
 4. Only then integrate the reference registry, one-shot broker and a Core-only resolver. No real provider invocation until adapter isolation is proven.
+
+
+## One-time confirmation hardening
+- The verifier contract is explicitly consume_confirmation, not reusable verification. Implementations must atomically consume a confirmation ID bound to the provider and opaque reference; replay must return false.
+- The current module delegates atomic one-time consumption to the trusted authority and fails closed if that authority is unavailable. The test fake rejects reused confirmation IDs.
+- See WINDOWS_PROVIDER_SECRET_STORAGE_THREAT_MODEL.md for the design-only Windows storage threat model. No real secret storage is implemented.
