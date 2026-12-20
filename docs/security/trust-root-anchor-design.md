@@ -477,3 +477,26 @@ authenticated journal-head pin to an independently retained anchor record (or
 equivalent monotonic authority), define atomic update/recovery semantics, and
 verify key fingerprints and transition proofs cryptographically before state
 changes.
+
+
+## 19. Independent rotation journal head pin (test contract)
+
+A separate `RotationJournalPinStore` contract now models an independently
+retained journal head: monotonically increasing event sequence plus the
+corresponding SHA-256 digest. Enrollment is explicit and one-time. Advancement
+uses compare-and-swap against the complete prior pin and rejects stale,
+conflicting, repeated, or backward sequence updates. Verification compares the
+journal's internally verified head with the separately supplied pin and fails
+closed on mismatch.
+
+The in-memory pin adapter is TEST ONLY. It is volatile and does not survive
+restart; it cannot protect against rollback of its own state, coordinated
+rollback of both stores, or an attacker controlling both stores. The new
+contract specifies detection only when the independent pin remains trustworthy
+and current.
+
+Production requirements remain: a separately administered durable monotonic
+store, authenticated pin updates, crash-safe ordering between journal append
+and pin advancement, recovery for either side advancing first, and explicit
+multi-device conflict semantics. No production pin provider or cross-store
+transaction is implemented by this change.
