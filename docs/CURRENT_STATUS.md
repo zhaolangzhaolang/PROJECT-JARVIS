@@ -1259,3 +1259,12 @@
 - Safe preview code/test commits: `465ace9d225023961894e85fb1332d4eee7f4e33`, `8b25a29b056b441b9a926beb7c5bfb33cb0e274f`, `ad4167feca550fefff13da04d03c9a6ff39c6e1c`, `c3647a7933bfe5cca643abaf518c0dcc28933351`. Documentation commits: `a8b4af3bb0d53e0740646fdd4eb06d1d81719db7`, `1f902bd33c76f67cb2437c1b72cf7d13864e02c5`.
 - This is only an ephemeral test projection. No approval ID/expiry, owner review, persistence, UI, IPC, audit write, capability, Outbox, dispatch, Worker, shell, network or model call exists in this feature. The fixture is not a production skill or allowlisted operation.
 - Safe preview code and tests have not yet passed Actions at this status update. No local test run is claimed.
+
+
+## Safe Preview CI feedback and correction
+
+- Initial safe-preview tests correctly caught that changing the preview message to a different UTF-8 byte length triggers the earlier byte-count consistency guard before the final digest mismatch check. The test was incorrectly expecting the later error.
+- Corrected the tamper test to change the message while preserving the exact byte length, so it isolates digest tampering.
+- Tightened the projection verifier to require lowercase SHA-256 hex digests and a strict integer byte count (rejecting Python's bool-as-int behavior); added an adversarial test.
+- Fix commits: same-byte-length tamper test `16610e74e6ec0f15599e49f52cf14a8b4a5c876d`; strict metadata verifier `cc63b803725cf4893ffe130c4fb4b4f10ae7b46c`; boolean byte-count test `029d85d680dbdfca376171d813afbfe1a50e25a1`.
+- Earlier preview Actions runs failed only on that tamper-test expectation. The latest corrected code head is pending its five-job Actions matrix.
