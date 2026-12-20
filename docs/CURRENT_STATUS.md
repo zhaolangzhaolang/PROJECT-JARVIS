@@ -609,3 +609,13 @@
 - Added ledger unit tests and runtime success/failure audit assertions. Added `docs/INFERENCE_AUDIT_DESIGN.md`.
 - This is in-memory metadata audit only, not a durable compliance log; no database migration or external sink was added.
 - GitHub Actions must complete the full Linux/Windows/package matrix before this milestone is marked verified. No local test execution is claimed.
+
+
+## 2026-12-20 — Inference Audit V0.1 verified; Provider Health V0.1 submitted
+
+- Inference Audit correction commit `df0e5027bfcc46b9e7583a4edcb65d37349be084` passed GitHub Actions run #1044: all five jobs succeeded (Linux tests, Windows native, package wheel, Windows package smoke, MSIX manifest).
+- Earlier audit commits #1038–#1043 included intermediate failures while implementation/tests were being assembled; the final corrected commit #1044 is green.
+- Added `jarvis_core/provider_health.py`: immutable health observations, explicit freshness evaluation, bounded failure counts and outcome codes, stale-observation rejection, thread-safe sorted snapshots and monotonic revisions.
+- Added `tests/test_provider_health.py` and `docs/PROVIDER_HEALTH_DESIGN.md`.
+- Provider Health V0.1 is an in-memory metadata primitive only. No active probes, provider calls, persistence, background task, routing side effects or automatic fallback are implemented.
+- Provider Health Actions verification is pending at this documentation update; do not claim it green until the full matrix completes.
