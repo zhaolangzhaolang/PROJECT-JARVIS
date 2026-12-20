@@ -7,6 +7,7 @@ from jarvis_core.evidence_key_lifecycle import (
     KeyLifecycleState as State,
     HistoricalSignatureStatus as SignatureStatus,
     assess_historical_signature,
+    validate_evidence_key_rotation,
     transition_evidence_key,
 )
 
@@ -126,6 +127,56 @@ class EvidenceKeyLifecycleTests(unittest.TestCase):
         trusted = self.transition(self.pending, State.TRUSTED, "enrollment")
         with self.assertRaisesRegex(KeyLifecycleError, "positive integer"):
             assess_historical_signature(trusted, signed_checkpoint_sequence=True)
+
+    def test_rotation_requires_old_key_authorization_and_new_key_possession(self):
+        old = self.transition(self.pending, State.TRUSTED, "enrollment")
+        new = EvidenceKeyRecord("evidence-key-2", "sha256:" + "c" * 64, State.PENDING_ENROLLMENT)
+        with self.assertRaisesRegex(KeyLifecycleError, "old key"):
+            validate_evidence_key_rotation(
+                old, new, old_key_authorization_verified=False,
+                new_key_possession_verified=True, transition_checkpoint_digest=self.boundary,
+            )
+        with self.assertRaisesRegex(KeyLifecycleError, "possession"):
+            validate_evidence_key_rotation(
+                old, new, old_key_authorization_verified=True,
+                new_key_possession_verified=False, transition_checkpoint_digest=self.boundary,
+            )
+        proposal = validate_evidence_key_rotation(
+            old, new, old_key_authorization_verified=True,
+            new_key_possession_verified=True, transition_checkpoint_digest=self.boundary,
+        )
+        self.assertEqual(proposal.old_key_id, old.key_id)
+        self.assertEqual(proposal.new_key_id, new.key_id)
+        self.assertEqual(proposal.transition_checkpoint_digest, self.boundary)
+        self.assertEqual(old.state, State.TRUSTED)
+        self.assertEqual(new.state, State.PENDING_ENROLLMENT)
+
+    def test_rotation_rejects_same_identity_or_invalid_boundary(self):
+        old = self.transition(self.pending, State.TRUSTED, "enrollment")
+        same = EvidenceKeyRecord(old.key_id, "sha256:" + "c" * 64, State.PENDING_ENROLLMENT)
+        with self.assertRaisesRegex(KeyLifecycleError, "distinct key ID"):
+            validate_evidence_key_rotation(
+                old, same, old_key_authorization_verified=True,
+                new_key_possession_verified=True, transition_checkpoint_digest=self.boundary,
+            )
+        new = EvidenceKeyRecord("evidence-key-2", "sha256:" + "c" * 64, State.PENDING_ENROLLMENT)
+        with self.assertRaisesRegex(KeyLifecycleError, "transition checkpoint"):
+            validate_evidence_key_rotation(
+                old, new, old_key_authorization_verified=True,
+                new_key_possession_verified=True, transition_checkpoint_digest="bad",
+            )
+
+    def test_rotation_rejects_compromised_old_key_on_normal_bilateral_path(self):
+        trusted = self.transition(self.pending, State.TRUSTED, "enrollment")
+        compromised = self.transition(
+            trusted, State.COMPROMISED, "compromise", boundary=self.boundary,
+        )
+        new = EvidenceKeyRecord("evidence-key-2", "sha256:" + "c" * 64, State.PENDING_ENROLLMENT)
+        with self.assertRaisesRegex(KeyLifecycleError, "old rotation key must be trusted"):
+            validate_evidence_key_rotation(
+                compromised, new, old_key_authorization_verified=True,
+                new_key_possession_verified=True, transition_checkpoint_digest=self.boundary,
+            )
 
     def test_state_record_is_immutable(self):
         with self.assertRaises(Exception):
