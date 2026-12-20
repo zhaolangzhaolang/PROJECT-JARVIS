@@ -12,6 +12,8 @@ from jarvis_core.evidence_key_lifecycle import (
 from jarvis_core.evidence_key_rotation import (
     EvidenceKeyRotationCoordinatorError,
     coordinate_evidence_key_rotation,
+    recover_evidence_key_rotation,
+    RotationRecoveryStatus,
 )
 
 
@@ -100,6 +102,64 @@ class EvidenceKeyRotationCoordinatorTests(unittest.TestCase):
         with self.assertRaisesRegex(EvidenceKeyRotationCoordinatorError, "independently verified"):
             self.coordinate(transition_checkpoint_verified=False)
         self.assertEqual(self.store.read().generation, 1)
+        self.assertEqual(self.store.read().key_id, self.old.key_id)
+
+    def test_recovery_recognizes_exact_prior_state_as_not_committed(self):
+        result = recover_evidence_key_rotation(
+            self.store, self.proposal, self.old, self.new,
+            expected_generation=1, expected_anchor_digest=self.prior,
+            old_public_key_b64=self.old_public, new_public_key_b64=self.new_public,
+            old_key_authorization_verified=True, new_key_possession_verified=True,
+            transition_checkpoint_verified=True, rotation_authorization_verified=True,
+            verified_transition_checkpoint_digest=self.boundary,
+        )
+        self.assertEqual(result.status, RotationRecoveryStatus.NOT_COMMITTED)
+        self.assertIsNone(result.lifecycle)
+        self.assertEqual(result.anchor.key_id, self.old.key_id)
+
+    def test_recovery_reconstructs_lifecycle_after_anchor_handoff(self):
+        self.store.rotate_key(
+            expected_generation=1, expected_key_id=self.old.key_id,
+            expected_public_key_b64=self.old_public, expected_digest=self.prior,
+            new_key_id=self.new.key_id, new_public_key_b64=self.new_public,
+            transition_checkpoint_digest=self.boundary,
+        )
+        result = recover_evidence_key_rotation(
+            self.store, self.proposal, self.old, self.new,
+            expected_generation=1, expected_anchor_digest=self.prior,
+            old_public_key_b64=self.old_public, new_public_key_b64=self.new_public,
+            old_key_authorization_verified=True, new_key_possession_verified=True,
+            transition_checkpoint_verified=True, rotation_authorization_verified=True,
+            verified_transition_checkpoint_digest=self.boundary,
+        )
+        self.assertEqual(result.status, RotationRecoveryStatus.COMMITTED)
+        self.assertEqual(result.lifecycle.retired_key.state, KeyLifecycleState.RETIRED)
+        self.assertEqual(result.lifecycle.trusted_key.state, KeyLifecycleState.TRUSTED)
+        self.assertEqual(result.anchor.generation, 2)
+        self.assertEqual(self.store.read(), result.anchor)
+
+    def test_recovery_rejects_ambiguous_anchor_state(self):
+        self.store.advance(expected_digest=self.prior, new_digest="sha256:" + "c" * 64)
+        with self.assertRaisesRegex(EvidenceKeyRotationCoordinatorError, "neither the exact prior"):
+            recover_evidence_key_rotation(
+                self.store, self.proposal, self.old, self.new,
+                expected_generation=1, expected_anchor_digest=self.prior,
+                old_public_key_b64=self.old_public, new_public_key_b64=self.new_public,
+                old_key_authorization_verified=True, new_key_possession_verified=True,
+                transition_checkpoint_verified=True, rotation_authorization_verified=True,
+                verified_transition_checkpoint_digest=self.boundary,
+            )
+
+    def test_recovery_requires_all_verification_assertions(self):
+        with self.assertRaisesRegex(EvidenceKeyRotationCoordinatorError, "all independent"):
+            recover_evidence_key_rotation(
+                self.store, self.proposal, self.old, self.new,
+                expected_generation=1, expected_anchor_digest=self.prior,
+                old_public_key_b64=self.old_public, new_public_key_b64=self.new_public,
+                old_key_authorization_verified=True, new_key_possession_verified=True,
+                transition_checkpoint_verified=True, rotation_authorization_verified=False,
+                verified_transition_checkpoint_digest=self.boundary,
+            )
         self.assertEqual(self.store.read().key_id, self.old.key_id)
 
     def test_missing_anchor_fails_closed(self):
