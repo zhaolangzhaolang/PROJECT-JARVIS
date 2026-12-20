@@ -1248,3 +1248,14 @@
 - Strict canonical-scope validation commit `b4cbfa4815f9cf5e877d563667ca87ceb9d840a2` and adversarial test commit `820129271dcbba99f2cedb0ddc225b081f16940e`: their latest observed test jobs passed; the remaining Windows/package jobs were still running at this checkpoint.
 - The earlier failures are resolved at the SQLite fixture level; do not treat the newest strict-validation code head as fully CI-verified until its five-job matrix completes.
 - The code search connector did not return indexed call-site matches, so production call-site inventory remains explicitly open; the visible SQLite test fixture was migrated. No assumption of zero external callers is made.
+
+
+## Safe Preview Projection V0.1 — implementation in CI
+
+- The canonical action-input + strict scope validator code head `820129271dcbba99f2cedb0ddc225b081f16940e` passed all five GitHub Actions jobs in run `50609351944`.
+- Added `jarvis_core/safe_preview.py`: immutable in-memory `SafePreviewProjection` for the exact fixture-only `jarvis.test.echo` operation. It verifies canonical input and snapshot integrity, requires digest parity, fixed target/catalogue labels, local-only/L1/reversible/allowed metadata, zero resource/network/external scope, exact one-field message schema and strict Unicode/byte/secret-like checks.
+- Added `tests/test_safe_preview.py` for deterministic exact display, bounds, control/bidi rejection, secret-like rejection, snapshot/digest binding, non-empty scope, unknown fields, projection tampering and fixed labels.
+- Added `docs/SAFE_PREVIEW_PROJECTION_V0.1.md`; updated the fixture and canonical-input design docs.
+- Safe preview code/test commits: `465ace9d225023961894e85fb1332d4eee7f4e33`, `8b25a29b056b441b9a926beb7c5bfb33cb0e274f`, `ad4167feca550fefff13da04d03c9a6ff39c6e1c`, `c3647a7933bfe5cca643abaf518c0dcc28933351`. Documentation commits: `a8b4af3bb0d53e0740646fdd4eb06d1d81719db7`, `1f902bd33c76f67cb2437c1b72cf7d13864e02c5`.
+- This is only an ephemeral test projection. No approval ID/expiry, owner review, persistence, UI, IPC, audit write, capability, Outbox, dispatch, Worker, shell, network or model call exists in this feature. The fixture is not a production skill or allowlisted operation.
+- Safe preview code and tests have not yet passed Actions at this status update. No local test run is claimed.
