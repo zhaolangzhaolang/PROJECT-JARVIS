@@ -1317,11 +1317,14 @@
 - If an independent trusted display cannot be provided, the product must state the weaker guarantee honestly and must not claim informed review for high-impact actions.
 - Design only. No authenticator SDK, WebAuthn/FIDO2 integration, mobile app, QR protocol, network, UI, migration, approval mutation, IPC, capability or execution was added.
 
-## Action Snapshot call-site inventory checkpoint
+## Action Snapshot call-site inventory — source scan complete
 
-- Retrieved the current default-branch Git tree and confirmed the repository is public, default branch `main`.
-- GitHub code search for `create_action_snapshot`, `CanonicalActionInput` and `ActionSnapshot(` returned no indexed matches; REST code search also returned zero with `incomplete_results=true`. These results are inconclusive and are not evidence of no callers.
-- Directly inspected `jarvis_core/action_snapshot.py`, `jarvis_core/policy.py`, `jarvis_core/canonical_action_input.py`, `jarvis_core/approval_review.py`, `tests/test_action_snapshot.py`, `tests/test_policy.py` and `tests/test_approval_review.py`.
-- In the inspected files, the only `create_action_snapshot` definition is in `jarvis_core/action_snapshot.py`; visible invocations are in the three named test modules. The implementation requires a `CanonicalActionInput` and verifies it before snapshot construction.
-- **Repository-wide inventory remains incomplete.** A full content scan of all source, test, script and CLI files could not be completed through the available GitHub code-search/index route. Do not infer that there are no other production call sites.
-- No code behavior changed in this inventory checkpoint. The authenticator threat model is a documentation-only addition.
+- Retrieved the complete default-branch `main` Git tree; GitHub reported `truncated=false`. The tree contains 172 Python files: 85 under `jarvis_core/`, 82 under `tests/` and 5 under `scripts/`.
+- Inspected the Python source/test/script files in batches and searched for `create_action_snapshot(`, `persist_action_snapshot` and direct `ActionSnapshot(` construction.
+- Production definitions found: `create_action_snapshot` in `jarvis_core/action_snapshot.py`; `SQLiteRepository.persist_action_snapshot` in `jarvis_core/sqlite_store.py`.
+- Production reconstruction found: `ActionSnapshot(**stored)` in `jarvis_core/approval_review.py`; this reconstructs a persisted snapshot for verification and is not a new snapshot creation call.
+- All observed `create_action_snapshot(` invocations are in tests: `tests/test_action_snapshot.py`, `tests/test_policy.py`, `tests/test_sqlite_store.py`, `tests/test_approval_review.py` and `tests/test_safe_preview.py`.
+- All observed `persist_action_snapshot(` invocations are in `tests/test_sqlite_store.py`. No production caller of either creation or persistence method was found in the scanned Python source tree.
+- The implementation requires a `CanonicalActionInput` and verifies it before snapshot construction. Test fixtures build this canonical input before creating snapshots.
+- Scope limitation: this is a complete textual scan of the 172 Python files in the retrieved tree, not a proof about dynamically generated code, runtime monkey-patching, external consumers or non-Python callers. GitHub code search itself remained unindexed/inconclusive and was not used as evidence.
+- No code behavior changed in this inventory. The authenticator threat model remains documentation-only.
