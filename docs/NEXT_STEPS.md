@@ -1326,3 +1326,14 @@ Architecture review found no existing provider adapter/router or unified tool ca
 
 - [x] Inspect CI failures #1304/#1305: found viewer wiring regression; fixed by moving text_view from projection call to bundle construction (`1eee7d4d`).
 - [ ] Re-run final-head five-job Actions matrix and confirm test, Windows-native, MSIX, package smoke and wheel jobs all pass before marking this stage complete.
+
+
+## Provider source-origin acquisition — design gate
+
+- [x] Confirm provider evidence text-view integration fix and final-head CI: Actions #1309 and #1310 each completed all five jobs successfully; #1310 is the latest status-doc head.
+- [x] Add docs/PROVIDER_SOURCE_ORIGIN_ACQUISITION_DESIGN.md covering independent origin trust, HTTPS/URL canonicalization, DNS rebinding and IP-range defenses, redirect policy, bounded response/time limits, exact-byte capture, digest matching, audit and fail-closed behavior.
+- [ ] Implement offline-only immutable origin-policy DTOs and strict URL/path canonicalization; no DNS or network.
+- [ ] Add offline IP-address classification and fake-only resolver/transport protocol tests; do not add a production resolver or HTTP client.
+- [ ] Design Core-owned acquisition coordinator with audit reservation, trust-snapshot pinning and hard streaming limits before any transport implementation.
+- [ ] Do not enroll provider origins or enable real network acquisition until independent origin provenance, trusted local owner confirmation, durable audit, adversarial tests and separate explicit owner approval exist.
+- [ ] Keep source signature authenticity, origin authentication, exact artifact-byte integrity and human claim review as independent gates. Current origin/publisher trust and claim-review snapshots remain empty; no claim is VERIFIED.
