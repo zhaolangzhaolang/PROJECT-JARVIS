@@ -2067,3 +2067,11 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - Runner guarantees are per-migration atomicity, checksums and contiguous versions; it has no downgrade path and commits earlier migrations even if a later pending migration fails.
 - SQLite minimum version is not declared; only Python >=3.12 and runtime JSON1/foreign-key requirements are visible. Record runner SQLite versions before selecting schema syntax.
 - Next: finish repository-wide direct-table/wrapper audit and CI runtime matrix; only then finalize an additive, staged Migration 014 plan. Use `apply_migrations` itself for rollback and compatibility tests.
+
+ 
+## 2026-12-20 — SQLite CI runtime reporting
+- Actions #50627375798, #50627395511 and #50627401297 all completed five jobs successfully.
+- Reviewed the full repository method declaration list and SQLite store tests; direct SQL in tests is fixture/negative-test setup, not production repository API.
+- CI now prints Python and SQLite runtime versions on both Linux and Windows full-test jobs, so Migration 014 syntax compatibility can be evidence-based.
+- Repository-wide GitHub code-search returned no usable results; do not claim all direct SQL references have been exhaustively excluded. Continue with source-by-source caller review where needed.
+- Next: verify the CI runtime output and assess whether additive migration DDL can be supported by both runner versions; add exact migration tests before SQL implementation.
