@@ -1528,3 +1528,12 @@
 - CI first attempt exposed two integration omissions (Runtime field initialization and imports); both were corrected in follow-up commits. A second CI run exposed an inverted STOPPED-configuration test expectation; corrected. Latest validation is Actions run `50619308835`, queued/in progress at last inspection; do not call this verified until all five jobs pass.
 - Permit issuance still requires its own Runtime-owned time facade; this change only centralizes invocation/consumption time.
 - No real provider SDK, network, model request, worker, IPC, shell, approval decision or execution enabled.
+
+
+## CoreClock Credential Permit Issuance Facade (2026-12-20)
+- Added CoreCredentialInvoker.issue_permit: pins the confirmed binding, checks exact provider credential reference, derives expiry from the Core-supplied UTC instant, and limits permit TTL to 1..120 seconds.
+- Added Runtime READY-only issue_credential_permit(provider_id, request_id, ttl_seconds): caller supplies only provider ID/request ID/short TTL; Runtime pins the ProviderRegistry snapshot, resolves the exact enabled metadata record, reads CoreClock once, and delegates permit issuance while registry and binding state are stable.
+- Runtime no longer reaches into invoker private audit fields; CoreCredentialInvoker.audit_snapshot exposes only immutable metadata.
+- Added unit tests for binding scope, TTL, expiry and Runtime registry/time sourcing. Test commit: 5b7850de8eac180ead58faf8a4390084098242b5; Runtime facade commit: 497010e42dc0d2422f212e1bded4e1a137f38501; test commit: b93f5d21e3f75df9ec74d6cfea9726b8eadc4a9d.
+- CI status: latest implementation/test commits have not yet been confirmed by all five GitHub Actions jobs.
+- Limitations: the invoker remains explicitly configured by trusted composition code; this does not add credential onboarding, native secret provisioning, provider SDK/HTTP, model egress or worker execution.
