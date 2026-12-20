@@ -1408,14 +1408,28 @@ class SQLiteTaskRepository:
                                "Approval fields do not match the immutable action snapshot.")
 
     def decide_approval(self, *, approval_id: str, decision: str,
-                        actor_id: str, now: str,
+                        principal: Any, now: str,
                         audit: Mapping[str, Any]) -> str:
-        """Record an explicit user decision for one pending, snapshot-bound approval."""
+        """Record an owner-authenticated decision bound to the live enrolled key.
+
+        The current owner row is re-read inside this same BEGIN IMMEDIATE
+        transaction, so revocation cannot race the approval state change.
+        """
+        from jarvis_core.owner_auth import require_active_owner
+
+        actor_id = getattr(principal, "owner_id", None)
         if decision not in {"approved", "rejected"} or not actor_id:
             raise StorageError("APPROVAL_DECISION_INVALID",
-                               "Decision must be approved/rejected and actor_id is required.")
+                               "Decision must be approved/rejected by an authenticated owner.")
+        if (audit.get("actor_type") != "user"
+                or audit.get("actor_id") != actor_id):
+            raise StorageError("APPROVAL_DECISION_PRINCIPAL_MISMATCH",
+                               "Decision audit must identify the authenticated owner.")
         self.conn.execute("BEGIN IMMEDIATE")
         try:
+            require_active_owner(
+                principal, owner_id=actor_id, now=now, repository=self,
+            )
             row = self.conn.execute(
                 "SELECT * FROM approvals WHERE approval_id=?",
                 (approval_id,),
