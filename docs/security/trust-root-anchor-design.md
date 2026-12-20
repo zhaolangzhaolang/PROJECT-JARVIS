@@ -294,3 +294,24 @@ These requirements are design-only. The repository currently has no durable
 pending-transition journal, generation-bound key handoff API, production anchor
 adapter, or crash-recovery coordinator. The in-memory lifecycle result and
 single-key anchor adapter do not provide cross-store atomicity.
+
+## 12. Anchor generation and key-handoff contract
+
+The test adapter now models an explicit monotonically increasing `generation`
+on the anchor record. Initial enrollment starts at generation 1. Ordinary
+checkpoint advancement preserves the generation. A key handoff must compare
+the complete prior tuple—generation, key ID, pinned public key, and checkpoint
+digest—and install the successor key pin and transition checkpoint digest at
+generation + 1 in one compare-and-swap operation.
+
+This generation-bound operation is distinct from ordinary digest advancement.
+It rejects stale generations, substituted old pins, same-key rotations,
+malformed successor Ed25519 public keys, and invalid transition digests without
+mutating the current anchor.
+
+The current implementation is only an in-memory test adapter. It does not
+verify old-key authorization, successor proof of possession, or the transition
+checkpoint itself; those remain mandatory orchestration checks before invoking
+the handoff. It is volatile and provides no crash durability, independent
+retention, recovery, or production security guarantee. The generation field
+and CAS behavior are a contract prototype, not an approved production adapter.
