@@ -8,14 +8,14 @@ from .windows_credential_manager import CredentialStoreError, CredentialStoreIde
 _ERROR_NOT_FOUND = 1168
 _TOKEN_QUERY = 0x0008
 _TOKEN_USER = 1
-_TOKEN_STATISTICS = 10
+_TOKEN_STATISTICS_CLASS = 10
 _CRED_TYPE_GENERIC = 1
 _CRED_PERSIST_SESSION = 1
 
 class _LUID(ctypes.Structure):
     _fields_ = [("LowPart", wintypes.DWORD), ("HighPart", wintypes.LONG)]
 
-class _TOKEN_STATISTICS(ctypes.Structure):
+class _TOKEN_STATISTICS_STRUCT(ctypes.Structure):
     _fields_ = [("TokenId", _LUID), ("AuthenticationId", _LUID),
         ("ExpirationTime", ctypes.c_longlong), ("TokenType", wintypes.DWORD),
         ("ImpersonationLevel", wintypes.DWORD), ("DynamicCharged", wintypes.DWORD),
@@ -92,10 +92,10 @@ class WindowsCredentialManagerNativeApi:
             stage = "SID_CONVERSION"
             if not self._advapi32.ConvertSidToStringSidW(sid_pointer, ctypes.byref(sid_text)):
                 raise CredentialStoreError("CREDENTIAL_IDENTITY_SID_CONVERSION_FAILED")
-            stats = _TOKEN_STATISTICS()
+            stats = _TOKEN_STATISTICS_STRUCT()
             stats_size = wintypes.DWORD()
             stage = "TOKEN_STATISTICS"
-            if not self._advapi32.GetTokenInformation(token, _TOKEN_STATISTICS, ctypes.cast(ctypes.byref(stats), ctypes.c_void_p), ctypes.sizeof(stats), ctypes.byref(stats_size)):
+            if not self._advapi32.GetTokenInformation(token, _TOKEN_STATISTICS_CLASS, ctypes.cast(ctypes.byref(stats), ctypes.c_void_p), ctypes.sizeof(stats), ctypes.byref(stats_size)):
                 raise CredentialStoreError("CREDENTIAL_IDENTITY_TOKEN_STATISTICS_FAILED")
             luid = stats.AuthenticationId
             session = f"{luid.HighPart & 0xffffffff:08x}{luid.LowPart:08x}"
