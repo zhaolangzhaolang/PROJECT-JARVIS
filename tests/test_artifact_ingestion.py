@@ -197,7 +197,8 @@ class ArtifactIngestionTests(unittest.TestCase):
         )
         principal=AuthenticatedPrincipal(
             owner_id="owner",session_id="in_memory_session",
-            authenticated_at=NOW,expires_at="2026-12-20T13:00:00Z", _seal=_PRINCIPAL_SEAL,
+            authenticated_at=NOW,expires_at="2026-12-20T13:00:00Z",
+            identity_revision=owner_key_fingerprint(owner_public_b64), _seal=_PRINCIPAL_SEAL,
         )
         evidence=self.conn.execute(
             "SELECT skill_id,skill_version,manifest_digest,artifact_digest,evidence_digest "
