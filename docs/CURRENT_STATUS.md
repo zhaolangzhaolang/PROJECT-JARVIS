@@ -494,3 +494,10 @@
 - CI corrections committed: install pytest in both OS test jobs; update the installed-wheel smoke check to expect 11 migrations; update SQLite migration tests to account for migration 011 and use a true version gap.
 - Run #971 is currently executing against these corrections. Its result must be checked before claiming CI recovery is complete.
 - Public-repository safety note: .gitignore now excludes common local secrets, keys, databases, logs, backups, and generated state for future commits. This does not remove already-tracked files or sanitize historical commits. The earlier keyword scan was limited and is not a complete history or Actions-log secret audit.
+
+
+## First fully provisioned CI run after public visibility — Run #971
+- GitHub-hosted Ubuntu and Windows runners now provision jobs and execute workflow steps; the earlier billing/pre-step block is no longer the observed failure mode.
+- package-wheel passed, including sdist rebuild, packaged migration/schema verification, isolated wheel installation and installed-wheel smoke test. msix-manifest passed. windows-package-smoke completed its substantive build/rebuild/install/smoke steps successfully; cleanup was still finishing at the time of inspection.
+- Both test jobs executed 486 tests and reported 6 failures plus 2 errors. The remaining diagnostics are concentrated in TaskCoordinator rollback/priority event validation, module lifecycle degraded-vs-failed state, and process-session/handle teardown test behavior. These are being investigated as code/test issues, not hidden by weakening assertions.
+- No full CI pass is claimed. Keep real process/worker activation disabled until lifecycle and ownership failures are resolved and verified.
