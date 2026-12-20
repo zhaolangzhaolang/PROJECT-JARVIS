@@ -1,12 +1,15 @@
 """Tests for journal + anchor evidence-key rotation workflow."""
 import base64
 import hashlib
+import tempfile
 import unittest
+from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 
 from jarvis_core.checkpoint_anchor import InMemoryCheckpointAnchorStore
 from jarvis_core.evidence_key_lifecycle import EvidenceKeyRecord, KeyLifecycleState, validate_evidence_key_rotation
 from jarvis_core.evidence_key_rotation_journal import InMemoryEvidenceKeyRotationJournal, RotationJournalState
+from jarvis_core.sqlite_evidence_key_rotation_journal import SQLiteEvidenceKeyRotationJournal
 from jarvis_core.rotation_journal_pin import InMemoryRotationJournalPinStore, RotationJournalPin
 from jarvis_core.evidence_key_rotation_workflow import (
     EvidenceKeyRotationWorkflowError,
@@ -207,6 +210,39 @@ class JournaledRotationWorkflowTests(unittest.TestCase):
         self.assertEqual(self.anchor.read().generation, 2)
         self.assertEqual(self.journal.head().sequence, 2)
         self.assertEqual(self.journal_pin.read().sequence, 2)
+
+
+    def test_sqlite_journal_executes_and_recovers_through_existing_workflow(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "workflow-journal.sqlite3"
+            journal = SQLiteEvidenceKeyRotationJournal(path)
+            with self.assertRaises(EvidenceKeyRotationWorkflowError):
+                execute_journaled_evidence_key_rotation(
+                    journal, self.anchor, "sqlite-rotation", self.proposal,
+                    self.old, self.new, journal_pin_store=self.journal_pin,
+                    **{**self.inputs, "new_key_possession_verified": False},
+                )
+            self.assertEqual(
+                SQLiteEvidenceKeyRotationJournal(path).read("sqlite-rotation").state,
+                RotationJournalState.PREPARED,
+            )
+            recovered = recover_journaled_evidence_key_rotation(
+                SQLiteEvidenceKeyRotationJournal(path), self.anchor,
+                "sqlite-rotation", self.proposal, self.old, self.new,
+                journal_pin_store=self.journal_pin, **self.inputs,
+            )
+            self.assertEqual(recovered.pending.state, RotationJournalState.PREPARED)
+            self.assertEqual(recovered.recovery.status.value, "not_committed")
+            completed = execute_journaled_evidence_key_rotation(
+                SQLiteEvidenceKeyRotationJournal(path), self.anchor,
+                "sqlite-rotation", self.proposal, self.old, self.new,
+                journal_pin_store=self.journal_pin, **self.inputs,
+            )
+            self.assertEqual(completed.pending.state, RotationJournalState.FINALIZED)
+            reopened = SQLiteEvidenceKeyRotationJournal(path)
+            self.assertEqual(reopened.head().sequence, 2)
+            self.assertEqual(reopened.read("sqlite-rotation").state, RotationJournalState.FINALIZED)
+            self.assertEqual(self.journal_pin.read().digest, reopened.head().digest)
 
     def test_repeated_transition_id_with_different_inputs_is_rejected(self):
         self.execute()
