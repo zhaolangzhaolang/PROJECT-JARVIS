@@ -97,6 +97,32 @@ class CoreCredentialInvocationTests(unittest.TestCase):
             now="2026-12-20T10:00:10+00:00", operation=operation,
         )
 
+    def test_core_invoker_issues_permit_from_pinned_binding(self):
+        permit = self.invoker.issue_permit(
+            self.provider, request_id="request_1",
+            now="2026-12-20T10:00:00+00:00", ttl_seconds=45,
+        )
+        self.assertEqual(permit.provider_id, "provider_a")
+        self.assertEqual(permit.credential_ref, "vault_handle_a")
+        self.assertEqual(permit.provider_config_revision, 4)
+        self.assertEqual(permit.binding_revision, self.binding.binding_revision)
+        self.assertEqual(permit.expires_at, "2026-12-20T10:00:45+00:00")
+        self.assertEqual(self.broker.outstanding_count, 1)
+
+    def test_permit_issue_rejects_wrong_binding_and_external_time_shape(self):
+        wrong = make_provider(credential_ref="vault_handle_other")
+        with self.assertRaisesRegex(CredentialInvocationError, "BINDING_SCOPE_MISMATCH"):
+            self.invoker.issue_permit(
+                wrong, request_id="request_1",
+                now="2026-12-20T10:00:00+00:00",
+            )
+        with self.assertRaisesRegex(CredentialInvocationError, "TTL_INVALID"):
+            self.invoker.issue_permit(
+                self.provider, request_id="request_1",
+                now="2026-12-20T10:00:00+00:00", ttl_seconds=121,
+            )
+        self.assertEqual(self.broker.outstanding_count, 0)
+
     def test_success_returns_only_callback_result_and_wipes_retained_view(self):
         retained = []
         result = self.invoke(self.permit(), lambda view: (retained.append(view), len(view))[1])
