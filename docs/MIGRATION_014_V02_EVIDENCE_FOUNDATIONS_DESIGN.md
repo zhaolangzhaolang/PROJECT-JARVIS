@@ -177,3 +177,25 @@ Before writing Migration 014 SQL, the implementation proposal must map every pub
 10. V0.1 snapshot and receipt bytes remain unchanged; no migration backfills fabricated provenance, expiry, lifecycle, or revision history.
 
 No SQL migration or runtime API implementation is authorized by this design note. The next gate is to inspect each caller and test fixture against these contracts, then produce a reviewed migration/test matrix.
+
+
+## 10. Migration/test matrix draft
+
+This matrix is the current implementation checklist. It intentionally does not prescribe final SQL types/default expressions until migration rollback and SQLite compatibility tests are prepared.
+
+| Area | Migration data model | Repository write changes | Read/verification changes | Required tests |
+|---|---|---|---|---|
+| Session | lifecycle status + lifecycle revision; legacy rows legacy_unknown/0, new rows active/1 | create session; touch activity without revision change; CAS terminal transition with event/audit | V0.2 loader accepts only explicitly active, non-legacy session and binds lifecycle revision | legacy preservation, valid creation, forbidden legacy authorization, one-way transition, stale CAS, concurrent transition, audit rollback |
+| Request/task/step | proposal_revision on steps; legacy rows 0, new steps 1 | atomic request/task/ordered-step creation; CAS proposal replacement | snapshot loader reads exact canonical proposal and revision; rejects legacy revision 0 for new V0.2 production preparation | atomic rollback across request/task/steps/events/audit, duplicate identity, ordered ordinals, stale CAS, proposal mutation increments once, status/result/recovery does not increment |
+| Permission grant | explicit expiry + grant revision; legacy revision 0 and expiry unknown | require explicit expiry/non-expiring classification; revoke increments revision; replacement gets new ID | every active-grant query uses one shared predicate and exact observed time; legacy revision 0 excluded from new authorization | expiry boundary, timezone validation, revoked/expired/legacy exclusion, all read-path parity, CAS, replacement, audit rollback |
+| Publisher trust root | root revision + event root revision; existing roots/events revision 0, new enrollment revision 1 | enrollment writes revision 1; CAS revoke increments once and writes event + audit atomically | trust resolver reads root and complete ordered events in one read snapshot; verifier rechecks revision before accepting evidence | immutable identity, one-way revoke, event uniqueness/order, replay/concurrency, stale revision, provenance/revocation race, rollback |
+| Operation catalogue | immutable catalogue revision and canonical digest, immutable entries | Core-owned seed/install/replace API only; no model/UI writes | loader binds exact operation, schema, resolver, preview, permissions, risk and eligibility revisions | duplicate IDs, digest mismatch, immutable old revision, unknown operation rejection, revision race |
+| Policy | immutable policy revision, engine identity and canonical config digest | Core-only policy publication; no in-place edits | snapshot preparation binds exact policy revision and rechecks before commit | canonical digest, engine identity, old revision retention, stale policy, fail-closed unknown policy |
+
+### Migration safety and ordering notes
+
+- Existing sessions, grants, trust roots, trust-root events and task steps must be explicitly tagged as legacy revision zero. A SQL default of revision one would silently misclassify historical rows and is forbidden.
+- For SQLite ALTER TABLE constraints/defaults, test the exact supported SQLite versions in CI before choosing NOT NULL/CHECK clauses. Backfill only the explicit legacy sentinel values; do not infer missing history.
+- New session/task/grant/trust-root repository APIs should be implemented with unit tests before switching production callsites. Migration and API changes should land in small reviewable commits with CI green between schema and callsite changes.
+- Operation catalogue and policy persistence require separate new tables and canonical formats; they cannot be represented by a synthetic revision column on unrelated existing rows.
+- The V0.2 production preparation entry point remains disabled until all live evidence loaders, revisions, trust verification, and final transactional rechecks exist. The pure byte verifier remains a structural integrity verifier only.
