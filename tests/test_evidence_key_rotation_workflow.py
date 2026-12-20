@@ -10,6 +10,7 @@ from jarvis_core.checkpoint_anchor import InMemoryCheckpointAnchorStore
 from jarvis_core.evidence_key_lifecycle import EvidenceKeyRecord, KeyLifecycleState, validate_evidence_key_rotation
 from jarvis_core.evidence_key_rotation_journal import InMemoryEvidenceKeyRotationJournal, RotationJournalState
 from jarvis_core.sqlite_evidence_key_rotation_journal import SQLiteEvidenceKeyRotationJournal
+from jarvis_core.sqlite_rotation_journal_pin import SQLiteRotationJournalPinStore
 from jarvis_core.rotation_journal_pin import InMemoryRotationJournalPinStore, RotationJournalPin
 from jarvis_core.evidence_key_rotation_workflow import (
     EvidenceKeyRotationWorkflowError,
@@ -243,6 +244,48 @@ class JournaledRotationWorkflowTests(unittest.TestCase):
             self.assertEqual(reopened.head().sequence, 2)
             self.assertEqual(reopened.read("sqlite-rotation").state, RotationJournalState.FINALIZED)
             self.assertEqual(self.journal_pin.read().digest, reopened.head().digest)
+
+    def test_sqlite_journal_and_pin_work_together_across_reopen_and_recovery(self):
+        with tempfile.TemporaryDirectory() as directory:
+            journal_path = Path(directory) / "rotation-journal.sqlite3"
+            pin_path = Path(directory) / "rotation-pin.sqlite3"
+            journal = SQLiteEvidenceKeyRotationJournal(journal_path)
+            pin = SQLiteRotationJournalPinStore(pin_path)
+            pin.enroll(RotationJournalPin(0, None))
+
+            with self.assertRaises(EvidenceKeyRotationWorkflowError):
+                execute_journaled_evidence_key_rotation(
+                    journal, self.anchor, "sqlite-pinned-rotation",
+                    self.proposal, self.old, self.new, journal_pin_store=pin,
+                    **{**self.inputs, "new_key_possession_verified": False},
+                )
+            reopened_journal = SQLiteEvidenceKeyRotationJournal(journal_path)
+            reopened_pin = SQLiteRotationJournalPinStore(pin_path)
+            self.assertEqual(
+                reopened_journal.read("sqlite-pinned-rotation").state,
+                RotationJournalState.PREPARED,
+            )
+            self.assertEqual(reopened_pin.read().sequence, 1)
+            self.assertEqual(reopened_pin.read().digest, reopened_journal.head().digest)
+
+            recovered = recover_journaled_evidence_key_rotation(
+                reopened_journal, self.anchor, "sqlite-pinned-rotation",
+                self.proposal, self.old, self.new, journal_pin_store=reopened_pin,
+                **self.inputs,
+            )
+            self.assertEqual(recovered.recovery.status.value, "not_committed")
+            completed = execute_journaled_evidence_key_rotation(
+                SQLiteEvidenceKeyRotationJournal(journal_path), self.anchor,
+                "sqlite-pinned-rotation", self.proposal, self.old, self.new,
+                journal_pin_store=SQLiteRotationJournalPinStore(pin_path),
+                **self.inputs,
+            )
+            final_journal = SQLiteEvidenceKeyRotationJournal(journal_path)
+            final_pin = SQLiteRotationJournalPinStore(pin_path)
+            self.assertEqual(completed.pending.state, RotationJournalState.FINALIZED)
+            self.assertEqual(final_journal.head().sequence, 2)
+            self.assertEqual(final_pin.read().sequence, 2)
+            self.assertEqual(final_pin.read().digest, final_journal.head().digest)
 
     def test_repeated_transition_id_with_different_inputs_is_rejected(self):
         self.execute()
