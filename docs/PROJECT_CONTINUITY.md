@@ -250,3 +250,11 @@ The five jobs are Linux tests, Windows native tests, package wheel, MSIX manifes
 - This is atomic failure rollback, not downgrade support; earlier migrations remain committed if a later pending migration fails.
 - Runtime requirements observed: Python >=3.12, SQLite JSON1, foreign keys; no declared SQLite minimum version. CI must record `sqlite3.sqlite_version` and test exact migration syntax on each supported runner.
 - No Migration 014 SQL, API, or authority changes were made.
+
+ 
+## SQLite runtime observability (2026-12-20)
+- Rechecked Actions runs 50627375798, 50627395511 and 50627401297; all five jobs in each completed successfully.
+- Reviewed all SQLiteTaskRepository public method declarations and the full SQLite repository test file. Direct SQL inserts/updates in tests are fixture, trigger, or negative-path setup; no new production proposal/session creation API exists.
+- Added CI reporting of Python and SQLite runtime versions to both Linux and Windows full-test jobs. Commit dfa9ff52bdb57d17669ff1fe9f8a25d354c833ec is awaiting its own CI.
+- GitHub code-search did not provide usable repository-wide results, so this pass does not claim exhaustive exclusion of direct SQL callers across every module. Keep this as an explicit audit limitation.
+- Migration 014 remains design-only; no SQL or runtime schema changes.
