@@ -233,3 +233,12 @@ The five jobs are Linux tests, Windows native tests, package wheel, MSIX manifes
 - Specified revision-zero legacy treatment, revision-one new Core records, exact read-path/CAS/rollback/concurrency requirements, SQLite compatibility checks, and staged schema/API rollout.
 - No SQL or runtime APIs have been implemented. V0.2 production preparation remains disabled pending live evidence loading and final transactional rechecks.
 - Latest CI run for the preceding API-contract design commit `50626910899`: test and MSIX jobs passed; package-wheel, Windows-native, and Windows package smoke were still running at last check. The migration-matrix commit and subsequent continuity updates have their own CI runs queued/pending.
+
+
+## 2026-12-20 — Concrete Migration 014 repository method map
+- Rechecked Actions runs #50626977446, #50626991771, #50626997677 and #50627002321; all five jobs in each run completed successfully.
+- Added a concrete method/caller map to Section 11 of `docs/MIGRATION_014_V02_EVIDENCE_FOUNDATIONS_DESIGN.md`.
+- Grant read sites in `sqlite_store.py` are precisely the Outbox claim-time permission revalidation query and `get_active_session_permissions`; both are revocation-only today. Other modules still need a repository-wide direct-table scan.
+- Trust-root ingestion already performs an in-transaction re-read and signature re-verification, but no explicit root revision/event-history binding exists. Trust-root revocation is currently only simulated with direct SQL in tests; no Core-owned revoke method exists.
+- Both registry insertion paths and immutable owner-review methods are mapped. Session and task/step proposal creation APIs remain absent; dispatch/recovery status writes must not change proposal revision.
+- No migration SQL, runtime APIs, or execution authority were added. Next gate: repository-wide table-reference/caller scan and SQLite migration-runner compatibility review.
