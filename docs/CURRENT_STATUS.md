@@ -1543,3 +1543,10 @@
 - Credential permit issue and Runtime facade implementation/tests are verified: Actions run 50619600751 and 50619613644 each passed all five jobs.
 - Runtime only accepts provider_id/request_id/ttl_seconds, pins the live provider registry record, reads CoreClock once, and invokes the binding-pinned issuer. TTL is capped at 120 seconds; permit includes exact provider config and binding revisions.
 - Runtime credential audit view now uses the invoker's immutable audit_snapshot property.
+
+
+## Runtime CoreClock Approval Review Facade (2026-12-20)
+- Added READY-only Runtime wrappers for the exact fixture-only echo review builder and stale-envelope checker. Both use the Runtime-bound SQLiteTaskRepository and one CoreClock UTC instant; callers cannot supply now.
+- The wrappers preserve the review builder's own SQLite read transaction and the stale check's fresh read snapshot. They do not decide approvals, mutate tickets, issue capabilities or execute actions.
+- Initial implementation and test CI runs 50619696956 and 50619715472 each passed all five jobs. Follow-up naming hardening makes the facade names explicitly echo-fixture-only and maps clock failures to RUNTIME_CLOCK_UNAVAILABLE; corresponding CI runs 50619775200 and 50619782376 are pending at last inspection.
+- CanonicalActionInput remains a trusted transient Core input. The wrapper is not a public UI/CLI/model entry point; no raw parameters or data scope are reconstructed from digests.
