@@ -1739,3 +1739,11 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - 已抽查 Runtime、SQLite Store、Owner Auth/Identity、Credential、Approval Review、Inference Builder、Private Egress 与 Provider Evidence/Acquisition 模块。发现 Runtime/SQLite Store 仍有直接系统 wall-clock 读取；多处高风险 API 的 `now` 由调用方传入。
 - 下一步必须继续追踪所有生产调用点和 `now` 的数据来源，区分展示/审计时间与安全授权时间；检查调用方是否可能来自不可信输入，以及跨事务是否使用同一时间快照。
 - 在完整盘点和迁移设计前，不接入 CoreClock、不更改既有接口、不以 CoreClock 的单元测试替代调用链安全验证。
+
+
+## CoreClock 盘点第二轮结论与优先级（2026-12-20）
+1. **P0 安全决策时间**：移除 Policy 审批校验和 Publisher Trust Root 校验中 `now=None` 时回退系统 wall clock 的行为；CoreClock 不健康/不可用时 fail closed。
+2. **P1 Core 调用链供时**：Owner Auth、Credential Permit/Invocation、Approval Review、Inference Deadline、Private Egress、Provider Evidence/Acquisition 的 `now` 必须只由 CoreClock 产生，并在单个安全事务/操作中固定一次 reading；模型、adapter、CLI 参数和外部插件不得提供。
+3. **P2 Runtime/Storage 时间**：Runtime 审计时间、Operational Log、SQLite Migration/Recovery 时间、Approval Inbox 展示时间统一由 CoreClock 提供；展示时间不得用于授权判断。
+4. 继续盘点 TaskCoordinator 构造器和 Runtime composition，确认注入的 `_clock` 是否有系统时间默认回退，及全部生产实例是否共用 Runtime-owned CoreClock。
+5. 不在本轮直接接线；先完成全仓生产构造器/调用路径盘点和迁移方案，再按阶段实现并 CI 验证。
