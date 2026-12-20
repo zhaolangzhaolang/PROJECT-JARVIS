@@ -3,6 +3,7 @@ import io
 import json
 import stat
 import unittest
+from datetime import datetime, timezone
 import zipfile
 import base64
 
@@ -14,6 +15,9 @@ from jarvis_core.artifact_inspection import (
     verify_and_inspect_skill_archive,
 )
 from jarvis_core.provenance import canonical_json, sha256_digest, signed_statement_bytes
+
+
+NOW = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc)
 
 
 MANIFEST = {
@@ -99,7 +103,7 @@ class ArtifactInspectionTests(unittest.TestCase):
         package=self.valid_package()
         root,statement,signature=self.signed_release(package)
         result=verify_and_inspect_skill_archive(
-            package,trust_root=root,signed_statement=statement,signature_b64=signature)
+            package,trust_root=root,signed_statement=statement,signature_b64=signature,now=NOW)
         self.assertEqual(result.manifest["skill_id"],statement["skill_id"])
 
     def test_signed_statement_cannot_claim_another_skill_identity(self):
