@@ -71,6 +71,28 @@ class TrustRootSnapshotTests(unittest.TestCase):
         with self.assertRaisesRegex(TrustRootSnapshotError, "incomplete"):
             build_verified_trust_root_heads(repo)
 
+    def test_reader_identity_mismatch_fails_closed(self):
+        repo = FakeVerifiedRepository({"key-a": self.evidence("key-b")})
+        with self.assertRaisesRegex(TrustRootSnapshotError, "mismatched identity"):
+            build_verified_trust_root_heads(repo)
+
+    def test_snapshot_uses_read_transaction_without_dml(self):
+        repo = FakeVerifiedRepository({"key-a": self.evidence("key-a")})
+        statements = []
+        repo.conn.set_trace_callback(statements.append)
+        build_verified_trust_root_heads(repo)
+        normalized = [statement.strip().upper() for statement in statements]
+        self.assertTrue(any(statement == "BEGIN" for statement in normalized))
+        self.assertTrue(any(statement == "COMMIT" for statement in normalized))
+        self.assertFalse(any(statement.startswith(("INSERT ", "UPDATE ", "DELETE ", "REPLACE ")) for statement in normalized))
+
+    def test_active_repository_transaction_is_rejected(self):
+        repo = FakeVerifiedRepository({"key-a": self.evidence("key-a")})
+        repo.conn.execute("BEGIN")
+        with self.assertRaisesRegex(TrustRootSnapshotError, "active transaction"):
+            build_verified_trust_root_heads(repo)
+        repo.conn.rollback()
+
     def test_reader_rejection_fails_closed(self):
         repo = FakeVerifiedRepository({"key-a": RuntimeError("reader rejected evidence")})
         with self.assertRaisesRegex(TrustRootSnapshotError, "evidence rejected"):
