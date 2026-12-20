@@ -2206,7 +2206,14 @@ class SQLiteTaskRepository:
                     raise StorageError("TRUST_ROOT_CHANGED",
                                        "Trust-root evidence revision changed during artifact inspection.")
             try:
-                verify_release_signature(trust_root, statement, signature_b64, now=verified_at)
+                # Keep Core revision metadata out of the publisher-facing schema here too.
+            final_verification_root = {
+                key: value for key, value in trust_root.items()
+                if key != "root_revision"
+            }
+            verify_release_signature(
+                final_verification_root, statement, signature_b64, now=verified_at
+            )
             except ProvenanceValidationError as exc:
                 raise StorageError(f"ARTIFACT_VERIFICATION_FAILED:{exc.code}", str(exc)) from exc
 
