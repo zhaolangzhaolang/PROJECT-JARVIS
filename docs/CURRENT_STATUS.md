@@ -1550,3 +1550,5 @@
 - The wrappers preserve the review builder's own SQLite read transaction and the stale check's fresh read snapshot. They do not decide approvals, mutate tickets, issue capabilities or execute actions.
 - Initial implementation and test CI runs 50619696956 and 50619715472 each passed all five jobs. Follow-up naming hardening makes the facade names explicitly echo-fixture-only and maps clock failures to RUNTIME_CLOCK_UNAVAILABLE. The rename exposed one stale test method call in Actions runs 50619775200/50619782376; that test reference has been corrected in commit 9697b065976562fa21955010ef6a595d852a1404, whose CI is queued.
 - CanonicalActionInput remains a trusted transient Core input. The wrapper is not a public UI/CLI/model entry point; no raw parameters or data scope are reconstructed from digests.
+
+- Follow-up source review caught a duplicate unreachable CoreClock exception clause in the builder and a missing explicit clock-error mapping in the stale-check wrapper. Corrected in commit 967d6dbb24ee80a908617746da92e8927ba62cfb; its Actions run is queued. The latest commit, not earlier green test runs, is the validation target.
