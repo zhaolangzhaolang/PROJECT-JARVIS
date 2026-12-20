@@ -100,12 +100,14 @@ class EvidenceKeyLifecycleTests(unittest.TestCase):
         self.assertEqual(
             assess_historical_signature(
                 revoked, signed_checkpoint_sequence=4, revocation_effective_sequence=5,
+                revocation_effective_checkpoint_digest=self.boundary,
             ),
             SignatureStatus.ACCEPTED_HISTORICAL,
         )
         self.assertEqual(
             assess_historical_signature(
                 revoked, signed_checkpoint_sequence=5, revocation_effective_sequence=5,
+                revocation_effective_checkpoint_digest=self.boundary,
             ),
             SignatureStatus.REJECTED_AFTER_REVOCATION,
         )
@@ -116,7 +118,10 @@ class EvidenceKeyLifecycleTests(unittest.TestCase):
             State.COMPROMISED, "compromise", boundary=self.boundary,
         )
         self.assertEqual(
-            assess_historical_signature(compromised, signed_checkpoint_sequence=2),
+            assess_historical_signature(
+                compromised, signed_checkpoint_sequence=2,
+                compromise_effective_checkpoint_digest=self.boundary,
+            ),
             SignatureStatus.DISPUTED_COMPROMISE,
         )
 
@@ -128,12 +133,14 @@ class EvidenceKeyLifecycleTests(unittest.TestCase):
         self.assertEqual(
             assess_historical_signature(
                 compromised, signed_checkpoint_sequence=3, compromise_from_sequence=4,
+                compromise_effective_checkpoint_digest=self.boundary,
             ),
             SignatureStatus.ACCEPTED_HISTORICAL,
         )
         self.assertEqual(
             assess_historical_signature(
                 compromised, signed_checkpoint_sequence=4, compromise_from_sequence=4,
+                compromise_effective_checkpoint_digest=self.boundary,
             ),
             SignatureStatus.DISPUTED_COMPROMISE,
         )
@@ -147,6 +154,7 @@ class EvidenceKeyLifecycleTests(unittest.TestCase):
             assess_historical_signature(
                 retired, signed_checkpoint_sequence=4,
                 retirement_effective_sequence=5,
+                retirement_effective_checkpoint_digest=self.boundary,
             ),
             SignatureStatus.ACCEPTED_HISTORICAL,
         )
@@ -154,11 +162,15 @@ class EvidenceKeyLifecycleTests(unittest.TestCase):
             assess_historical_signature(
                 retired, signed_checkpoint_sequence=5,
                 retirement_effective_sequence=5,
+                retirement_effective_checkpoint_digest=self.boundary,
             ),
             SignatureStatus.NOT_CURRENTLY_AUTHORIZED,
         )
         with self.assertRaisesRegex(KeyLifecycleError, "retirement effective sequence"):
-            assess_historical_signature(retired, signed_checkpoint_sequence=4)
+            assess_historical_signature(
+                retired, signed_checkpoint_sequence=4,
+                retirement_effective_checkpoint_digest=self.boundary,
+            )
 
     def test_revoked_key_requires_explicit_effective_sequence(self):
         revoked = self.transition(
@@ -166,7 +178,22 @@ class EvidenceKeyLifecycleTests(unittest.TestCase):
             State.REVOKED, "revocation", boundary=self.boundary,
         )
         with self.assertRaisesRegex(KeyLifecycleError, "effective sequence"):
-            assess_historical_signature(revoked, signed_checkpoint_sequence=1)
+            assess_historical_signature(
+                revoked, signed_checkpoint_sequence=1,
+                revocation_effective_checkpoint_digest=self.boundary,
+            )
+
+    def test_historical_assessment_rejects_boundary_digest_mismatch(self):
+        revoked = self.transition(
+            self.transition(self.pending, State.TRUSTED, "enrollment"),
+            State.REVOKED, "revocation", boundary=self.boundary,
+        )
+        with self.assertRaisesRegex(KeyLifecycleError, "boundary digest"):
+            assess_historical_signature(
+                revoked, signed_checkpoint_sequence=4,
+                revocation_effective_sequence=5,
+                revocation_effective_checkpoint_digest="sha256:" + "c" * 64,
+            )
 
     def test_historical_assessment_rejects_invalid_sequence(self):
         trusted = self.transition(self.pending, State.TRUSTED, "enrollment")
