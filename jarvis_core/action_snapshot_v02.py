@@ -14,7 +14,9 @@ from types import MappingProxyType
 from typing import Any, Mapping
 
 from jarvis_core.validation import CoreValidationError
-from jarvis_core.action_snapshot_v02_canonical import action_snapshot_v02_digest
+from jarvis_core.action_snapshot_v02_canonical import (
+    action_snapshot_v02_digest, parse_canonical_snapshot_v02,
+)
 
 _DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,127}$")
@@ -236,3 +238,9 @@ def validate_action_snapshot_v02(payload: Mapping[str, Any]) -> ActionSnapshotV0
     return ActionSnapshotV02(frozen_payload, digest, ActionSnapshotV02Evidence(
         MappingProxyType({name: frozen_evidence[name] for name in _FIELDS})
     ))
+
+
+def verify_action_snapshot_v02_bytes(raw: bytes) -> ActionSnapshotV02:
+    """Verify canonical bytes and typed evidence integrity; never authenticates authority."""
+    payload = parse_canonical_snapshot_v02(raw)
+    return validate_action_snapshot_v02(payload)
