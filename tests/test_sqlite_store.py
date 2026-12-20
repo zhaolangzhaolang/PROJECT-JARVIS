@@ -42,6 +42,7 @@ SCHEDULING = (ROOT / "database" / "010_task_scheduling.sql").read_text(encoding=
 RECEIPTS = (ROOT / "database" / "011_execution_receipts.sql").read_text(encoding="utf-8")
 PROVIDER_CONFIGS = (ROOT / "database" / "012_provider_configurations.sql").read_text(encoding="utf-8")
 PROVIDER_ACQUISITION = (ROOT / "database" / "013_provider_acquisition_ledger.sql").read_text(encoding="utf-8")
+MIGRATION_014 = (ROOT / "database" / "014_v02_evidence_foundations.sql").read_text(encoding="utf-8")
 OWNER_REVIEWS = (ROOT / "database" / "008_skill_owner_reviews.sql").read_text(encoding="utf-8")
 NOW = "2026-12-19T12:00:00Z"
 
@@ -66,6 +67,7 @@ class SQLiteStoreTests(unittest.TestCase):
             Migration(11, "011_execution_receipts.sql", RECEIPTS),
             Migration(12, "012_provider_configurations.sql", PROVIDER_CONFIGS),
             Migration(13, "013_provider_acquisition_ledger.sql", PROVIDER_ACQUISITION),
+            Migration(14, "014_v02_evidence_foundations.sql", MIGRATION_014),
         ])
         self.seed()
         self.repo = SQLiteTaskRepository(self.conn)
@@ -1748,6 +1750,107 @@ class SQLiteStoreTests(unittest.TestCase):
             ).fetchone()[0],
             0,
         )
+
+
+    def test_v02_migration_preserves_legacy_session_shape_and_marks_unknown(self):
+        columns = [row[1] for row in self.conn.execute("PRAGMA table_info(sessions)")]
+        self.assertEqual(columns, ["session_id", "source", "privacy_mode", "created_at", "last_active_at"])
+        row = self.conn.execute(
+            "SELECT lifecycle_state,lifecycle_revision,observed_at FROM session_lifecycle WHERE session_id=?",
+            ("session_0001",),
+        ).fetchone()
+        self.assertEqual(tuple(row), ("legacy_unknown", 0, None))
+
+        self.conn.execute(
+            "INSERT INTO sessions VALUES(?,?,?,?,?)",
+            ("session_0002", "desktop_text", "standard", NOW, NOW),
+        )
+        created = self.conn.execute(
+            "SELECT lifecycle_state,lifecycle_revision,observed_at FROM session_lifecycle WHERE session_id=?",
+            ("session_0002",),
+        ).fetchone()
+        self.assertEqual(tuple(created), ("legacy_unknown", 0, None))
+
+    def test_v02_revision_columns_default_to_legacy_zero(self):
+        self.conn.execute(
+            """INSERT INTO task_steps
+               (step_id,task_id,ordinal,skill_id,skill_version,status,input_json,
+                idempotency_key,created_at,updated_at)
+               VALUES(?,?,?,?,?,?,?,?,?,?)""",
+            ("step_v02_legacy", "task_0001", 0, "demo", "1.0", "pending",
+             "{}", "idem_v02_legacy", NOW, NOW),
+        )
+        self.conn.execute(
+            """INSERT INTO session_permission_grants
+               (grant_id,session_id,permission_type,scope,granted_by,granted_at)
+               VALUES(?,?,?,?,?,?)""",
+            ("grant_v02_legacy", "session_0001", "filesystem.read", "workspace:/x",
+             "owner", NOW),
+        )
+        step_revision = self.conn.execute(
+            "SELECT proposal_revision FROM task_steps WHERE step_id='step_v02_legacy'"
+        ).fetchone()[0]
+        grant = self.conn.execute(
+            "SELECT grant_revision,expires_at FROM session_permission_grants WHERE grant_id='grant_v02_legacy'"
+        ).fetchone()
+        self.assertEqual(step_revision, 0)
+        self.assertEqual(tuple(grant), (0, None))
+        # V0.1 permission projection intentionally retains its historical behavior.
+        self.assertEqual(
+            self.repo.get_active_session_permissions(session_id="session_0001"),
+            [{"type": "filesystem.read", "scope": "workspace:/x"}],
+        )
+
+    def test_v02_action_snapshots_are_immutable_at_database_boundary(self):
+        digest = "sha256:" + ("a" * 64)
+        self.conn.execute(
+            """INSERT INTO task_steps
+               (step_id,task_id,ordinal,skill_id,skill_version,status,input_json,
+                idempotency_key,created_at,updated_at)
+               VALUES(?,?,?,?,?,?,?,?,?,?)""",
+            ("step_snapshot_immutable", "task_0001", 0, "demo", "1.0", "pending",
+             "{}", "idem_snapshot_immutable", NOW, NOW),
+        )
+        self.conn.execute(
+            """INSERT INTO action_snapshots
+               (snapshot_id,task_id,step_id,session_id,skill_id,skill_version,
+                manifest_digest,snapshot_digest,snapshot_json,created_at)
+               VALUES(?,?,?,?,?,?,?,?,?,?)""",
+            ("snapshot_immutable", "task_0001", "step_snapshot_immutable",
+             "session_0001", "demo", "1.0", digest, digest, "{}", NOW),
+        )
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "action snapshots are immutable"):
+            self.conn.execute(
+                "UPDATE action_snapshots SET snapshot_json='{}' WHERE snapshot_id=?",
+                ("snapshot_immutable",),
+            )
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "action snapshots are retained"):
+            self.conn.execute(
+                "DELETE FROM action_snapshots WHERE snapshot_id=?",
+                ("snapshot_immutable",),
+            )
+
+    def test_v02_lifecycle_events_are_append_only_and_revisions_unique(self):
+        self.conn.execute(
+            """INSERT INTO session_lifecycle_events
+               (event_id,session_id,lifecycle_revision,from_state,to_state,actor_id,observed_at,evidence_json)
+               VALUES(?,?,?,?,?,?,?,?)""",
+            ("lifecycle_event_1", "session_0001", 1, "legacy_unknown", "active",
+             "core", NOW, "{}"),
+        )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.conn.execute(
+                """INSERT INTO session_lifecycle_events
+                   (event_id,session_id,lifecycle_revision,from_state,to_state,actor_id,observed_at,evidence_json)
+                   VALUES(?,?,?,?,?,?,?,?)""",
+                ("lifecycle_event_2", "session_0001", 1, "legacy_unknown", "active",
+                 "core", NOW, "{}"),
+            )
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "append-only"):
+            self.conn.execute(
+                "UPDATE session_lifecycle_events SET actor_id='other' WHERE event_id=?",
+                ("lifecycle_event_1",),
+            )
 
 
 if __name__ == "__main__":
