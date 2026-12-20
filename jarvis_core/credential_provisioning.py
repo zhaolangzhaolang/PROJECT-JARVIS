@@ -7,7 +7,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import re
+from contextlib import contextmanager
 from threading import RLock
+from typing import Iterator
 from typing import Protocol
 
 from .provider_routing import ModelProvider
@@ -105,6 +107,12 @@ class CredentialBindingRegistry:
             del self._bindings[provider_id]
             self._revision += 1
             return self.snapshot()
+
+    @contextmanager
+    def guard(self, provider_id: str) -> Iterator[CredentialBinding | None]:
+        """Hold the registry lock while a Core operation uses one binding."""
+        with self._lock:
+            yield self._bindings.get(provider_id)
 
     def get(self, provider_id: str) -> CredentialBinding | None:
         with self._lock:
