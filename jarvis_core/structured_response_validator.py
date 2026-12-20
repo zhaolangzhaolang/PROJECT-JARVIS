@@ -137,7 +137,11 @@ def validate_structured_response(
         raise StructuredResponseError("STRUCTURED_RESPONSE_NOT_COMPLETE")
 
     try:
-        data = json.loads(\n            response.content,\n            object_pairs_hook=_reject_duplicate_keys,\n            parse_constant=_reject_nonstandard_constant,\n        )
+        data = json.loads(
+            response.content,
+            object_pairs_hook=_reject_duplicate_keys,
+            parse_constant=_reject_nonstandard_constant,
+        )
     except StructuredResponseError:
         raise
     except (json.JSONDecodeError, TypeError, ValueError) as exc:
