@@ -87,3 +87,29 @@ Do not persist monotonic counters as globally comparable values. Capture the liv
 ## 7. Non-goals
 
 No Migration 014 SQL is created here. No session is reactivated, no grant is reissued, no trust root is enrolled, no production catalogue is enabled, and no approval/dispatch/execution path is opened.
+
+
+## 8. Repository write-callsite inventory (read-only audit, 2026-12-20)
+
+A source-level audit of the default-branch Python tree and the complete `jarvis_core/sqlite_store.py` found the following current production repository write surface. This inventory is a gate for implementation, not permission to alter the schema.
+
+| Evidence table | Production write paths observed | Gaps / implications |
+|---|---|---|
+| `sessions` | No production INSERT/UPDATE/DELETE path found in Core Python. Session rows are inserted by test setup only. | A session creation/lifecycle repository API does not currently exist. Migration 014 cannot rely on an already-defined production creation contract. |
+| `task_steps` | Existing repository updates only workflow status/timestamps: dispatch changes ready→running; crash recovery changes running/verifying→interrupted/unknown. | No production step-proposal INSERT or proposal-content UPDATE API was found. Existing INSERT statements are test fixtures. A Core-owned task/step proposal creation API and explicit mutation boundary must be designed before revision semantics can be enforced. Status/recovery writes must not increment proposal_revision. |
+| `session_permission_grants` | Repository methods create grants and revoke them; both are audited in the same transaction. | Creation currently has no expiry parameter/revision; active-grant readers filter only `revoked_at IS NULL`. Every reader and dispatch revalidation path must be updated to apply expiry and bind the new revision. |
+| `skill_trust_roots` / `skill_trust_root_events` | Repository enrollment inserts a trusted root and an append-only `trust_root.added` event. | No repository-owned trust-root revocation UPDATE/event API was found in the audited Core source; schema-level one-way trigger exists. A Core-owned revocation method and event contract are required before adding revision. |
+| `skill_registry` | Provenance verification may stage a new row, then attach artifact/provenance and set verification status; a separate staged-manifest registration path inserts a row. | These are distinct creation paths and must both assign any new immutable revision fields consistently. The verified update is a provenance transition, not an operation-catalogue revision. No production operation-catalogue API exists. |
+| `skill_provenance_records` | Inserted by the verification flow. | Append-only evidence; no update/delete path observed. Signature and trust-root state still require independent live verification. |
+| `skill_owner_reviews` | Inserted once by owner review flow, with uniqueness preventing a second review for the same provenance. | Append-only evidence; no update/delete path observed. |
+
+### Additional read-path findings
+
+- Active grants are read in at least three places: dispatch-time snapshot revalidation, the public active-permissions reader, and the capability/dispatch revalidation path. All currently use revocation-only filtering; expiry and revision must be consistently applied.
+- Trust-root lookup currently selects identity, key material, validity interval and status. The live evidence loader must read root revision and revocation events in the same SQLite snapshot.
+- Task-step workflow transitions are not proposal mutations. Proposal revision must remain stable across dispatch and crash-recovery status changes.
+- Test fixtures directly insert sessions, task steps, registry rows and grants. Tests must be migrated to distinguish legacy rows (revision/version zero) from new Core-created records (version one); fixture SQL is not a substitute for production repository APIs.
+
+### Audit boundary and next implementation gate
+
+This was a static source and schema inspection, not a claim that every dynamically assembled SQL statement or external caller has been exhaustively proven absent. Before Migration 014 SQL is authored, complete a focused call graph review of the public repository methods and their callers, then specify the missing session and task/step creation APIs plus trust-root revocation semantics. Do not infer that absent APIs can be replaced by direct SQL in tests or UI code. No Migration 014 SQL has been created or applied.
