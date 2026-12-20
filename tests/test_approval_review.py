@@ -203,6 +203,13 @@ class ApprovalReviewTests(unittest.TestCase):
         with self.assertRaisesRegex(CoreValidationError, "APPROVAL_REVIEW_NOT_YET_VALID"):
             verify_echo_approval_review_envelope(altered)
 
+    def test_freshness_check_accepts_unchanged_review_after_time_advances(self):
+        envelope = self.build()
+        verify_echo_approval_review_is_current(
+            self.repo, envelope=envelope,
+            canonical_input=self.canonical, now="2026-12-20T12:30:00Z",
+        )
+
     def test_freshness_check_accepts_unchanged_review(self):
         envelope = self.build()
         verify_echo_approval_review_is_current(
