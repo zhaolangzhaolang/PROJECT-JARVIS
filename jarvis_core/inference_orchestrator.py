@@ -12,6 +12,7 @@ from typing import Mapping
 
 from .inference_request_builder import (
     CoreInferenceEnvelope,
+    InferenceEnvelopeAuthority,
     UntrustedInferenceMessage,
     build_inference_envelope,
 )
@@ -44,6 +45,7 @@ class CoreInferenceResult:
 def orchestrate_inference(
     *,
     registry: ProviderRegistry,
+    authority: InferenceEnvelopeAuthority,
     adapters: Mapping[str, ProviderAdapter],
     route_request: ModelRouteRequest,
     request_id: str,
@@ -62,6 +64,8 @@ def orchestrate_inference(
     No alternate provider is attempted if the selected adapter is unavailable
     or invocation/validation fails.
     """
+    if not isinstance(authority, InferenceEnvelopeAuthority):
+        raise TypeError("authority must be an InferenceEnvelopeAuthority")
     if not isinstance(adapters, Mapping):
         raise TypeError("adapters must be a provider-id mapping")
     if not isinstance(schema, StructuredResponseSchema):
@@ -69,6 +73,7 @@ def orchestrate_inference(
 
     envelope = build_inference_envelope(
         registry=registry,
+        authority=authority,
         route_request=route_request,
         request_id=request_id,
         deadline=deadline,
@@ -79,6 +84,9 @@ def orchestrate_inference(
         max_input_bytes=max_input_bytes,
         max_messages=max_messages,
     )
+
+    if not authority.verify(envelope):
+        raise InferenceOrchestrationError("INFERENCE_ENVELOPE_AUTHENTICITY_FAILED")
 
     # Resolve only the Core-selected adapter. No adapter registry is passed to it.
     adapter = adapters.get(envelope.route.provider_id)
