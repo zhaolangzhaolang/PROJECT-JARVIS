@@ -172,67 +172,79 @@ def build_echo_safe_preview_from_source(
         raise ActionSourceError("ACTION_SOURCE_PREVIEW_UNAVAILABLE") from None
 
 
-def resolve_echo_action_source(
+def _resolve_echo_action_source_in_snapshot(
     repository: SQLiteTaskRepository, *, task_id: str, step_id: str,
+    allow_awaiting_approval: bool = False,
 ) -> ResolvedEchoActionSource:
-    """Resolve one ready task step in a single SQLite read snapshot.
-
-    No step-provided operation, target, permissions, privacy, risk, policy,
-    manifest, or digest fields are accepted. The fixture has no grants,
-    network, external services, snapshot, approval, capability, or dispatch.
-    """
+    """Resolve a proposal while the caller owns one active read snapshot."""
     if not isinstance(repository, SQLiteTaskRepository):
         raise ActionSourceError("ACTION_SOURCE_REPOSITORY_INVALID")
     if (not isinstance(task_id, str) or not task_id
             or not isinstance(step_id, str) or not step_id):
         raise ActionSourceError("ACTION_SOURCE_ID_INVALID")
+    if not repository.conn.in_transaction:
+        raise ActionSourceError("ACTION_SOURCE_SNAPSHOT_REQUIRED")
+    row = repository.conn.execute(
+        """SELECT t.task_id, t.status AS task_status, t.version,
+                  t.cancel_requested, r.session_id, s.session_id AS live_session_id,
+                  st.step_id, st.skill_id, st.skill_version,
+                  st.status AS step_status, st.input_json
+           FROM tasks t
+           JOIN requests r ON r.request_id=t.request_id
+           JOIN sessions s ON s.session_id=r.session_id
+           JOIN task_steps st ON st.task_id=t.task_id
+           WHERE t.task_id=? AND st.step_id=?""",
+        (task_id, step_id),
+    ).fetchone()
+    if row is None:
+        raise ActionSourceError("ACTION_SOURCE_NOT_FOUND")
+    allowed_task_states = {"ready"}
+    if allow_awaiting_approval:
+        allowed_task_states.add("awaiting_approval")
+    if (row["task_status"] not in allowed_task_states
+            or row["step_status"] != "ready"
+            or row["cancel_requested"] != 0
+            or type(row["version"]) is not int or row["version"] < 1
+            or row["session_id"] != row["live_session_id"]):
+        raise ActionSourceError("ACTION_SOURCE_STATE_INVALID")
+    if (row["skill_id"] != _FIXTURE_SKILL_ID
+            or row["skill_version"] != _FIXTURE_SKILL_VERSION):
+        raise ActionSourceError("ACTION_SOURCE_FIXTURE_MISMATCH")
+
+    parameters = _parse_fixture_proposal(row["input_json"])
+    canonical = build_canonical_action_input(
+        parameters=parameters,
+        permissions=(),
+        network_access=False,
+        sends_data_to_external_services=False,
+        external_services=(),
+        privacy="local_only",
+    )
+    return ResolvedEchoActionSource(
+        task_id=row["task_id"],
+        step_id=row["step_id"],
+        session_id=row["live_session_id"],
+        skill_id=_FIXTURE_SKILL_ID,
+        skill_version=_FIXTURE_SKILL_VERSION,
+        operation=_FIXTURE_OPERATION,
+        target_ref=_FIXTURE_TARGET,
+        canonical_input=canonical,
+    )
+
+
+def resolve_echo_action_source(
+    repository: SQLiteTaskRepository, *, task_id: str, step_id: str,
+) -> ResolvedEchoActionSource:
+    """Resolve one ready task step in a dedicated SQLite read snapshot."""
+    if not isinstance(repository, SQLiteTaskRepository):
+        raise ActionSourceError("ACTION_SOURCE_REPOSITORY_INVALID")
     conn = repository.conn
     if conn.in_transaction:
         raise ActionSourceError("ACTION_SOURCE_TRANSACTION_ACTIVE")
-
     try:
         conn.execute("BEGIN")
-        row = conn.execute(
-            """SELECT t.task_id, t.status AS task_status, t.version,
-                      t.cancel_requested, r.session_id, s.session_id AS live_session_id,
-                      s.privacy_mode, st.step_id, st.skill_id, st.skill_version,
-                      st.status AS step_status, st.input_json
-               FROM tasks t
-               JOIN requests r ON r.request_id=t.request_id
-               JOIN sessions s ON s.session_id=r.session_id
-               JOIN task_steps st ON st.task_id=t.task_id
-               WHERE t.task_id=? AND st.step_id=?""",
-            (task_id, step_id),
-        ).fetchone()
-        if row is None:
-            raise ActionSourceError("ACTION_SOURCE_NOT_FOUND")
-        if (row["task_status"] != "ready" or row["step_status"] != "ready"
-                or row["cancel_requested"] != 0
-                or type(row["version"]) is not int or row["version"] < 1
-                or row["session_id"] != row["live_session_id"]):
-            raise ActionSourceError("ACTION_SOURCE_STATE_INVALID")
-        if (row["skill_id"] != _FIXTURE_SKILL_ID
-                or row["skill_version"] != _FIXTURE_SKILL_VERSION):
-            raise ActionSourceError("ACTION_SOURCE_FIXTURE_MISMATCH")
-
-        parameters = _parse_fixture_proposal(row["input_json"])
-        canonical = build_canonical_action_input(
-            parameters=parameters,
-            permissions=(),
-            network_access=False,
-            sends_data_to_external_services=False,
-            external_services=(),
-            privacy="local_only",
-        )
-        result = ResolvedEchoActionSource(
-            task_id=row["task_id"],
-            step_id=row["step_id"],
-            session_id=row["live_session_id"],
-            skill_id=_FIXTURE_SKILL_ID,
-            skill_version=_FIXTURE_SKILL_VERSION,
-            operation=_FIXTURE_OPERATION,
-            target_ref=_FIXTURE_TARGET,
-            canonical_input=canonical,
+        result = _resolve_echo_action_source_in_snapshot(
+            repository, task_id=task_id, step_id=step_id,
         )
         conn.commit()
         return result
@@ -244,3 +256,77 @@ def resolve_echo_action_source(
         if conn.in_transaction:
             conn.rollback()
         raise ActionSourceError("ACTION_SOURCE_STORAGE_UNAVAILABLE") from None
+
+
+def build_echo_approval_review_from_step(
+    repository: SQLiteTaskRepository, *, approval_id: str,
+    task_id: str, step_id: str, now: str,
+):
+    """Build a source-bound approval review inside one shared SQLite read snapshot.
+
+    The current task-step proposal, approval row and persisted Action Snapshot
+    are read and verified under the same transaction. This is read-only and
+    does not decide, mutate, authorize, or execute the action.
+    """
+    if not isinstance(repository, SQLiteTaskRepository):
+        raise ActionSourceError("ACTION_SOURCE_REPOSITORY_INVALID")
+    conn = repository.conn
+    if conn.in_transaction:
+        raise ActionSourceError("ACTION_SOURCE_TRANSACTION_ACTIVE")
+    try:
+        conn.execute("BEGIN")
+        source = _resolve_echo_action_source_in_snapshot(
+            repository, task_id=task_id, step_id=step_id,
+            allow_awaiting_approval=True,
+        )
+        from jarvis_core.approval_review import (
+            _build_echo_approval_review_envelope_in_snapshot,
+        )
+        envelope = _build_echo_approval_review_envelope_in_snapshot(
+            repository, approval_id=approval_id,
+            canonical_input=source.canonical_input, now=now,
+        )
+        if (envelope.task_id != source.task_id
+                or envelope.step_id != source.step_id
+                or envelope.preview.session_id != source.session_id
+                or envelope.manifest_digest != _FIXTURE_CATALOGUE_DIGEST):
+            raise ActionSourceError("ACTION_SOURCE_APPROVAL_BINDING_MISMATCH")
+        conn.commit()
+        return envelope
+    except ActionSourceError:
+        if conn.in_transaction:
+            conn.rollback()
+        raise
+    except Exception:
+        if conn.in_transaction:
+            conn.rollback()
+        raise ActionSourceError("ACTION_SOURCE_APPROVAL_REVIEW_FAILED") from None
+
+
+def verify_echo_approval_review_from_step_is_current(
+    repository: SQLiteTaskRepository, *, envelope: Any,
+    task_id: str, step_id: str, now: str,
+) -> None:
+    """Verify freshness against source, approval and snapshot in one read snapshot."""
+    from jarvis_core.approval_review import (
+        verify_echo_approval_review_envelope,
+    )
+    from jarvis_core.validation import CoreValidationError
+
+    verify_echo_approval_review_envelope(envelope)
+    try:
+        current = build_echo_approval_review_from_step(
+            repository, approval_id=envelope.approval_id,
+            task_id=task_id, step_id=step_id, now=now,
+        )
+    except ActionSourceError as exc:
+        raise CoreValidationError(
+            "APPROVAL_REVIEW_STALE",
+            "The source step or approval is no longer reviewable.",
+        ) from exc
+    if (current.payload() != envelope.payload()
+            or current.review_digest != envelope.review_digest):
+        raise CoreValidationError(
+            "APPROVAL_REVIEW_STALE",
+            "The current source, approval or snapshot differs from the reviewed envelope.",
+        )
