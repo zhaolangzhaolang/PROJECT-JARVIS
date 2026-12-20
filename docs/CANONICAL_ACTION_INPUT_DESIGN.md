@@ -1,6 +1,6 @@
 # Canonical Action Input V0.1 — design
 
-Status: design and call-site inventory in progress. No runtime behavior, database schema, approval semantics, or execution authority is changed by this document.
+Status: V0.1 implementation integrated into policy and Action Snapshot; GitHub Actions run `50609351944` passed all five jobs. Production call-site inventory remains open because repository code-search indexing returned no matches. No database schema, approval semantics, or execution authority changed.
 
 ## Problem confirmed
 
@@ -8,9 +8,9 @@ The current digest contract has two different definitions for the same logical a
 
 - `jarvis_core.policy.evaluate_action` hashes parameters with `sha256_digest(parameters)`.
 - Policy derives its data-scope digest from a Core-built object containing sorted manifest permissions, `network_access`, `sends_data_to_external_services`, sorted `external_services`, and the selected privacy mode.
-- `jarvis_core.action_snapshot.create_action_snapshot` independently hashes its `parameters` argument and hashes the supplied `data_scope` argument directly.
+- `jarvis_core.action_snapshot.create_action_snapshot` previously independently hashed its `parameters` argument and supplied `data_scope`; this old behavior has been removed.
 
-Therefore, when the snapshot caller supplies the permission-list-shaped `data_scope` used by existing tests, its digest is not the policy digest. The two components can produce a snapshot that is internally self-consistent but does not represent the exact data-scope identity policy evaluated. This must be fixed before safe preview is derived from a snapshot.
+That discrepancy has been fixed: policy and snapshot now consume the same verified `CanonicalActionInput` object. The SQLite test fixture was migrated to build it from manifest permissions and data-handling facts. Direct policy-to-snapshot digest parity is tested.
 
 ## V0.1 contract
 
@@ -44,11 +44,11 @@ Add explicit tests for nested key-order invariance, list-order preservation, Uni
 
 ## Integration sequence
 
-1. Add a pure canonical action-input module with frozen DTOs and one Core builder. No persistence or runtime integration.
-2. Change policy to consume the builder's canonical values and keep its public decision shape stable.
-3. Change snapshot construction to require the canonical action-input value, rather than independently accepting raw parameters and a separately shaped data-scope value. If compatibility is temporarily needed, keep it explicitly transitional and do not let it create an executable/approvable snapshot without digest parity.
-4. Add parity tests proving policy action digests, snapshot fields, and preview binding use identical values for the same canonical input.
-5. Only after parity is established, define the safe preview projection for the fixture-only `jarvis.test.echo` operation. Preview text is a display projection, never an authority source.
+1. [x] Add a pure canonical action-input module with frozen DTOs and one Core builder. No persistence or runtime integration.
+2. [x] Change policy to consume the builder's canonical values and keep its public decision shape stable.
+3. [x] Change snapshot construction to require the canonical action-input value; independent raw parameter/data-scope hashing was removed.
+4. [x] Add parity tests proving policy action digests and snapshot fields are identical for the same canonical input.
+5. Next: define an ephemeral, fixture-only safe preview projection for `jarvis.test.echo`. Preview text is a display projection, never an authority source.
 
 ## Security invariants
 
@@ -62,7 +62,7 @@ Add explicit tests for nested key-order invariance, list-order preservation, Uni
 
 ## Call-site migration gate
 
-Before changing the snapshot function signature, inventory every production and test call site of `evaluate_action` and `create_action_snapshot`, plus the repository's snapshot serialization/deserialization and binding verification paths. Migrate all production call sites atomically and preserve explicit compatibility behavior only where it cannot create a valid approval or dispatch path from mismatched digests.
+The snapshot constructor now requires `CanonicalActionInput`. The visible SQLite test fixture was migrated. The GitHub code-search connector returned no indexed call-site matches; this is not proof that no external consumers exist. Keep the API migration gate open until a complete source inventory is available.
 
 ## Acceptance tests
 
