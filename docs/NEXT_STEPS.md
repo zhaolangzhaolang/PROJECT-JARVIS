@@ -1852,3 +1852,15 @@ Architecture review found no existing provider adapter/router or unified tool ca
 
 - [x] 修正 Review builder/stale-check 的 CoreClockError 归一化：builder 不再重复 except，stale-check 单独映射 RUNTIME_CLOCK_UNAVAILABLE。
 - [ ] 等待最新提交 967d6dbb24ee80a908617746da92e8927ba62cfb 的五项 Actions。
+
+
+## 2026-12-20：Fixture-only action-source resolver 实施跟进
+
+- [x] 检查 Core Action Source Provenance design 的三项文档 Actions：`50620843586`、`50620871596`、`50620878648` 五个 jobs 全部成功。
+- [x] 新增只读 fixture resolver、严格 proposal parser、Core 固定 action catalogue 和 Runtime READY/CoreClock facade。
+- [x] 新增 source resolver adversarial tests 与 Runtime facade tests。
+- [x] 根据首轮 CI 日志修正测试中 newline / bidi 控制字符的 Python 字符串转义。
+- [ ] 等待最终修正提交 Actions run `50622109758` 的 Windows native 与 Windows package smoke；其余三个 jobs 已成功。全部五项通过后标记 CI verified。
+- [ ] 对 resolver 完成独立代码审查，重点检查 SQLite read-snapshot、JSON parser、message validator 复用和异常边界；发现问题继续修复并重跑 CI。
+- [ ] 随后把 resolved source 接到 fixture-only Safe Preview / Review 的 Core 内部调用链；仍不创建 approval、不签发 capability、不 dispatch、不执行。
+- [ ] 生产 operation catalogue、manifest/grant/policy 原子 prepare transaction 继续单独设计；Approval decision API 保持 fail-closed。
