@@ -29,14 +29,17 @@ class FakeProviderAcquisitionBridgeError(RuntimeError):
 class FakeProviderSourceTransport:
     """Single-use fixture transport; returns bytes already supplied by the test."""
 
-    __slots__ = ("_response", "_used", "_call_count")
+    __slots__ = ("_response", "_used", "_call_count", "_raise_on_exchange")
 
-    def __init__(self, response: ProviderTransportResponse):
+    def __init__(self, response: ProviderTransportResponse, *, raise_on_exchange: bool = False):
         if type(response) is not ProviderTransportResponse:
             raise FakeProviderAcquisitionBridgeError("FAKE_RESPONSE_TYPE_INVALID")
         self._response = response
         self._used = False
         self._call_count = 0
+        if type(raise_on_exchange) is not bool:
+            raise FakeProviderAcquisitionBridgeError("FAKE_TRANSPORT_CONFIGURATION_INVALID")
+        self._raise_on_exchange = raise_on_exchange
 
     @property
     def call_count(self) -> int:
@@ -49,6 +52,8 @@ class FakeProviderSourceTransport:
             raise FakeProviderAcquisitionBridgeError("FAKE_TRANSPORT_SINGLE_USE")
         self._used = True
         self._call_count += 1
+        if self._raise_on_exchange:
+            raise RuntimeError("fake fixture transport failure")
         return self._response
 
 
