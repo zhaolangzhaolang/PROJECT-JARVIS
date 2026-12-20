@@ -181,5 +181,113 @@ class CheckpointAnchorTests(unittest.TestCase):
         self.assertEqual(self.store.read(), old)
 
 
+    def test_concurrent_rotation_from_same_generation_allows_exactly_one_handoff(self):
+        old = self.store.enroll(key_id="old-key", public_key_b64=self.public_key_b64)
+        prior = "sha256:" + "a" * 64
+        self.store.advance(expected_digest=None, new_digest=prior)
+        candidates = [
+            ("new-key-a", base64.b64encode(bytes(range(32, 64))).decode("ascii"),
+             "sha256:" + "b" * 64),
+            ("new-key-b", base64.b64encode(bytes(range(64, 96))).decode("ascii"),
+             "sha256:" + "c" * 64),
+        ]
+        barrier = threading.Barrier(2)
+        outcomes = []
+        outcome_lock = threading.Lock()
+
+        def rotate(candidate):
+            key_id, public_key, digest = candidate
+            barrier.wait()
+            try:
+                self.store.rotate_key(
+                    expected_generation=old.generation,
+                    expected_key_id=old.key_id,
+                    expected_public_key_b64=old.public_key_b64,
+                    expected_digest=prior,
+                    new_key_id=key_id,
+                    new_public_key_b64=public_key,
+                    transition_checkpoint_digest=digest,
+                )
+                result = "success"
+            except CheckpointAnchorError:
+                result = "conflict"
+            with outcome_lock:
+                outcomes.append((result, candidate))
+
+        threads = [threading.Thread(target=rotate, args=(candidate,)) for candidate in candidates]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=5)
+        self.assertTrue(all(not thread.is_alive() for thread in threads))
+        self.assertEqual([result for result, _ in outcomes].count("success"), 1)
+        self.assertEqual([result for result, _ in outcomes].count("conflict"), 1)
+        winner = next(candidate for result, candidate in outcomes if result == "success")
+        anchor = self.store.read()
+        self.assertEqual(anchor.generation, old.generation + 1)
+        self.assertEqual(anchor.key_id, winner[0])
+        self.assertEqual(anchor.public_key_b64, winner[1])
+        self.assertEqual(anchor.checkpoint_digest, winner[2])
+
+    def test_rotation_and_checkpoint_advance_racing_on_same_anchor_cannot_mix_state(self):
+        old = self.store.enroll(key_id="old-key", public_key_b64=self.public_key_b64)
+        prior = "sha256:" + "a" * 64
+        self.store.advance(expected_digest=None, new_digest=prior)
+        successor_key = base64.b64encode(bytes(reversed(range(32)))).decode("ascii")
+        barrier = threading.Barrier(2)
+        outcomes = []
+        outcome_lock = threading.Lock()
+        rotated_digest = "sha256:" + "b" * 64
+        advanced_digest = "sha256:" + "c" * 64
+
+        def rotate():
+            barrier.wait()
+            try:
+                self.store.rotate_key(
+                    expected_generation=old.generation,
+                    expected_key_id=old.key_id,
+                    expected_public_key_b64=old.public_key_b64,
+                    expected_digest=prior,
+                    new_key_id="new-key",
+                    new_public_key_b64=successor_key,
+                    transition_checkpoint_digest=rotated_digest,
+                )
+                result = "rotation-success"
+            except CheckpointAnchorError:
+                result = "rotation-conflict"
+            with outcome_lock:
+                outcomes.append(result)
+
+        def advance():
+            barrier.wait()
+            try:
+                self.store.advance(expected_digest=prior, new_digest=advanced_digest)
+                result = "advance-success"
+            except CheckpointAnchorError:
+                result = "advance-conflict"
+            with outcome_lock:
+                outcomes.append(result)
+
+        threads = [threading.Thread(target=rotate), threading.Thread(target=advance)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=5)
+        self.assertTrue(all(not thread.is_alive() for thread in threads))
+        self.assertEqual(sum(item.endswith("success") for item in outcomes), 1)
+        anchor = self.store.read()
+        if "rotation-success" in outcomes:
+            self.assertEqual(anchor.generation, old.generation + 1)
+            self.assertEqual(anchor.key_id, "new-key")
+            self.assertEqual(anchor.public_key_b64, successor_key)
+            self.assertEqual(anchor.checkpoint_digest, rotated_digest)
+        else:
+            self.assertIn("advance-success", outcomes)
+            self.assertEqual(anchor.generation, old.generation)
+            self.assertEqual(anchor.key_id, old.key_id)
+            self.assertEqual(anchor.public_key_b64, old.public_key_b64)
+            self.assertEqual(anchor.checkpoint_digest, advanced_digest)
+
+
 if __name__ == "__main__":
     unittest.main()
