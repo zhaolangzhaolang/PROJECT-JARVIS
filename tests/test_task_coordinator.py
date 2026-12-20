@@ -142,18 +142,18 @@ class TaskCoordinatorTests(unittest.TestCase):
         ).fetchone()[:], ("paused", 1))
 
     def test_priority_change_is_persisted_audited_and_refreshed(self):
-        self.add_task("first", priority=10)
+        self.add_task("first-task", priority=10)
         self.add_task("second", priority=20)
         self.coordinator.refresh()
         version = self.coordinator.set_priority(
-            task_id="first", priority=95, expected_version=1,
+            task_id="first-task", priority=95, expected_version=1,
             correlation_id="trace_priority",
         )
         self.assertEqual(version, 2)
-        self.assertEqual(self.scheduler.snapshot.pending[0].task_id, "first")
+        self.assertEqual(self.scheduler.snapshot.pending[0].task_id, "first-task")
         self.assertEqual(self.scheduler.snapshot.pending[0].task_version, 2)
         event = self.conn.execute(
-            "SELECT event_type FROM task_events WHERE task_id='first'"
+            "SELECT event_type FROM task_events WHERE task_id='first-task'"
         ).fetchone()[0]
         audit = self.conn.execute(
             "SELECT action FROM audit_events WHERE task_id='first'"
