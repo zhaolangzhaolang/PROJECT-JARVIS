@@ -253,6 +253,27 @@ os._exit(74)
 
         self.assertEqual(self.store.read(), self.empty)
 
+    def test_database_path_directory_fails_closed(self):
+        directory_path = Path(self.temp.name) / "pin-as-directory"
+        directory_path.mkdir()
+        marker = directory_path / "preserve.txt"
+        marker.write_text("keep", encoding="utf-8")
+        with self.assertRaisesRegex(
+                SQLiteRotationJournalPinStoreError,
+                "SQLite pin initialization failed"):
+            SQLiteRotationJournalPinStore(directory_path)
+        self.assertEqual(marker.read_text(encoding="utf-8"), "keep")
+
+    def test_parent_path_component_file_fails_closed(self):
+        blocker = Path(self.temp.name) / "not-a-directory"
+        blocker.write_text("keep", encoding="utf-8")
+        database_path = blocker / "pin.sqlite3"
+        with self.assertRaisesRegex(
+                SQLiteRotationJournalPinStoreError,
+                "SQLite pin initialization failed"):
+            SQLiteRotationJournalPinStore(database_path)
+        self.assertEqual(blocker.read_text(encoding="utf-8"), "keep")
+
     def test_invalid_pin_cannot_be_enrolled(self):
         with self.assertRaises(JournalPinError):
             self.store.enroll("not-a-pin")
