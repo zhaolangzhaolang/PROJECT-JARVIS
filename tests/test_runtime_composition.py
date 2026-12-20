@@ -301,7 +301,7 @@ class RuntimeCompositionTests(unittest.TestCase):
             ResponseField, StructuredResponseSchema,
         )
 
-        runtime = CoreRuntimeComposition({"database": lambda: True})
+        runtime = CoreRuntimeComposition({"database": lambda: True}, _core_clock=_stable_core_clock())
         provider = ModelProvider(
             "fake-local", ProviderEndpointClass.TEST, ("fake-model",),
             frozenset({"structured_output"}), frozenset({"text"}),
@@ -327,8 +327,6 @@ class RuntimeCompositionTests(unittest.TestCase):
                 "jarvis.reply.v1", (ResponseField("answer", "string"),)
             ),
             messages=(UntrustedInferenceMessage("user", "Hello"),),
-            now="2026-12-20T11:59:00Z",
-            received_at="2026-12-20T11:59:03Z",
         )
         with self.assertRaisesRegex(RuntimeCompositionError, "RUNTIME_CORE_NOT_READY"):
             runtime.run_inference(**kwargs)
@@ -364,7 +362,7 @@ class RuntimeCompositionTests(unittest.TestCase):
             ResponseField, StructuredResponseSchema,
         )
 
-        runtime = CoreRuntimeComposition({"database": lambda: True})
+        runtime = CoreRuntimeComposition({"database": lambda: True}, _core_clock=_stable_core_clock())
         adapter = FakeProviderAdapter(InferenceResponse(
             "runtime-inference-002", "not-registered", "fake-model",
             '{"answer":"must not run"}', "stop",
@@ -385,8 +383,6 @@ class RuntimeCompositionTests(unittest.TestCase):
                     "jarvis.reply.v1", (ResponseField("answer", "string"),)
                 ),
                 messages=(UntrustedInferenceMessage("user", "Hello"),),
-                now="2026-12-20T11:59:00Z",
-                received_at="2026-12-20T11:59:03Z",
             )
         self.assertEqual(adapter.calls, 0)
         audit = runtime.inference_audit_snapshot
