@@ -80,7 +80,34 @@ def build_echo_approval_review_envelope(
     repository: Any, *, approval_id: str,
     canonical_input: CanonicalActionInput, now: str,
 ) -> ApprovalReviewEnvelope:
-    """Build a read-only envelope for the exact inert echo fixture only."""
+    """Build a read-only envelope from one SQLite-consistent read snapshot."""
+    conn = repository.conn
+    if conn.in_transaction:
+        raise StorageError(
+            "APPROVAL_REVIEW_TRANSACTION_ACTIVE",
+            "Review construction requires an idle repository connection.",
+        )
+    try:
+        # With isolation_level=None, an explicit deferred BEGIN pins one
+        # SQLite read snapshot across the approval row and snapshot verifier.
+        conn.execute("BEGIN")
+        envelope = _build_echo_approval_review_envelope_in_snapshot(
+            repository, approval_id=approval_id,
+            canonical_input=canonical_input, now=now,
+        )
+        conn.commit()
+        return envelope
+    except Exception:
+        if conn.in_transaction:
+            conn.rollback()
+        raise
+
+
+def _build_echo_approval_review_envelope_in_snapshot(
+    repository: Any, *, approval_id: str,
+    canonical_input: CanonicalActionInput, now: str,
+) -> ApprovalReviewEnvelope:
+    """Build the exact fixture envelope while the caller holds a read snapshot."""
     if not isinstance(approval_id, str) or not approval_id:
         raise StorageError("APPROVAL_REVIEW_ID_INVALID", "approval_id is required.")
     generated = _aware(now, "now")
