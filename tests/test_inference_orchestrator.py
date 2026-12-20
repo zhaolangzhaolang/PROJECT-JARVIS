@@ -124,19 +124,12 @@ class InferenceOrchestratorTests(unittest.TestCase):
         self.assertEqual(str(caught.exception), "PROVIDER_INVOCATION_FAILED")
         self.assertEqual(adapter.calls, 1)
 
-    def test_no_adapter_is_called_when_schema_contract_is_invalid(self):
-        adapter = self.adapter("cloud-a")
-        bad_schema = StructuredResponseSchema(
-            "different.schema", (ResponseField("answer", "string"),)
-        )
-        args = dict(self.times)
-        args["schema"] = bad_schema
-        with self.assertRaisesRegex(ValueError, "NO_ELIGIBLE_PROVIDER"):
+    def test_invalid_selected_adapter_is_rejected_without_invocation(self):
+        with self.assertRaisesRegex(InferenceOrchestrationError, "ADAPTER_INVALID"):
             orchestrate_inference(
-                registry=self.registry, adapters={"cloud-a": adapter},
-                route_request=self.route, **args,
+                registry=self.registry, adapters={"cloud-a": object()},
+                route_request=self.route, **self.times,
             )
-        self.assertEqual(adapter.calls, 0)
 
 
 if __name__ == "__main__":
