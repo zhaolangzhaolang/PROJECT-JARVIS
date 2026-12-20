@@ -2,7 +2,7 @@
 
 ## Status
 
-Fixture contract design. Canonical policy/snapshot digest parity is now implemented and CI-verified. The upcoming preview implementation is ephemeral and read-only; it will not register a skill, create a production operation, add a migration, or enable execution.
+Fixture contract plus implementation boundary. Canonical policy/snapshot digest parity is implemented and CI-verified. The first ephemeral preview projection is implemented in `jarvis_core/safe_preview.py`; its GitHub Actions verification is pending. It will not register a skill, create a production operation, add a migration, or enable execution.
 
 ## Why start with a fixture
 
@@ -87,3 +87,8 @@ No real skill, filesystem access, network, external communication, secret-bearin
 ## Implementation boundary
 
 The first code implementation may produce only an in-memory immutable preview projection from the exact canonical input and a matching fixture Action Snapshot. It must not persist preview data, create an approval, issue a capability, enqueue work, dispatch, render HTML, or start a Worker. The operation remains a test fixture and is not added to any production skill registry or allowlist.
+
+
+## V0.1 implementation
+
+See `docs/SAFE_PREVIEW_PROJECTION_V0.1.md`. The implementation is limited to an in-memory immutable projection for the fixed echo fixture. It is not a full Approval Review Envelope and has no approval, persistence, UI, owner decision, capability or execution path.
