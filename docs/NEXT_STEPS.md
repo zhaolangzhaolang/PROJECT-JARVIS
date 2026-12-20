@@ -1631,3 +1631,13 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] Inventory every caller and alternate approval-state mutation path before refactoring.
 - [ ] Refactor decision SQL into a private transaction helper that only accepts fully verified review-bound evidence; ensure there is no alternate public bypass.
 - [ ] Add tests proving legacy direct calls cannot decide approvals and all decision + challenge + audit changes remain atomic.
+
+
+## Approval decision API inventory
+
+- [x] Scan Python source/tests for `decide_approval(`, direct `UPDATE approvals` and approval-row inserts.
+- [x] Confirm the only method definition is `SQLiteRepository.decide_approval`; observed call sites are tests in `tests/test_sqlite_store.py`.
+- [x] Classify direct approval-row SQL in `tests/test_approval_review.py` and `tests/test_database_schema.py` as adversarial/schema fixtures, not production routes.
+- [x] Record that the public method remains a potential bypass for external/future callers even though no in-repo production caller was found.
+- [ ] Inventory package exports and non-Python integrations before changing the public API.
+- [ ] Replace the owner-only decision contract with the review-bound challenge/authenticator contract; do not leave a callable owner-only route.
