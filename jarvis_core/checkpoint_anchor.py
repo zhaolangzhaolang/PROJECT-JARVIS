@@ -6,6 +6,7 @@ and retention boundary; SQLite must not implement this interface as its sole sto
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from threading import RLock
 from typing import Protocol, runtime_checkable
@@ -16,6 +17,9 @@ class CheckpointAnchor:
     key_id: str
     public_key_b64: str
     checkpoint_digest: str | None
+
+
+_DIGEST_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
 
 
 class CheckpointAnchorError(ValueError):
@@ -56,7 +60,7 @@ class InMemoryCheckpointAnchorStore:
             return self._anchor
 
     def advance(self, *, expected_digest: str | None, new_digest: str) -> CheckpointAnchor:
-        if not isinstance(new_digest, str) or not new_digest.startswith("sha256:"):
+        if not isinstance(new_digest, str) or not _DIGEST_RE.fullmatch(new_digest):
             raise CheckpointAnchorError("new_digest must be a SHA-256 digest")
         with self._lock:
             if self._anchor is None:
