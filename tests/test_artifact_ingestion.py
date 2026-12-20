@@ -433,7 +433,7 @@ class ArtifactIngestionTests(unittest.TestCase):
             f"trust-root:{self.trust_root['key_id']}:{self.fingerprint}#r2",
             "audit_root_revoke_replay",
         )
-        with self.assertRaisesRegex(StorageError,"TRUST_ROOT_REVISION_INVALID"):
+        with self.assertRaisesRegex(StorageError,"TRUST_ROOT_REVISION_CONFLICT"):
             self.repo.revoke_skill_trust_root_v02(
                 key_id=self.trust_root["key_id"],expected_revision=1,
                 revoked_by="owner",revoked_at="2026-12-19T14:00:00Z",
