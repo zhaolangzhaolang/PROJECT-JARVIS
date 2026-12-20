@@ -1832,6 +1832,11 @@ class SQLiteStoreTests(unittest.TestCase):
 
     def test_v02_lifecycle_events_are_append_only_and_revisions_unique(self):
         self.conn.execute(
+            """UPDATE session_lifecycle SET lifecycle_state=?,lifecycle_revision=?,observed_at=?
+               WHERE session_id=?""",
+            ("active", 1, NOW, "session_0001"),
+        )
+        self.conn.execute(
             """INSERT INTO session_lifecycle_events
                (event_id,session_id,lifecycle_revision,from_state,to_state,actor_id,observed_at,evidence_json)
                VALUES(?,?,?,?,?,?,?,?)""",
@@ -1850,6 +1855,31 @@ class SQLiteStoreTests(unittest.TestCase):
             self.conn.execute(
                 "UPDATE session_lifecycle_events SET actor_id='other' WHERE event_id=?",
                 ("lifecycle_event_1",),
+            )
+
+
+    def test_v02_lifecycle_rejects_reactivation_and_revision_skips(self):
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "transition is invalid"):
+            self.conn.execute(
+                """UPDATE session_lifecycle SET lifecycle_state='active',
+                   lifecycle_revision=2,observed_at=? WHERE session_id=?""",
+                (NOW, "session_0001"),
+            )
+        self.conn.execute(
+            """UPDATE session_lifecycle SET lifecycle_state='active',
+               lifecycle_revision=1,observed_at=? WHERE session_id=?""",
+            (NOW, "session_0001"),
+        )
+        self.conn.execute(
+            """UPDATE session_lifecycle SET lifecycle_state='closed',
+               lifecycle_revision=2,observed_at=? WHERE session_id=?""",
+            (NOW, "session_0001"),
+        )
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "transition is invalid"):
+            self.conn.execute(
+                """UPDATE session_lifecycle SET lifecycle_state='active',
+                   lifecycle_revision=3,observed_at=? WHERE session_id=?""",
+                (NOW, "session_0001"),
             )
 
 
