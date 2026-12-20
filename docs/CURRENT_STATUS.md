@@ -850,3 +850,14 @@
 - [x] GitHub Actions run #1238 (`50600206839`), head `bae3fc92adfb34dde9ebdae63a6342ebeeb32d98`, passed all five jobs: `test`, `windows-native`, `package-wheel`, `windows-package-smoke`, `msix-manifest`.
 - [ ] Before private egress implementation, audit each new privileged operation so preview/approval/consumption each revalidate the owner inside the same transaction as their durable state change and audit.
 - Scope note: this verifies the existing privileged owner-review path; it does not yet implement private inference egress preview, approval, dispatch intent, or network access.
+
+
+## 2026-12-20 — Live owner revocation and transactional authorization verified
+
+- `AuthenticatedPrincipal` now carries both `key_fingerprint` and `identity_revision`, bound to the exact enrolled Ed25519 public key used during challenge redemption. In the current single-key immutable identity model, the fingerprint is the revision token; key rotation is not implemented.
+- `OwnerAuthenticationService.require_current_owner()` performs a live repository lookup and rejects missing, revoked, mismatched or unavailable identity state even while the five-minute principal has not expired.
+- The lower-level `require_active_owner()` no longer accepts a caller-asserted revision string. It requires the trusted repository and reads current status/fingerprint itself.
+- Privileged owner review repeats this live check inside its own `BEGIN IMMEDIATE` transaction immediately before writing the review and audit, closing the check/use race for that mutation.
+- Regression tests cover successful principal issuance, live validation, revocation after issuance, immediate rejection, expired principals, forged principals and the transactional owner-review path.
+- Final head `bae3fc92adfb34dde9ebdae63a6342ebeeb32d98` passed all five GitHub Actions jobs in run #1238 (`50600206839`): `test`, `windows-native`, `package-wheel`, `windows-package-smoke`, and `msix-manifest`.
+- Scope: this verifies the existing owner-review mutation and the owner-auth primitives. Every future privileged mutation (including private egress preview/approval/consumption) must repeat the same repository-backed check inside its own write transaction. No real cloud egress, network, provider SDK or model API was enabled.
