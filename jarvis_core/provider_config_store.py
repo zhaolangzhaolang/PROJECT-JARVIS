@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from .provider_routing import ModelProvider, ProviderEndpointClass
 
@@ -122,7 +122,9 @@ class SQLiteProviderConfigStore:
                 (new_revision,),
             )
             self._conn.commit()
-            return PersistedProviderSnapshot(new_revision, ordered)
+            # Return the persisted representation, not caller-only credential handles.
+            persisted = tuple(replace(provider, credential_ref=None) for provider in ordered)
+            return PersistedProviderSnapshot(new_revision, persisted)
         except ProviderConfigStoreError:
             if self._conn.in_transaction:
                 self._conn.rollback()
