@@ -1386,3 +1386,11 @@
 - If the connection is already in a transaction, builder fails with `APPROVAL_REVIEW_TRANSACTION_ACTIVE`; it does not take over caller transaction ownership.
 - Code commit `b57aba689835408a8feb1a807e7e03abd66ee45f`; tests commit `c86104e505fae5cff2f16ea4b53ebf025f7e9623`.
 - This guarantees one consistent database snapshot while building the projection. It does not make a generated envelope current indefinitely and does not authorize a decision.
+
+
+## 2026-12-20 最新进展：Approval Review stale-check CI 全绿
+- GitHub Actions run `50613664883` 的五个 jobs 全部成功：Linux tests、Windows native、wheel/package、MSIX manifest、Windows package smoke。
+- 本轮覆盖 `verify_echo_approval_review_is_current`：对既有 Review Envelope 重新读取当前审批与 Snapshot，并比较完整 payload 和 review digest；审批状态、expiry 或 snapshot identity 变化均拒绝为 stale。
+- 此检查只提供只读、点时一致性判断，不是授权，也不能消除检查返回后立即发生的竞态。未来决策仍必须在同一个 `BEGIN IMMEDIATE` 事务中重新验证 Review、owner 身份、一次性挑战并原子写入审批决策与 Audit。
+- 当前审批决策 API `SQLiteRepository.decide_approval` 已 fail-closed；owner key 本身不证明用户看到了精确动作。独立可信显示认证器尚未选定，因此不恢复任何审批变更入口。
+- 当前没有新增 UI、IPC、挑战表、能力签发、Outbox、Worker、网络或真实动作执行。
