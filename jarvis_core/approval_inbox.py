@@ -120,7 +120,7 @@ def build_approval_inbox_snapshot(
                     or payload.get("policy_decision") != "approval_required"):
                 raise StorageError("APPROVAL_SNAPSHOT_MISMATCH", "Snapshot review metadata is invalid.")
             _parse_aware(payload.get("created_at"), "snapshot.created_at")
-            # V0.1 checksum/binding is not production provenance verification.
+            # V0.1 checksum/binding is not production provenance verification. Keep the profile visible in the read-only projection.
             integrity = "v01_integrity_verified"
             skill_version = payload["skill_version"]
             privacy = payload["privacy"]
