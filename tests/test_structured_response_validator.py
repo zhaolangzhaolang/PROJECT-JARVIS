@@ -101,6 +101,24 @@ class StructuredResponseValidatorTests(unittest.TestCase):
                 received_at="2026-12-20T11:59:03Z",
             )
 
+    def test_nonstandard_json_constants_are_rejected(self):
+        with self.assertRaisesRegex(StructuredResponseError, "NONSTANDARD_JSON"):
+            self.validate('{"answer":"ok","confidence":NaN}')
+
+    def test_nested_result_is_deeply_immutable(self):
+        schema = StructuredResponseSchema(
+            "jarvis.reply.v1", (ResponseField("answer", "object"),)
+        )
+        result = validate_structured_response(
+            self.envelope,
+            self.response('{"answer":{"items":[1,2]}}'),
+            schema,
+            received_at="2026-12-20T11:59:03Z",
+        )
+        with self.assertRaises(TypeError):
+            result.data["answer"]["new"] = "value"
+        self.assertEqual(result.data["answer"]["items"], (1, 2))
+
     def test_depth_is_bounded(self):
         nested = '{"answer":{"a":{"b":{"c":1}}}}'
         schema = StructuredResponseSchema(
