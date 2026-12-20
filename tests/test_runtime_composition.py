@@ -450,5 +450,87 @@ class RuntimeCompositionTests(unittest.TestCase):
             CoreRuntimeComposition.from_explicit_paths(database_path="jarvis.db", policy_path="")
 
 
+    def _provider_config_runtime(self):
+        from jarvis_core.provider_config_store import SQLiteProviderConfigStore
+        connection = sqlite3.connect(":memory:", isolation_level=None)
+        connection.executescript("""
+            CREATE TABLE provider_config_state (
+                singleton_id INTEGER PRIMARY KEY CHECK(singleton_id=1),
+                revision INTEGER NOT NULL CHECK(revision>=0)
+            );
+            INSERT INTO provider_config_state VALUES(1,0);
+            CREATE TABLE model_provider_configs (
+                provider_id TEXT PRIMARY KEY,
+                config_json TEXT NOT NULL CHECK(json_valid(config_json)),
+                config_revision INTEGER NOT NULL CHECK(config_revision>=1)
+            );
+        """)
+        runtime = CoreRuntimeComposition({"database": lambda: True})
+        runtime.configure_provider_config_store(SQLiteProviderConfigStore(connection))
+        return runtime, connection
+
+    def test_provider_config_hydrates_before_ready_and_never_restores_credentials(self):
+        from jarvis_core.provider_routing import ModelProvider, ProviderEndpointClass
+        runtime, connection = self._provider_config_runtime()
+        provider = ModelProvider(
+            "persisted_local", ProviderEndpointClass.LOCAL, ("model_a",),
+            frozenset({"structured_output"}), frozenset({"text"}),
+            credential_ref="vault_handle_only",
+        )
+        saved = runtime.replace_persisted_provider_configuration(
+            (provider,), expected_revision=0
+        )
+        self.assertEqual(saved.revision, 1)
+        self.assertEqual(runtime.provider_registry_snapshot.providers, (saved.providers[0],))
+        self.assertIsNone(runtime.provider_registry_snapshot.providers[0].credential_ref)
+        result = runtime.start(correlation_id="provider_config_hydrate")
+        self.assertEqual(result.snapshot.state, CoreState.READY)
+        self.assertEqual(runtime.provider_config_snapshot.revision, 1)
+        self.assertEqual(runtime.provider_config_error, None)
+        self.assertEqual(runtime.provider_config_audit_snapshot[0][1], "SNAPSHOT_REPLACED")
+        self.assertNotIn("vault_handle_only", repr(runtime.provider_config_audit_snapshot))
+        runtime.stop()
+        connection.close()
+
+    def test_provider_config_storage_corruption_blocks_ready(self):
+        runtime, connection = self._provider_config_runtime()
+        connection.execute("DROP TABLE model_provider_configs")
+        result = runtime.start(correlation_id="provider_config_corrupt")
+        self.assertEqual(result.snapshot.state, CoreState.DEGRADED)
+        self.assertEqual(runtime.provider_config_error, "PROVIDER_CONFIG_LOAD_FAILED")
+        connection.close()
+
+    def test_provider_config_updates_are_stopped_only_and_revision_checked(self):
+        from jarvis_core.provider_config_store import ProviderConfigStoreError
+        from jarvis_core.provider_routing import ModelProvider, ProviderEndpointClass
+        runtime, connection = self._provider_config_runtime()
+        provider = ModelProvider(
+            "persisted_local", ProviderEndpointClass.LOCAL, ("model_a",),
+            frozenset({"structured_output"}), frozenset({"text"}),
+        )
+        runtime.start(correlation_id="provider_config_update_ready")
+        with self.assertRaisesRegex(RuntimeCompositionError, "REQUIRES_STOPPED"):
+            runtime.replace_persisted_provider_configuration((provider,), expected_revision=0)
+        runtime.stop()
+        saved = runtime.replace_persisted_provider_configuration((provider,), expected_revision=0)
+        self.assertEqual(saved.revision, 1)
+        with self.assertRaisesRegex(RuntimeCompositionError, "UPDATE_FAILED"):
+            runtime.replace_persisted_provider_configuration((), expected_revision=0)
+        self.assertEqual(runtime.provider_config_snapshot.revision, 1)
+        self.assertEqual(runtime.provider_config_audit_snapshot[-1][2], 1)
+        connection.close()
+
+    def test_provider_config_store_requires_persisted_update_api(self):
+        from jarvis_core.provider_routing import ModelProvider, ProviderEndpointClass
+        runtime, connection = self._provider_config_runtime()
+        provider = ModelProvider(
+            "persisted_local", ProviderEndpointClass.LOCAL, ("model_a",),
+            frozenset({"structured_output"}), frozenset({"text"}),
+        )
+        with self.assertRaisesRegex(RuntimeCompositionError, "REQUIRES_PERSISTED_UPDATE"):
+            runtime.register_model_provider(provider)
+        connection.close()
+
+
 if __name__ == "__main__":
     unittest.main()
