@@ -1700,3 +1700,12 @@ Architecture review found no existing provider adapter/router or unified tool ca
 3. 进一步审查 SQLite 事务、owner live-row 验证、challenge 持久化和 audit rollback 的组合约束，形成可测试的事务状态机与故障矩阵。
 4. 只有可信显示与用户在场机制被明确选定后，才设计新的 migration 和 review-bound challenge API。决策事务必须重建并核验完整 Review Envelope、重验 live owner key、验证精确 challenge/decision、一次性消费 challenge、更新 approval、写 Audit，全部位于同一 `BEGIN IMMEDIATE`。
 5. 不在此阶段添加决策 UI、IPC、能力签发、Outbox、Worker 或任何真实执行路径。
+
+
+## 审批决策事务预审 — 已完成源码检查
+- [x] 复核通用 owner challenge 的签发/兑换事务、当前 owner row 重验、一次性消费和 audit rollback。
+- [x] 确认通用 challenge 缺少 approval/snapshot/review digest/intended decision/key fingerprint 绑定，不能直接复用。
+- [x] 将未来 decision 的单一 `BEGIN IMMEDIATE` 事务步骤写入 `docs/APPROVAL_REVIEW_DECISION_CHALLENGE_DESIGN.md`。
+- [x] 记录 caller-supplied `now` 不是可信时钟；生产方案仍需 Core-owned clock 与时钟回拨处理。
+- [ ] 继续进行可信显示认证器的可用平台与协议评估；在用户可用设备/部署条件未确认前不作设备假设、不做集成。
+- [ ] 只有认证器与可信时间边界确定后，才进入独立 migration/API 设计与实现。
