@@ -1278,3 +1278,14 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] Keep source acquisition separate: no URL fetch or parser until a Core-owned origin-authentication and bounded acquisition design exists.
 - [ ] Keep artifact integrity, publisher signature authenticity and human claim review as three separate gates; none may auto-elevate another.
 - [ ] Only after trusted local UI and independent publisher key provenance exist, implement owner-confirmed trust-root mutation.
+
+
+## Provider evidence review projection
+
+- [x] Prior artifact-integrity implementation and tests passed Actions #1283-#1285; status/next-step docs passed #1286-#1287.
+- [x] Add pure per-claim projection combining exact source artifact integrity, publisher signature authentication and explicit claim-review snapshot membership.
+- [x] Bind each claim decision to evidence digest, dimension, exact statement and source locator.
+- [x] Ensure missing/mismatched gates yield UNKNOWN; explicit contradiction, conflict and revocation remain separate; one dimension cannot verify another.
+- [ ] Verify the projection code, tests, design and final documentation heads in GitHub Actions.
+- [ ] Next: design durable append-only owner review decisions, with live owner identity revalidation inside the same SQLite transaction as review + audit.
+- [ ] Keep trusted source viewer, independent publisher key provenance and source acquisition as separate prerequisites. No current claim is VERIFIED.
