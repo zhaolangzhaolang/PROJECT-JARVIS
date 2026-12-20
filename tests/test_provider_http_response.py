@@ -117,18 +117,19 @@ class ProviderHttpResponseTests(unittest.TestCase):
 
     def test_rejects_bad_tls_peer_claims_and_wrong_hostname(self):
         plan = setup_plan()
-        bad_tls = (
-            TlsPeerVerificationEvidence("evil.example", "TLSv1.3", CERT, True, True),
-            TlsPeerVerificationEvidence("docs.example.com", "TLSv1.1", CERT, True, True),
-            TlsPeerVerificationEvidence("docs.example.com", "TLSv1.3", CERT, False, True),
-            TlsPeerVerificationEvidence("docs.example.com", "TLSv1.3", CERT, True, False),
-        )
-        for tls in bad_tls:
-            with self.subTest(tls=tls), self.assertRaises(ProviderHttpResponseError):
-                validate_provider_http_response(
-                    plan, response(tls=tls), expected_media_type="text/plain",
-                    expected_sha256=DIGEST,
-                )
+        wrong_host = TlsPeerVerificationEvidence("evil.example", "TLSv1.3", CERT, True, True)
+        with self.assertRaisesRegex(ProviderHttpResponseError, "TLS_SERVER_NAME_MISMATCH"):
+            validate_provider_http_response(
+                plan, response(tls=wrong_host), expected_media_type="text/plain",
+                expected_sha256=DIGEST,
+            )
+        for args in (
+            ("docs.example.com", "TLSv1.1", CERT, True, True),
+            ("docs.example.com", "TLSv1.3", CERT, False, True),
+            ("docs.example.com", "TLSv1.3", CERT, True, False),
+        ):
+            with self.subTest(args=args), self.assertRaises(ProviderHttpResponseError):
+                TlsPeerVerificationEvidence(*args)
 
     def test_receipt_is_immutable_and_does_not_claim_publisher_trust(self):
         plan = setup_plan()
