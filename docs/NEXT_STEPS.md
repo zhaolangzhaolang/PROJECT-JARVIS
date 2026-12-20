@@ -1621,3 +1621,13 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] Once both gates are resolved, design the separate review-bound challenge migration and atomic issue/redeem/decision transaction. Preserve generic owner-auth semantics.
 - [ ] Add replay, concurrency, owner-revocation, stale-review, decision-substitution and audit-rollback tests.
 - [ ] Keep approval UI decision controls, IPC, capability, Outbox, Worker, shell, network and real model egress disabled.
+
+
+## Additional approval security gate — close legacy decision bypass
+
+- [x] Inspect the concrete `SQLiteRepository.decide_approval` implementation after the challenge design.
+- [x] Identify that the existing public method can still decide an approval using only `AuthenticatedPrincipal`; it does not bind the review digest, intended-decision challenge or independent user-presence proof.
+- [x] Record in `docs/APPROVAL_REVIEW_DECISION_CHALLENGE_DESIGN.md` that adding a new secure API is insufficient unless the legacy owner-auth-only decision route is removed or made fail-closed.
+- [ ] Inventory every caller and alternate approval-state mutation path before refactoring.
+- [ ] Refactor decision SQL into a private transaction helper that only accepts fully verified review-bound evidence; ensure there is no alternate public bypass.
+- [ ] Add tests proving legacy direct calls cannot decide approvals and all decision + challenge + audit changes remain atomic.
