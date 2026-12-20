@@ -1890,3 +1890,16 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] 下一阶段审查并设计同一 SQLite read snapshot 内的 source + approval + snapshot 绑定；现有 Approval Review builder 自己管理独立只读事务，不可直接串联两个事务来声称一致。
 - [ ] 在同一快照/一致性设计完成前，不提供 source-driven Approval Review 或审批决定。
 - [ ] Approval decision API 继续 fail-closed；不启用 Worker、IPC、shell、外网、Provider SDK、真实模型 API 或执行。
+
+
+## Source-bound Approval Review V0.1 — CI verified（2026-12-20）
+
+- [x] 将 task/step/session proposal、approval row、persisted snapshot 和 safe preview 放入同一个 SQLite read transaction。
+- [x] 对 task/step 状态、取消标记、精确 fixture skill/version、当前 input digest、snapshot/approval identity 做 fail-closed 校验。
+- [x] Runtime READY-only build/current-check facade 使用单次 CoreClock reading；不接受 caller CanonicalActionInput 或 now。
+- [x] 旧的 caller-supplied CanonicalActionInput approval review facade 已 fail closed。
+- [x] 修正 review freshness 的时间比较：使用原 generated_at 重建 envelope digest，同时按当前 CoreClock 时间检查 expiry。
+- [x] Actions run `50622988599` 五个 jobs 全部通过。
+- [ ] 下一步仅进行 review-bound decision challenge 与独立可信显示/user-presence 认证器的设计审查；复核现有 `APPROVAL_REVIEW_DECISION_CHALLENGE_DESIGN.md` 和 `APPROVAL_AUTHENTICATOR_THREAT_MODEL_V0.1.md`，列出协议状态机、持久化/事务边界、重放/并发/撤销/恢复故障矩阵。
+- [ ] 不假设用户已有第二设备、Windows Hello/FIDO2 或其他认证器；在具体设备与可信显示路径未确定前，不新增 challenge migration/decision API。
+- [ ] 审批决策 API 继续 fail-closed；不签发 capability、不写 Outbox、不 dispatch、不启用 Worker/IPC/shell/network/provider SDK/model egress。
