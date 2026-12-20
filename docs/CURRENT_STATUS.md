@@ -983,3 +983,13 @@
 - GitHub Actions #1304 and #1305 exposed a wiring regression: `text_view` was accidentally passed to the claim projection function instead of the viewer bundle constructor. The test job failed; this was not hidden or treated as passed.
 - Corrected `jarvis_core/provider_evidence_viewer.py` so text_view is attached only to `ProviderEvidenceViewerBundle`; the independent claim projection receives only its declared inputs.
 - Fix commit: `1eee7d4d`. A fresh final-head Actions matrix is pending.
+
+
+## 2026-12-20 — Provider evidence text view CI verified; source-origin acquisition design
+
+- Corrected the text-view integration regression in provider_evidence_viewer.py; the text view is attached to the viewer bundle, not passed as an unsupported claim-projection argument.
+- Final-head Actions #1310 (50602116534) completed successfully: all five jobs passed — test, windows-native, msix-manifest, windows-package-smoke and package-wheel. The preceding implementation-head run #1309 (50602107763) also passed all five jobs.
+- Added docs/PROVIDER_SOURCE_ORIGIN_ACQUISITION_DESIGN.md. It specifies independent provider-origin trust, strict HTTPS URL/path rules, DNS rebinding and prohibited-IP defenses, redirect policy, bounded response/time limits, exact-byte capture, digest matching, audit reservation and fail-closed behavior.
+- This is a design document only. No DNS, sockets, HTTP client, browser navigation, scraping, redirect following or source retrieval was added or authorized.
+- Provider origin and publisher trust snapshots remain empty; no provider key/origin is enrolled and no claim is VERIFIED.
+- Next implementation gate is offline-only immutable origin policy and URL/path canonicalization, followed by offline IP classification and fake-only transport protocol tests. Real network acquisition remains disabled pending independent provenance, trusted local owner confirmation, durable audit, adversarial tests and separate explicit owner approval.
