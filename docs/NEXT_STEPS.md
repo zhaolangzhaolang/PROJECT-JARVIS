@@ -1405,6 +1405,7 @@ Architecture review found no existing provider adapter/router or unified tool ca
 
 - [x] Add migration 013 and the SQLite-backed acquisition intent/event repository.
 - [x] Add adversarial tests for atomic reservation/audit, exact receipt binding, idempotency, bounded capacity, terminal state immutability and explicit interrupted reconciliation.
-- [ ] Verify the final-head five-job GitHub Actions matrix; fix any CI failures before calling this stage verified.
+- [x] Verify base implementation and migration/package integration: Actions run `50603938519` passed all five jobs. Initial test-trigger ordering and migration-count/gap fixtures were corrected.
+- [x] Add concurrent reservation serialization coverage; final-head Actions run `50604040019` passed all five jobs.
 - [ ] After CI passes, review the storage contract for startup integration. Keep real network disabled; next design should be a Core-owned coordinator that validates live trust snapshots and owner approval, reserves durably, and calls only a fake transport in tests.
 - [ ] Do not add real DNS, sockets, TLS, HTTP, source acquisition, provider SDK calls, credentials or egress until the independent origin/publisher trust and trusted owner-approval prerequisites are met.
