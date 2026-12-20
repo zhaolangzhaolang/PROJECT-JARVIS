@@ -1008,3 +1008,14 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] Review concurrency semantics and ensure a failed native read consumes the permit (fresh approval required for retry).
 - [ ] Only after green CI, consider a narrow Core-owned invocation seam and metadata-only audit event. Do not pass leases or secret bytes to provider/model adapters.
 - [ ] Keep real provider network requests, API keys, onboarding UI, Runtime activation and rotation workflow disabled pending separate design/review.
+
+
+## Core Credential Resolver V0.1 — verification complete
+
+- [x] Final head passed all five GitHub Actions jobs in run #1134 (`50596800758`).
+- [x] Verify Linux and Windows test jobs, Windows-native job, package-wheel and MSIX manifest jobs.
+- [x] Record that intermediate failures #1130/#1131 were from earlier commits missing the subsequent permit schema change; final-head CI is green.
+- [ ] Next: design a Core-owned invocation boundary that can use a credential lease without ever passing secret material to a provider/model adapter. Keep this as an interface/design exercise with fake in-memory transport only.
+- [ ] Add metadata-only credential access audit receipt and tests for success/failure ordering, with no secret, raw reference, prompt or secret-derived values.
+- [ ] Review lock ordering and revoke/rebind race semantics before any Runtime integration.
+- [ ] Continue to keep real HTTP/SDK/network, real provider API keys, onboarding UI, rotation workflow and real model requests disabled until a separate security review and explicit approval.
