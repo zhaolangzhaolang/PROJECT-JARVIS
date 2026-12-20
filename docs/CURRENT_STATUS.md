@@ -1783,3 +1783,11 @@
 - `connect_database` requires foreign keys and SQLite JSON1; package metadata requires Python >=3.12 but does not declare a minimum SQLite version.
 - Existing tests cover checksum drift, version gaps, idempotence and failed-DDL rollback; Migration 014 must add tests through the production runner and record actual SQLite versions on supported CI runners.
 - Added Section 12 to the Migration 014 design. No SQL or runtime changes were made.
+
+
+## 2026-12-20 — SQLite runtime observability and caller audit
+- Rechecked Actions #50627375798, #50627395511 and #50627401297: all five jobs in each run completed successfully.
+- Reviewed the complete SQLiteTaskRepository public method list and the 1,755-line SQLite repository test module. The direct table writes in tests are fixture/trigger/race setup; production task-step mutations remain workflow state transitions, not proposal replacements.
+- Reviewed CI workflow: Linux and Windows test jobs both use Python 3.12 and execute the full unittest suite. Updated the workflow to print exact Python and SQLite runtime versions on both test runners before running tests.
+- The prior repository search endpoint did not return usable code-search results; therefore a complete repository-wide dynamic/direct-SQL absence claim is not made. The verified exact method map remains in Migration 014 design Section 11.
+- Migration 014 SQL remains uncreated. Next gate: verify new CI reports SQLite versions, then use those measured versions to finalize compatible additive DDL and transaction tests.
