@@ -156,7 +156,7 @@ class TaskCoordinatorTests(unittest.TestCase):
             "SELECT event_type FROM task_events WHERE task_id='first-task'"
         ).fetchone()[0]
         audit = self.conn.execute(
-            "SELECT action FROM audit_events WHERE task_id='first'"
+            "SELECT action FROM audit_events WHERE task_id='first-task'"
         ).fetchone()[0]
         self.assertEqual(event, "task.priority_changed")
         self.assertEqual(audit, "task.priority.set")
