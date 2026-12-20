@@ -1,5 +1,6 @@
 """Tests for immutable Core action snapshot and approval binding."""
 import unittest
+import json
 from dataclasses import replace
 
 from jarvis_core.action_snapshot import (
@@ -7,7 +8,7 @@ from jarvis_core.action_snapshot import (
     verify_approval_binding,
 )
 from jarvis_core.validation import CoreValidationError
-from jarvis_core.canonical_action_input import build_canonical_action_input
+from jarvis_core.canonical_action_input import build_canonical_action_input, sha256_digest, verify_canonical_action_input
 
 
 class ActionSnapshotTests(unittest.TestCase):
@@ -72,6 +73,17 @@ class ActionSnapshotTests(unittest.TestCase):
                                       "data_scope_digest": "sha256:" + "0" * 64}
         with self.assertRaisesRegex(CoreValidationError, "ACTION_SNAPSHOT_INVALID"):
             create_action_snapshot(**altered)
+
+    def test_canonical_input_verifier_rejects_non_boolean_scope_flags(self):
+        scope = json.loads(self.canonical_input.data_scope_json)
+        scope["network_access"] = 1
+        altered = replace(
+            self.canonical_input,
+            data_scope_json=json.dumps(scope, sort_keys=True, separators=(",", ":")),
+            data_scope_digest=sha256_digest(scope),
+        )
+        with self.assertRaisesRegex(CoreValidationError, "CANONICAL_ACTION_INPUT_INVALID"):
+            verify_canonical_action_input(altered)
 
     def test_snapshot_rejects_tampered_canonical_input(self):
         altered = replace(
