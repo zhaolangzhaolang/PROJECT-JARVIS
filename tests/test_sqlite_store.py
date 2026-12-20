@@ -96,7 +96,7 @@ class SQLiteStoreTests(unittest.TestCase):
                 "timestamp":NOW,"correlation_id":"trace_0001"}
 
 
-    def owner_principal(self, suffix="approval"):
+    def owner_principal(self, suffix="approval", now=NOW):
         private_key = Ed25519PrivateKey.generate()
         public_key = private_key.public_key().public_bytes(
             encoding=serialization.Encoding.Raw,
@@ -104,7 +104,7 @@ class SQLiteStoreTests(unittest.TestCase):
         )
         enrolled = self.repo.register_owner_identity(
             public_key_b64=base64.b64encode(public_key).decode("ascii"),
-            created_at=NOW,
+            created_at=now,
         )
         issue_audit = self.audit(f"owner_issue_{suffix}")
         issue_audit.update({
@@ -113,7 +113,7 @@ class SQLiteStoreTests(unittest.TestCase):
             "policy_decision": "allowed", "result": "success",
         })
         challenge = self.repo.issue_owner_auth_challenge(
-            owner_id=enrolled["owner_id"], now=NOW, audit=issue_audit,
+            owner_id=enrolled["owner_id"], now=now, audit=issue_audit,
         )
         signature = private_key.sign(base64.b64decode(challenge["payload_b64"]))
         redeem_audit = self.audit(f"owner_redeem_{suffix}")
@@ -127,7 +127,7 @@ class SQLiteStoreTests(unittest.TestCase):
         return OwnerAuthenticationService(self.repo).authenticate(
             challenge_id=challenge["challenge_id"],
             signature_b64=base64.b64encode(signature).decode("ascii"),
-            now=NOW, audit=redeem_audit,
+            now=now, audit=redeem_audit,
         )
 
     def registry_manifest(self):
@@ -1041,7 +1041,7 @@ class SQLiteStoreTests(unittest.TestCase):
                              "approval_ref":"approval_expired","target_ref":"action-snapshot:snapshot_expired"})
         self.repo.create_bound_approval(approval_id="approval_expired",snapshot_id="snapshot_expired",
             expires_at="2026-12-19T13:00:00Z",now=NOW,audit=create_audit)
-        principal = self.owner_principal("expired")
+        principal = self.owner_principal("expired", now="2026-12-19T13:59:00Z")
         decision_audit = self.audit("audit_decide_expired")
         decision_audit.update({"step_id":"step_snap_1","action":"approval.decide",
             "approval_ref":"approval_expired","target_ref":"action-snapshot:snapshot_expired",
