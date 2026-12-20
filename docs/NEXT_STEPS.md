@@ -1375,5 +1375,6 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [x] Add offline immutable response validator for exact HTTP 200, unique safe headers, exact media type, identity content encoding, content-length consistency, hard 5 MiB bytes, and exact SHA-256.
 - [x] Add TLS peer metadata checks for TLS 1.2/1.3, exact server name, certificate fingerprint format, chain/hostname result flags; these remain transport-reported claims, not cryptographic proof.
 - [x] Add fake-only transport Protocol, adversarial tests and docs/PROVIDER_HTTP_RESPONSE_VALIDATION_DESIGN.md; no production TLS/HTTP transport.
-- [ ] Confirm final-head Actions for the request-target fix, response validator, tests and docs; CI rerun pending.
+- [x] Confirm request-target hardening commit 06f6eb863e86068db5290b743c3fe93acaac273c passed all five Actions jobs. Response-validator run exposed a test-fixture error (invalid TLS DTO construction occurred outside the expected exception assertion); corrected the test to assert constructor rejection explicitly.
+- [ ] Confirm final-head Actions for the response validator, corrected tests and docs; CI rerun pending.
 - [ ] Next: design Core-owned acquisition audit reservation and receipt transaction, including idempotency, bounded metadata-only audit, no body logging, and no network side effect before successful reservation. Keep real network disabled.
