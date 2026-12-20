@@ -1113,3 +1113,12 @@
 - [x] Specify explicit owner-confirmed `mark_interrupted` semantics, one-use proposal binding, live owner revalidation inside `BEGIN IMMEDIATE`, append-only owner-decision audit and no automatic replay.
 - [ ] Trusted local owner UI and independent confirmation channel do not exist; do not implement migration 014 or mutation API until these prerequisites are available and separately reviewed.
 - [ ] No manual mark-completed path; recovered success requires a separate exact-byte receipt verifier.
+
+
+## Read-only acquisition recovery CLI V0.1 — implementation added, CI pending
+
+- [x] Add explicit `jarvis-core acquisition-recovery --database PATH [--limit 1..256]`.
+- [x] Validate trusted migration history, open SQLite read-only/query-only and emit only allowlisted recovery metadata.
+- [x] Exit 0 for clear, 4 for unresolved intents, 3 for diagnostic failure; no Runtime startup, services, mutation, retry or transport.
+- [x] Add CLI tests for empty and unresolved states, sensitive-field omission, database byte/mtime preservation and limit validation.
+- [ ] Verify final-head five-job Actions matrix.
