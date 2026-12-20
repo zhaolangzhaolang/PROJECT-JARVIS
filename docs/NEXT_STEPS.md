@@ -1765,3 +1765,9 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] Continue the production call-site inventory and identify all other Runtime-owned consumers before migrating Policy/Provenance security-time APIs.
 - [ ] Keep all other security-sensitive now APIs unchanged until their full caller graph is inspected; do not add system-time fallback or caller-controlled authoritative time.
 - [ ] Do not enable real workers, IPC, shell, network, provider SDK/model egress, approval decisions or execution.
+
+## 下一步：CoreClock Phase 2
+1. Poll latest five-job CI for policy/provenance code and test commits; fix any failures before marking verified.
+2. Trace every production callsite of evaluate_action and verify_release_signature, then route trusted timestamps from Runtime-owned CoreClock rather than caller-controlled or implicit system time.
+3. Continue the complete production time-source inventory, then migrate Owner Auth, Credential, Approval Review, Inference/Egress and provider evidence/acquisition one bounded stage at a time.
+4. Preserve fail-closed approval decision API and keep real execution, workers, IPC, shell, external network and model egress disabled.
