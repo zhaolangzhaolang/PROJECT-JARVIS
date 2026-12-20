@@ -134,3 +134,73 @@ def recover_journaled_evidence_key_rotation(
         raise EvidenceKeyRotationWorkflowError(
             "recovery failed closed; journal remains pending for investigation"
         ) from exc
+
+
+@dataclass(frozen=True)
+class RotationConsistencyEvidence:
+    transition_id: str
+    journal_sequence: int
+    journal_head_digest: str | None
+    anchor_generation: int
+    anchor_key_id: str
+    anchor_checkpoint_digest: str | None
+    journal_state: RotationJournalState
+
+
+def verify_rotation_consistency(
+    journal: EvidenceKeyRotationJournal,
+    anchor_store: CheckpointAnchorStore,
+    transition_id: str,
+) -> RotationConsistencyEvidence:
+    """Verify the journal's latest transition event agrees with the anchor tuple.
+
+    This is a consistency check over the currently observed stores, not an
+    atomic cross-store transaction or rollback-resistant external attestation.
+    """
+    if not isinstance(journal, EvidenceKeyRotationJournal):
+        raise EvidenceKeyRotationWorkflowError("journal does not implement the required protocol")
+    try:
+        record = journal.read(transition_id)
+        anchor = anchor_store.read()
+        events = journal.events()
+        head = journal.head()
+    except (RotationJournalError, TypeError, ValueError) as exc:
+        raise EvidenceKeyRotationWorkflowError("journal integrity verification failed") from exc
+    if record is None or anchor is None:
+        raise EvidenceKeyRotationWorkflowError("journal transition or anchor is missing")
+    matching = [event for event in events if event.transition_id == transition_id]
+    if not matching or matching[-1].record != record or matching[-1].state is not record.state:
+        raise EvidenceKeyRotationWorkflowError("latest journal event does not match transition record")
+    if head.sequence != (events[-1].sequence if events else 0):
+        raise EvidenceKeyRotationWorkflowError("journal head sequence is inconsistent")
+    if record.state is RotationJournalState.PREPARED:
+        expected = (
+            anchor.generation == record.prior_anchor_generation
+            and anchor.key_id == record.old_key_id
+            and anchor.checkpoint_digest == record.prior_checkpoint_digest
+        )
+    elif record.state is RotationJournalState.FINALIZED:
+        expected = (
+            anchor.generation == record.prior_anchor_generation + 1
+            and anchor.key_id == record.new_key_id
+            and anchor.checkpoint_digest == record.transition_checkpoint_digest
+        )
+    else:
+        expected = (
+            anchor.generation == record.prior_anchor_generation
+            and anchor.key_id == record.old_key_id
+            and anchor.checkpoint_digest == record.prior_checkpoint_digest
+        )
+    if not expected:
+        raise EvidenceKeyRotationWorkflowError(
+            "journal state and anchor generation/key/digest are inconsistent"
+        )
+    return RotationConsistencyEvidence(
+        transition_id=transition_id,
+        journal_sequence=head.sequence,
+        journal_head_digest=head.digest,
+        anchor_generation=anchor.generation,
+        anchor_key_id=anchor.key_id,
+        anchor_checkpoint_digest=anchor.checkpoint_digest,
+        journal_state=record.state,
+    )
