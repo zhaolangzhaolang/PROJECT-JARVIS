@@ -203,9 +203,15 @@ def verify_echo_approval_review_envelope(envelope: ApprovalReviewEnvelope) -> No
             or envelope.preview.risk_level != envelope.risk_level
             or envelope.preview.reversibility != envelope.reversibility):
         raise CoreValidationError("APPROVAL_REVIEW_BINDING_MISMATCH", "Envelope fields do not match its safe preview.")
-    created = _aware(envelope.created_at, "created_at")
-    expires = _aware(envelope.expires_at, "expires_at")
-    generated = _aware(envelope.generated_at, "generated_at")
+    try:
+        created = _aware(envelope.created_at, "created_at")
+        expires = _aware(envelope.expires_at, "expires_at")
+        generated = _aware(envelope.generated_at, "generated_at")
+    except StorageError as exc:
+        raise CoreValidationError(
+            "APPROVAL_REVIEW_TIMESTAMP_INVALID",
+            "Envelope timestamps must be valid timezone-aware ISO-8601 values.",
+        ) from exc
     if generated < created:
         raise CoreValidationError(
             "APPROVAL_REVIEW_NOT_YET_VALID",
