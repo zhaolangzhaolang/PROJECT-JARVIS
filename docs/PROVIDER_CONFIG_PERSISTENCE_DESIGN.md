@@ -13,7 +13,7 @@ No API keys, tokens, OAuth credentials, credential references, prompts, inferenc
 Rows are parsed with strict field-set validation and reconstructed through `ModelProvider` validation. Unknown fields, invalid enum values, malformed JSON, ID mismatch or revision mismatch fail closed. No network, provider invocation, credential resolution, routing side effect, automatic fallback or tool execution occurs.
 
 ## Integration boundary
-This is a storage primitive only. It is not yet wired into runtime startup or provider registry mutation; callers must apply an explicit migration and own the SQLite connection. Runtime hydration and audited STOPPED-only mutation are separate follow-up work.
+Runtime integration V0.1 is implemented: explicit pre-start store binding, readiness-time hydration, fail-closed startup, STOPPED-only compare-and-swap replacement and bounded metadata-only in-memory audit. Callers still apply migrations and own the SQLite connection.
 
 
 ## Core Runtime provider configuration integration V0.1
