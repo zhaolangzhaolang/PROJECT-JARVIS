@@ -921,3 +921,11 @@
 - Critical boundary: a valid signature authenticates bytes under a key already in the trusted snapshot only. It does not prove real-world publisher ownership, truth/applicability of claims or operational compliance. It does not populate ProviderEvidenceTrustSnapshot or change any claim from UNKNOWN to VERIFIED.
 - Trust snapshot remains empty; no provider keys, URLs or claims are enrolled. No network, source fetch, credential access, model call or dispatch.
 - Actions for verifier code/tests and docs are pending; verify the final code head before marking complete.
+
+
+## Publisher trust verifier hardening + enrollment design
+
+- Source authenticity verifier and its initial test suite passed all five Actions jobs in #1273 (`50600957969`); source authenticity test suite passed all five jobs in #1274 (`50600973521`); design docs #1275, #1276 and #1277 also passed all five jobs.
+- Hardened signature verification to require the evidence record's `trust_root_revision` to equal the exact publisher key record revision, not merely be less than the snapshot's maximum revision. Added regression test for mismatch.
+- Added `docs/PROVIDER_PUBLISHER_TRUST_ENROLLMENT_DESIGN.md`: two-channel independent publisher key provenance + trusted local owner confirmation, proposal-digest binding, one-time confirmation, transaction-scoped owner revalidation, CAS trust-root revision, irreversible revocation and audit atomicity.
+- The hardening commit and this documentation update are pending CI. No publisher key enrolled; no trust snapshot, endpoint trust or claim-review trust has been populated. No UI, network, credential read or provider call.
