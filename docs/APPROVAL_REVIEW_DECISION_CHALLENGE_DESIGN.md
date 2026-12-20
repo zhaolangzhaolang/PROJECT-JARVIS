@@ -1,0 +1,90 @@
+# Approval Review Decision Challenge — design only
+
+## Status
+
+Design only. No schema migration, challenge API, signature verification path, approval decision mutation, UI, IPC or authenticator integration is added.
+
+## 1. Existing boundaries
+
+- `AuthenticatedPrincipal` is a short-lived Core-created owner context, currently valid for up to 300 seconds.
+- The existing generic owner-auth challenge signs owner identity, challenge ID, nonce and timestamps. It proves possession of the enrolled Ed25519 key for that generic challenge; it does not bind an approval, snapshot, review digest or intended decision.
+- `decide_approval` currently revalidates the live owner row inside `BEGIN IMMEDIATE`, then changes the pending approval and writes audit atomically. It does not bind a review digest or a separate transaction-specific signature.
+- The Approval Review Envelope V0.1 is a transient, read-only, fixture-only projection. It is not persisted and is not an authority.
+
+Do not overload or silently change the generic owner-auth challenge domain. Approval decisions need a separate versioned challenge contract.
+
+## 2. Proposed challenge payload
+
+A future canonical, bounded, strict-JSON payload should bind exactly:
+
+- schema version, fixed audience and distinct domain (for example `JARVIS_APPROVAL_REVIEW_DECISION_V1`);
+- challenge ID and 256-bit random nonce;
+- owner ID and the live enrolled public-key fingerprint/revision;
+- approval ID and intended decision (`approved` or `rejected`);
+- snapshot ID and snapshot digest;
+- review schema version and exact review digest;
+- issue time and short expiry (proposed maximum 90 seconds).
+
+No raw action parameters, preview text, secrets, credential references, capability tokens, prompts or model output belong in the challenge or audit. The review digest is a binding, not a replacement for the trusted display of the full review envelope.
+
+## 3. Issuance contract
+
+1. Core builds and verifies the exact review envelope from the pending approval and transient canonical input.
+2. An already authenticated owner principal is required; owner ID strings are never sufficient.
+3. In one `BEGIN IMMEDIATE` transaction, Core revalidates the principal against the live owner row, reloads the exact approval, requires pending/unexpired state, verifies the bound Action Snapshot, and checks approval/snapshot IDs and digests against the envelope.
+4. Core creates a cryptographically random one-time challenge, stores only the canonical challenge payload plus a nonce hash and allowlisted metadata, and writes a metadata-only audit in the same transaction.
+5. The challenge is scoped to one owner, one approval, one snapshot, one review digest and one intended decision. Any changed field requires a new envelope and challenge.
+
+Challenge issuance must not change approval state, create capability/outbox records, dispatch work or grant execution rights.
+
+## 4. Redemption and decision contract
+
+A future single Core repository operation should perform all steps inside one `BEGIN IMMEDIATE` transaction:
+
+1. Load the challenge and require it exists, is unconsumed, canonical, within its validity window and has the exact fixed audience/domain/schema.
+2. Re-read the live owner row; require active status and exact public-key fingerprint/revision equality with both challenge and authenticated principal.
+3. Verify the Ed25519 signature over the exact canonical challenge bytes. Invalid signatures consume the challenge with a terminal denied outcome and audit; transaction/audit failure rolls back all changes.
+4. Require the caller's immutable review envelope to verify again and match the challenge's approval ID, snapshot ID/digest, review digest and intended decision. Do not accept a caller-supplied digest without the full Core envelope verification.
+5. Reload the approval and snapshot, require pending/unexpired state and exact binding equality; recheck owner identity again in the same transaction before mutation.
+6. Atomically consume the challenge, change approval to exactly the signed intended decision, and write the audit record. A concurrent second redemption has no winner.
+7. Return only a safe outcome. Do not issue a capability or prepare an invocation in this operation.
+
+If the challenge is stale, replayed, revoked, bound to a changed snapshot/review/decision, or audit cannot be committed, fail closed. A fresh review and challenge are required.
+
+## 5. Important distinction: key possession is not informed user presence
+
+A valid Ed25519 signature proves access to the enrolled private key, not necessarily that the owner personally saw and understood the exact action. A compromised UI could display one envelope while asking the key to sign another digest.
+
+Before decision controls exist, separately select and threat-model a user-presence authenticator. Requirements include:
+- an independent trusted confirmation path that displays or otherwise securely binds the exact action/review digest and intended decision;
+- explicit user presence or verification, with replay-resistant challenge binding;
+- no silent/background signing, model-triggered signing or generic “approve” callback;
+- documented key storage, unlock, recovery, revocation and compromised-host assumptions;
+- a clear statement of whether the authenticator has a trusted display. A generic security key touch without trusted transaction display must not be described as proof that the owner reviewed the displayed action.
+
+Until this is solved, a signed review challenge is only an additional cryptographic binding layer, not authorization to expose a usable approval UI.
+
+## 6. Adversarial acceptance matrix
+
+- signature valid for a different approval, snapshot, review digest, decision, owner or challenge is rejected;
+- stale, expired, future-issued, replayed, malformed, duplicate-key, oversized and unknown-version challenges fail closed;
+- owner revoked/re-enrolled between issuance and redemption is rejected inside the decision transaction;
+- approval expired, already decided, snapshot changed/corrupt or review envelope altered after issuance is rejected;
+- intended decision cannot be changed after signature;
+- concurrent redemptions have one winner;
+- challenge consumption, approval mutation and audit are atomic under injected failures;
+- no challenge payload contains raw preview text, parameters, data scope, credentials, capability, prompt or model output;
+- no capability, invocation, outbox or dispatch occurs as a side effect.
+
+## 7. Implementation gates
+
+1. Complete authenticator threat model and select a real user-presence mechanism with an honest trusted-display claim.
+2. Define a separate migration and repository transaction; do not alter generic owner-auth challenge semantics.
+3. Add strict canonical challenge creation/verification and one-time persistence.
+4. Add atomic issue/redeem/decision tests, including concurrency, owner revocation, replay and audit rollback.
+5. Bind decision API to the complete verified review envelope, not a caller-provided review digest.
+6. Only then design authenticated local IPC and a read-only UI. Keep decision controls absent until the authenticator is proven.
+
+## 8. Explicit non-goals
+
+No approval UI, button, automatic decision, generic remote RPC, HTTP listener, model-controlled confirmation, capability issuance, Outbox, Worker, shell, network, credential or provider/model invocation.
