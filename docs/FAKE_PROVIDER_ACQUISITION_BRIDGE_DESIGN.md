@@ -51,3 +51,8 @@ Implemented as `jarvis_core/fake_provider_acquisition_bridge.py` with offline te
 - Validates the fake response with the existing strict HTTP response validator and commits the exact digest/media type/size receipt.
 - Persists fixed metadata-only failure outcomes. If terminal commit fails after the fake exchange, leaves the intent unresolved and never retries.
 - No Runtime integration, trust enrollment, owner approval UI, production transport, DNS, sockets, TLS, HTTP client, SDK, credential, model call or network access.
+
+## Verification record
+
+The bridge implementation, deterministic fake transport failure fixture, end-to-end tests and updated project status passed all five GitHub Actions jobs in run `50604283427`.
+
