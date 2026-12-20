@@ -1656,3 +1656,13 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [x] GitHub Actions run `50612669673` passed all five jobs on 2026-12-20; code and tests are commits `a56302ff688c0a61522e84486bf34dc5c8f830bb` and `005e580bf15abc37294ecd063d8bbc95adce65d0`.
 - [ ] Do not add a replacement decision API until the independent trusted-display/user-presence device is selected and its threat model is accepted. The phone-as-separate-device question remains unanswered; do not infer consent from a generic “continue”.
 - [ ] Keep approval UI decision controls, challenge migration, IPC, capability, Outbox, Worker, shell, network, provider SDK and real model egress disabled until their respective gates are met.
+
+
+## Approval Review Envelope timestamp contract hardening
+
+- [x] Reject review generation timestamps earlier than the persisted approval creation timestamp in both builder and verifier.
+- [x] Normalize malformed, missing and timezone-naive timestamp failures in the envelope verifier to `CoreValidationError(APPROVAL_REVIEW_TIMESTAMP_INVALID)`.
+- [x] Add regression tests for all three timestamp fields and the before-creation boundary.
+- [ ] Confirm all five jobs in Actions run `50613144103` complete successfully; four passed and Windows package smoke remained in progress at last inspection.
+- [x] Document that `review_digest` is an unkeyed checksum, not a signature, Core provenance proof, or evidence of trusted owner display.
+- [ ] Next: review SQLite transaction/isolation semantics and read consistency of approval envelope construction; keep it read-only and avoid adding any decision route until a trusted-display/user-presence design is selected.
