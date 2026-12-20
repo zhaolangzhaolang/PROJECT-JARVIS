@@ -117,6 +117,9 @@ def assess_historical_signature(
     revocation_effective_sequence: int | None = None,
     compromise_from_sequence: int | None = None,
     retirement_effective_sequence: int | None = None,
+    revocation_effective_checkpoint_digest: str | None = None,
+    compromise_effective_checkpoint_digest: str | None = None,
+    retirement_effective_checkpoint_digest: str | None = None,
 ) -> HistoricalSignatureStatus:
     """Assess a historical signature using externally established sequence boundaries.
 
@@ -137,18 +140,24 @@ def assess_historical_signature(
         if value is not None and (type(value) is not int or value < 1):
             raise KeyLifecycleError(f"{name} sequence must be a positive integer")
     if record.state is KeyLifecycleState.COMPROMISED:
+        if compromise_effective_checkpoint_digest != record.effective_checkpoint_digest:
+            raise KeyLifecycleError("compromise boundary digest must match the lifecycle record")
         if compromise_from_sequence is None:
             return HistoricalSignatureStatus.DISPUTED_COMPROMISE
         if signed_checkpoint_sequence >= compromise_from_sequence:
             return HistoricalSignatureStatus.DISPUTED_COMPROMISE
         return HistoricalSignatureStatus.ACCEPTED_HISTORICAL
     if record.state is KeyLifecycleState.REVOKED:
+        if revocation_effective_checkpoint_digest != record.effective_checkpoint_digest:
+            raise KeyLifecycleError("revocation boundary digest must match the lifecycle record")
         if revocation_effective_sequence is None:
             raise KeyLifecycleError("revocation effective sequence is required")
         if signed_checkpoint_sequence >= revocation_effective_sequence:
             return HistoricalSignatureStatus.REJECTED_AFTER_REVOCATION
         return HistoricalSignatureStatus.ACCEPTED_HISTORICAL
     if record.state is KeyLifecycleState.RETIRED:
+        if retirement_effective_checkpoint_digest != record.effective_checkpoint_digest:
+            raise KeyLifecycleError("retirement boundary digest must match the lifecycle record")
         if retirement_effective_sequence is None:
             raise KeyLifecycleError("retirement effective sequence is required")
         if signed_checkpoint_sequence < retirement_effective_sequence:
