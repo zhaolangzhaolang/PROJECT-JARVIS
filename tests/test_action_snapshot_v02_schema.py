@@ -4,7 +4,10 @@ Grant-set fixtures compute the digest from canonical records, not placeholders.
 """
 import unittest
 
-from jarvis_core.action_snapshot_v02 import validate_action_snapshot_v02
+from jarvis_core.action_snapshot_v02 import (
+    validate_action_snapshot_v02, verify_action_snapshot_v02_bytes,
+)
+from jarvis_core.action_snapshot_v02_canonical import canonical_snapshot_v02_bytes
 from jarvis_core.action_snapshot_v02_canonical import action_snapshot_v02_digest
 from jarvis_core.validation import CoreValidationError
 
@@ -78,6 +81,15 @@ class ActionSnapshotV02SchemaTests(unittest.TestCase):
         self.assertIsInstance(result.evidence.section("grants")["active_grants"], tuple)
         with self.assertRaises(TypeError):
             result.payload["action"]["task_id"] = "tampered"
+
+    def test_pure_byte_verifier_accepts_canonical_and_rejects_tampered_bytes(self):
+        value = fixture()
+        raw = canonical_snapshot_v02_bytes(value)
+        verified = verify_action_snapshot_v02_bytes(raw)
+        self.assertEqual(verified.snapshot_digest, validate_action_snapshot_v02(value).snapshot_digest)
+        tampered = raw.replace(b'"active"', b'"closed"')
+        with self.assertRaises(CoreValidationError):
+            verify_action_snapshot_v02_bytes(tampered)
 
     def test_unknown_or_missing_root_and_section_fields_rejected(self):
         value = fixture()
