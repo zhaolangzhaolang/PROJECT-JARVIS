@@ -1182,3 +1182,16 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] Next implementation should be limited to Core-owned endpoint identity metadata and provider-handling evidence model/design. Do not invent endpoint URLs or privacy claims.
 - [ ] After those trust inputs and trusted preview display boundary exist, implement durable preview + metadata-only audit. Then approval and fake-only one-shot dispatch intent.
 - [ ] No credential reads, adapter calls, HTTP/SDK, or real provider requests.
+
+
+## Private egress preview contract V0.1
+
+- [x] Define separate local PRIVATE envelope and cloud preview candidate; preview cannot rewrite route or authorize dispatch.
+- [x] Specify complete exact-content display and canonical payload digest requirements.
+- [x] Bind target provider/model/endpoint/config/registry, owner key revision, request bounds, schema, deadline and purpose.
+- [x] Require metadata-only durable storage and ephemeral raw payload; no prompt/message content in ordinary audit.
+- [x] Identify provider data-handling evidence registry as a prerequisite; unknown provider handling means approval disabled.
+- [ ] Implement a Core-only, read-only preview candidate builder that verifies the envelope authority and current registry snapshot, with LOCAL_ONLY hard denial. It must not persist, read credentials or invoke adapters yet.
+- [ ] Design and implement verified provider data-handling declarations and revocation/expiry semantics before allowing owner approval.
+- [ ] Then add owner-bound durable preview record + metadata-only audit in one SQLite transaction, using the repository-backed owner guard inside that transaction.
+- [ ] Keep approval, dispatch intent, real network, SDK, credential read and model API disabled until preview and provider-trust tests pass.
