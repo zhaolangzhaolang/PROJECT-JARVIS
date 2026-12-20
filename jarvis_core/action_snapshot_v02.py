@@ -1,6 +1,6 @@
 """Exact structural contract for Action Snapshot V0.2 evidence.
 
-Grant-set digests are recomputed over canonical typed records before acceptance. Active grants must also be valid at the snapshot preparation instant.
+Grant-set digests are recomputed over canonical typed records before acceptance. Active grants must also be valid at the snapshot preparation instant; action creation time is bound to the CoreClock observation.
 
 Validation is structural only: it does not authenticate records, establish trust,
 or authorize review, approval, dispatch, persistence, or execution.
