@@ -657,3 +657,5 @@
 - CI had caught credential_ref leaking back through the provider store write return value; fixed by returning the persisted representation with credential_ref=None. Final verified code includes this correction.
 - Added `jarvis_core/credential_boundary.py` and focused tests: scoped, one-shot, <=15-minute provider-inference permits; provider/revision/request binding; expiry, replay and capacity fail-closed behavior.
 - The broker issues/consumes authorization metadata only. It does not resolve, store, return or transmit secrets. New credential-boundary CI is pending.
+
+- Credential permit ledger hardening: removed unbounded replay-history storage; consumed permits are deleted, replay is rejected as unknown, and expired outstanding permits are reclaimed on next issuance. Regression coverage added; latest Actions verification pending.
