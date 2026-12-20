@@ -861,3 +861,12 @@
 - Regression tests cover successful principal issuance, live validation, revocation after issuance, immediate rejection, expired principals, forged principals and the transactional owner-review path.
 - Final head `bae3fc92adfb34dde9ebdae63a6342ebeeb32d98` passed all five GitHub Actions jobs in run #1238 (`50600206839`): `test`, `windows-native`, `package-wheel`, `windows-package-smoke`, and `msix-manifest`.
 - Scope: this verifies the existing owner-review mutation and the owner-auth primitives. Every future privileged mutation (including private egress preview/approval/consumption) must repeat the same repository-backed check inside its own write transaction. No real cloud egress, network, provider SDK or model API was enabled.
+
+
+## Private egress preview contract V0.1 recorded
+
+- Added `docs/PRIVATE_EGRESS_PREVIEW_CONTRACT.md`.
+- Clarified that a PRIVATE inference envelope remains locally routed; the cloud destination is a separate preview candidate and never rewrites the signed route or authorizes dispatch.
+- Defined exact-content preview, canonical payload digest, provider/model/endpoint/config/registry pinning, owner binding, ephemeral raw content, metadata-only durable audit, expiry/revocation and no-retry rules.
+- Identified a blocking gap: there is no verified provider data-handling declaration registry. Until retention/training/region/subprocessor evidence is verified, cloud approval must remain disabled even if a preview can be displayed.
+- Documentation only. No preview API, persistence, approval, credential read, adapter call or network transport has been implemented.
