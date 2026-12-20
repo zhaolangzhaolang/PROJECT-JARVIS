@@ -1525,6 +1525,6 @@
 - Caller-supplied `now` is not accepted. Runtime maps failures to sanitized stable composition errors.
 - The callback remains a trusted synchronous Core-only boundary; it must never be a model, plugin, CLI or provider-adapter callback. No credential is issued, provisioned or exposed by this facade.
 - Test commit `67aa28fc658c292b3b1ef9171179f3f714d5a9d2`; code commit `e3e80a2e220f83accf8fdc2f50c69b7530f8651d`.
-- CI status: awaiting GitHub Actions; do not call this verified until all five jobs pass.
+- CI first attempt exposed two integration omissions (Runtime field initialization and imports); both were corrected in follow-up commits. Latest full validation is Actions run `50619238857`, currently queued/in progress at last inspection; do not call this verified until all five jobs pass.
 - Permit issuance still requires its own Runtime-owned time facade; this change only centralizes invocation/consumption time.
 - No real provider SDK, network, model request, worker, IPC, shell, approval decision or execution enabled.
