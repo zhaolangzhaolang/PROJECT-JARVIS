@@ -84,3 +84,53 @@ def transition_evidence_key(
         state=target_state,
         effective_checkpoint_digest=effective_checkpoint_digest,
     )
+
+class HistoricalSignatureStatus(str, Enum):
+    ACCEPTED_HISTORICAL = "accepted_historical"
+    REJECTED_AFTER_REVOCATION = "rejected_after_revocation"
+    DISPUTED_COMPROMISE = "disputed_compromise"
+    NOT_CURRENTLY_AUTHORIZED = "not_currently_authorized"
+
+
+def assess_historical_signature(
+    record: EvidenceKeyRecord,
+    *,
+    signed_checkpoint_sequence: int,
+    revocation_effective_sequence: int | None = None,
+    compromise_from_sequence: int | None = None,
+) -> HistoricalSignatureStatus:
+    """Assess a historical signature using externally established sequence boundaries.
+
+    Sequence values must come from a separately verified checkpoint history; this
+    helper does not infer ordering from timestamps or opaque checkpoint digests.
+    Unknown compromise timing is represented by COMPROMISED with no boundary and
+    makes historical signatures disputed rather than silently accepted.
+    """
+    if not isinstance(record, EvidenceKeyRecord):
+        raise KeyLifecycleError("key record is invalid")
+    if type(signed_checkpoint_sequence) is not int or signed_checkpoint_sequence < 1:
+        raise KeyLifecycleError("signed checkpoint sequence must be a positive integer")
+    for name, value in (
+        ("revocation", revocation_effective_sequence),
+        ("compromise", compromise_from_sequence),
+    ):
+        if value is not None and (type(value) is not int or value < 1):
+            raise KeyLifecycleError(f"{name} sequence must be a positive integer")
+    if record.state is KeyLifecycleState.COMPROMISED:
+        if compromise_from_sequence is None:
+            return HistoricalSignatureStatus.DISPUTED_COMPROMISE
+        if signed_checkpoint_sequence >= compromise_from_sequence:
+            return HistoricalSignatureStatus.DISPUTED_COMPROMISE
+        return HistoricalSignatureStatus.ACCEPTED_HISTORICAL
+    if record.state is KeyLifecycleState.REVOKED:
+        if revocation_effective_sequence is None:
+            raise KeyLifecycleError("revocation effective sequence is required")
+        if signed_checkpoint_sequence >= revocation_effective_sequence:
+            return HistoricalSignatureStatus.REJECTED_AFTER_REVOCATION
+        return HistoricalSignatureStatus.ACCEPTED_HISTORICAL
+    if record.state is KeyLifecycleState.RETIRED:
+        return HistoricalSignatureStatus.NOT_CURRENTLY_AUTHORIZED
+    if record.state is KeyLifecycleState.TRUSTED:
+        return HistoricalSignatureStatus.ACCEPTED_HISTORICAL
+    return HistoricalSignatureStatus.NOT_CURRENTLY_AUTHORIZED
+
