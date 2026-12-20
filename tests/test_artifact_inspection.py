@@ -111,7 +111,7 @@ class ArtifactInspectionTests(unittest.TestCase):
         root,statement,signature=self.signed_release(package,skill_id="other.read")
         with self.assertRaisesRegex(ArtifactInspectionError,"PROVENANCE_SKILL_ID_MISMATCH"):
             verify_and_inspect_skill_archive(
-                package,trust_root=root,signed_statement=statement,signature_b64=signature)
+                package,trust_root=root,signed_statement=statement,signature_b64=signature,now=NOW)
 
     def test_unicode_normalization_collision_is_rejected(self):
         package=make_zip([
