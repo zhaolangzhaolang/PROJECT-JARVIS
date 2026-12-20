@@ -2988,6 +2988,145 @@ class SQLiteTaskRepository:
                 self.conn.rollback()
             raise
 
+    def get_step_proposal_evidence(self, *, step_id: str) -> dict[str, Any]:
+        """Read the current step proposal and clearly distinguish legacy revision zero."""
+        if not isinstance(step_id, str) or not step_id:
+            raise StorageError("TASK_STEP_ID_INVALID", "A step ID is required.")
+        row = self.conn.execute(
+            """SELECT s.step_id,s.task_id,s.ordinal,s.skill_id,s.skill_version,s.status,
+                      s.input_json,s.idempotency_key,s.proposal_revision,s.updated_at,
+                      r.session_id
+               FROM task_steps s
+               JOIN tasks t ON t.task_id=s.task_id
+               JOIN requests r ON r.request_id=t.request_id
+               WHERE s.step_id=?""",
+            (step_id,),
+        ).fetchone()
+        if row is None:
+            raise StorageError("TASK_STEP_NOT_FOUND", "Task step does not exist.")
+        proposal = {
+            "step_id": row["step_id"],
+            "task_id": row["task_id"],
+            "session_id": row["session_id"],
+            "ordinal": row["ordinal"],
+            "skill_id": row["skill_id"],
+            "skill_version": row["skill_version"],
+            "input": json.loads(row["input_json"]),
+            "idempotency_key": row["idempotency_key"],
+            "proposal_revision": row["proposal_revision"],
+            "proposal_status": "versioned" if row["proposal_revision"] >= 1 else "legacy_unversioned",
+            "step_status": row["status"],
+            "updated_at": row["updated_at"],
+        }
+        proposal["proposal_digest"] = sha256_digest({
+            "skill_id": proposal["skill_id"],
+            "skill_version": proposal["skill_version"],
+            "input": proposal["input"],
+            "idempotency_key": proposal["idempotency_key"],
+        })
+        return proposal
+
+    def replace_step_proposal_v02(
+        self, *, step_id: str, expected_revision: int,
+        skill_id: str, skill_version: str, input_value: Mapping[str, Any],
+        idempotency_key: str, updated_at: str,
+        event: Mapping[str, Any], audit: Mapping[str, Any],
+    ) -> dict[str, Any]:
+        """CAS-replace a pre-execution proposal with matching task event and audit."""
+        if not isinstance(step_id, str) or not step_id:
+            raise StorageError("TASK_STEP_ID_INVALID", "A step ID is required.")
+        if isinstance(expected_revision, bool) or not isinstance(expected_revision, int) or expected_revision < 0:
+            raise StorageError("TASK_STEP_PROPOSAL_REVISION_INVALID",
+                               "Expected proposal revision must be a non-negative integer.")
+        if any(not isinstance(value, str) or not value for value in
+               (skill_id, skill_version, idempotency_key)):
+            raise StorageError("TASK_STEP_PROPOSAL_INVALID",
+                               "Skill identity and idempotency key are required.")
+        if not isinstance(input_value, Mapping) or any(not isinstance(key, str) for key in input_value):
+            raise StorageError("TASK_STEP_PROPOSAL_INVALID", "Proposal input must be an object with string keys.")
+        if not isinstance(event, Mapping) or not isinstance(audit, Mapping):
+            raise StorageError("TASK_STEP_PROPOSAL_AUDIT_MISMATCH",
+                               "A matching task event and audit record are required.")
+        canonical_updated_at, _ = _normalize_utc_timestamp(
+            updated_at, code="TASK_STEP_PROPOSAL_TIMESTAMP_INVALID", field="updated_at"
+        )
+        try:
+            input_json = json.dumps(
+                dict(input_value), sort_keys=True, separators=(",", ":"),
+                ensure_ascii=False, allow_nan=False,
+            )
+        except (TypeError, ValueError) as exc:
+            raise StorageError("TASK_STEP_PROPOSAL_INVALID",
+                               "Proposal input must contain finite JSON values.") from exc
+        proposal_digest = sha256_digest({
+            "skill_id": skill_id, "skill_version": skill_version,
+            "input": dict(input_value), "idempotency_key": idempotency_key,
+        })
+
+        self.conn.execute("BEGIN IMMEDIATE")
+        try:
+            row = self.conn.execute(
+                """SELECT task_id,status,proposal_revision
+                   FROM task_steps WHERE step_id=?""",
+                (step_id,),
+            ).fetchone()
+            if row is None:
+                raise StorageError("TASK_STEP_NOT_FOUND", "Task step does not exist.")
+            if row["proposal_revision"] != expected_revision:
+                raise StorageError("TASK_STEP_PROPOSAL_REVISION_CONFLICT",
+                                   "Step proposal revision changed.")
+            if row["status"] not in {"pending", "ready"}:
+                raise StorageError("TASK_STEP_PROPOSAL_LOCKED",
+                                   "A step proposal cannot change after execution has started.")
+            next_revision = expected_revision + 1
+            task_id = row["task_id"]
+            correlation_id = event.get("correlation_id")
+            actor = event.get("actor")
+            expected_target = f"task-step:{step_id}#proposal:r{next_revision}"
+            if (
+                event.get("task_id") != task_id or event.get("step_id") != step_id
+                or event.get("event_type") != "task.step.proposal_replaced"
+                or event.get("timestamp") != canonical_updated_at
+                or not isinstance(actor, Mapping) or actor.get("type") != "core"
+                or actor.get("id") != audit.get("actor_id")
+                or event.get("payload", {}).get("proposal_revision") != next_revision
+                or event.get("payload", {}).get("proposal_digest") != proposal_digest
+                or audit.get("task_id") != task_id or audit.get("step_id") != step_id
+                or audit.get("actor_type") != "core"
+                or audit.get("actor_id") != actor.get("id")
+                or audit.get("action") != "task.step.proposal.replace.v02"
+                or audit.get("target_ref") != expected_target
+                or audit.get("policy_decision") != "allowed"
+                or audit.get("timestamp") != canonical_updated_at
+                or audit.get("correlation_id") != correlation_id
+            ):
+                raise StorageError("TASK_STEP_PROPOSAL_AUDIT_MISMATCH",
+                                   "Proposal event and audit must bind to the exact new proposal revision.")
+            changed = self.conn.execute(
+                """UPDATE task_steps
+                   SET skill_id=?,skill_version=?,input_json=json(?),idempotency_key=?,
+                       proposal_revision=?,updated_at=?
+                   WHERE step_id=? AND proposal_revision=? AND status IN ('pending','ready')""",
+                (skill_id, skill_version, input_json, idempotency_key,
+                 next_revision, canonical_updated_at, step_id, expected_revision),
+            )
+            if changed.rowcount != 1:
+                raise StorageError("TASK_STEP_PROPOSAL_REVISION_CONFLICT",
+                                   "Step proposal changed or entered execution.")
+            self._insert_task_event(event, task_id)
+            self._insert_audit(audit)
+            self.conn.commit()
+            return {
+                "step_id": step_id, "task_id": task_id,
+                "proposal_revision": next_revision,
+                "proposal_digest": proposal_digest,
+                "updated_at": canonical_updated_at,
+            }
+        except Exception:
+            if self.conn.in_transaction:
+                self.conn.rollback()
+            raise
+
     def get_enabled_skill_manifest(self, *, skill_id: str, skill_version: str) -> dict[str, Any] | None:
         """Resolve only explicitly enabled and verified registry entries."""
         row = self.conn.execute(
