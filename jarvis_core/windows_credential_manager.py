@@ -82,12 +82,12 @@ class WindowsCredentialManagerAdapter:
             raise CredentialStoreError(exc.code) from None
         except Exception:
             raise CredentialStoreError("CREDENTIAL_IDENTITY_UNAVAILABLE") from None
-        if (
-            not isinstance(identity, CredentialStoreIdentity)
-            or not identity.user_sid
-            or not identity.logon_session_id
-        ):
-            raise CredentialStoreError("CREDENTIAL_IDENTITY_UNAVAILABLE")
+        if not isinstance(identity, CredentialStoreIdentity):
+            raise CredentialStoreError("CREDENTIAL_IDENTITY_INVALID_TYPE")
+        if not isinstance(identity.user_sid, str) or not identity.user_sid:
+            raise CredentialStoreError("CREDENTIAL_IDENTITY_SID_EMPTY")
+        if not isinstance(identity.logon_session_id, str) or not identity.logon_session_id:
+            raise CredentialStoreError("CREDENTIAL_IDENTITY_SESSION_EMPTY")
         return identity
 
     def _check_identity(self) -> None:
