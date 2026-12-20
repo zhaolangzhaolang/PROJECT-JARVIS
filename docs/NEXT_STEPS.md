@@ -930,3 +930,9 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [x] Fix provider-row identity validation and add corruption-binding tests.
 - [ ] Verify latest corrective commits through the full five-job Actions matrix.
 - [ ] Only after green CI, proceed to Runtime hydration and STOPPED-only, audited registry synchronization.
+
+
+## Next — verify Runtime provider configuration integration
+1. Inspect all five Actions jobs for the provider registry/runtime/test commits; fix genuine failures without weakening checks.
+2. Once green, review transactional consistency and add any missing regression tests.
+3. Next security milestone: durable configuration audit semantics and explicit credential-reference resolution design. Keep credentials, real network providers, automatic fallback, model-driven tools, and real Worker/process/IPC disabled.
