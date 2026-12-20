@@ -943,3 +943,10 @@ Architecture review found no existing provider adapter/router or unified tool ca
 2. Review whether the broker should bind to an immutable route decision and inference request object before any integration.
 3. Design an explicit user-approved credential provisioning flow and OS-backed secret storage threat model. Do not implement real vault access, OAuth, environment-variable scraping, SDKs or network calls until separately reviewed and approved.
 4. Keep credentials out of persisted provider configuration, model prompts, adapter requests, audit logs and Git history.
+
+
+## Next — credential provisioning verification and OS storage threat model
+1. Verify the new provisioning registry/tests across all five Actions jobs.
+2. Review trusted confirmation authority design: the verifier must be implemented by a trusted UI/approval path, never by a model or provider.
+3. Produce a Windows secret-storage threat model covering DPAPI or Windows Credential Manager, user/session scope, ACLs, backup/restore, rotation and crash behavior. Do not implement secret storage before review.
+4. Keep binding registry process-local and disconnected from Runtime until confirmation authority and secret resolver boundaries are approved.
