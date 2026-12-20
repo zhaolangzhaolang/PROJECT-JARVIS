@@ -1019,3 +1019,13 @@
 - Resolver exceptions are sanitized. The result is not a socket pin and does not stop DNS rebinding by itself; a future transport would have to pin the validated address while preserving TLS hostname verification and HTTP authority.
 - DNS policy implementation, tests and docs are committed; its final-head Actions matrix is pending. No DNS lookup, socket, TLS connection, HTTP client, network fetch, credential use, provider call or dispatch has been added.
 - Provider endpoint/publisher trust snapshots remain empty; no provider origin/key is enrolled and no claim is VERIFIED.
+
+
+## 2026-12-20 — Fake-only DNS policy and offline connection pin plan (CI pending)
+
+- Offline source locator and destination-address implementation head passed Actions #1316 (run 50602418940), all five jobs.
+- Added jarvis_core/provider_dns_policy.py with an injected resolver Protocol only. Complete bounded A/AAAA tuples are checked as a whole; any unsafe/malformed address rejects the entire set. The immutable snapshot binds exact endpoint identity/revision and locator digest. No system resolver is included.
+- Added jarvis_core/provider_connection_pin.py, tests and design. The immutable pin plan binds endpoint, locator and validated DNS snapshot, selects only an address present in that snapshot, and preserves canonical hostname for TLS SNI/certificate validation and HTTP authority.
+- Added only an injected connector Protocol and fake connector test. There is no production connector, DNS lookup, socket, TLS handshake, HTTP request or network access. A plan is not a capability and cannot alone prevent a future transport from ignoring it.
+- DNS policy and connection-pin final-head Actions are pending (#1320/#1321 at last check); do not mark these modules verified until the final matrix passes.
+- Provider origin/publisher trust snapshots remain empty; no origin/key is enrolled and no claim is VERIFIED.
