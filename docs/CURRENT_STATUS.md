@@ -1150,3 +1150,12 @@
 - [x] Tests cover cryptographic Ed25519 challenge redemption, approved/rejected/expired decisions, absent principal, revoked owner, and existing atomicity regressions.
 - [x] Final-head GitHub Actions run `50605537581`: all five jobs passed (test, Windows-native, MSIX manifest, Windows package smoke, package wheel).
 - No graphical approval inbox, remote approval, delegated approver, multi-owner quorum or automatic approval has been implemented.
+
+
+## Read-only Approval Inbox Projection V0.1 — design completed
+
+- Added `docs/APPROVAL_INBOX_PROJECTION_DESIGN.md` for a bounded, deterministic, immutable read-only view over existing approval tickets and Action Snapshots.
+- Projection is metadata-only: ticket/task/step, skill/version, operation/target, snapshot/manifest digests, privacy/risk/reversibility, status and expiry. Raw parameters, data-scope, prompts, credentials, signatures and capability tokens are excluded.
+- Every Action Snapshot digest and exact approval binding must be revalidated; corruption fails closed. Expiry is a display-only derived state in this read path; no status mutation or audit write.
+- No migration, GUI, new decision API, capability issuance, dispatch, Worker, network or provider execution.
+- Next implementation requires immutable DTOs, bounded repository query, exact snapshot verification, side-effect-free tests and final five-job Actions verification.
