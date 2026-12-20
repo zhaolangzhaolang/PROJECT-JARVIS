@@ -1277,3 +1277,15 @@
 - The projection is not persisted and is not associated with an approval ID or expiry. No approval decision, owner challenge, UI, IPC, capability, Outbox, Worker, shell, network or model call was added.
 - Repository-wide production call-site inventory for `create_action_snapshot` remains open: indexed code search did not return reliable matches, so no claim of zero external callers is made. The visible SQLite test fixture was migrated and the CI matrix passes.
 - Next safe milestone: implement a fixture-only, read-only Approval Review Envelope that joins an existing pending approval to its exact persisted Action Snapshot and a caller-provided Core-built canonical input; regenerate the safe preview in memory, verify every approval/snapshot/digest/expiry binding, and return immutable metadata. It must not write to SQLite or decide the approval. Do not persist raw parameters or broaden beyond the exact echo fixture.
+
+
+## Approval Review Envelope V0.1 — fixture implementation in CI
+
+- Added `jarvis_core/approval_review.py` with an immutable, digest-bound, read-only review envelope for exactly the `jarvis.test.echo` fixture.
+- The builder requires an existing pending, unexpired, snapshot-bound approval; invokes the repository's authoritative snapshot verifier; reconstructs and verifies the Action Snapshot; checks approval columns plus persisted snapshot-row identity; and requires the exact local-only/no-resource/no-network echo fixture with `approval_required` policy.
+- The exact transient Core-supplied `CanonicalActionInput` must match the persisted parameter and data-scope digests. The helper never attempts to reconstruct data from hashes or asks a model to summarize them.
+- Reuses the safe preview projection with `approval_required` accepted for this review path while preserving the original `allowed` fixture use.
+- Added `tests/test_approval_review.py` for valid immutable output/no writes, missing/legacy/expired/non-pending approvals, snapshot corruption, approval binding mismatch, persisted row identity mismatch, canonical-input mismatch, envelope/preview tampering and naive timestamps.
+- Added `docs/APPROVAL_REVIEW_ENVELOPE_V0.1.md` documenting scope and limits.
+- Code head at this checkpoint: `ed97a09cc0ee2245dd30ccac29a67be9cd755fe7`; Actions run `50610241391` was still in progress when recorded. Do not mark the envelope implementation CI-verified until all five jobs pass on the latest code head.
+- No preview persistence, owner decision mutation, review-digest challenge, independent user-presence proof, UI, IPC, capability, Outbox, Worker, shell, network, credential or model call was added.
