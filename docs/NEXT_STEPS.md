@@ -936,3 +936,10 @@ Architecture review found no existing provider adapter/router or unified tool ca
 1. Inspect all five Actions jobs for the provider registry/runtime/test commits; fix genuine failures without weakening checks.
 2. Once green, review transactional consistency and add any missing regression tests.
 3. Next security milestone: durable configuration audit semantics and explicit credential-reference resolution design. Keep credentials, real network providers, automatic fallback, model-driven tools, and real Worker/process/IPC disabled.
+
+
+## Next — credential boundary verification and safe provisioning design
+1. Verify the new credential-boundary module/tests across all five Actions jobs; fix any failures.
+2. Review whether the broker should bind to an immutable route decision and inference request object before any integration.
+3. Design an explicit user-approved credential provisioning flow and OS-backed secret storage threat model. Do not implement real vault access, OAuth, environment-variable scraping, SDKs or network calls until separately reviewed and approved.
+4. Keep credentials out of persisted provider configuration, model prompts, adapter requests, audit logs and Git history.
