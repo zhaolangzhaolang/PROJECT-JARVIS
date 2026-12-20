@@ -1,5 +1,7 @@
 """Tests for the local SQLite rotation journal pin store."""
 import tempfile
+import subprocess
+import sys
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -68,6 +70,28 @@ class SQLiteRotationJournalPinStoreTests(unittest.TestCase):
         self.assertEqual(outcomes.count("won"), 1)
         self.assertEqual(outcomes.count("lost"), 1)
         self.assertIn(self.store.read(), targets)
+
+    def test_process_crash_after_committed_advance_preserves_pin(self):
+        script = r"""
+import os
+import sys
+from jarvis_core.rotation_journal_pin import RotationJournalPin
+from jarvis_core.sqlite_rotation_journal_pin import SQLiteRotationJournalPinStore
+store = SQLiteRotationJournalPinStore(sys.argv[1])
+empty = RotationJournalPin(0, None)
+first = RotationJournalPin(1, "sha256:" + "a" * 64)
+store.enroll(empty)
+store.advance(expected=empty, new=first)
+os._exit(74)
+"""
+        result = subprocess.run(
+            [sys.executable, "-c", script, str(self.path)],
+            capture_output=True, text=True, timeout=30,
+        )
+        self.assertEqual(result.returncode, 74, result.stderr)
+        reopened = SQLiteRotationJournalPinStore(self.path)
+        self.assertEqual(
+            reopened.read(), RotationJournalPin(1, "sha256:" + "a" * 64))
 
     def test_invalid_pin_cannot_be_enrolled(self):
         with self.assertRaises(JournalPinError):
