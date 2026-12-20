@@ -87,6 +87,8 @@ def build_echo_approval_review_envelope(
     row = repository.conn.execute(
         """SELECT a.*, s.snapshot_json, s.snapshot_digest AS stored_snapshot_digest,
                   s.session_id AS snapshot_session_id,
+                  s.task_id AS stored_task_id, s.step_id AS stored_step_id,
+                  s.skill_id AS stored_skill_id,
                   s.manifest_digest AS stored_manifest_digest,
                   s.skill_version AS stored_skill_version
            FROM approvals a
@@ -130,6 +132,10 @@ def build_echo_approval_review_envelope(
     if any(row[key] != value for key, value in expected.items()):
         raise StorageError("APPROVAL_REVIEW_BINDING_MISMATCH", "Approval does not bind to this exact snapshot.")
     if (row["stored_snapshot_digest"] != snapshot.snapshot_digest
+            or row["stored_task_id"] != snapshot.task_id
+            or row["stored_step_id"] != snapshot.step_id
+            or row["snapshot_session_id"] != snapshot.session_id
+            or row["stored_skill_id"] != snapshot.skill_id
             or row["stored_manifest_digest"] != snapshot.manifest_digest
             or row["stored_skill_version"] != snapshot.skill_version
             or row["operation"] != "jarvis.test.echo"
