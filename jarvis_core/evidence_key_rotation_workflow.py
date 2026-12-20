@@ -16,7 +16,9 @@ from .evidence_key_rotation import (
     coordinate_evidence_key_rotation,
     recover_evidence_key_rotation,
 )
-from .rotation_journal_pin import RotationJournalPinStore, reconcile_rotation_journal_pin
+from .rotation_journal_pin import (
+    JournalPinError, RotationJournalPinStore, reconcile_rotation_journal_pin,
+)
 from .evidence_key_rotation_journal import (
     EvidenceKeyRotationJournal,
     PendingRotation,
@@ -96,7 +98,10 @@ def execute_journaled_evidence_key_rotation(
         finalized = journal.finalize(transition_id)
         if journal_pin_store is not None:
             reconcile_rotation_journal_pin(journal, journal_pin_store)
-    except (RotationJournalError, EvidenceKeyRotationCoordinatorError, TypeError, ValueError) as exc:
+    except (
+        RotationJournalError, JournalPinError,
+        EvidenceKeyRotationCoordinatorError, TypeError, ValueError,
+    ) as exc:
         raise EvidenceKeyRotationWorkflowError(
             "rotation workflow stopped; inspect PREPARED journal and reconcile anchor before retry"
         ) from exc
