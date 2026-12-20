@@ -18,6 +18,10 @@ from .provider_evidence_review import (
     project_provider_evidence_review,
 )
 from .provider_handling_evidence import ProviderHandlingEvidence
+from .provider_evidence_text import (
+    ProviderEvidenceTextView,
+    build_provider_evidence_text_view,
+)
 from .provider_source_authenticity import ProviderSourceSignatureResult
 
 
@@ -33,6 +37,7 @@ class ProviderEvidenceViewerBundle:
     evidence_canonical_bytes: bytes
     artifact_bytes: bytes
     artifact_receipt: ProviderArtifactIntegrityReceipt
+    text_view: ProviderEvidenceTextView | None
     signature_result: ProviderSourceSignatureResult | None
     review_projection: ProviderEvidenceReviewProjection
     source_uri: str
@@ -67,9 +72,15 @@ def build_provider_evidence_viewer_bundle(
         artifact_bytes=artifact_bytes,
         media_type=media_type,
     )
+    text_view = (
+        build_provider_evidence_text_view(artifact_bytes, media_type=media_type)
+        if isinstance(media_type, str) and media_type.strip().lower() == "text/plain"
+        else None
+    )
     projection = project_provider_evidence_review(
         evidence,
         artifact_receipt=receipt,
+        text_view=text_view,
         signature_result=signature_result,
         review=review,
     )
