@@ -43,7 +43,8 @@ class CredentialAuditEvent:
     def __post_init__(self) -> None:
         for name in ("request_id", "provider_id"):
             value = getattr(self, name)
-            if not isinstance(value, str) or not _ID.fullmatch(value):
+            if (not isinstance(value, str) or not _ID.fullmatch(value)
+                or value.startswith(("sk-", "ghp_", "github_pat_", "AKIA"))):
                 raise ValueError("CREDENTIAL_AUDIT_IDENTIFIER_INVALID")
         if type(self.sequence) is not int or self.sequence < 1:
             raise ValueError("CREDENTIAL_AUDIT_SEQUENCE_INVALID")
