@@ -1663,3 +1663,12 @@
 - 本次仅设计文档，无 migration/代码/真实执行授权。
 - 文档 CI：#50624165853、#50624179836、#50624187198、#50624195398 均五个 jobs 全部 success。
 - 下一步：检查迁移编号与全部 snapshot/approval 消费点，确定规范序列化和测试向量，再实现纯 V0.2 类型/verifier。
+
+
+## 补充审查发现（2026-12-20）
+
+- Migration 目录目前连续到 013，014 是当前下一个可用编号；真正实现前仍需再次核对。
+- 已检查 snapshot、SQLite approval binding/consume、Approval Inbox、fixture-only Review/Source Resolver、Dispatcher 和相关测试入口。
+- 发现 Approval Inbox 当前的 `verified` 仅代表 V0.1 checksum/binding 完整性，不等于生产来源/签名/信任链已验证。V0.2 必须拆分 integrity/profile/evidence 状态，不能继续混用一个 verified 标签。
+- `consume_approval_and_prepare_invocation` 涉及 approval consumption、invocation、Outbox 与 capability，是必须纳入统一 V0.2 gate 的安全边界；目前未启用真实执行。
+- 新发现已写入 Action Snapshot V0.2 设计文档第 13 节。
