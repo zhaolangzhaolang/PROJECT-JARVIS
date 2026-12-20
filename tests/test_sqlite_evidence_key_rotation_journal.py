@@ -409,6 +409,28 @@ journal.prepare(record)
                 "SQLite journal initialization failed"):
             SQLiteEvidenceKeyRotationJournal(self.path)
 
+    def test_read_only_database_initialization_fails_closed(self):
+        self.journal.prepare(self.record)
+        before = self.journal.head()
+        original_connect = sqlite3.connect
+
+        def connect_read_only(_path, *, timeout, isolation_level):
+            uri = self.path.resolve().as_uri() + "?mode=ro"
+            return original_connect(uri, timeout=timeout,
+                                    isolation_level=isolation_level, uri=True)
+
+        from unittest.mock import patch
+        with patch(
+                "jarvis_core.sqlite_evidence_key_rotation_journal.sqlite3.connect",
+                side_effect=connect_read_only):
+            with self.assertRaisesRegex(
+                    SQLiteEvidenceKeyRotationJournalError,
+                    "SQLite journal initialization failed"):
+                SQLiteEvidenceKeyRotationJournal(self.path)
+
+        self.assertEqual(self.journal.head(), before)
+        self.assertEqual(self.journal.read(self.record.transition_id), self.record)
+
     def test_schema_version_mismatch_fails_closed(self):
         conn = sqlite3.connect(self.path)
         try:
