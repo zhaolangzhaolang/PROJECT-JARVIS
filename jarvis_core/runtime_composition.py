@@ -60,7 +60,9 @@ from jarvis_core.approval_review import (
 )
 from jarvis_core.action_source import (
     ResolvedEchoActionSource, resolve_echo_action_source,
+    build_echo_safe_preview_from_source,
 )
+from jarvis_core.safe_preview import SafePreviewProjection
 
 
 class RuntimeCompositionError(RuntimeError):
@@ -473,6 +475,34 @@ class CoreRuntimeComposition:
             if self._credential_invoker is None:
                 return ()
             return self._credential_invoker.audit_snapshot
+
+    def build_echo_safe_preview_for_step(
+        self, *, task_id: str, step_id: str,
+    ) -> SafePreviewProjection:
+        """Build an ephemeral, review-only preview from Core-resolved task input."""
+        with self._lock:
+            repository = self._task_repository
+            if self._readiness.snapshot.state is not CoreState.READY:
+                raise RuntimeCompositionError("RUNTIME_CORE_NOT_READY")
+            if repository is None:
+                raise RuntimeCompositionError("RUNTIME_ACTION_SOURCE_REPOSITORY_NOT_BOUND")
+            try:
+                core_now = self._read_core_utc()
+                source = resolve_echo_action_source(
+                    repository, task_id=task_id, step_id=step_id,
+                )
+                return build_echo_safe_preview_from_source(
+                    source, created_at=core_now,
+                )
+            except CoreClockError:
+                raise RuntimeCompositionError("RUNTIME_CLOCK_UNAVAILABLE") from None
+            except Exception as exc:
+                code = getattr(exc, "code", None)
+                if isinstance(code, str) and code:
+                    raise RuntimeCompositionError(
+                        f"RUNTIME_ACTION_PREVIEW_FAILED:{code}"
+                    ) from None
+                raise RuntimeCompositionError("RUNTIME_ACTION_PREVIEW_FAILED") from None
 
     def resolve_echo_action_source(
         self, *, task_id: str, step_id: str,
