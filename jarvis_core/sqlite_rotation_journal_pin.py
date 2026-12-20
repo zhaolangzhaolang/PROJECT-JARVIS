@@ -39,6 +39,7 @@ class SQLiteRotationJournalPinStore(RotationJournalPinStore):
         conn = sqlite3.connect(self.path, timeout=self.busy_timeout_ms / 1000,
                                isolation_level=None)
         try:
+            conn.row_factory = sqlite3.Row
             conn.execute(f"PRAGMA busy_timeout={self.busy_timeout_ms}")
             conn.execute("PRAGMA synchronous=FULL")
             if conn.execute("PRAGMA synchronous").fetchone()[0] != 2:
