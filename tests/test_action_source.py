@@ -101,7 +101,7 @@ class ActionSourceTests(unittest.TestCase):
                     self.resolve()
 
     def test_rejects_invalid_message_content_and_size(self):
-        for message in ("", " edge ", "line\\nbreak", "safe\\u202Etext",
+        for message in ("", " edge ", "line\nbreak", "safe\u202Etext",
                         "api_key=not-a-secret", "x" * 257, "\ud800"):
             with self.subTest(message=repr(message)):
                 raw = json.dumps({"message": message}, ensure_ascii=True)
