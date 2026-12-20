@@ -36,3 +36,8 @@ This bundle is presentation data only. It is not an approval, owner identity, tr
 ## Explicit non-goals
 
 No HTML renderer, frontend framework, PDF/HTML parser, source acquisition, URL fetch, DNS, network, browser, owner confirmation UI, database mutation, migration, credential access, model call, provider SDK or egress dispatch.
+
+
+## Strict text/plain view integration
+
+The bundle now optionally includes `ProviderEvidenceTextView` when (and only when) the evidence media type is exactly `text/plain`. It uses strict UTF-8, exact round-trip preservation, a 5 MiB hard bound, and separate source/extracted digests. Bidi and non-printing control characters are flagged without silently modifying the text. All other media types remain opaque original bytes; no HTML/PDF/JSON parser is invoked.
