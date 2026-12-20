@@ -193,6 +193,7 @@ class EvidenceKeyLifecycleTests(unittest.TestCase):
         result = commit_evidence_key_rotation(
             proposal, old, new, transition_checkpoint_verified=True,
             rotation_authorization_verified=True,
+            verified_transition_checkpoint_digest=self.boundary,
         )
         self.assertEqual(result.retired_key.state, State.RETIRED)
         self.assertEqual(result.trusted_key.state, State.TRUSTED)
@@ -208,11 +209,13 @@ class EvidenceKeyLifecycleTests(unittest.TestCase):
             commit_evidence_key_rotation(
                 proposal, old, new, transition_checkpoint_verified=False,
                 rotation_authorization_verified=True,
+                verified_transition_checkpoint_digest=self.boundary,
             )
         with self.assertRaisesRegex(KeyLifecycleError, "authorization"):
             commit_evidence_key_rotation(
                 proposal, old, new, transition_checkpoint_verified=True,
                 rotation_authorization_verified=False,
+                verified_transition_checkpoint_digest=self.boundary,
             )
         self.assertEqual(old.state, State.TRUSTED)
         self.assertEqual(new.state, State.PENDING_ENROLLMENT)
@@ -224,6 +227,7 @@ class EvidenceKeyLifecycleTests(unittest.TestCase):
             commit_evidence_key_rotation(
                 proposal, stale_old, new, transition_checkpoint_verified=True,
                 rotation_authorization_verified=True,
+                verified_transition_checkpoint_digest=self.boundary,
             )
         substituted = EvidenceKeyRecord("different-key", new.key_fingerprint, State.PENDING_ENROLLMENT)
         with self.assertRaisesRegex(KeyLifecycleError, "does not match"):
@@ -240,6 +244,7 @@ class EvidenceKeyLifecycleTests(unittest.TestCase):
             commit_evidence_key_rotation(
                 forged, old, new, transition_checkpoint_verified=True,
                 rotation_authorization_verified=True,
+                verified_transition_checkpoint_digest=self.boundary,
             )
 
     def test_rotation_commit_requires_exact_boolean_assertions(self):
@@ -248,11 +253,13 @@ class EvidenceKeyLifecycleTests(unittest.TestCase):
             commit_evidence_key_rotation(
                 proposal, old, new, transition_checkpoint_verified=1,
                 rotation_authorization_verified=True,
+                verified_transition_checkpoint_digest=self.boundary,
             )
         with self.assertRaisesRegex(KeyLifecycleError, "authorization"):
             commit_evidence_key_rotation(
                 proposal, old, new, transition_checkpoint_verified=True,
                 rotation_authorization_verified="yes",
+                verified_transition_checkpoint_digest=self.boundary,
             )
 
     def test_state_record_is_immutable(self):
