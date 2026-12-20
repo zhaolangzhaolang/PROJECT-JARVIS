@@ -1394,3 +1394,11 @@
 - 此检查只提供只读、点时一致性判断，不是授权，也不能消除检查返回后立即发生的竞态。未来决策仍必须在同一个 `BEGIN IMMEDIATE` 事务中重新验证 Review、owner 身份、一次性挑战并原子写入审批决策与 Audit。
 - 当前审批决策 API `SQLiteRepository.decide_approval` 已 fail-closed；owner key 本身不证明用户看到了精确动作。独立可信显示认证器尚未选定，因此不恢复任何审批变更入口。
 - 当前没有新增 UI、IPC、挑战表、能力签发、Outbox、Worker、网络或真实动作执行。
+
+
+## 2026-12-20 审批决策事务预审（设计更新）
+- 源码复核了 `issue_owner_auth_challenge`、`redeem_owner_auth_challenge`、`AuthenticatedPrincipal`、`require_active_owner` 和 fail-closed 的 `decide_approval`。
+- 现有通用 owner challenge 在 `BEGIN IMMEDIATE` 内校验当前 owner、一次性消费 challenge 并写 Audit；但签名 payload 只绑定 owner/challenge/nonce/时间，不绑定 approval、snapshot、review digest、意图决策或 owner key fingerprint，不能复用为审批挑战。
+- 未来决策必须在同一 `BEGIN IMMEDIATE` 中重建精确 Review、重验当前 owner key、验证独立认证器的精确交易响应、消费挑战、更新 approval 和写 Audit；任一失败整体回滚。
+- 新增可信时间问题：当前 repository 接收调用方传入的 `now`。时区校验不等于可信时钟；生产挑战需要 Core-owned clock、回拨处理和失效关闭规则。
+- 仅更新设计文档 `docs/APPROVAL_REVIEW_DECISION_CHALLENGE_DESIGN.md`；未添加 schema、认证器、决策 API、UI、IPC 或执行能力。
