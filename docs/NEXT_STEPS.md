@@ -1347,3 +1347,13 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [x] Add adversarial IPv4/IPv6 tests and docs/PROVIDER_DESTINATION_ADDRESS_DESIGN.md; final-head CI remains pending.
 - [ ] Confirm the final Actions matrix for the source locator and destination-address modules before marking either verified.
 - [ ] Next: define a fake-only DNS resolver protocol that returns complete A/AAAA answer sets; policy must reject the entire set if any answer is prohibited. No production resolver or socket connector.
+
+
+## Offline DNS answer-set policy
+
+- [x] Confirm source locator and destination-address code/docs final-head Actions #1316 (50602418940): all five jobs passed.
+- [x] Add injected fake-only DNS resolver protocol and complete A/AAAA answer-set validation. Any prohibited/malformed address rejects the entire set; no partial filtering.
+- [x] Bind immutable DNS validation snapshot to exact provider endpoint identity/revision and source locator digest; sanitize resolver errors.
+- [x] Add adversarial tests and docs/PROVIDER_DNS_ANSWER_POLICY_DESIGN.md. Final-head Actions verification is pending.
+- [ ] Confirm all five Actions jobs pass for DNS policy implementation before marking it verified.
+- [ ] Next: design a fake-only connection-pinning contract that binds a validated DNS answer to one exact TLS hostname/SNI/HTTP authority and prevents a second DNS lookup. No sockets, TLS connection or HTTP client.
