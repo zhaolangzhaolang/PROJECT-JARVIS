@@ -929,3 +929,11 @@
 - Hardened signature verification to require the evidence record's `trust_root_revision` to equal the exact publisher key record revision, not merely be less than the snapshot's maximum revision. Added regression test for mismatch.
 - Added `docs/PROVIDER_PUBLISHER_TRUST_ENROLLMENT_DESIGN.md`: two-channel independent publisher key provenance + trusted local owner confirmation, proposal-digest binding, one-time confirmation, transaction-scoped owner revalidation, CAS trust-root revision, irreversible revocation and audit atomicity.
 - The hardening commit and this documentation update are pending CI. No publisher key enrolled; no trust snapshot, endpoint trust or claim-review trust has been populated. No UI, network, credential read or provider call.
+
+
+## Provider source artifact integrity V0.1 — CI pending
+
+- Added `jarvis_core/provider_evidence_artifact.py` and tests. It accepts caller-supplied bytes only, enforces a hard 5 MiB maximum, exact media-type match and SHA-256 equality with the evidence record, then returns an immutable evidence-bound integrity receipt.
+- `exact_bytes_match` is strictly byte integrity, not source authenticity, publisher identity, document completeness, claim truth or claim approval. It never changes claim trust status.
+- No network/source retrieval, document parsing, provider key enrollment, credential access, model request or dispatch.
+- Publisher verifier hardening commits require exact evidence-to-key trust-root revision equality; regression test added. Runs #1278/#1279 were still running at last check; enrollment design run #1280 queued. Artifact code/test/docs runs are pending.
