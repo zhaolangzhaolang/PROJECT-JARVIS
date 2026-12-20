@@ -1124,3 +1124,14 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [x] Prove caller-provided PUBLIC/INTERNAL labels cannot lower untrusted input below PRIVATE; preserve LOCAL_ONLY as a stricter classification.
 - [x] Final head `14e825c2d08839f82ce65706bd21f241e9790754` passed all five Actions jobs in run #1215 (`50599582591`).
 - [ ] Next design: one-shot, owner-approved private-data egress to a specific cloud provider without relabeling PRIVATE data as PUBLIC. Bind approval to exact payload digest, provider/model/config revision, registry revision, request bounds and deadline; no model approval or fallback.
+
+
+## Private inference egress approval — design gate recorded
+
+- [x] Add `docs/PRIVATE_INFERENCE_EGRESS_APPROVAL_DESIGN.md` defining one-shot owner approval for exact PRIVATE payload egress without changing classification.
+- [x] Bind approval to exact payload and preview digests, owner identity/revision, provider/model/endpoint/config/registry revisions, schema, output bound, deadline and purpose.
+- [x] Define fail-closed consumption, revocation/expiry, atomic dispatch intent + audit, no fallback and LOCAL_ONLY hard denial.
+- [ ] Review and implement only the Core-side immutable approval record and preview digest contract with fake-only dispatch intent; no real network.
+- [ ] Add authenticated owner approval integration using existing owner identity primitives; models/adapters must never approve.
+- [ ] Keep provider trust/handling declaration verification separate; approval cannot make unverified provider claims trustworthy.
+- [ ] Do not add cloud SDK, HTTP/network, real model calls, API onboarding, automatic fallback, Worker/process/IPC until this design is implemented, fully tested, separately reviewed and explicitly approved.
