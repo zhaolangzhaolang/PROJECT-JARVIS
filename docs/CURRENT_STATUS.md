@@ -1069,3 +1069,12 @@
 - Events contain metadata/digests only. They never store URLs, source text, response bodies, credentials, prompts, exception text or raw certificate bytes.
 - V0.1 ledger is process-local, not crash-durable and not integrated with Runtime or any transport. It cannot authorize real network activity. Production must first add a durable SQLite intent/outcome ledger and crash recovery semantics.
 - Endpoint and publisher trust snapshots in the actual project remain empty; no provider source is currently authorized and no claim is VERIFIED. Acquisition audit CI pending.
+
+
+## 2026-12-20 — Acquisition audit V0.1 verified; durable SQLite design prepared
+
+- Provider acquisition audit module, tests and design completed all five Actions jobs in runs #1328, #1329 and #1330. The latest status documentation head run #1331 also completed all five jobs successfully.
+- Inspected the current migration runner, schema versions 001–012, package migration resources, SQLite transaction conventions, provider config store and live owner identity validation boundary.
+- Added docs/PROVIDER_DURABLE_ACQUISITION_LEDGER_DESIGN.md: migration 013 proposal, unique request/idempotency keys, immutable binding columns, append-only audit events, BEGIN IMMEDIATE intent-before-transport transaction, terminal result transaction, bounded capacity and explicit interrupted-intent recovery.
+- Durable migration/repository are not yet implemented. No transport, DNS, TLS, HTTP, download or provider request exists. Unresolved intent must never be automatically replayed after crash.
+- Endpoint/publisher trust snapshots remain empty; no origin is enrolled and no claim is VERIFIED.
