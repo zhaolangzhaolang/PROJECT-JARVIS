@@ -163,6 +163,16 @@ class RuntimeCompositionTests(unittest.TestCase):
         scheduler.acknowledge_stopped(task_id=claim.task_id, claim=claim, stopped=True)
         self.assertEqual(runtime.stop().state, CoreState.STOPPED)
 
+    def test_runtime_owns_one_core_clock_and_checks_it_during_readiness(self):
+        runtime = CoreRuntimeComposition({"database": lambda: True})
+        clock = runtime.core_clock
+        self.assertIs(runtime.core_clock, clock)
+        result = runtime.start(correlation_id="runtime_clock_001")
+        self.assertEqual(result.snapshot.state, CoreState.READY)
+        self.assertTrue(clock.health.value == "healthy")
+        self.assertIn("core_clock", [event.check_name for event in result.events])
+        runtime.stop()
+
     def test_task_coordinator_is_created_only_after_core_ready(self):
         runtime = CoreRuntimeComposition({"database": lambda: True})
         connection = sqlite3.connect(":memory:", isolation_level=None)
@@ -172,6 +182,10 @@ class RuntimeCompositionTests(unittest.TestCase):
         runtime.start(correlation_id="runtime_coordinator_001")
         coordinator = runtime.create_task_coordinator(repository)
         self.assertIsNotNone(coordinator)
+        self.assertIs(coordinator._clock.__self__, runtime)
+        self.assertEqual(coordinator._clock.__name__, "_read_core_utc")
+        self.assertTrue(runtime.core_clock.health.value == "healthy")
+        self.assertTrue(coordinator._clock().endswith("Z"))
         dispatcher = runtime.create_dispatcher(repository)
         self.assertIsNotNone(dispatcher)
         with self.assertRaisesRegex(RuntimeCompositionError, "RUNTIME_DISPATCHER_ALREADY_CREATED"):
