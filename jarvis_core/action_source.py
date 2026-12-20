@@ -9,11 +9,18 @@ import json
 from dataclasses import dataclass
 from typing import Any
 
+from jarvis_core.action_snapshot import create_action_snapshot
 from jarvis_core.canonical_action_input import (
     CanonicalActionInput,
     build_canonical_action_input,
+    sha256_digest,
+    verify_canonical_action_input,
 )
-from jarvis_core.safe_preview import validate_echo_message
+from jarvis_core.safe_preview import (
+    SafePreviewProjection,
+    build_echo_safe_preview,
+    validate_echo_message,
+)
 from jarvis_core.sqlite_store import SQLiteTaskRepository
 
 
@@ -98,6 +105,71 @@ def _parse_fixture_proposal(raw: Any) -> dict[str, str]:
     except Exception:
         raise ActionSourceError("ACTION_SOURCE_MESSAGE_INVALID") from None
     return {"message": value["message"]}
+
+
+_FIXTURE_CATALOGUE = {
+    "catalogue_version": "0.1",
+    "skill_id": _FIXTURE_SKILL_ID,
+    "skill_version": _FIXTURE_SKILL_VERSION,
+    "operation": _FIXTURE_OPERATION,
+    "target_ref": _FIXTURE_TARGET,
+    "permissions": [],
+    "network_access": False,
+    "sends_data_to_external_services": False,
+    "external_services": [],
+    "privacy": "local_only",
+    "risk_level": "L1",
+    "reversibility": "reversible",
+    "dispatch_enabled": False,
+}
+_FIXTURE_MANIFEST = {
+    "skill_id": _FIXTURE_SKILL_ID,
+    "skill_version": _FIXTURE_SKILL_VERSION,
+}
+_FIXTURE_CATALOGUE_DIGEST = sha256_digest(_FIXTURE_CATALOGUE)
+
+
+def build_echo_safe_preview_from_source(
+    source: ResolvedEchoActionSource, *, created_at: str,
+) -> SafePreviewProjection:
+    """Build an ephemeral review-only preview from a resolved fixture source.
+
+    The digest identifies this versioned Core fixture catalogue, not a signed
+    publisher manifest or a production registry entry. The snapshot and
+    preview remain in memory and cannot authorize execution.
+    """
+    if not isinstance(source, ResolvedEchoActionSource):
+        raise ActionSourceError("ACTION_SOURCE_INVALID")
+    if (source.skill_id != _FIXTURE_SKILL_ID
+            or source.skill_version != _FIXTURE_SKILL_VERSION
+            or source.operation != _FIXTURE_OPERATION
+            or source.target_ref != _FIXTURE_TARGET
+            or any(not isinstance(value, str) or not value for value in (
+                source.task_id, source.step_id, source.session_id,
+            ))):
+        raise ActionSourceError("ACTION_SOURCE_FIXTURE_MISMATCH")
+    try:
+        verify_canonical_action_input(source.canonical_input)
+        snapshot = create_action_snapshot(
+            task_id=source.task_id,
+            step_id=source.step_id,
+            session_id=source.session_id,
+            manifest=_FIXTURE_MANIFEST,
+            manifest_digest=_FIXTURE_CATALOGUE_DIGEST,
+            operation=_FIXTURE_OPERATION,
+            target_ref=_FIXTURE_TARGET,
+            canonical_input=source.canonical_input,
+            privacy="local_only",
+            risk_level="L1",
+            reversibility="reversible",
+            policy_decision="approval_required",
+            created_at=created_at,
+        )
+        return build_echo_safe_preview(
+            canonical_input=source.canonical_input, snapshot=snapshot,
+        )
+    except Exception:
+        raise ActionSourceError("ACTION_SOURCE_PREVIEW_UNAVAILABLE") from None
 
 
 def resolve_echo_action_source(
