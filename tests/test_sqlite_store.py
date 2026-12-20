@@ -1,5 +1,6 @@
 """Transactional SQLite repository and migration runner tests."""
 import hashlib
+import base64
 import json
 import sqlite3
 import tempfile
@@ -7,6 +8,10 @@ from dataclasses import replace
 import threading
 import unittest
 from pathlib import Path
+
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from jarvis_core.owner_auth import OwnerAuthenticationService
 
 from jarvis_core.action_snapshot import create_action_snapshot
 from jarvis_core.dispatcher import CoreDispatcher, CoreDispatcherError
@@ -89,6 +94,41 @@ class SQLiteStoreTests(unittest.TestCase):
                 "target_ref":"task:task_0001","policy_decision":"allowed",
                 "approval_ref":None,"result":"success","error_code":None,
                 "timestamp":NOW,"correlation_id":"trace_0001"}
+
+
+    def owner_principal(self, suffix="approval"):
+        private_key = Ed25519PrivateKey.generate()
+        public_key = private_key.public_key().public_bytes(
+            encoding=serialization.Encoding.Raw,
+            format=serialization.PublicFormat.Raw,
+        )
+        enrolled = self.repo.register_owner_identity(
+            public_key_b64=base64.b64encode(public_key).decode("ascii"),
+            created_at=NOW,
+        )
+        issue_audit = self.audit(f"owner_issue_{suffix}")
+        issue_audit.update({
+            "task_id": None, "step_id": None, "actor_type": "core",
+            "actor_id": "jarvis-core", "action": "owner.auth.challenge.issue",
+            "policy_decision": "allowed", "result": "success",
+        })
+        challenge = self.repo.issue_owner_auth_challenge(
+            owner_id=enrolled["owner_id"], now=NOW, audit=issue_audit,
+        )
+        signature = private_key.sign(base64.b64decode(challenge["payload_b64"]))
+        redeem_audit = self.audit(f"owner_redeem_{suffix}")
+        redeem_audit.update({
+            "task_id": None, "step_id": None, "actor_type": "core",
+            "actor_id": "jarvis-core", "action": "owner.auth.challenge.redeem",
+            "target_ref": f"owner:{enrolled['owner_id']}#challenge:{challenge['challenge_id']}",
+            "policy_decision": "allowed", "result": "authenticated",
+            "error_code": None,
+        })
+        return OwnerAuthenticationService(self.repo).authenticate(
+            challenge_id=challenge["challenge_id"],
+            signature_b64=base64.b64encode(signature).decode("ascii"),
+            now=NOW, audit=redeem_audit,
+        )
 
     def registry_manifest(self):
         return {
@@ -482,14 +522,15 @@ class SQLiteStoreTests(unittest.TestCase):
         self.assertEqual(row["snapshot_digest"],snapshot.snapshot_digest)
         self.assertEqual(row["parameters_digest"],snapshot.parameters_digest)
 
+        principal = self.owner_principal("snapshot")
         decision_audit = self.audit("audit_decide_snapshot")
         decision_audit.update({"step_id":"step_snap_1","action":"approval.decide",
                                "approval_ref":"approval_snap_1",
                                "target_ref":"action-snapshot:snapshot_1",
-                               "actor_type":"user","actor_id":"user",
+                               "actor_type":"user","actor_id":principal.owner_id,
                                "policy_decision":"approval_required","result":"approved"})
         self.assertEqual(self.repo.decide_approval(
-            approval_id="approval_snap_1",decision="approved",actor_id="user",
+            approval_id="approval_snap_1",decision="approved",principal=principal,
             now=NOW,audit=decision_audit),"approved")
         consume_audit = self.audit("audit_consume_snapshot")
         consume_audit.update({"step_id":"step_snap_1","action":"approval.consume",
@@ -513,12 +554,13 @@ class SQLiteStoreTests(unittest.TestCase):
                              "approval_ref":approval_id,"target_ref":f"action-snapshot:{snapshot_id}"})
         self.repo.create_bound_approval(approval_id=approval_id,snapshot_id=snapshot_id,
             expires_at="2099-01-01T00:00:00Z",now=NOW,audit=create_audit)
+        principal = self.owner_principal(suffix)
         decision_audit = self.audit(f"audit_decide_{suffix}")
         decision_audit.update({"step_id":"step_snap_1","action":"approval.decide",
             "approval_ref":approval_id,"target_ref":f"action-snapshot:{snapshot_id}",
             "actor_type":"user","actor_id":"user","policy_decision":"approval_required","result":"approved"})
         self.repo.decide_approval(approval_id=approval_id,decision="approved",
-            actor_id="user",now=NOW,audit=decision_audit)
+            principal=principal,now=NOW,audit=decision_audit)
         return approval_id
 
     def test_approval_consumption_and_outbox_preparation_are_atomic(self):
@@ -977,15 +1019,16 @@ class SQLiteStoreTests(unittest.TestCase):
                              "approval_ref":"approval_reject","target_ref":"action-snapshot:snapshot_reject"})
         self.repo.create_bound_approval(approval_id="approval_reject",snapshot_id="snapshot_reject",
             expires_at="2099-01-01T00:00:00Z",now=NOW,audit=create_audit)
+        principal = self.owner_principal("reject")
         decision_audit = self.audit("audit_decide_reject")
         decision_audit.update({"step_id":"step_snap_1","action":"approval.decide",
             "approval_ref":"approval_reject","target_ref":"action-snapshot:snapshot_reject",
             "actor_type":"user","actor_id":"user","policy_decision":"approval_required","result":"rejected"})
         self.assertEqual(self.repo.decide_approval(approval_id="approval_reject",decision="rejected",
-            actor_id="user",now=NOW,audit=decision_audit),"rejected")
+            principal=principal,now=NOW,audit=decision_audit),"rejected")
         with self.assertRaisesRegex(StorageError,"APPROVAL_NOT_DECIDABLE"):
             self.repo.decide_approval(approval_id="approval_reject",decision="approved",
-                actor_id="user",now=NOW,audit=decision_audit)
+                principal=principal,now=NOW,audit=decision_audit)
 
     def test_expired_bound_approval_is_marked_expired_with_audit(self):
         snapshot = self.snapshot_fixture()
@@ -998,13 +1041,14 @@ class SQLiteStoreTests(unittest.TestCase):
                              "approval_ref":"approval_expired","target_ref":"action-snapshot:snapshot_expired"})
         self.repo.create_bound_approval(approval_id="approval_expired",snapshot_id="snapshot_expired",
             expires_at="2026-12-19T13:00:00Z",now=NOW,audit=create_audit)
+        principal = self.owner_principal("expired")
         decision_audit = self.audit("audit_decide_expired")
         decision_audit.update({"step_id":"step_snap_1","action":"approval.decide",
             "approval_ref":"approval_expired","target_ref":"action-snapshot:snapshot_expired",
             "actor_type":"user","actor_id":"user","policy_decision":"approval_required","result":"approved",
             "timestamp":"2026-12-19T14:00:00Z"})
         self.assertEqual(self.repo.decide_approval(approval_id="approval_expired",decision="approved",
-            actor_id="user",now="2026-12-19T14:00:00Z",audit=decision_audit),"expired")
+            principal=principal,now="2026-12-19T14:00:00Z",audit=decision_audit),"expired")
         self.assertEqual(self.conn.execute(
             "SELECT status FROM approvals WHERE approval_id='approval_expired'"
         ).fetchone()[0],"expired")
