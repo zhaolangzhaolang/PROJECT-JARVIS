@@ -14,7 +14,7 @@ Implemented as a read-only, fixture-only Core helper. The earlier implementation
 
 ## Builder contract
 
-`build_echo_approval_review_envelope(repository, approval_id, canonical_input, now)` performs read-only SELECT operations and:
+`build_echo_approval_review_envelope(repository, approval_id, canonical_input, now)` performs read-only SELECT operations inside one explicit SQLite read transaction and:
 
 1. Requires one existing approval in `pending` state and a timezone-aware current time before expiry.
 2. Rejects legacy/unbound approvals and missing snapshots.
@@ -24,7 +24,7 @@ Implemented as a read-only, fixture-only Core helper. The earlier implementation
 6. Rebuilds the inert preview from Core-supplied canonical input; the canonical parameter and data-scope digests must match the persisted snapshot.
 7. Returns a frozen envelope whose digest binds approval ID/status, task/step, snapshot ID/digest, manifest, skill/version, created/expiry/generated times, policy metadata and the complete safe preview projection.
 
-The envelope verifier rechecks the preview, duplicated binding fields, timezone-aware validity window and envelope digest.
+The builder rejects a connection that already has an active transaction; it owns and closes only the read transaction it starts (commit on success, rollback on failure). The authoritative snapshot verifier, approval row and snapshot row are therefore read under one SQLite snapshot. This prevents a mixed-version envelope during construction, but does not make the envelope current forever or authorize a later decision.\n\nThe envelope verifier rechecks the preview, duplicated binding fields, timezone-aware validity window and envelope digest.
 
 ## Security boundaries and limitations
 
