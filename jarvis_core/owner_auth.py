@@ -97,43 +97,22 @@ class OwnerAuthenticationService:
 
 
     def require_current_owner(self, principal: AuthenticatedPrincipal, *, now: str) -> None:
-        """Revalidate owner status and key fingerprint against the live repository.
-
-        Transactional mutations must repeat this check inside their own
-        BEGIN IMMEDIATE transaction to close check/use races.
-        """
-        owner_id = getattr(principal, "owner_id", None)
-        try:
-            row = self._repository.conn.execute(
-                "SELECT key_fingerprint,status FROM core_owner_identities WHERE owner_id=?",
-                (owner_id,),
-            ).fetchone()
-        except Exception as exc:
-            raise OwnerAuthorizationError(
-                "OWNER_IDENTITY_STATUS_UNAVAILABLE",
-                "Current owner identity status could not be verified.",
-            ) from exc
-        if row is None or row["status"] != "active":
-            raise OwnerAuthorizationError(
-                "OWNER_IDENTITY_NOT_ACTIVE",
-                "The enrolled owner identity is not active.",
-            )
-        if (row["key_fingerprint"] != getattr(principal, "key_fingerprint", None)
-                or row["key_fingerprint"] != getattr(principal, "identity_revision", None)):
-            raise OwnerAuthorizationError(
-                "OWNER_IDENTITY_REVISION_MISMATCH",
-                "Authenticated owner key is no longer current.",
-            )
+        """Revalidate owner status and key fingerprint against the live repository."""
         require_active_owner(
-            principal, owner_id=owner_id, now=now,
-            current_identity_revision=row["key_fingerprint"],
+            principal, owner_id=getattr(principal, "owner_id", None),
+            now=now, repository=self._repository,
         )
 
 
 def require_active_owner(
-    principal: Any, *, owner_id: str, now: str,
-    current_identity_revision: str,
+    principal: Any, *, owner_id: str, now: str, repository: Any,
 ) -> None:
+    """Validate both the short-lived principal and the current durable owner key.
+
+    Call this inside the same BEGIN IMMEDIATE transaction as any privileged
+    database mutation. The repository argument is trusted Core-owned state;
+    callers cannot supply an asserted key revision.
+    """
     if (not isinstance(principal, AuthenticatedPrincipal)
             or principal._seal is not _PRINCIPAL_SEAL):
         raise OwnerAuthorizationError("OWNER_PRINCIPAL_REQUIRED",
@@ -144,8 +123,20 @@ def require_active_owner(
     if not principal.is_active(now=now):
         raise OwnerAuthorizationError("OWNER_PRINCIPAL_EXPIRED",
                                       "Owner authentication has expired.")
-    if (not isinstance(current_identity_revision, str)
-            or not current_identity_revision
-            or principal.identity_revision != current_identity_revision):
+    try:
+        row = repository.conn.execute(
+            "SELECT key_fingerprint,status FROM core_owner_identities WHERE owner_id=?",
+            (owner_id,),
+        ).fetchone()
+    except Exception as exc:
+        raise OwnerAuthorizationError(
+            "OWNER_IDENTITY_STATUS_UNAVAILABLE",
+            "Current owner identity status could not be verified.",
+        ) from exc
+    if row is None or row["status"] != "active":
+        raise OwnerAuthorizationError("OWNER_IDENTITY_NOT_ACTIVE",
+                                      "The enrolled owner identity is not active.")
+    if (row["key_fingerprint"] != principal.key_fingerprint
+            or row["key_fingerprint"] != principal.identity_revision):
         raise OwnerAuthorizationError("OWNER_IDENTITY_REVISION_MISMATCH",
                                       "Authenticated owner key is no longer current.")
