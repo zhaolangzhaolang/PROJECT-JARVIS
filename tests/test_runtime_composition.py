@@ -263,6 +263,99 @@ class RuntimeCompositionTests(unittest.TestCase):
         self.assertEqual(runtime.snapshot.core.state, CoreState.READY)
         self.assertEqual(manager.snapshot.state, ModuleRuntimeState.DEGRADED)
 
+    def test_runtime_inference_is_core_owned_and_ready_gated(self):
+        from jarvis_core.inference_request_builder import UntrustedInferenceMessage
+        from jarvis_core.provider_inference import FakeProviderAdapter, InferenceResponse
+        from jarvis_core.provider_routing import (
+            DataClassification, ModelProvider, ModelRouteRequest, ProviderEndpointClass,
+        )
+        from jarvis_core.structured_response_validator import (
+            ResponseField, StructuredResponseSchema,
+        )
+
+        runtime = CoreRuntimeComposition({"database": lambda: True})
+        provider = ModelProvider(
+            "fake-local", ProviderEndpointClass.TEST, ("fake-model",),
+            frozenset({"structured_output"}), frozenset({"text"}),
+        )
+        runtime.register_model_provider(provider)
+        self.assertEqual(runtime.provider_registry_snapshot.revision, 1)
+        response = InferenceResponse(
+            "runtime-inference-001", "fake-local", "fake-model",
+            '{"answer":"Core runtime connected"}', "stop",
+            "2026-12-20T11:59:01Z", "2026-12-20T11:59:02Z",
+        )
+        adapter = FakeProviderAdapter(response)
+        kwargs = dict(
+            adapters={"fake-local": adapter},
+            route_request=ModelRouteRequest(
+                "fake-model", "text", frozenset({"structured_output"}),
+                DataClassification.PUBLIC,
+            ),
+            request_id="runtime-inference-001",
+            deadline="2026-12-20T12:00:00Z",
+            max_output_bytes=1024,
+            schema=StructuredResponseSchema(
+                "jarvis.reply.v1", (ResponseField("answer", "string"),)
+            ),
+            messages=(UntrustedInferenceMessage("user", "Hello"),),
+            now="2026-12-20T11:59:00Z",
+            received_at="2026-12-20T11:59:03Z",
+        )
+        with self.assertRaisesRegex(RuntimeCompositionError, "RUNTIME_CORE_NOT_READY"):
+            runtime.run_inference(**kwargs)
+        self.assertEqual(adapter.calls, 0)
+
+        runtime.start(correlation_id="runtime_inference_001")
+        result = runtime.run_inference(**kwargs)
+        self.assertEqual(result.envelope.route.provider_id, "fake-local")
+        self.assertEqual(
+            result.validated_response.data["answer"], "Core runtime connected"
+        )
+        self.assertEqual(adapter.calls, 1)
+        with self.assertRaisesRegex(
+            RuntimeCompositionError, "REGISTRATION_REQUIRES_STOPPED"
+        ):
+            runtime.register_model_provider(provider)
+        runtime.stop()
+
+    def test_runtime_inference_rejects_unregistered_provider_without_adapter_call(self):
+        from jarvis_core.inference_request_builder import UntrustedInferenceMessage
+        from jarvis_core.provider_inference import FakeProviderAdapter, InferenceResponse
+        from jarvis_core.provider_routing import (
+            DataClassification, ModelRouteRequest,
+        )
+        from jarvis_core.structured_response_validator import (
+            ResponseField, StructuredResponseSchema,
+        )
+
+        runtime = CoreRuntimeComposition({"database": lambda: True})
+        adapter = FakeProviderAdapter(InferenceResponse(
+            "runtime-inference-002", "not-registered", "fake-model",
+            '{"answer":"must not run"}', "stop",
+            "2026-12-20T11:59:01Z", "2026-12-20T11:59:02Z",
+        ))
+        runtime.start(correlation_id="runtime_inference_002")
+        with self.assertRaisesRegex(RuntimeCompositionError, "RUNTIME_INFERENCE_FAILED"):
+            runtime.run_inference(
+                adapters={"not-registered": adapter},
+                route_request=ModelRouteRequest(
+                    "fake-model", "text", frozenset({"structured_output"}),
+                    DataClassification.PUBLIC,
+                ),
+                request_id="runtime-inference-002",
+                deadline="2026-12-20T12:00:00Z",
+                max_output_bytes=1024,
+                schema=StructuredResponseSchema(
+                    "jarvis.reply.v1", (ResponseField("answer", "string"),)
+                ),
+                messages=(UntrustedInferenceMessage("user", "Hello"),),
+                now="2026-12-20T11:59:00Z",
+                received_at="2026-12-20T11:59:03Z",
+            )
+        self.assertEqual(adapter.calls, 0)
+        runtime.stop()
+
     def test_configured_resource_budget_is_used_without_starting_workers(self):
         config = CoreConfiguration.from_mapping({
             "database_path": "db.sqlite", "policy_path": "policy.json",
