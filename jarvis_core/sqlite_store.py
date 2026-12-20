@@ -2678,6 +2678,110 @@ class SQLiteTaskRepository:
                 self.conn.rollback()
             raise
 
+    def stage_skill_manifest_v02(
+        self, *, manifest: Mapping[str, Any], source_ref: str,
+        actor_id: str, audit: Mapping[str, Any], now: str,
+    ) -> dict[str, Any]:
+        """Create a staged, revision-1 V0.2 registry record; never enables a skill."""
+        from jarvis_core.validation import validate_object
+
+        validate_object("SkillManifest", manifest)
+        if not isinstance(source_ref, str) or not source_ref or not isinstance(actor_id, str) or not actor_id:
+            raise StorageError("SKILL_REGISTRATION_INVALID", "Source reference and actor are required.")
+        canonical_now, _ = _normalize_utc_timestamp(
+            now, code="SKILL_REGISTRY_TIMESTAMP_INVALID", field="now"
+        )
+        manifest_json = json.dumps(
+            manifest, sort_keys=True, separators=(",", ":"),
+            ensure_ascii=False, allow_nan=False,
+        )
+        digest = "sha256:" + hashlib.sha256(manifest_json.encode("utf-8")).hexdigest()
+        target = f"skill:{manifest['skill_id']}@{manifest['skill_version']}#registry:r1"
+        if (
+            not isinstance(audit, Mapping)
+            or audit.get("task_id") is not None or audit.get("step_id") is not None
+            or audit.get("actor_type") != "core" or audit.get("actor_id") != actor_id
+            or audit.get("action") != "skill.registry.stage.v02"
+            or audit.get("target_ref") != target
+            or audit.get("policy_decision") != "not_applicable"
+            or audit.get("timestamp") != canonical_now
+            or not audit.get("correlation_id")
+        ):
+            raise StorageError("SKILL_REGISTRY_AUDIT_MISMATCH",
+                               "V0.2 staging audit must bind to registry revision 1.")
+        self.conn.execute("BEGIN IMMEDIATE")
+        try:
+            self.conn.execute(
+                """INSERT INTO skill_registry
+                   (skill_id,skill_version,manifest_json,manifest_digest,publisher_kind,
+                    source_ref,verification_status,lifecycle_status,created_by,created_at,
+                    updated_at,registry_revision)
+                   VALUES(?,?,?,?,?,?,'pending_review','staged',?,?,?,1)""",
+                (manifest["skill_id"], manifest["skill_version"], manifest_json, digest,
+                 manifest["publisher"]["kind"], source_ref, actor_id, canonical_now, canonical_now),
+            )
+            self._insert_audit(audit)
+            self.conn.commit()
+            return {
+                "skill_id": manifest["skill_id"], "skill_version": manifest["skill_version"],
+                "manifest_digest": digest, "verification_status": "pending_review",
+                "lifecycle_status": "staged", "registry_revision": 1,
+            }
+        except Exception:
+            if self.conn.in_transaction:
+                self.conn.rollback()
+            raise
+
+    def get_skill_registry_evidence_v02(
+        self, *, skill_id: str, skill_version: str,
+    ) -> dict[str, Any]:
+        """Read a staged revision-1 registry record with its matching Core audit."""
+        row = self.conn.execute(
+            """SELECT skill_id,skill_version,manifest_json,manifest_digest,publisher_kind,
+                      source_ref,verification_status,lifecycle_status,created_by,created_at,
+                      updated_at,registry_revision
+               FROM skill_registry WHERE skill_id=? AND skill_version=?""",
+            (skill_id, skill_version),
+        ).fetchone()
+        if row is None:
+            raise StorageError("SKILL_REGISTRY_NOT_FOUND", "Skill registry record does not exist.")
+        value = dict(row)
+        if value["registry_revision"] != 1:
+            raise StorageError("SKILL_REGISTRY_LEGACY_OR_UNSUPPORTED_REVISION",
+                               "Only a complete V0.2 revision-1 registry record is supported.")
+        if value["verification_status"] != "pending_review" or value["lifecycle_status"] != "staged":
+            raise StorageError("SKILL_REGISTRY_STATE_UNBOUND",
+                               "Registry state has no supported V0.2 transition evidence.")
+        try:
+            manifest = json.loads(value["manifest_json"])
+            from jarvis_core.validation import validate_object
+            validate_object("SkillManifest", manifest)
+        except Exception as exc:
+            raise StorageError("SKILL_REGISTRY_MANIFEST_INVALID",
+                               "Stored registry manifest is invalid.") from exc
+        canonical_manifest = json.dumps(
+            manifest, sort_keys=True, separators=(",", ":"),
+            ensure_ascii=False, allow_nan=False,
+        )
+        digest = "sha256:" + hashlib.sha256(canonical_manifest.encode("utf-8")).hexdigest()
+        if canonical_manifest != value["manifest_json"] or digest != value["manifest_digest"]:
+            raise StorageError("SKILL_REGISTRY_MANIFEST_DIGEST_MISMATCH",
+                               "Stored manifest bytes or digest are not canonical.")
+        target = f"skill:{skill_id}@{skill_version}#registry:r1"
+        audit = self.conn.execute(
+            """SELECT 1 FROM audit_events
+               WHERE task_id IS NULL AND step_id IS NULL
+                 AND actor_type='core' AND actor_id=? AND action='skill.registry.stage.v02'
+                 AND target_ref=? AND policy_decision='not_applicable' AND timestamp=?
+               LIMIT 1""",
+            (value["created_by"], target, value["created_at"]),
+        ).fetchone()
+        if audit is None:
+            raise StorageError("SKILL_REGISTRY_AUDIT_INCOMPLETE",
+                               "Revision-1 registry record lacks its matching Core audit.")
+        value["manifest"] = manifest
+        return value
+
     def grant_session_permission(
         self, *, grant_id: str, session_id: str, permission_type: str,
         scope: str, granted_by: str, now: str, audit: Mapping[str, Any],
