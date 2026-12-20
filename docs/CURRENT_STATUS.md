@@ -1704,3 +1704,10 @@
 - 新增 verify_action_snapshot_v02_bytes(raw)：先验证 canonical UTF-8 JSON 字节，再验证 typed schema、grant digest、section digests 和跨字段关系，返回递归不可变结果。
 - 新增对应篡改测试；这些最新提交的 CI 尚未确认，不提前宣称通过。
 - 该 verifier 仍只验证规范化完整性和结构，不验证签名、publisher/trust-root 真伪、live DB freshness 或授权。
+
+
+## V0.2 source request identity binding
+
+- Action envelope 增加 request_id，并要求与 Source evidence 的 request_id 精确一致；source/task/step 三元身份现在统一绑定，避免请求上下文被替换而 task/step ID 保持不变。
+- 新增 request identity mismatch 测试。
+- Actions #50625707177 已全部五 jobs success，覆盖 per-section digest 与纯 byte verifier 的前一提交；request_id binding 的新提交尚未取得独立 CI 结果。
