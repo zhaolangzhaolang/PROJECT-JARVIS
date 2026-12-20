@@ -966,3 +966,13 @@
 - Future renderer requirements documented: inert text-node rendering, no active HTML/scripts/macros/remote resources, no automatic source navigation, exact raw source distinct from separately hashed extraction, strict parser resource limits.
 - Pure DTO/projection inputs remain caller-constructible within the Core Python process; production integration must use Core-owned verifiers and protected stores. No publisher keys or owner claim decisions are enrolled; no claim is currently trusted by this bundle alone.
 - New viewer code/tests/docs commits: `1904df19`, `dde996b5`, `c7fba407`. Their Actions verification is pending; do not report them as passed until the final-head matrix completes.
+
+
+## 2026-12-20 — Strict provider evidence text view
+
+- Confirmed viewer bundle implementation runs #1296, #1297 and #1298 all completed with all five jobs successful. #1300 (progress-only status commit) also completed all five jobs successfully. #1299 remained in progress at the time of check; it contains the intermediate NEXT_STEPS-only commit, superseded by later commits.
+- Added `jarvis_core/provider_evidence_text.py`, `tests/test_provider_evidence_text.py`, and `docs/PROVIDER_EVIDENCE_TEXT_VIEW_DESIGN.md`.
+- Supports only immutable `bytes`, exact `text/plain`, strict UTF-8, exact round-trip preservation, no normalization/trimming/truncation, NUL rejection, and a hard 5 MiB limit. Bidi and non-printing controls are flagged rather than silently removed.
+- Integrated optional derived text into `ProviderEvidenceViewerBundle` only for `text/plain`; all other media types remain opaque original bytes.
+- No HTML/PDF/JSON/office parser, OCR, decompression, browser/HTML renderer, source fetch, network, approval mutation, credentials, model or provider call was added.
+- New implementation/test/design commits: `76652105`, `dd95ef9a`, `793b62b8`, `16c2ffb0`, `7c648a89`, plus viewer-doc update. New final-head Actions verification is pending.
