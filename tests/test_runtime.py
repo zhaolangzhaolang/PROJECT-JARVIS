@@ -11,6 +11,9 @@ from unittest.mock import patch
 
 from jarvis_core.runtime import HealthError, VERSION, check_database, expected_migrations, initialize_database, main
 from jarvis_core.sqlite_store import Migration, apply_migrations
+from jarvis_core.provider_acquisition_store import (
+    ProviderAcquisitionIntent, SQLiteProviderAcquisitionStore,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 MIGRATIONS_DIR = ROOT / "database"
@@ -207,6 +210,76 @@ class RuntimeTests(unittest.TestCase):
             self.assertEqual(code, 3)
             self.assertIn("diagnostic_error", errors.getvalue())
             self.assertFalse(database.exists())
+
+
+    def test_acquisition_recovery_cli_reports_clear_read_only_state(self):
+        with tempfile.TemporaryDirectory() as temp:
+            database = Path(temp) / "jarvis.db"
+            initialize_database(database)
+            before = (database.read_bytes(), database.stat().st_mtime_ns)
+            output = io.StringIO()
+            with patch("sys.stdout", output):
+                code = main(["acquisition-recovery", "--database", str(database)])
+            self.assertEqual(code, 0)
+            result = json.loads(output.getvalue())
+            self.assertEqual(result["status"], "clear")
+            self.assertEqual(result["unresolved_count"], 0)
+            self.assertEqual(result["items"], [])
+            self.assertTrue(result["read_only"])
+            self.assertFalse(result["services_started"])
+            self.assertFalse(result["automatic_retry"])
+            self.assertEqual(before, (database.read_bytes(), database.stat().st_mtime_ns))
+
+    def test_acquisition_recovery_cli_reports_unresolved_without_sensitive_fields(self):
+        with tempfile.TemporaryDirectory() as temp:
+            database = Path(temp) / "jarvis.db"
+            initialize_database(database)
+            conn = sqlite3.connect(database, isolation_level=None)
+            store = SQLiteProviderAcquisitionStore(conn)
+            digest = "a" * 64
+            ref = "sha256:" + digest
+            store.reserve(ProviderAcquisitionIntent(
+                request_id="cli_recovery_1", idempotency_key="secret-idempotency-value",
+                provider_id="provider.test", endpoint_id="endpoint.test",
+                endpoint_revision=1, endpoint_identity_digest=ref,
+                endpoint_trust_revision=1, evidence_id="evidence.test",
+                evidence_revision=1, evidence_digest=ref, evidence_trust_revision=1,
+                source_locator_digest=ref, request_plan_digest=ref,
+                expected_source_sha256=digest, expected_media_type="text/plain",
+                method="GET", created_at="2026-12-20T12:00:00Z",
+            ))
+            conn.close()
+            before = (database.read_bytes(), database.stat().st_mtime_ns)
+            output = io.StringIO()
+            with patch("sys.stdout", output):
+                code = main(["acquisition-recovery", "--database", str(database)])
+            self.assertEqual(code, 4)
+            result = json.loads(output.getvalue())
+            self.assertEqual(result["status"], "attention_required")
+            self.assertEqual(result["unresolved_count"], 1)
+            self.assertEqual(result["items"][0]["request_id"], "cli_recovery_1")
+            self.assertEqual(result["items"][0]["state"], "reserved")
+            encoded = output.getvalue()
+            self.assertNotIn("secret-idempotency-value", encoded)
+            self.assertNotIn(digest, encoded)
+            self.assertNotIn("source_locator_digest", encoded)
+            self.assertNotIn("url", result["items"][0])
+            self.assertEqual(before, (database.read_bytes(), database.stat().st_mtime_ns))
+
+    def test_acquisition_recovery_cli_requires_explicit_path_and_bounds_limit(self):
+        with self.assertRaises(SystemExit) as caught:
+            main(["acquisition-recovery"])
+        self.assertEqual(caught.exception.code, 2)
+        with tempfile.TemporaryDirectory() as temp:
+            database = Path(temp) / "jarvis.db"
+            initialize_database(database)
+            errors = io.StringIO()
+            with patch("sys.stderr", errors):
+                code = main([
+                    "acquisition-recovery", "--database", str(database), "--limit", "257"
+                ])
+            self.assertEqual(code, 3)
+            self.assertIn("diagnostic_error", errors.getvalue())
 
 
 if __name__ == "__main__":
