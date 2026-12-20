@@ -749,3 +749,49 @@ monotonicity tests; passing SQLite journal tests alone is insufficient.
 This is a technology decision and implementation contract, not an
 implementation. No production SQLite rotation journal, independent Pin
 provider, or production Anchor provider is currently enabled.
+
+
+
+### 24.5 Implemented SQLite journal prototype status
+
+A local SQLite implementation of the rotation-journal contract now exists in
+`jarvis_core/sqlite_evidence_key_rotation_journal.py`. It uses a dedicated
+database connection, verifies/enables foreign keys, configures a bounded busy
+timeout, `synchronous=FULL`, and explicitly selects `journal_mode=DELETE`.
+State changes use `BEGIN IMMEDIATE`; the immutable event, materialized
+transition record, and local head are committed in one SQLite transaction.
+Append-only triggers protect event rows during ordinary application
+operation. Reads verify the event hash chain, canonical record encoding,
+materialized projection, and head within one read snapshot.
+
+The prototype is exercised by tests for close/reopen persistence, idempotent
+prepare/finalize/abort behavior, conflicting transition IDs, concurrent
+connections, tamper detection, append-only trigger behavior, and rollback
+when an injected failure occurs during append. The existing journaled
+rotation workflow is also tested with this SQLite adapter, including a
+persisted PREPARED state, reopen/recovery after a pre-handoff failure, retry,
+finalization, and a final reopen check. The current CI matrix passed for these
+changes on Linux tests, Windows native tests, Windows package smoke, wheel
+build, and MSIX manifest validation.
+
+This changes the status from design-only to **implemented local prototype**;
+it does not satisfy the production acceptance gates above. In particular:
+
+- The independent journal-head Pin and Checkpoint Anchor adapters remain
+  in-memory TEST ONLY implementations. The workflow integration test's Pin
+  is also in-memory; no independent durable Pin is available.
+- SQLite cannot detect restoration of an older complete journal database
+  unless a separately retained, current Pin detects the mismatch. It does not
+  protect against coordinated rollback of both stores.
+- No cross-device consistency, multi-host/network-filesystem support,
+  production deployment authentication, OS-specific file/parent-directory
+  permission enforcement, or production backup/restore ceremony is provided.
+- The current test suite does not replace the required subprocess-kill and
+  restart fault matrix, disk-full and permission fault testing, stale-backup
+  restoration testing, or supported-platform filesystem validation.
+- The adapter is not wired into production runtime and must not be selected
+  as a production security provider.
+
+Accordingly, the prototype demonstrates a durable local SQLite journal
+commit/reopen path under the tested conditions, not production-grade rollback
+resistance, independently durable recovery, or end-to-end crash safety.
