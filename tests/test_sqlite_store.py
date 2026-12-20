@@ -2673,5 +2673,114 @@ class SQLiteStoreTests(unittest.TestCase):
 
 
 
+    def trust_root_v02_audit(self, *, action, target, audit_id):
+        audit = self.audit(audit_id)
+        audit.update({
+            "task_id": None, "step_id": None, "actor_type": "core",
+            "actor_id": "jarvis-core", "action": action,
+            "target_ref": target, "policy_decision": "allowed",
+            "timestamp": NOW, "correlation_id": "trace_trust_root_v02",
+        })
+        return audit
+
+    def trust_root_v02_fixture(self, key_id="publisher-key-v02"):
+        private = Ed25519PrivateKey.generate()
+        public = private.public_key().public_bytes(
+            encoding=serialization.Encoding.Raw,
+            format=serialization.PublicFormat.Raw,
+        )
+        public_b64 = base64.b64encode(public).decode("ascii")
+        return {
+            "schema_version": "0.1",
+            "key_id": key_id,
+            "publisher_id": "publisher.v02.example",
+            "algorithm": "ed25519",
+            "public_key_b64": public_b64,
+            "key_fingerprint": sha256_digest(public),
+            "valid_from": "2026-12-19T00:00:00Z",
+            "valid_until": None,
+            "status": "trusted",
+        }
+
+    def test_v02_trust_root_enrollment_and_revocation_are_revisioned(self):
+        root = self.trust_root_v02_fixture()
+        target = f"trust-root:{root['key_id']}:{root['key_fingerprint']}#r1"
+        created = self.repo.add_skill_trust_root_v02(
+            trust_root=root, actor_id="jarvis-core", now=NOW,
+            audit=self.trust_root_v02_audit(
+                action="trust_root.add.v02", target=target, audit_id="audit_trust_root_add_v02",
+            ),
+        )
+        self.assertEqual(created["root_revision"], 1)
+        evidence = self.repo.get_skill_trust_root_evidence_v02(key_id=root["key_id"])
+        self.assertEqual(evidence["root_revision"], 1)
+        self.assertEqual([event["root_revision"] for event in evidence["events"]], [1])
+
+        revoke_target = f"trust-root:{root['key_id']}:{root['key_fingerprint']}#r2"
+        revision = self.repo.revoke_skill_trust_root_v02(
+            key_id=root["key_id"], expected_revision=1, revoked_by="jarvis-core",
+            revoked_at="2026-12-19T13:00:00Z",
+            evidence={"reason": "test revocation"},
+            audit={
+                **self.trust_root_v02_audit(
+                    action="trust_root.revoke.v02", target=revoke_target,
+                    audit_id="audit_trust_root_revoke_v02",
+                ),
+                "timestamp": "2026-12-19T13:00:00Z",
+            },
+        )
+        self.assertEqual(revision, 2)
+        evidence = self.repo.get_skill_trust_root_evidence_v02(key_id=root["key_id"])
+        self.assertEqual(evidence["status"], "revoked")
+        self.assertEqual(evidence["root_revision"], 2)
+        self.assertEqual([event["event_type"] for event in evidence["events"]],
+                         ["trust_root.added", "trust_root.revoked"])
+        with self.assertRaisesRegex(StorageError, "TRUST_ROOT_REVISION_INVALID"):
+            self.repo.revoke_skill_trust_root_v02(
+                key_id=root["key_id"], expected_revision=2, revoked_by="jarvis-core",
+                revoked_at="2026-12-19T14:00:00Z", evidence={},
+                audit=self.trust_root_v02_audit(
+                    action="trust_root.revoke.v02", target=revoke_target,
+                    audit_id="audit_trust_root_revoke_again",
+                ),
+            )
+
+    def test_v02_trust_root_legacy_and_incomplete_audit_fail_closed(self):
+        root = self.trust_root_v02_fixture("publisher-key-legacy")
+        self.repo.add_skill_trust_root(
+            trust_root=root, actor_id="jarvis-core", now=NOW,
+            audit=self.trust_root_v02_audit(
+                action="trust_root.add", target=f"trust-root:{root['key_id']}:{root['key_fingerprint']}",
+                audit_id="audit_trust_root_legacy",
+            ),
+        )
+        with self.assertRaisesRegex(StorageError, "TRUST_ROOT_LEGACY_UNVERSIONED"):
+            self.repo.get_skill_trust_root_evidence_v02(key_id=root["key_id"])
+
+    def test_v02_trust_root_audit_failure_rolls_back_enrollment(self):
+        root = self.trust_root_v02_fixture("publisher-key-rollback")
+        self.conn.execute("""CREATE TRIGGER reject_v02_trust_root_audit
+            BEFORE INSERT ON audit_events
+            WHEN NEW.action='trust_root.add.v02'
+            BEGIN SELECT RAISE(ABORT,'audit unavailable'); END""")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.repo.add_skill_trust_root_v02(
+                trust_root=root, actor_id="jarvis-core", now=NOW,
+                audit=self.trust_root_v02_audit(
+                    action="trust_root.add.v02",
+                    target=f"trust-root:{root['key_id']}:{root['key_fingerprint']}#r1",
+                    audit_id="audit_trust_root_rollback",
+                ),
+            )
+        self.assertIsNone(self.conn.execute(
+            "SELECT 1 FROM skill_trust_roots WHERE key_id=?", (root["key_id"],)
+        ).fetchone())
+        self.assertIsNone(self.conn.execute(
+            "SELECT 1 FROM skill_trust_root_events WHERE key_id=?", (root["key_id"],)
+        ).fetchone())
+
+
+
+
 if __name__ == "__main__":
     unittest.main()
