@@ -65,6 +65,46 @@ class SQLiteEvidenceKeyRotationJournalTests(unittest.TestCase):
         self.assertEqual(results, [self.record, self.record])
         self.assertEqual(self.journal.head().sequence, 1)
 
+
+    def test_concurrent_distinct_transitions_allocate_unique_sequences(self):
+        second = PendingRotation(**{
+            **self.record.__dict__, "transition_id": "transition-002",
+            "new_key_id": "new-key-2",
+            "new_key_fingerprint": "sha256:" + "e" * 64,
+            "transition_checkpoint_digest": "sha256:" + "f" * 64,
+        })
+
+        def prepare(record):
+            return SQLiteEvidenceKeyRotationJournal(self.path).prepare(record)
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(prepare, (self.record, second)))
+
+        self.assertEqual(set(results), {self.record, second})
+        events = self.journal.events()
+        self.assertEqual([event.sequence for event in events], [1, 2])
+        self.assertEqual(self.journal.head().sequence, 2)
+        self.assertEqual(self.journal.read(self.record.transition_id), self.record)
+        self.assertEqual(self.journal.read(second.transition_id), second)
+
+    def test_failed_append_rolls_back_event_projection_and_head(self):
+        original_append = self.journal._append
+
+        def append_then_fail(conn, record):
+            original_append(conn, record)
+            raise RuntimeError("injected failure before commit")
+
+        self.journal._append = append_then_fail
+        try:
+            with self.assertRaisesRegex(RuntimeError, "injected failure"):
+                self.journal.prepare(self.record)
+        finally:
+            self.journal._append = original_append
+
+        self.assertEqual(self.journal.head().sequence, 0)
+        self.assertEqual(self.journal.events(), ())
+        self.assertIsNone(self.journal.read(self.record.transition_id))
+
     def test_event_tampering_is_detected(self):
         self.journal.prepare(self.record)
         conn = sqlite3.connect(self.path)
