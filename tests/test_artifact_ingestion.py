@@ -26,6 +26,8 @@ MIGRATIONS=[
         (1,"initial_schema"),(2,"execution_outbox"),(3,"core_registry"),
         (4,"action_snapshots"),(5,"execution_capabilities"),
         (6,"skill_provenance"),(7,"trust_root_revocation"),(8,"skill_owner_reviews"),(9,"owner_identity"),
+        (10,"task_scheduling"),(11,"execution_receipts"),
+        (12,"provider_configurations"),(13,"provider_acquisition_ledger"),
         (14,"v02_evidence_foundations"),
     ]
 ]
