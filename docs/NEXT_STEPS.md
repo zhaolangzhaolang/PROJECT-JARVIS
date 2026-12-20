@@ -1207,3 +1207,17 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [x] Final head `53d541080f0dcbddc3b5ae59b77d7c3a80ca1193` passed all five Actions jobs in run #1253 (`50600529128`).
 - [ ] Next: build a verified provider data-handling declaration registry with provenance, expiry, revocation and fail-closed review.
 - [ ] Then persist owner-bound preview metadata and audit atomically, without storing raw payload/message content.
+
+
+## Provider endpoint identity primitives — implementation started
+
+- [x] Define immutable endpoint identity with provider/endpoint revision, HTTPS-only canonicalization, IDNA host normalization, path restrictions and identity digest.
+- [x] Define exact-digest trust snapshot check; the current Core trust snapshot is empty, so no endpoint is verified.
+- [x] Add offline adversarial tests for URL parsing, IDNA, IP literals, userinfo, query/fragment, path ambiguity, explicit ports, immutable revisions and trust digest binding.
+- [x] Record endpoint identity and provider handling evidence requirements in dedicated design documents.
+- [ ] Verify final-head Actions matrix for endpoint identity code; runs #1254-#1257 were pending/in progress when this note was written.
+- [ ] Review and harden parser edge cases before integrating identity into the diagnostic preview candidate.
+- [ ] Build a Core-owned endpoint catalog/provisioning trust root. Do not let callers create a verified trust snapshot or register arbitrary destinations.
+- [ ] Build provider data-handling evidence provenance, human review, expiry and revocation. Every current claim remains UNKNOWN.
+- [ ] Keep preview approval-ineligible until verified endpoint identity, evidence and trusted complete-payload UI are present.
+- [ ] No DNS, sockets, HTTP, SDK, credentials, model calls, automatic fallback, workers or IPC.
