@@ -1718,3 +1718,11 @@
 - Active grant records now require granted_at <= action.created_at and, when expires_at exists, expires_at > action.created_at; expired or future-issued grants are rejected from the active set.
 - action.created_at must exactly equal the bound CoreClock wall_time_utc observation; added tests for grant time-window violations and clock timestamp mismatch.
 - Latest relevant run #50625893142: test and msix-manifest completed success; windows-native, package-wheel and windows-package-smoke were still running at last check. It covers the byte verifier, request identity and grant-window changes up to its checkout commit, but not the newest CoreClock timestamp consistency change. Newest CI status remains unconfirmed.
+
+
+## V0.2 temporal checks — CI confirmation and V0.1 inbox wording
+
+- Actions run #50625933822 已五个 jobs 全部 completed/success，覆盖 grant 有效时间窗、CoreClock/action 时间一致性和相应测试。
+- Actions run #50625957114（文档更新）五个 jobs 全部 success。
+- 修正 Approval Inbox 对 V0.1 的过度表述：绑定/校验成功现在显示 `v01_integrity_verified`，并附带 `v01_integrity_only_not_provenance_verified` warning；不再用含混的 `verified` 让人误以为生产来源已认证。
+- 新 inbox 标签及测试已提交，独立 CI 仍待确认。
