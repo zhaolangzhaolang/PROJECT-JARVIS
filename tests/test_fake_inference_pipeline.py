@@ -1,7 +1,7 @@
 import unittest
 
 from jarvis_core.inference_request_builder import (
-    UntrustedInferenceMessage, build_inference_envelope,
+    InferenceEnvelopeAuthority, UntrustedInferenceMessage, build_inference_envelope,
 )
 from jarvis_core.provider_inference import FakeProviderAdapter, InferenceResponse
 from jarvis_core.provider_registry import ProviderRegistry
@@ -21,6 +21,7 @@ class FakeInferencePipelineTests(unittest.TestCase):
             frozenset({"structured_output"}), frozenset({"text"}),
         )
         self.registry = ProviderRegistry((provider,))
+        self.authority = InferenceEnvelopeAuthority()
         self.route_request = ModelRouteRequest(
             "model-main", "text", frozenset({"structured_output"}),
             DataClassification.PUBLIC,
@@ -33,6 +34,7 @@ class FakeInferencePipelineTests(unittest.TestCase):
     def build_envelope(self):
         return build_inference_envelope(
             registry=self.registry,
+            authority=self.authority,
             route_request=self.route_request,
             request_id="pipeline-001",
             deadline="2026-12-20T12:00:00Z",
