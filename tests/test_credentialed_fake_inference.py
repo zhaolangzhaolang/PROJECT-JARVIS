@@ -225,6 +225,25 @@ class CredentialedFakeInferenceTests(unittest.TestCase):
         self.assertEqual(self.native.read_count, 0)
         self.assertEqual(self.audit.snapshot, ())
 
+
+    def test_all_envelope_tampering_fails_before_credential_boundary(self):
+        variants = (
+            replace(self.envelope, request=replace(self.envelope.request, request_id="forged")),
+            replace(self.envelope, request=replace(self.envelope.request, deadline="2026-12-20T10:03:00+00:00")),
+            replace(self.envelope, request=replace(self.envelope.request, max_output_bytes=2048)),
+            replace(self.envelope, schema_id="forged.schema"),
+            replace(self.envelope, input_bytes=self.envelope.input_bytes + 1),
+            replace(self.envelope, registry_revision=self.envelope.registry_revision + 1),
+            replace(self.envelope, messages=(UntrustedInferenceMessage("assistant_history", "forged"),)),
+        )
+        for forged in variants:
+            with self.subTest(forged=forged):
+                with self.assertRaisesRegex(CredentialedFakeInferenceError, "AUTHENTICITY_FAILED"):
+                    self.call_bridge(envelope=forged)
+        self.assertEqual(self.audit.snapshot, ())
+        self.assertEqual(self.native.read_count, 0)
+        self.assertEqual(self.adapter.calls, 0)
+
     def test_response_validation_failure_occurs_after_audited_core_use(self):
         self.adapter = FakeProviderAdapter(InferenceResponse(
             request_id="wrong_request",
