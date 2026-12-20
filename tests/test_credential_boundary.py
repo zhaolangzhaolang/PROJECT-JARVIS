@@ -110,11 +110,11 @@ class CredentialAccessBrokerTests(unittest.TestCase):
     def test_expired_outstanding_permit_is_reclaimed_for_bounded_capacity(self):
         broker = CredentialAccessBroker(max_outstanding=1)
         item = provider()
-        broker.issue(
+        expired = broker.issue(
             item, request_id="request_1", purpose=CredentialPurpose.PROVIDER_INFERENCE,
             now=NOW, expires_at=EXPIRY,
         )
-        second = broker.issue(
+        broker.issue(
             item, request_id="request_2", purpose=CredentialPurpose.PROVIDER_INFERENCE,
             now="2026-12-20T10:01:01+00:00",
             expires_at="2026-12-20T10:02:00+00:00",
@@ -122,15 +122,7 @@ class CredentialAccessBrokerTests(unittest.TestCase):
         self.assertEqual(broker.outstanding_count, 1)
         with self.assertRaisesRegex(CredentialBoundaryError, "UNKNOWN_OR_REPLAYED"):
             broker.consume(
-                next(iter([broker._issued.get("not-a-real-id")])) if False else
-                # The old permit has been safely evicted after its expiry.
-                type(second)(
-                    permit_id="expired_permit_id", request_id="request_1",
-                    provider_id=item.provider_id, credential_ref=item.credential_ref,
-                    provider_config_revision=item.config_revision,
-                    purpose=CredentialPurpose.PROVIDER_INFERENCE, expires_at=EXPIRY,
-                ),
-                provider=item, request_id="request_1",
+                expired, provider=item, request_id="request_1",
                 now="2026-12-20T10:01:01+00:00",
             )
 
