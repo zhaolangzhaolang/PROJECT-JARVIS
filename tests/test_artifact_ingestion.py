@@ -144,6 +144,36 @@ class ArtifactIngestionTests(unittest.TestCase):
         self.assertEqual(self.conn.execute("SELECT count(*) FROM skill_provenance_records").fetchone()[0],0)
         self.assertEqual(self.conn.execute("SELECT count(*) FROM audit_events").fetchone()[0],1)
 
+    def _convert_fixture_root_to_v02(self, *, audit_result="success"):
+        target=f"trust-root:{self.trust_root['key_id']}:{self.fingerprint}#r1"
+        self.conn.execute(
+            "UPDATE skill_trust_roots SET root_revision=1 WHERE key_id=?",
+            (self.trust_root["key_id"],),
+        )
+        self.conn.execute(
+            """INSERT INTO skill_trust_root_events
+               (event_id,key_id,event_type,actor_id,occurred_at,evidence_json,root_revision)
+               VALUES('v02_enrollment_event',?,'trust_root.added','owner',?,?,1)""",
+            (self.trust_root["key_id"],NOW,canonical_json(self.trust_root)),
+        )
+        audit=self.audit("trust_root.add.v02",target,"audit_root_v02")
+        audit["result"]=audit_result
+        self.repo._insert_audit(audit)
+
+    def test_artifact_ingestion_accepts_complete_v02_trust_root_evidence(self):
+        self._convert_fixture_root_to_v02()
+        result=self.ingest()
+        self.assertEqual(result["verification_status"],"verified")
+        self.assertEqual(result["lifecycle_status"],"staged")
+
+    def test_artifact_ingestion_rejects_incomplete_v02_trust_root_audit(self):
+        self._convert_fixture_root_to_v02(audit_result="failed")
+        with self.assertRaisesRegex(StorageError,"TRUST_ROOT_AUDIT_CHAIN_INCOMPLETE"):
+            self.ingest()
+        self.assertEqual(
+            self.conn.execute("SELECT count(*) FROM skill_provenance_records").fetchone()[0],0
+        )
+
     def test_revoked_trust_root_cannot_ingest(self):
         self.conn.execute(
             "UPDATE skill_trust_roots SET status='revoked',revoked_by='owner',revoked_at=? WHERE key_id=?",
