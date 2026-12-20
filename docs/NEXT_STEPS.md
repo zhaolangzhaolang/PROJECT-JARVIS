@@ -1498,3 +1498,16 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] Separately threat-model an independent owner authenticator and authenticated local IPC. A UI click, same-origin callback, model/tool message or caller-supplied owner ID is never approval authority.
 - [ ] Implement read-only UI only after review-envelope and IPC designs. Keep decision controls absent until fresh challenge/signature binding, replay prevention, owner revocation checks and existing atomic decision/audit path are integrated.
 - [ ] Keep Worker, shell, network acquisition, provider SDK and real model egress disabled.
+
+
+## Human-readable approval review envelope
+
+- [x] Poll all five jobs for approval inbox CLI runs `50607721500` and `50607726146`: both passed.
+- [x] Poll trusted local Approval Center design run `50607766726`: all five jobs passed.
+- [x] Poll status/tracking docs runs `50607804095`, `50607810072`, `50607829201`, `50607834345`: all five jobs passed.
+- [x] Document the exact persistence gap: current Action Snapshot and approval rows retain digests only, so the exact raw parameter/data-scope values cannot be reconstructed.
+- [x] Design `docs/HUMAN_READABLE_APPROVAL_REVIEW_ENVELOPE_DESIGN.md`, including safe typed preview capture, canonical immutable envelope, secret policy, UI rendering contract, review pinning and adversarial test matrix.
+- [ ] Next: inspect Core prepare/plan input flow and define the smallest typed safe-preview schema for the first mock-only operation(s). Preserve raw arguments as transient input; persist only safe preview projection + digest, with the projection bound to the same snapshot.
+- [ ] Implement envelope builder/verifier only after that schema is reviewed; no UI and no approval mutation in this phase.
+- [ ] Extend owner-auth challenge later to bind exact review digest + intended decision + fresh nonce, and select/threat-model an independent user-presence authenticator before any decision controls.
+- [ ] Keep worker, shell, network acquisition, provider SDK and real model egress disabled.
