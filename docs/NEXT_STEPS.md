@@ -1534,3 +1534,15 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [x] Refactor policy digest generation to use the shared builder and add canonical ordering, Unicode, list-order and invalid-input tests. Action Snapshot integration and end-to-end digest parity remain pending.
 - [ ] Run the full five-job GitHub Actions matrix and inspect every job before marking complete.
 - [ ] Only after parity, add the fixture-only safe preview projection. No plaintext raw action persistence by default; no UI, decision mutation, worker, shell, IPC, network, provider SDK or real model egress.
+
+
+## Canonical Action Input — snapshot integration
+
+- [x] Add shared canonical input builder and refactor policy to use it.
+- [x] Require `CanonicalActionInput` in Action Snapshot construction; remove independent raw parameter/data-scope digest computation.
+- [x] Verify canonical JSON and digest integrity before snapshot binding.
+- [x] Add direct policy-to-snapshot digest parity and canonical-input tamper tests.
+- [ ] Complete repository-wide call-site inventory and resolve any compatibility callers before merging further integration.
+- [ ] Poll all Actions runs for commits `49d5e512`, `a5c4ddb7`, `29caf8e0`, `755cbbb8`, `cd1ab915`, and `05789b84`; require all five jobs to pass.
+- [ ] Add canonical data-scope structure and strict value validation to the verifier; ensure it rejects malformed booleans, unsorted/duplicate permission entries and malformed service identifiers.
+- [ ] Only after full parity and call-site verification, design a minimal safe preview projection for fixture-only `jarvis.test.echo`. No raw action persistence by default.
