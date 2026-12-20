@@ -2575,7 +2575,7 @@ class SQLiteTaskRepository:
         self.conn.execute("BEGIN IMMEDIATE")
         try:
             row = self.conn.execute(
-                """SELECT session_id,permission_type,scope,grant_revision
+                """SELECT session_id,permission_type,scope,grant_revision,granted_at
                    FROM session_permission_grants
                    WHERE grant_id=? AND revoked_at IS NULL""",
                 (grant_id,),
@@ -2584,6 +2584,15 @@ class SQLiteTaskRepository:
                 raise StorageError("SESSION_GRANT_NOT_ACTIVE", "Grant is missing or already revoked.")
             if row["grant_revision"] != expected_revision or row["grant_revision"] < 1:
                 raise StorageError("SESSION_GRANT_REVISION_CONFLICT", "Grant revision changed or is legacy.")
+            _, granted_dt = _normalize_utc_timestamp(
+                row["granted_at"], code="SESSION_GRANT_TIMESTAMP_INVALID", field="granted_at"
+            )
+            _, revoked_dt = _normalize_utc_timestamp(
+                canonical_revoked, code="SESSION_GRANT_TIMESTAMP_INVALID", field="revoked_at"
+            )
+            if revoked_dt < granted_dt:
+                raise StorageError("SESSION_GRANT_TIMESTAMP_INVALID",
+                                   "Revocation time cannot precede grant time.")
             next_revision = expected_revision + 1
             expected_target = (
                 f"session:{row['session_id']}:{row['permission_type']}:{row['scope']}"
@@ -2626,7 +2635,7 @@ class SQLiteTaskRepository:
             observed_at, code="SESSION_GRANT_TIMESTAMP_INVALID", field="observed_at"
         )
         lifecycle = self.conn.execute(
-            """SELECT lifecycle_state,lifecycle_revision FROM session_lifecycle
+            """SELECT lifecycle_state,lifecycle_revision,observed_at FROM session_lifecycle
                WHERE session_id=?""",
             (session_id,),
         ).fetchone()
@@ -2634,6 +2643,14 @@ class SQLiteTaskRepository:
             raise StorageError("SESSION_LIFECYCLE_EVIDENCE_MISSING",
                                "V0.2 session lifecycle evidence is unavailable.")
         if lifecycle["lifecycle_state"] != "active" or lifecycle["lifecycle_revision"] < 1:
+            return []
+        _, active_dt = _normalize_utc_timestamp(
+            lifecycle["observed_at"], code="SESSION_LIFECYCLE_EVIDENCE_INVALID",
+            field="lifecycle observed_at",
+        )
+        if active_dt > _normalize_utc_timestamp(
+            observed_at, code="SESSION_GRANT_TIMESTAMP_INVALID", field="observed_at"
+        )[1]:
             return []
         rows = self.conn.execute(
             """SELECT grant_id,permission_type,scope,grant_revision,granted_at,expires_at
