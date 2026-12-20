@@ -173,7 +173,7 @@ class RuntimeTests(unittest.TestCase):
             self.assertEqual(code, 0)
             result = json.loads(output.getvalue())
             self.assertEqual(result["status"], "ready")
-            self.assertEqual(result["checks"], {"database": True, "policy": True})
+            self.assertEqual(result["checks"], {"core_clock": True, "database": True, "policy": True})
             self.assertTrue(result["read_only"])
             self.assertFalse(result["services_started"])
             self.assertEqual(before, (database.read_bytes(), database.stat().st_mtime_ns))
