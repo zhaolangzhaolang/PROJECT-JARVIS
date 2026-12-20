@@ -5,6 +5,8 @@ from jarvis_core.evidence_key_lifecycle import (
     EvidenceKeyRecord,
     KeyLifecycleError,
     KeyLifecycleState as State,
+    HistoricalSignatureStatus as SignatureStatus,
+    assess_historical_signature,
     transition_evidence_key,
 )
 
@@ -65,6 +67,65 @@ class EvidenceKeyLifecycleTests(unittest.TestCase):
         trusted = self.transition(self.pending, State.TRUSTED, "enrollment")
         with self.assertRaisesRegex(KeyLifecycleError, "checkpoint digest"):
             self.transition(trusted, State.REVOKED, "revocation", boundary="sha256:bad")
+
+    def test_revoked_key_accepts_only_checkpoints_before_effective_boundary(self):
+        revoked = self.transition(
+            self.transition(self.pending, State.TRUSTED, "enrollment"),
+            State.REVOKED, "revocation", boundary=self.boundary,
+        )
+        self.assertEqual(
+            assess_historical_signature(
+                revoked, signed_checkpoint_sequence=4, revocation_effective_sequence=5,
+            ),
+            SignatureStatus.ACCEPTED_HISTORICAL,
+        )
+        self.assertEqual(
+            assess_historical_signature(
+                revoked, signed_checkpoint_sequence=5, revocation_effective_sequence=5,
+            ),
+            SignatureStatus.REJECTED_AFTER_REVOCATION,
+        )
+
+    def test_unknown_compromise_timing_marks_history_disputed(self):
+        compromised = self.transition(
+            self.transition(self.pending, State.TRUSTED, "enrollment"),
+            State.COMPROMISED, "compromise", boundary=self.boundary,
+        )
+        self.assertEqual(
+            assess_historical_signature(compromised, signed_checkpoint_sequence=2),
+            SignatureStatus.DISPUTED_COMPROMISE,
+        )
+
+    def test_known_compromise_boundary_distinguishes_prior_and_later_signatures(self):
+        compromised = self.transition(
+            self.transition(self.pending, State.TRUSTED, "enrollment"),
+            State.COMPROMISED, "compromise", boundary=self.boundary,
+        )
+        self.assertEqual(
+            assess_historical_signature(
+                compromised, signed_checkpoint_sequence=3, compromise_from_sequence=4,
+            ),
+            SignatureStatus.ACCEPTED_HISTORICAL,
+        )
+        self.assertEqual(
+            assess_historical_signature(
+                compromised, signed_checkpoint_sequence=4, compromise_from_sequence=4,
+            ),
+            SignatureStatus.DISPUTED_COMPROMISE,
+        )
+
+    def test_revoked_key_requires_explicit_effective_sequence(self):
+        revoked = self.transition(
+            self.transition(self.pending, State.TRUSTED, "enrollment"),
+            State.REVOKED, "revocation", boundary=self.boundary,
+        )
+        with self.assertRaisesRegex(KeyLifecycleError, "effective sequence"):
+            assess_historical_signature(revoked, signed_checkpoint_sequence=1)
+
+    def test_historical_assessment_rejects_invalid_sequence(self):
+        trusted = self.transition(self.pending, State.TRUSTED, "enrollment")
+        with self.assertRaisesRegex(KeyLifecycleError, "positive integer"):
+            assess_historical_signature(trusted, signed_checkpoint_sequence=True)
 
     def test_state_record_is_immutable(self):
         with self.assertRaises(Exception):
