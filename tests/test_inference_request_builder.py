@@ -81,6 +81,27 @@ class InferenceRequestBuilderTests(unittest.TestCase):
         self.assertFalse(self.authority.verify(changed_message))
         self.assertFalse(InferenceEnvelopeAuthority().verify(envelope))
 
+
+    def test_authentication_covers_every_security_relevant_field(self):
+        from dataclasses import replace
+        envelope = build_inference_envelope(**self.kwargs)
+        mutations = (
+            replace(envelope, request=replace(envelope.request, request_id="other")),
+            replace(envelope, request=replace(envelope.request, deadline="2026-12-20T12:30:00Z")),
+            replace(envelope, request=replace(envelope.request, max_output_bytes=2048)),
+            replace(envelope, route=replace(envelope.route, provider_id="other")),
+            replace(envelope, route=replace(envelope.route, model_id="other")),
+            replace(envelope, route=replace(envelope.route, config_revision=99)),
+            replace(envelope, schema_id="other.schema"),
+            replace(envelope, data_classification="public"),
+            replace(envelope, messages=(UntrustedInferenceMessage("assistant_history", "changed"),)),
+            replace(envelope, input_bytes=envelope.input_bytes + 1),
+            replace(envelope, registry_revision=envelope.registry_revision + 1),
+        )
+        for changed in mutations:
+            with self.subTest(changed=changed):
+                self.assertFalse(self.authority.verify(changed))
+
     def test_expired_deadline_and_invalid_schema_are_rejected(self):
         for overrides, expected in (
             ({"deadline": "2026-12-20T11:59:00Z"}, "DEADLINE_NOT_IN_FUTURE"),
