@@ -72,3 +72,13 @@ The five jobs are Linux tests, Windows native tests, package wheel, MSIX manifes
 - Inspect the latest commits/default branch and recent GitHub Actions runs; verify exact job conclusions rather than relying on old chat summaries.
 - Check whether the listed next step is still current; update this file if the repository has advanced.
 - Continue autonomously within the constraints above.
+
+
+## Latest design review update (2026-12-20)
+
+- Added `docs/APPROVAL_DECISION_CHALLENGE_PROTOCOL_REVIEW_V0.1.md` (commit `723872c19bcd183dcc43624c67aad354f0cc3cb0`).
+- Review conclusion: the challenge design has sound binding/transaction principles but is not implementation-ready. The independent trusted-display authenticator and production review schema remain unresolved.
+- The protocol review specifies challenge states, exact binding, issue/redeem transaction shape, and adversarial cases including display substitution, replay, revocation, concurrency, crash ambiguity, and audit rollback.
+- No schema/API/authenticator/UI/IPC/decision mutation was added. Approval decision remains fail-closed.
+- Documentation CI for continuity/status commits `814740f`, `50fb6c0`, and `d36ae64` was in progress at the time of this update. The protocol-review commit had no push run visible yet; check CI before claiming docs verified.
+- Next safe task: define a device-neutral authenticated transaction-display payload and authenticator evaluation checklist; do not select a device or implement until an acceptable trusted-display path is confirmed.
