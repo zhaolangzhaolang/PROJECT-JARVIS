@@ -40,7 +40,9 @@ from jarvis_core.provider_config_store import (
     PersistedProviderSnapshot, SQLiteProviderConfigStore,
 )
 from jarvis_core.provider_routing import ModelProvider, ModelRouteRequest
-from jarvis_core.inference_request_builder import UntrustedInferenceMessage
+from jarvis_core.inference_request_builder import (
+    InferenceEnvelopeAuthority, UntrustedInferenceMessage,
+)
 from jarvis_core.provider_inference import ProviderAdapter
 from jarvis_core.structured_response_validator import StructuredResponseSchema
 from jarvis_core.inference_orchestrator import (
@@ -96,6 +98,7 @@ class CoreRuntimeComposition:
         self._dispatcher: CoreDispatcher | None = None
         self._provider_registry = ProviderRegistry()
         self._inference_audit = InferenceAuditLedger()
+        self._inference_envelope_authority = InferenceEnvelopeAuthority()
         self._provider_config_store: SQLiteProviderConfigStore | None = None
         self._provider_config_snapshot: PersistedProviderSnapshot | None = None
         self._provider_config_error: str | None = None
@@ -384,9 +387,7 @@ class CoreRuntimeComposition:
                 "model_id": safe_id(getattr(route_request, "model_id", None)),
                 "schema_id": safe_id(getattr(schema, "schema_id", None)),
                 "registry_revision": self._provider_registry.snapshot().revision,
-                "data_classification": getattr(
-                    getattr(route_request, "data_classification", None), "value", None
-                ),
+                "data_classification": "private",
                 "event_timestamp": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
                 "input_bytes": None,
                 "output_bytes": None,
@@ -395,6 +396,7 @@ class CoreRuntimeComposition:
             try:
                 result = orchestrate_inference(
                     registry=self._provider_registry,
+                    authority=self._inference_envelope_authority,
                     adapters=adapters,
                     route_request=route_request,
                     request_id=request_id,
