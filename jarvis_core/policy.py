@@ -7,7 +7,7 @@ permissions/privacy, and determines whether approval is required.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Any, Mapping, Sequence
 
 from jarvis_core.resource_scope import canonicalize_resource_ref, resource_is_within_scope
@@ -199,10 +199,20 @@ def evaluate_action(
             or risk_assessment.get("reversibility") != reversibility):
         return PolicyDecision("denied", risk, tuple(reasons + ["approval_risk_assessment_mismatch"]),
                               action, target_digest, reversibility)
+    if now is None:
+        raise CoreValidationError(
+            "POLICY_TRUSTED_TIME_REQUIRED",
+            "Approval validation requires an explicit Core-owned timestamp.",
+        )
+    if not isinstance(now, datetime) or now.tzinfo is None or now.utcoffset() is None:
+        raise CoreValidationError(
+            "POLICY_TRUSTED_TIME_INVALID",
+            "Approval validation time must be a timezone-aware datetime.",
+        )
     try:
         validate_approval(
             approval, task_id=task_id, step_id=step_id,
-            expected_action=action, now=now or datetime.now(timezone.utc),
+            expected_action=action, now=now,
         )
     except CoreValidationError as exc:
         return PolicyDecision("denied", risk, tuple(reasons + [exc.code]),
