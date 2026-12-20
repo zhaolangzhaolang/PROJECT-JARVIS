@@ -214,6 +214,45 @@ os._exit(74)
 
         self.assertEqual(self.store.read(), before)
 
+    def test_disk_full_at_commit_rolls_back_pin_advance(self):
+        self.store.enroll(self.empty)
+        real_connect = self.store._connect
+
+        class CommitFailureConnection:
+            def __init__(self, connection):
+                self.connection = connection
+                self.failed = False
+
+            @property
+            def in_transaction(self):
+                return self.connection.in_transaction
+
+            def execute(self, *args, **kwargs):
+                return self.connection.execute(*args, **kwargs)
+
+            def commit(self):
+                if not self.failed:
+                    self.failed = True
+                    raise sqlite3.OperationalError("database or disk is full")
+                return self.connection.commit()
+
+            def rollback(self):
+                return self.connection.rollback()
+
+            def close(self):
+                return self.connection.close()
+
+        self.store._connect = lambda: CommitFailureConnection(real_connect())
+        try:
+            with self.assertRaisesRegex(
+                    SQLiteRotationJournalPinStoreError,
+                    "SQLite pin advance failed"):
+                self.store.advance(expected=self.empty, new=self.first)
+        finally:
+            self.store._connect = real_connect
+
+        self.assertEqual(self.store.read(), self.empty)
+
     def test_invalid_pin_cannot_be_enrolled(self):
         with self.assertRaises(JournalPinError):
             self.store.enroll("not-a-pin")
