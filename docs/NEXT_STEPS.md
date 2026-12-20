@@ -1409,3 +1409,12 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [x] Add concurrent reservation serialization coverage; final-head Actions run `50604040019` passed all five jobs.
 - [ ] After CI passes, review the storage contract for startup integration. Keep real network disabled; next design should be a Core-owned coordinator that validates live trust snapshots and owner approval, reserves durably, and calls only a fake transport in tests.
 - [ ] Do not add real DNS, sockets, TLS, HTTP, source acquisition, provider SDK calls, credentials or egress until the independent origin/publisher trust and trusted owner-approval prerequisites are met.
+
+
+## Fake-only provider acquisition bridge
+
+- [x] Design and implement a test-only durable-reservation-to-fake-response bridge.
+- [x] Enforce exact authorization/request-plan digest binding and exact built-in fake transport type.
+- [x] Test success, pre-reservation rejection, unresolved-intent blocking, transport failure, response rejection and terminal-audit failure without retry.
+- [ ] Verify final-head Actions across all five jobs.
+- [ ] Keep this bridge out of Runtime and user-facing tools. Next design gate is a read-only startup/recovery projection for unresolved acquisition intents, still without real transport. Production acquisition remains blocked until trusted origin/publisher enrollment and trusted owner approval UI exist.
