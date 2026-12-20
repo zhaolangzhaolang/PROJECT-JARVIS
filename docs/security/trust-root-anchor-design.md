@@ -450,3 +450,30 @@ monotonic store), including atomicity/ordering across both stores, crash
 recovery, retention, and multi-device conflict handling. Until that exists,
 journal head comparison must not be described as cross-store consistency,
 rollback resistance, or durable audit anchoring.
+
+
+## 18. Journal-to-anchor consistency verifier (test contract)
+
+The rotation workflow now exposes a read-only consistency check that compares
+the latest journal event and materialized transition state with the currently
+observed checkpoint anchor tuple.
+
+- PREPARED and ABORTED transitions must still correspond to the exact prior
+  anchor generation, old key ID, and prior checkpoint digest.
+- FINALIZED transitions must correspond to generation + 1, the successor key
+  ID, and the transition checkpoint digest.
+- The latest event for the transition must match its materialized record and
+  state; the journal's verified head sequence is returned as evidence.
+- Missing stores, missing transitions, event-history errors, and tuple
+  mismatches fail closed.
+
+This is a read-only consistency check, not a cross-store atomic commit. It
+cannot prove the public-key fingerprint from the anchor because the current
+anchor record exposes the public key but the journal check currently compares
+the key ID/generation/digest tuple. It also cannot prevent a race immediately
+after the reads, detect a complete rollback of both volatile test adapters,
+or establish independent freshness. Production integration must add a stable
+authenticated journal-head pin to an independently retained anchor record (or
+equivalent monotonic authority), define atomic update/recovery semantics, and
+verify key fingerprints and transition proofs cryptographically before state
+changes.
