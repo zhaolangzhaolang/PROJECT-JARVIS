@@ -638,3 +638,13 @@
 - Fixed a real provider-store integrity-check defect: loaded provider IDs are now compared against each corresponding provider row (rather than the singleton revision row).
 - Added explicit tests proving provider ID and per-provider revision binding corruption fail closed.
 - Latest corrective commits: `2b034773b1ff246f29b8364359d95ebb5aa5b8ba`, `1d60f17b2e9671f41cce27d505132352d1c05b25`, `fc9bd986bc126acecee19079a14ab72bf0ec4e13`. Their Actions results must be inspected; no green CI claim yet.
+
+
+## 2026-12-20 — Provider Configuration Runtime integration (CI pending)
+- Added explicit SQLite store binding to Core Runtime before first start.
+- Startup hydration is part of readiness; storage errors/corruption prevent READY.
+- Added STOPPED-only compare-and-swap snapshot replacement and atomic registry publication.
+- Durable mode disables legacy in-memory-only provider registration to prevent persistence bypass.
+- Added bounded metadata-only in-memory configuration audit. Credential references remain excluded from persistence and audit.
+- Registry now supports atomic complete-snapshot replacement.
+- Runtime integration tests added. Check Actions runs for commits `0b70cb0`, `3559dfa`, and `82424db`; do not claim full verification until all five CI jobs pass.
