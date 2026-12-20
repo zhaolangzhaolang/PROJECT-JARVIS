@@ -2075,3 +2075,11 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - CI now prints Python and SQLite runtime versions on both Linux and Windows full-test jobs, so Migration 014 syntax compatibility can be evidence-based.
 - Repository-wide GitHub code-search returned no usable results; do not claim all direct SQL references have been exhaustively excluded. Continue with source-by-source caller review where needed.
 - Next: verify the CI runtime output and assess whether additive migration DDL can be supported by both runner versions; add exact migration tests before SQL implementation.
+
+
+## 2026-12-20 — Migration 014 schema candidate
+- Three previous CI runs (#50627567684, #50627588057, #50627595341) all completed five jobs successfully.
+- Linux runner measured Python 3.12.16 / SQLite 3.46.1. Windows-native report step was missing in the first workflow edit; fixed in commit 4069da23b88a188b36c6257d9db0f839808415e0; Windows version is not yet confirmed.
+- Migration 014 Section 13 now documents candidate additive columns, legacy rows at revision 0, new Core-created rows at revision 1, immutable policy/catalogue revision tables, lookup indexes and transaction/CAS invariants.
+- Open decisions remain on proposal history, session lifecycle vocabulary, non-expiring grant allowlist and registry revision semantics. No migration SQL has been authored.
+- Next: inspect new Windows CI logs, finalize these decisions and design migration/rollback/concurrency tests through apply_migrations.
