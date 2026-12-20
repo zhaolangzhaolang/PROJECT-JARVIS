@@ -1954,3 +1954,11 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] Reconcile snapshot design with approval binding, review envelope, inbox projection, capability and dispatch revalidation before any migration.
 - [ ] Check CI for session lifecycle/docs and operation catalogue commits.
 - [ ] No production prepare API, migration, approval decision, capability, Outbox, Worker, IPC, shell, network or execution.
+
+
+## 2026-12-20 — Action Snapshot V0.2
+
+- 已提交 `docs/ACTION_SNAPSHOT_V0.2_EVIDENCE_BINDING_DESIGN.md`（commit `0f716818ea28d3a05eecbad8d7d23b44eef21fb8`）。
+- 设计覆盖来源版本/输入 digest、Session lifecycle、Catalogue、Manifest/Artifact/Provenance/Trust Root/Owner Review、Grant Set、Policy、CoreClock、规范序列化、legacy V0.1、各审批消费者同步升级及 freshness/race。
+- 四个前序文档 CI run #50624165853/#50624179836/#50624187198/#50624195398 均五个 jobs success。
+- 下一步先审查 migration 序列和所有 snapshot 消费方，再冻结 canonical serializer/test vectors；确认 migration 编号可用后才实现 V0.2。
