@@ -1907,7 +1907,7 @@ class SQLiteTaskRepository:
             "key_fingerprint": fingerprint,
             "root_revision": 1,
             "correlation_id": audit["correlation_id"],
-            "details_digest": sha256_digest(canonical_json(dict(trust_root)).encode("utf-8")),
+            "details_digest": "sha256:" + hashlib.sha256(canonical_json(dict(trust_root)).encode("utf-8")).hexdigest(),
             "details": dict(trust_root),
         }
         evidence_json = canonical_json(bound_evidence)
@@ -2021,9 +2021,9 @@ class SQLiteTaskRepository:
                    for field, expected in expected_enrollment_evidence.items())
             or set(enrollment_envelope) != set(expected_enrollment_evidence) | {"details", "details_digest"}
             or not isinstance(enrollment_envelope.get("details"), dict)
-            or enrollment_envelope.get("details_digest") != sha256_digest(
+            or enrollment_envelope.get("details_digest") != "sha256:" + hashlib.sha256(
                 canonical_json(enrollment_envelope["details"]).encode("utf-8")
-            )
+            ).hexdigest()
         ):
             raise StorageError(
                 "TRUST_ROOT_ENROLLMENT_EVIDENCE_MISMATCH",
@@ -2077,9 +2077,9 @@ class SQLiteTaskRepository:
                        for field, expected in expected_revocation_evidence.items())
                 or set(revocation_evidence) != set(expected_revocation_evidence) | {"details", "details_digest"}
                 or not isinstance(revocation_evidence.get("details"), dict)
-                or revocation_evidence.get("details_digest") != sha256_digest(
+                or revocation_evidence.get("details_digest") != "sha256:" + hashlib.sha256(
                     canonical_json(revocation_evidence["details"]).encode("utf-8")
-                )
+                ).hexdigest()
             ):
                 raise StorageError(
                     "TRUST_ROOT_REVOCATION_EVIDENCE_MISMATCH",
@@ -2150,7 +2150,7 @@ class SQLiteTaskRepository:
                 "revoked_at": canonical_revoked,
                 "root_revision": next_revision,
                 "correlation_id": audit["correlation_id"],
-                "details_digest": sha256_digest(canonical_json(dict(evidence)).encode("utf-8")),
+                "details_digest": "sha256:" + hashlib.sha256(canonical_json(dict(evidence)).encode("utf-8")).hexdigest(),
                 "details": dict(evidence),
             }
             self.conn.execute(
