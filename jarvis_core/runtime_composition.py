@@ -77,11 +77,14 @@ class CoreRuntimeComposition:
         *,
         launch_coordinator: TrustedLaunchCoordinator | None = None,
         configuration: CoreConfiguration | None = None,
+        _core_clock: CoreClock | None = None,
     ) -> None:
         self._lock = threading.RLock()
+        if _core_clock is not None and not isinstance(_core_clock, CoreClock):
+            raise RuntimeCompositionError("RUNTIME_CORE_CLOCK_INVALID")
         if configuration is not None and not isinstance(configuration, CoreConfiguration):
             raise RuntimeCompositionError("RUNTIME_CONFIGURATION_TYPE_INVALID")
-        self._core_clock = CoreClock()
+        self._core_clock = _core_clock if _core_clock is not None else CoreClock()
         self._readiness_checks = dict(checks)
         self._readiness_checks["core_clock"] = self._core_clock_readiness_check
         self._readiness = CoreSupervisor(self._readiness_checks)
