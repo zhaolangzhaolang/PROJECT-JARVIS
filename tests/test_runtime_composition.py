@@ -416,7 +416,7 @@ class RuntimeCompositionTests(unittest.TestCase):
                 )
             runtime.start(correlation_id="runtime_approval_review_clock_001")
             self.assertIs(
-                runtime.build_approval_review(
+                runtime.build_echo_approval_review(
                     approval_id="approval_1", canonical_input=canonical_input
                 ),
                 envelope,
