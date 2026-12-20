@@ -1064,3 +1064,16 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] Keep the bridge disconnected from Runtime and keep real provider SDK/HTTP/network and real model requests disabled. No external transport until a separate security design and explicit approval.
 - [ ] Document legacy resolver `resolve()` as compatibility-only; ensure production call sites use the mandatory-audit facade.
 - [ ] Revisit process-wide binding-lock serialization and Python best-effort buffer wiping before any real transport or Runtime activation.
+
+
+## 2026-12-20 — Credentialed Fake Inference Bridge V0.1 verified
+
+- [x] Implement offline-only `credentialed_fake_inference.py` using mandatory-audit `CoreCredentialInvoker`.
+- [x] Restrict bridge to the exact built-in fake adapter; reject custom/real adapters before native secret read.
+- [x] Keep secret view inside Core callback; fake adapter receives only bounded request metadata; validate response correlation, timing and output bounds.
+- [x] Add regression tests for adapter rejection, request/provider mismatch, wrong-scope permit and invalid response.
+- [x] Final head `4b5b1046a93b7405dbc3c74ee8ca405e8847579e` passed all five Actions jobs in run #1170 (`50598214913`).
+- [ ] Replace the bridge's bare `InferenceRequest` input with a Core-built `CoreInferenceEnvelope`; verify provider ID, model ID, provider config revision and data-classification/egress policy before any credential access.
+- [ ] Keep the fake-only adapter restriction and prove private/local-only data cannot route to cloud even if a caller supplies a forged or stale envelope.
+- [ ] Review the end-to-end flow from ProviderRegistry snapshot → request builder → route decision → credential permit → invocation facade → response validator. Add stale-registry and mismatched-envelope tests.
+- [ ] Keep bridge disconnected from Runtime. No SDK, HTTP, network, real model request, API onboarding, automatic fallback or Worker/IPC without separate security design and explicit approval.
