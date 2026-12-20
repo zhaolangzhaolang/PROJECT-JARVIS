@@ -812,3 +812,11 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - Provider/model output is untrusted; tool calls remain proposals validated by Core.
 - Providers never receive SQLite, capability tokens, owner signing keys, or direct tool handles.
 - No automatic model-driven tool execution and no real Worker/process/IPC activation.
+
+
+## Provider Routing V0.1 — implementation in progress
+- Design: `docs/MODEL_PROVIDER_ROUTING_DESIGN.md`.
+- Implemented pure immutable provider metadata and deterministic selection in `jarvis_core/provider_routing.py`; no network or credentials are accessed.
+- Added `tests/test_provider_routing.py`; coverage includes local-only/private egress constraints, disabled providers, required capabilities, deterministic preference/priority ordering, duplicate IDs and credential-reference validation.
+- Latest code commit: `b72bb55b2474c32737945d2b86709bfedd21c6f0`. No push Actions run was discoverable at the time of writing; CI remains pending.
+- Next: inspect Actions for the latest commit; correct any genuine test failures. Then add a fake adapter/typed response validator with correlation, deadline and output-size checks. Keep real providers, credential loading, network calls, and tool execution disabled.
