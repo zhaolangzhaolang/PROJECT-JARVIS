@@ -5,8 +5,10 @@ All returned values are immutable snapshots; routing remains a separate policy.
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from threading import RLock
+from typing import Iterator
 
 from .provider_routing import ModelProvider
 
@@ -102,6 +104,16 @@ class ProviderRegistry:
     def list(self) -> tuple[ModelProvider, ...]:
         with self._lock:
             return tuple(self._providers[key] for key in sorted(self._providers))
+
+    @contextmanager
+    def guard(self) -> Iterator[ProviderRegistrySnapshot]:
+        """Pin one registry revision while a Core-owned operation completes.
+
+        Updates block until the guarded operation exits. Callers must keep the
+        scope bounded and must not invoke external or untrusted callbacks.
+        """
+        with self._lock:
+            yield self._snapshot_locked()
 
     def snapshot(self) -> ProviderRegistrySnapshot:
         with self._lock:
