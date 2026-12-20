@@ -2819,6 +2819,26 @@ class SQLiteStoreTests(unittest.TestCase):
             skill_id="demo.registry", skill_version="1.0",
         ))
 
+    def test_v02_skill_registry_reader_rejects_non_success_audit(self):
+        manifest = self.registry_manifest()
+        self.repo.stage_skill_manifest_v02(
+            manifest=manifest, source_ref="builtin://demo.registry.v02",
+            actor_id="jarvis-core", now=NOW,
+            audit=self.registry_audit(
+                "skill.registry.stage.v02",
+                "skill:demo.registry@1.0#registry:r1",
+                audit_id="audit_registry_stage_v02_bad_result",
+            ),
+        )
+        self.conn.execute(
+            "UPDATE audit_events SET result='failed' WHERE audit_id=?",
+            ("audit_registry_stage_v02_bad_result",),
+        )
+        with self.assertRaisesRegex(StorageError, "SKILL_REGISTRY_AUDIT_INCOMPLETE"):
+            self.repo.get_skill_registry_evidence_v02(
+                skill_id="demo.registry", skill_version="1.0",
+            )
+
     def test_v02_skill_registry_reader_rejects_legacy_revision_zero(self):
         self.repo.stage_skill_manifest(
             manifest=self.registry_manifest(), source_ref="builtin://legacy",
