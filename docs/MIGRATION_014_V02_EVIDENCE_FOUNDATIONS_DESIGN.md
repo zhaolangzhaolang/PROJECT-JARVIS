@@ -113,3 +113,67 @@ A source-level audit of the default-branch Python tree and the complete `jarvis_
 ### Audit boundary and next implementation gate
 
 This was a static source and schema inspection, not a claim that every dynamically assembled SQL statement or external caller has been exhaustively proven absent. Before Migration 014 SQL is authored, complete a focused call graph review of the public repository methods and their callers, then specify the missing session and task/step creation APIs plus trust-root revocation semantics. Do not infer that absent APIs can be replaced by direct SQL in tests or UI code. No Migration 014 SQL has been created or applied.
+
+
+## 9. Missing repository API contracts (design gate, not implementation)
+
+The schema and repository audit confirms that the next work is not merely adding revision columns. The missing write APIs must be specified first so no caller can bypass the new evidence model.
+
+### 9.1 Session creation and lifecycle
+
+Proposed Core-only repository surface:
+
+- `create_session(...)`: validate the allowlisted source and privacy mode; insert the session and its initial lifecycle evidence atomically. The API must not accept a caller-supplied lifecycle revision or a pre-verified state.
+- `get_session_evidence(session_id=...)`: return the exact persisted lifecycle state and revision for snapshot preparation.
+- `touch_session_activity(session_id=..., observed_at=...)`: update activity time only while the session is active; this is not a lifecycle transition and must not increment lifecycle revision.
+- `transition_session_lifecycle(session_id, expected_revision, target_state, actor, observed_at, audit)`: compare-and-swap a one-way transition, append its event/audit in the same transaction, and reject reactivation or stale revisions.
+
+Migration representation: `lifecycle_status` plus `lifecycle_revision`. Existing rows become `legacy_unknown/0`; new Core-created sessions start `active/1`. Terminal transitions are one-way. Exact terminal state vocabulary, expiry policy, and audit actor contract must be finalized alongside the API tests. A legacy row is not silently upgraded to active merely because it exists or has a recent `last_active_at`.
+
+### 9.2 Request/task/step proposal creation
+
+Proposed Core-only repository surface:
+
+- `create_request_task(...)`: one atomic transaction creates the request, task, and complete ordered initial step proposal, plus the initial task event and required audit. It validates session lifecycle/privacy state and rejects duplicate request/task/step identities.
+- `replace_step_proposal(..., expected_proposal_revision, ...)`: compare-and-swap replacement of proposal identity/content only while the task is in an allowed pre-execution state. It binds a new immutable proposal payload and increments `proposal_revision` exactly once.
+- `get_step_proposal_evidence(step_id=...)`: return the canonical proposal fields and revision used by V0.2 snapshot preparation.
+
+Newly created steps start at `proposal_revision=1`; existing rows migrate as revision 0 (legacy unknown). Only changes to `skill_id`, `skill_version`, `input_json`, or `idempotency_key` increment the proposal revision. Status, attempt count, result, and workflow timestamps never do. Proposal replacement must not be available once execution has started or after approval/snapshot binding has occurred; any future re-planning after that point must create a separately identified proposal lineage rather than silently rewriting an approved step.
+
+The initial create transaction must not call a model, network service, plugin, or skill. Planning/model output must first return to Core as untrusted data, pass Core validation and policy, then be persisted through the same API.
+
+### 9.3 Trust-root revocation
+
+Proposed repository surface:
+
+- `revoke_skill_trust_root(key_id, expected_revision, revoked_by, now, audit, evidence)`: in one short transaction, verify current trusted status and exact revision, change status to revoked, increment root revision, append exactly one `trust_root.revoked` event bound to that revision, and append the mandatory audit.
+- `get_skill_trust_root_evidence(...)`: return the root, revision, and ordered immutable event history for cryptographic/live trust evaluation.
+
+Newly enrolled roots start at revision 1; existing roots migrate to revision 0. Public key, publisher identity, algorithm, fingerprint, validity interval and creation identity are immutable. Revocation is one-way; a replacement key is a new root identity. Trust-root event records should carry the resulting root revision, with a uniqueness constraint on (key_id, root_revision), so concurrent/replayed revocations cannot create ambiguous history. The current `add_skill_trust_root` path must be updated to write revision 1 and the matching `trust_root.added` event.
+
+### 9.4 Grant expiry and revision semantics
+
+The existing grant API is already Core-owned, but its contract must be tightened:
+
+- Grant creation requires an explicit, validated expiry (or an explicit documented non-expiring grant type; no implicit null-to-infinite conversion).
+- New grants start at revision 1; existing grants migrate to revision 0 and retain no invented expiry.
+- Revocation is a one-way revision increment and is recorded in the same transaction as audit.
+- Every active-grant reader and dispatch revalidation query must enforce both `revoked_at IS NULL` and `(expires_at IS NULL OR expires_at > observed_at)`, while excluding legacy revision-0 grants from production authorization until an explicit re-consent/upgrade flow is defined.
+- A grant replacement is a new grant ID, never an in-place permission/scope/expiry mutation.
+
+### 9.5 Cross-cutting API and test requirements
+
+Before writing Migration 014 SQL, the implementation proposal must map every public write API to its callers and cover:
+
+1. Legacy revision-zero rows are preserved and are not treated as fresh verified evidence.
+2. All new Core-created rows carry revision one and complete evidence.
+3. Compare-and-swap rejects stale session, proposal, grant and trust-root revisions.
+4. Rollback leaves both primary rows and event/audit rows unchanged after injected failures.
+5. Concurrent duplicate transitions/revocations have exactly one winner.
+6. Task-step status/recovery writes do not increment proposal revision.
+7. Every grant read path applies the same expiry/revocation/legacy rules.
+8. Trust-root revocation and provenance verification cannot race into a falsely current trust decision; the evidence loader reads a consistent SQLite snapshot and rechecks the trust-root revision before commit.
+9. No external/model/provider/skill calls occur while a SQLite transaction is open.
+10. V0.1 snapshot and receipt bytes remain unchanged; no migration backfills fabricated provenance, expiry, lifecycle, or revision history.
+
+No SQL migration or runtime API implementation is authorized by this design note. The next gate is to inspect each caller and test fixture against these contracts, then produce a reviewed migration/test matrix.
