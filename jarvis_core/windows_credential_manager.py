@@ -78,6 +78,8 @@ class WindowsCredentialManagerAdapter:
     def _read_identity(self) -> CredentialStoreIdentity:
         try:
             identity = self._native.current_identity()
+        except CredentialStoreError as exc:
+            raise CredentialStoreError(exc.code) from None
         except Exception:
             raise CredentialStoreError("CREDENTIAL_IDENTITY_UNAVAILABLE") from None
         if (
