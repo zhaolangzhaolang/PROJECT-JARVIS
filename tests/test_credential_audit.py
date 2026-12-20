@@ -1,5 +1,6 @@
-"""Tests for metadata-only credential access audit."""
+"""Tests for atomic metadata-only credential audit reservations."""
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import FrozenInstanceError
 
 from jarvis_core.credential_audit import (
@@ -27,6 +28,52 @@ class CredentialAuditTests(unittest.TestCase):
             event.outcome_code = "STORE_FAILURE"
         self.assertNotIn("secret", repr(event))
         self.assertNotIn("credential_ref", repr(event))
+
+    def test_reservations_atomically_consume_capacity_before_read(self):
+        ledger = CredentialAuditLedger(capacity=2)
+        first = ledger.reserve()
+        second = ledger.reserve()
+        with self.assertRaisesRegex(CredentialAuditError, "CAPACITY_EXHAUSTED"):
+            ledger.reserve()
+        event = ledger.commit(first, **self.fields())
+        self.assertEqual(event.sequence, 1)
+        ledger.release(second)
+        self.assertEqual(ledger.outstanding_reservations, 0)
+        self.assertEqual(len(ledger.snapshot), 1)
+
+    def test_concurrent_reservations_never_overbook_capacity(self):
+        ledger = CredentialAuditLedger(capacity=8)
+        def reserve_one(_):
+            try:
+                return ledger.reserve()
+            except CredentialAuditError:
+                return None
+        with ThreadPoolExecutor(max_workers=16) as pool:
+            reservations = list(pool.map(reserve_one, range(64)))
+        accepted = [item for item in reservations if item is not None]
+        self.assertEqual(len(accepted), 8)
+        self.assertEqual(ledger.outstanding_reservations, 8)
+
+    def test_reservation_is_single_use_and_ledger_scoped(self):
+        first = CredentialAuditLedger(capacity=1)
+        other = CredentialAuditLedger(capacity=1)
+        reservation = first.reserve()
+        with self.assertRaisesRegex(CredentialAuditError, "RESERVATION_INVALID"):
+            other.commit(reservation, **self.fields())
+        first.commit(reservation, **self.fields())
+        with self.assertRaisesRegex(CredentialAuditError, "RESERVATION_INVALID"):
+            first.release(reservation)
+
+    def test_invalid_commit_consumes_reservation_without_record(self):
+        ledger = CredentialAuditLedger(capacity=1)
+        reservation = ledger.reserve()
+        values = self.fields()
+        values["outcome_code"] = "password=secret"
+        with self.assertRaises(ValueError):
+            ledger.commit(reservation, **values)
+        self.assertTrue(reservation.completed)
+        self.assertEqual(ledger.outstanding_reservations, 0)
+        self.assertEqual(ledger.snapshot, ())
 
     def test_capacity_fails_closed_without_eviction(self):
         ledger = CredentialAuditLedger(capacity=1)
