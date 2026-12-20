@@ -29,6 +29,24 @@ class EvidenceKeyRecord:
     state: KeyLifecycleState
     effective_checkpoint_digest: str | None = None
 
+    def __post_init__(self) -> None:
+        if not isinstance(self.key_id, str) or not self.key_id.strip():
+            raise KeyLifecycleError("key_id must be non-empty")
+        if not _valid_checkpoint_digest(self.key_fingerprint):
+            raise KeyLifecycleError("key_fingerprint must be a SHA-256 digest")
+        if not isinstance(self.state, KeyLifecycleState):
+            raise KeyLifecycleError("key lifecycle state is invalid")
+        if self.effective_checkpoint_digest is not None and not _valid_checkpoint_digest(
+            self.effective_checkpoint_digest
+        ):
+            raise KeyLifecycleError("effective checkpoint digest is invalid")
+        if self.state in {
+            KeyLifecycleState.RETIRED,
+            KeyLifecycleState.REVOKED,
+            KeyLifecycleState.COMPROMISED,
+        } and self.effective_checkpoint_digest is None:
+            raise KeyLifecycleError("terminal lifecycle state requires an effective checkpoint digest")
+
 
 _ALLOWED_AUTHORIZATION = {
     (KeyLifecycleState.PENDING_ENROLLMENT, KeyLifecycleState.TRUSTED): "enrollment",
