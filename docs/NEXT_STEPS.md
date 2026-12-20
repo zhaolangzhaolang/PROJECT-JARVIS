@@ -859,3 +859,11 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - The validator returns data only. It never executes tool proposals or issues permissions/capabilities.
 - Actions runs #1010–#1015 cover validator and hardening commits; check final results before claiming green CI.
 - After green CI, add an end-to-end fake-only pipeline test: registry → bounded request builder → fake adapter → Core response validation. No network, credentials or tool execution.
+
+
+## Fake inference pipeline — CI verification
+- The first complete offline path is now covered by `tests/test_fake_inference_pipeline.py`: Core registry → bounded inference envelope → fake adapter → structured response validator.
+- The adapter is given only an immutable inference request; it has no Core state, credentials, capabilities or tool handles.
+- A CI SyntaxError in the validator JSON parser was diagnosed from Actions logs and corrected in commit `b34a74f8b838bba15a5d105ea97d46492a691bfc`.
+- Verify the correction and pipeline tests on Linux and Windows. Fix any remaining failures without weakening the trust boundary.
+- After CI is green, consider a Core-owned inference orchestration service that composes these already-tested primitives without granting providers tool execution authority. Do not enable real provider network access or model-driven execution.
