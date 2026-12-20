@@ -7,6 +7,7 @@ from dataclasses import replace
 from jarvis_core.action_snapshot import create_action_snapshot
 from jarvis_core.approval_review import (
     build_echo_approval_review_envelope, verify_echo_approval_review_envelope,
+    verify_echo_approval_review_is_current,
 )
 from jarvis_core.canonical_action_input import build_canonical_action_input
 from jarvis_core.policy import sha256_digest
@@ -201,6 +202,42 @@ class ApprovalReviewTests(unittest.TestCase):
         altered = replace(envelope, generated_at="2026-12-20T11:59:59Z")
         with self.assertRaisesRegex(CoreValidationError, "APPROVAL_REVIEW_NOT_YET_VALID"):
             verify_echo_approval_review_envelope(altered)
+
+    def test_freshness_check_accepts_unchanged_review(self):
+        envelope = self.build()
+        verify_echo_approval_review_is_current(
+            self.repo, envelope=envelope,
+            canonical_input=self.canonical, now=NOW,
+        )
+
+    def test_freshness_check_rejects_changed_approval_state_and_expiry(self):
+        envelope = self.build()
+        self.repo.conn.execute("UPDATE approvals SET status='approved'")
+        with self.assertRaisesRegex(CoreValidationError, "APPROVAL_REVIEW_STALE"):
+            verify_echo_approval_review_is_current(
+                self.repo, envelope=envelope,
+                canonical_input=self.canonical, now=NOW,
+            )
+
+        self.repo.conn.execute(
+            "UPDATE approvals SET status='pending', expires_at='2026-12-20T14:00:00Z'"
+        )
+        with self.assertRaisesRegex(CoreValidationError, "APPROVAL_REVIEW_STALE"):
+            verify_echo_approval_review_is_current(
+                self.repo, envelope=envelope,
+                canonical_input=self.canonical, now=NOW,
+            )
+
+    def test_freshness_check_rejects_changed_snapshot(self):
+        envelope = self.build()
+        self.repo.conn.execute(
+            "UPDATE action_snapshots SET session_id='session_changed'"
+        )
+        with self.assertRaisesRegex(CoreValidationError, "APPROVAL_REVIEW_STALE"):
+            verify_echo_approval_review_is_current(
+                self.repo, envelope=envelope,
+                canonical_input=self.canonical, now=NOW,
+            )
 
     def test_naive_time_is_rejected(self):
         with self.assertRaises(StorageError):
