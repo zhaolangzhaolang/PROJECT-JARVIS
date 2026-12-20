@@ -1845,6 +1845,7 @@ Architecture review found no existing provider adapter/router or unified tool ca
 ## 下一阶段：Runtime Approval Review CoreClock 接线
 - [x] Runtime READY-only echo-fixture review builder 与 stale-check wrappers，使用已绑定的 SQLiteTaskRepository 和单次 CoreClock reading。
 - [x] 保留 Approval Review 内部 SQLite read transaction 与 stale snapshot 重建；不增加审批决定或写操作。
-- [ ] 等待 facade 命名/clock error hardening 对应 Actions runs 50619775200、50619782376 五项 jobs 全部成功。
+- [x] 从 Actions runs 50619775200、50619782376 日志定位重命名后一个测试仍调用旧方法名；已修正。
+- [ ] 检查修正提交 9697b065976562fa21955010ef6a595d852a1404 的五项 CI。
 - [ ] 盘点 Approval Review 所需 CanonicalActionInput 的真实 Core 生产来源；当前 wrapper 只接受可信 Core transient input，不能由 UI/模型/CLI 构造后直接传入。
 - [ ] 在审批预览输入来源明确后，再评估下一安全边界；审批 decision API 保持 fail-closed，独立可信显示/用户在场认证器尚未选定。
