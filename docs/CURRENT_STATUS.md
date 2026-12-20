@@ -1464,3 +1464,5 @@
 - Code commit: a284eafb5f4baaa67b7fa5a843bab36bf8e902b4; test commits: a29f43c3d30440f95f9bb29488b334fad69ae83f and df6aaecf7926da70df7d6739a298db416449f22e.
 - CI for these latest code/test commits has not yet been checked; do not call this phase CI-verified until all five jobs pass.
 - Scope remains limited: Policy and Publisher Trust implicit time fallbacks, Owner Auth, Credential, Approval Review, inference/evidence/acquisition and storage timestamps are not yet migrated. No trusted external time source is added; CoreClock still cannot defend against host administrator/kernel manipulation or DB rollback.
+
+- Initial CI run 50615346005 exposed one expected diagnostic-contract test update: CLI readiness now correctly reports the additional core_clock check. Updated tests/test_runtime.py in commit 99dd87bf3d13b3ad6499374eafe863fc7a43d272; the corrected commit's CI is pending. This was a test expectation mismatch, not a runtime test failure in the new clock injection itself.
