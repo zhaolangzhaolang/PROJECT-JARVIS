@@ -185,3 +185,14 @@ The initial consumer inventory confirms that V0.2 cannot be implemented only in 
 - tests/test_action_snapshot.py, test_action_source.py, test_action_source_approval_review.py, test_approval_inbox.py, test_approval_review.py and test_runtime_action_source.py are the directly identified test suites; repository-wide references and SQL call sites must be searched again before code changes.
 
 Important finding: the current inbox labels a snapshot "verified" after the existing V0.1 checksum/binding checks. That wording is only V0.1 integrity status and must not be interpreted as production provenance verification. V0.2 should expose separate explicit integrity/profile/evidence states rather than overloading "verified".
+
+
+## 14. Implementation status update (2026-12-20)
+
+The repository now contains a pure V0.2 canonical serializer, typed structural validator and byte-verification entry point:
+
+- jarvis_core/action_snapshot_v02_canonical.py: deterministic canonical UTF-8 JSON and domain-separated SHA-256 integrity digest.
+- jarvis_core/action_snapshot_v02.py: exact typed envelope/section validation, cross-section consistency, canonical grant-set digest verification, per-section evidence digest verification, recursive immutable result, and verify_action_snapshot_v02_bytes.
+- Tests: tests/test_action_snapshot_v02_canonical.py and tests/test_action_snapshot_v02_schema.py.
+
+Actions run 50625152672 completed all five jobs successfully for the schema, grant digest and deep-freeze baseline. Per-section digest and byte-verifier additions are newer commits and require their own CI run before they can be considered validated. This implementation status supersedes the earlier design-only status for these pure layers only; all persistence, live evidence authentication, consumer integration and authority-changing gates remain unimplemented and disabled.
