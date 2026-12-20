@@ -1990,3 +1990,10 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - 验证结果现在递归不可变；grant-set digest 从规范化 grant records 重算并比对，增加 digest 篡改测试。
 - 初始 schema commit 的 Actions #50624973391 五个 jobs 均 success；其后 deep-freeze、grant digest 与测试提交的 Actions 仍待核验。
 - 下一步先检查新 CI；再补 source/evidence sub-digest contract 与 verifier 对 live record 的调用边界设计。任何结构验证都不能替代签名验证/实时授权复核。
+
+
+### V0.2 section digest / pure byte verifier
+- 已实现每个 evidence section 的独立域分离 digest，并在结构验证中逐项重算；section digest map 精确限定七个分区。
+- 已增加 verify_action_snapshot_v02_bytes，把 canonical byte parsing 与 typed validation 串成纯 verifier；新增篡改/缺失/多余字段测试。
+- Actions #50625152672 已验证此前基线五 jobs success；当前 per-section digest/byte-verifier 更新仍待独立 CI。
+- 下一步：确认最新 Actions；补全字段级关联（action/catalogue/provenance、grant-set revision 与时间边界），随后定义 live evidence verifier 的只读接口和稳定错误分类。暂不做 migration 或 consumer 切换。
