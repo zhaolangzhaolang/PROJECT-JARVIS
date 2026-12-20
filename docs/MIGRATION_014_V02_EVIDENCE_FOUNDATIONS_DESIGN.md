@@ -199,3 +199,48 @@ This matrix is the current implementation checklist. It intentionally does not p
 - New session/task/grant/trust-root repository APIs should be implemented with unit tests before switching production callsites. Migration and API changes should land in small reviewable commits with CI green between schema and callsite changes.
 - Operation catalogue and policy persistence require separate new tables and canonical formats; they cannot be represented by a synthetic revision column on unrelated existing rows.
 - The V0.2 production preparation entry point remains disabled until all live evidence loaders, revisions, trust verification, and final transactional rechecks exist. The pure byte verifier remains a structural integrity verifier only.
+
+
+
+## 11. Concrete repository method and caller map (read-only follow-up, 2026-12-20)
+
+The focused review of `SQLiteTaskRepository` and the directly related test files narrows the earlier inventory to these exact methods and SQL sites.
+
+### 11.1 Session and task/step
+
+- `SQLiteTaskRepository` has no session create, lifecycle-transition, or session-evidence method. No production Core session INSERT/UPDATE/DELETE was found in the inspected repository.
+- The repository has no task/step proposal creation or replacement method. `task_steps` references in production repository code are reads plus workflow-state transitions:
+  - schedulability/claim/step lookup paths around lines 192–486;
+  - dispatch claim updates a ready step to running around line 692;
+  - crash recovery updates step status to interrupted/unknown around lines 1175–1184;
+  - invocation preparation reads proposal identity around lines 1513 onward.
+- These status/recovery mutations must preserve proposal_revision. Existing direct INSERTs in `tests/test_sqlite_store.py` are fixtures, not production API coverage.
+- `persist_action_snapshot` (around line 1273) currently checks task/step/session ownership in its transaction but does not establish a production session lifecycle or step proposal revision. It cannot be treated as the missing source-evidence loader.
+
+### 11.2 Permission grants: exact write and read sites
+
+- Writes: `grant_session_permission` (around line 2446) inserts a grant and mandatory audit in one transaction; `revoke_session_permission` (around line 2476) revokes an active grant and writes its audit atomically. Neither accepts/updates a revision or expiry.
+- Direct active-grant reads identified in `sqlite_store.py`:
+  1. `claim_next_outbox` (around line 616) reads all session grants with `revoked_at IS NULL` and uses them during dispatch-time permission revalidation.
+  2. `get_active_session_permissions` (around line 2512) returns grants filtered only by `revoked_at IS NULL`.
+- The earlier broad inventory described “at least three” read locations. The exact SQL scan of this file found two direct grant-table SELECTs; any additional reader outside this file remains to be searched before implementation. These two paths must share the same expiry/revision/legacy predicate and exact CoreClock observation. The Outbox claim path is especially sensitive: no revision-zero legacy grant may authorize a newly versioned action.
+- Direct grant INSERTs/updates in tests are fixture and negative-test setup. Tests call the repository write methods, but no production service-level caller was identified in the inspected dispatcher/action-source files.
+
+### 11.3 Publisher trust roots and provenance ingestion
+
+- `add_skill_trust_root` (around line 1794) is the sole Core repository enrollment method found. It inserts the root and `trust_root.added` event plus mandatory audit atomically. It currently writes no root revision or event revision.
+- `get_skill_trust_root` (around line 1844) reads the root identity/key/validity/status but no revision or event history.
+- `ingest_verified_skill_artifact` (around line 1858) reads the trust root before package inspection, then starts `BEGIN IMMEDIATE`, re-reads the root and re-verifies the signature before persisting provenance. This is a useful existing race-resistant shape, but it currently rechecks key identity/status/signature without an explicit root revision or ordered revocation-event binding. Migration/API work must add revision comparison and event-history validation without moving ZIP inspection or other expensive work inside the write transaction.
+- No Core-owned trust-root revoke method was found. The test suite uses direct SQL to simulate revocation and trigger protections; that is not an acceptable production revocation API.
+- `record_skill_owner_review_as_owner` / `_record_skill_owner_review` (around lines 2272–2295) append one immutable owner review bound to exact provenance and registry digests. `get_skill_owner_review` is read-only.
+- `stage_skill_manifest` (around line 2407) is the first registry insertion path. `ingest_verified_skill_artifact` (around lines 1956–2014) is the second registry path: it may insert a staged registry row or bind provenance to an existing matching staged row. Both paths need consistent registry revision semantics if such a revision is introduced; do not confuse registry state changes with trust-root revisions.
+- Tests in `tests/test_artifact_ingestion.py` exercise enrollment/ingestion and use direct SQL for revocation simulation. Tests in `tests/test_sqlite_store.py` cover grant and staged-manifest methods plus schema triggers.
+
+### 11.4 Event and audit helpers
+
+- `append_event` / `_insert_task_event` and `append_audit` / `_insert_audit` are generic persistence helpers. New session lifecycle and trust-root revision events must be written inside the same transaction as the corresponding state transition; calling the standalone append methods afterward would break atomicity.
+- The new APIs must validate event identity/revision and mandatory audit binding before commit. Event IDs and revision uniqueness must make duplicate/replayed transitions fail closed.
+
+### 11.5 Remaining audit boundary
+
+This pass inspected the complete `sqlite_store.py`, `dispatcher.py`, `action_source.py`, `tests/test_sqlite_store.py`, and `tests/test_artifact_ingestion.py`, plus the repository tree. It did not prove the absence of dynamic SQL or external integrations in every module. Before schema implementation, perform a repository-wide search for direct table references and for wrappers/callers of the repository methods, then review the migration runner's supported SQLite versions and transaction semantics. No Migration 014 SQL or runtime API implementation has been created.
