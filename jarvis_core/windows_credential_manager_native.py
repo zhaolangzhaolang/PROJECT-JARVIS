@@ -54,8 +54,8 @@ class WindowsCredentialManagerNativeApi:
         k.CloseHandle.restype = wintypes.BOOL
         a.ConvertSidToStringSidW.argtypes = [ctypes.c_void_p, ctypes.POINTER(wintypes.LPWSTR)]
         a.ConvertSidToStringSidW.restype = wintypes.BOOL
-        k.LocalFree.argtypes = [wintypes.HLOCAL]
-        k.LocalFree.restype = wintypes.HLOCAL
+        k.LocalFree.argtypes = [ctypes.c_void_p]
+        k.LocalFree.restype = ctypes.c_void_p
         a.CredWriteW.argtypes = [ctypes.POINTER(_CREDENTIALW), wintypes.DWORD]
         a.CredWriteW.restype = wintypes.BOOL
         a.CredReadW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.POINTER(ctypes.POINTER(_CREDENTIALW))]
@@ -90,7 +90,7 @@ class WindowsCredentialManagerNativeApi:
             return CredentialStoreIdentity(sid_text.value, session)
         finally:
             if sid_text:
-                self._kernel32.LocalFree(ctypes.cast(sid_text, wintypes.HLOCAL))
+                self._kernel32.LocalFree(ctypes.cast(sid_text, ctypes.c_void_p))
             self._kernel32.CloseHandle(token)
 
     def _assert_identity(self, expected_identity: CredentialStoreIdentity) -> None:
