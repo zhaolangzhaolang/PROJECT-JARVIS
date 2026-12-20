@@ -1,5 +1,7 @@
-"""Adversarial structural tests for Action Snapshot V0.2 evidence."""
-import copy
+"""Adversarial structural tests for Action Snapshot V0.2 evidence.
+
+Grant-set fixtures compute the digest from canonical records, not placeholders.
+"""
 import unittest
 
 from jarvis_core.action_snapshot_v02 import validate_action_snapshot_v02
