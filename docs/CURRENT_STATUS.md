@@ -1402,3 +1402,10 @@
 - 未来决策必须在同一 `BEGIN IMMEDIATE` 中重建精确 Review、重验当前 owner key、验证独立认证器的精确交易响应、消费挑战、更新 approval 和写 Audit；任一失败整体回滚。
 - 新增可信时间问题：当前 repository 接收调用方传入的 `now`。时区校验不等于可信时钟；生产挑战需要 Core-owned clock、回拨处理和失效关闭规则。
 - 仅更新设计文档 `docs/APPROVAL_REVIEW_DECISION_CHALLENGE_DESIGN.md`；未添加 schema、认证器、决策 API、UI、IPC 或执行能力。
+
+
+## 2026-12-20 Core-owned time-source design checkpoint
+- Source review found security-sensitive repository methods accept caller-provided `now`; timezone-aware parsing alone does not establish trusted time. Runtime also contains direct wall-clock reads, while Approval Review accepts an explicit `now` for deterministic construction.
+- Added design-only `docs/CORE_OWNED_TIME_SOURCE_DESIGN_V0.1.md`: pair UTC wall time with monotonic elapsed time, centralize clock ownership in Runtime composition, latch rollback/discontinuity as unhealthy, and fail closed for approval challenge issue/redemption.
+- Explicit limitation: local UTC + monotonic clocks and a SQLite high-water mark can detect accidental rollback, but cannot prove time against an administrator/kernel attacker or an attacker who can roll back all local state. Stronger assurance requires a separately selected trusted time authority.
+- No code, migration, external time service, network, approval mutation or execution capability added.
