@@ -1883,5 +1883,43 @@ class SQLiteStoreTests(unittest.TestCase):
             )
 
 
+    def test_v02_migration_failure_rolls_back_schema_and_version_record(self):
+        conn = sqlite3.connect(":memory:", isolation_level=None)
+        conn.execute("PRAGMA foreign_keys=ON")
+        migrations_1_to_13 = [
+            Migration(1, "001_initial_schema.sql", INITIAL),
+            Migration(2, "002_execution_outbox.sql", OUTBOX),
+            Migration(3, "003_core_registry.sql", REGISTRY),
+            Migration(4, "004_action_snapshots.sql", SNAPSHOTS),
+            Migration(5, "005_execution_capabilities.sql", CAPABILITIES),
+            Migration(6, "006_skill_provenance.sql", PROVENANCE),
+            Migration(7, "007_trust_root_revocation.sql", REVOCATION),
+            Migration(8, "008_skill_owner_reviews.sql", OWNER_REVIEWS),
+            Migration(9, "009_owner_identity.sql", OWNER_IDENTITY),
+            Migration(10, "010_task_scheduling.sql", SCHEDULING),
+            Migration(11, "011_execution_receipts.sql", RECEIPTS),
+            Migration(12, "012_provider_configurations.sql", PROVIDER_CONFIGS),
+            Migration(13, "013_provider_acquisition_ledger.sql", PROVIDER_ACQUISITION),
+        ]
+        try:
+            apply_migrations(conn, migrations_1_to_13)
+            broken = MIGRATION_014 + "\nTHIS IS NOT VALID SQL;\n"
+            with self.assertRaises(sqlite3.OperationalError):
+                apply_migrations(conn, [
+                    Migration(14, "014_v02_evidence_foundations.sql", broken),
+                ])
+            self.assertEqual(
+                conn.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0],
+                13,
+            )
+            self.assertIsNone(conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name='session_lifecycle'"
+            ).fetchone())
+            columns = {row[1] for row in conn.execute("PRAGMA table_info(task_steps)")}
+            self.assertNotIn("proposal_revision", columns)
+        finally:
+            conn.close()
+
+
 if __name__ == "__main__":
     unittest.main()
