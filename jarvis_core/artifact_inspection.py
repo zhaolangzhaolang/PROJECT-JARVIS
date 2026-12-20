@@ -327,7 +327,7 @@ def verify_and_inspect_skill_archive(
     function does not persist provenance, review policy, or enable the skill.
     """
     if not isinstance(now, datetime) or now.tzinfo is None or now.utcoffset() is None:
-        raise ArtifactInspectionError("ARTIFACT_TRUSTED_TIME_REQUIRED")
+        raise ArtifactInspectionError("ARTIFACT_TRUSTED_TIME_REQUIRED", "Publisher verification requires a timezone-aware Core timestamp.")
     verify_release_signature(trust_root, signed_statement, signature_b64, now=now)
     result = inspect_skill_archive(
         package,
