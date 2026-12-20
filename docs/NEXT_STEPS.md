@@ -1162,3 +1162,14 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [x] Add regression coverage proving a principal that was valid before revocation is rejected after the owner row becomes revoked.
 - [ ] Do not treat the standalone service check as atomic authorization for writes. Each privileged mutation must revalidate owner status/fingerprint inside its own write transaction immediately before committing its effect and audit.
 - [ ] Verify final Actions matrix, then design the transaction-scoped owner guard/revalidation contract for private egress preview, approval, and consumption.
+
+
+## 2026-12-20 — Owner authorization boundary verified
+
+- [x] Principal is bound to exact owner public-key fingerprint and short TTL.
+- [x] Live owner status/fingerprint is read from the trusted repository; caller-supplied identity revisions are not accepted.
+- [x] Existing privileged owner-review mutation validates the principal after acquiring `BEGIN IMMEDIATE` and commits review + audit atomically.
+- [x] GitHub Actions #1238 (`50600206839`) passed all five jobs on head `bae3fc92adfb34dde9ebdae63a6342ebeeb32d98`.
+- [ ] Begin the private egress preview contract: immutable byte-accurate preview, payload digest, exact destination/provider/model/config/registry binding, and a Core-generated preview identifier. Preview creation itself must use a live authenticated owner and durable audit.
+- [ ] Then implement owner approval and one-shot fake-only dispatch intent in SQLite transactions, with revocation/expiry/replay/concurrency tests. No HTTP or provider SDK.
+- [ ] Keep LOCAL_ONLY cloud egress impossible and PRIVATE classification unchanged.
