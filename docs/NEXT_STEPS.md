@@ -996,3 +996,15 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] Add tests for permit replay/expiry, provider/config/binding revision changes, revoked bindings, missing credentials, native identity mismatch, bounded read buffers and sanitized failures.
 - [ ] Add explicit audit metadata without secret values or secret-derived identifiers.
 - [ ] Keep real credential onboarding, Runtime activation, provider SDK/HTTP/network calls and real model requests disabled until resolver integration is fully tested and separately reviewed.
+
+
+## Core Credential Resolver V0.1 — verify before integration
+
+- [x] Add Core-only resolver using the one-shot permit, confirmed binding registry and Windows Credential Manager adapter.
+- [x] Bind permits to the provisioning binding revision; require exact provider/config/request/reference match.
+- [x] Add a short-lived context-managed lease with best-effort buffer wiping and stable redacted errors.
+- [x] Add resolver tests for binding mismatch, revocation, request/config mismatch, missing native secret and lease cleanup.
+- [ ] Inspect Actions runs #1129–#1132 and confirm all five jobs on the final head pass; fix genuine failures without weakening checks.
+- [ ] Review concurrency semantics and ensure a failed native read consumes the permit (fresh approval required for retry).
+- [ ] Only after green CI, consider a narrow Core-owned invocation seam and metadata-only audit event. Do not pass leases or secret bytes to provider/model adapters.
+- [ ] Keep real provider network requests, API keys, onboarding UI, Runtime activation and rotation workflow disabled pending separate design/review.
