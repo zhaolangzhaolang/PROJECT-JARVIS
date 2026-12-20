@@ -6,6 +6,8 @@ and retention boundary; SQLite must not implement this interface as its sole sto
 """
 from __future__ import annotations
 
+import base64
+import binascii
 import re
 from dataclasses import dataclass
 from threading import RLock
@@ -53,6 +55,12 @@ class InMemoryCheckpointAnchorStore:
             raise CheckpointAnchorError("key_id must be non-empty")
         if not isinstance(public_key_b64, str) or not public_key_b64:
             raise CheckpointAnchorError("public_key_b64 must be non-empty")
+        try:
+            public_key = base64.b64decode(public_key_b64, validate=True)
+        except (binascii.Error, ValueError) as exc:
+            raise CheckpointAnchorError("public_key_b64 must be valid Base64") from exc
+        if len(public_key) != 32 or base64.b64encode(public_key).decode("ascii") != public_key_b64:
+            raise CheckpointAnchorError("public_key_b64 must be canonical 32-byte Ed25519 public key")
         with self._lock:
             if self._anchor is not None:
                 raise CheckpointAnchorError("anchor is already enrolled")
