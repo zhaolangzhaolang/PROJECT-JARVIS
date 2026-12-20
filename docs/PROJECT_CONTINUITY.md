@@ -99,3 +99,11 @@ The five jobs are Linux tests, Windows native tests, package wheel, MSIX manifes
 - Existing `sessions` schema has no active/revoked lifecycle. `last_active_at` is not authorization and must not be treated as an expiry or active lease.
 - No production resolver, migration, approval decision, capability, Outbox, worker, IPC, shell, network or execution was added.
 - Documentation CI for prior continuity/status/display commits `2e7d7bc`, `2acae9b`, `98a410f` completed successfully (runs `50623657687`, `50623643718`, `50623650812`, five jobs each). The production-design commit had no push run visible at the first check; re-check before claiming CI.
+
+
+## Core Session Lifecycle V0.1 design (2026-12-20)
+
+- Added `docs/CORE_SESSION_LIFECYCLE_DESIGN_V0.1.md` (commit `7fc5848e6622999e7c57478750e32781112e15c9`).
+- Defines monotonic active → closed/revoked lifecycle, atomic grant revocation, expected-version concurrency, same-transaction session checks, and outstanding approval/challenge invalidation.
+- No automatic expiry is inferred from `last_active_at`; V0.1 expiry semantics remain an explicit product gate.
+- No migration or code has been added. Production action preparation remains design-only.
