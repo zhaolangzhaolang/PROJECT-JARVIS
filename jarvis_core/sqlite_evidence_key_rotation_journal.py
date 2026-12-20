@@ -33,7 +33,7 @@ class SQLiteEvidenceKeyRotationJournal(EvidenceKeyRotationJournal):
         self.busy_timeout_ms = busy_timeout_ms
         try:
             self._initialize()
-        except sqlite3.Error as exc:
+        except (sqlite3.Error, OSError) as exc:
             raise SQLiteEvidenceKeyRotationJournalError(
                 "SQLite journal initialization failed") from exc
 
