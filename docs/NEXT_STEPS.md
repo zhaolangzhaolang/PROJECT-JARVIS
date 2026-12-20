@@ -1827,3 +1827,14 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] 为 Credential audit 提供 Runtime-owned immutable snapshot API，并审查锁持有期间的调用与停机语义。
 - [ ] 再接 Approval Review builder/stale-check 的 CoreClock 时间；保持审批决策 API fail-closed。
 - 继续禁止真实 Provider SDK/HTTP、模型 API、Worker、IPC、shell、审批决定及执行。
+
+
+## 下一步：Credential Permit issuance 与 Approval Review 时间接线（2026-12-20）
+- [x] 增加 CoreCredentialInvoker 的 binding-pinned permit issuance，短 TTL 固定 1..120 秒，expiry 由 Core now 推导。
+- [x] 增加 Runtime READY-only permit issuance：只接受 provider_id/request_id/ttl_seconds；ProviderRegistry snapshot 与 Binding guard 在签发期间固定；调用方不能提供 now/expires_at。
+- [x] Runtime credential audit snapshot 改为 invoker 的公开只读属性，不再访问私有 _audit。
+- [x] 增加 permit 签发与 Runtime CoreClock/Registry 测试。
+- [ ] 检查代码、测试提交对应 Actions 五项 jobs，失败读取日志修复；未全部通过不得标记完成。
+- [ ] 审查 CredentialInvoker 配置依赖是否可在 Runtime STOPPED 阶段构造并正确关联当前 ProviderRegistry；维持真实秘密不被返回。
+- [ ] 接入 Approval Review build/stale-check：只能使用 Runtime CoreClock 时间、Runtime READY 状态及 Core-owned repository；保留只读事务和 stale 检查，决策 API 继续 fail-closed。
+- 禁止真实 Provider SDK/HTTP、模型 API、Worker、IPC、shell、审批决定及执行。
