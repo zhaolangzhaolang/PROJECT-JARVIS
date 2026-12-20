@@ -77,6 +77,8 @@ class PrivateEgressPreviewTests(unittest.TestCase):
         self.assertEqual(candidate.data_classification, "private")
         self.assertFalse(candidate.approval_eligible)
         self.assertIn("PROVIDER_HANDLING_UNVERIFIED", candidate.approval_blockers)
+        self.assertIn("PROVIDER_ENDPOINT_IDENTITY_NOT_CONFIGURED", candidate.approval_blockers)
+        self.assertEqual(candidate.endpoint_identity_status, "not_configured")
         self.assertEqual(candidate.messages, tuple(
             (item.source, item.content) for item in self.messages
         ))
