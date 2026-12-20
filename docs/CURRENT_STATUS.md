@@ -540,3 +540,18 @@
 - Added `tests/test_provider_registry.py` and `docs/PROVIDER_REGISTRY_DESIGN.md`.
 - Registry is metadata-only and process-local. It performs no persistence, credential lookup, network calls, health probes, provider invocation, or tool execution.
 - Provider Registry V0.1 has been committed, but its own test run is pending. Do not claim its tests pass until a new Actions run completes successfully.
+
+
+## Provider Registry V0.1 — CI verified; 2026-12-20
+- Registry implementation: `jarvis_core/provider_registry.py`; tests: `tests/test_provider_registry.py`; contract: `docs/PROVIDER_REGISTRY_DESIGN.md`.
+- Registry is thread-safe, in-memory and metadata-only. It supports duplicate-safe registration, versioned replacement and enable/disable, explicit removal/lookups, deterministic immutable snapshots, and monotonic registry revisions.
+- GitHub Actions Run #1000 (`50573247294`) completed successfully for the registry test commit; Run #999, #1001, #1002 and #1003 also completed successfully for the associated code/docs commits. No failed jobs reported in these runs.
+- This validates the registry changes through repository CI; it does not provide persistence, credentials, network access or provider execution.
+
+## Core Inference Request Builder V0.1 — implementation added; CI pending
+- Added `jarvis_core/inference_request_builder.py`, `tests/test_inference_request_builder.py`, and `docs/INFERENCE_REQUEST_BUILDER_DESIGN.md`.
+- Builder selects against one immutable Provider Registry snapshot and creates a bounded typed envelope carrying the route decision, registry revision, schema identifier, data classification and untrusted message records.
+- It enforces timezone-aware future deadlines, output budget via the existing inference request contract, bounded UTF-8 input bytes, message count/type, a closed set of untrusted message sources, and schema identifier syntax.
+- User input, assistant history and retrieved context are all marked untrusted. Caller-supplied system/developer roles are not accepted.
+- No adapter invocation, network, credential lookup, retry/fallback, tool execution, capability issuance or approval changes are performed.
+- Latest builder hardening commit: `04439969fc86dd18d1299e515f7d522b2a2840df`. Its Actions result is pending; no pass is claimed yet.
