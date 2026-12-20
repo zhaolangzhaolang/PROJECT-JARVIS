@@ -3044,7 +3044,8 @@ class SQLiteTaskRepository:
                                "Skill identity and idempotency key are required.")
         if not isinstance(input_value, Mapping) or any(not isinstance(key, str) for key in input_value):
             raise StorageError("TASK_STEP_PROPOSAL_INVALID", "Proposal input must be an object with string keys.")
-        if not isinstance(event, Mapping) or not isinstance(audit, Mapping):
+        if (not isinstance(event, Mapping) or not isinstance(event.get("payload"), Mapping)
+                or not isinstance(event.get("actor"), Mapping) or not isinstance(audit, Mapping)):
             raise StorageError("TASK_STEP_PROPOSAL_AUDIT_MISMATCH",
                                "A matching task event and audit record are required.")
         canonical_updated_at, _ = _normalize_utc_timestamp(
