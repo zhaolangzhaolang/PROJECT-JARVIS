@@ -128,6 +128,13 @@ class ApprovalInboxTests(unittest.TestCase):
         self.assertEqual(self.repo.verified, ["valid"])
         self.assertEqual(result.items[0].snapshot_integrity, "verified")
 
+    def test_snapshot_row_identity_mismatch_fails_closed(self):
+        self.add("tampered")
+        self.repo.conn.execute(
+            "UPDATE action_snapshots SET skill_version='9.9' WHERE snapshot_id='snap_tampered'")
+        with self.assertRaises(StorageError):
+            build_approval_inbox_snapshot(self.repo, now=NOW)
+
     def test_naive_now_rejected(self):
         with self.assertRaises(StorageError):
             build_approval_inbox_snapshot(self.repo, now="2026-12-20T12:00:00")
