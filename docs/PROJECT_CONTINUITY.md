@@ -163,3 +163,12 @@ The five jobs are Linux tests, Windows native tests, package wheel, MSIX manifes
 - Follow-up hardening recursively freezes the returned payload/evidence and recomputes the grant-set digest from canonical active grant records; mismatch is rejected and covered by a test.
 - Follow-up commits e511004, f34aeee, e518dbc, and be59ca4 require their own Actions verification; latest observed run 50625066457 was queued at the time of this record.
 - This remains structural validation/integrity only, not signature verification, live database freshness, authorization, or execution.
+
+
+## V0.2 section digests and pure byte verifier
+
+- Verified Actions run 50625152672: all five jobs completed successfully for the preceding typed schema/deep-freeze/grant-digest baseline.
+- Added an exact evidence.section_digests map and recomputation of each source/session/catalogue/provenance/grants/policy/clock digest using a section-name domain-separated canonical payload.
+- Added verify_action_snapshot_v02_bytes(raw), which parses canonical bytes and then validates the typed envelope, grant-set digest, section digests and cross-field constraints.
+- Added tamper and section-map shape tests. These newest commits still require their own Actions run; no success is claimed yet.
+- The verifier establishes canonical structural integrity only. It does not authenticate signatures/publishers/trust roots, query live database state, or grant approval/execution authority.
