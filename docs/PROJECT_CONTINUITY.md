@@ -179,3 +179,10 @@ The five jobs are Linux tests, Windows native tests, package wheel, MSIX manifes
 - Added request_id to the canonical action section and require exact equality with source evidence request_id, task_id and step_id. Added a request-identity substitution test.
 - Actions run 50625707177 completed all five jobs successfully for the per-section digest and byte-verifier baseline. The later request_id-binding commits have not yet received a separately confirmed run.
 - The design document status now accurately distinguishes implemented pure verification layers from still-unimplemented persistence, live evidence authentication and authority boundaries.
+
+
+## V0.2 preparation-time temporal consistency
+
+- Active grant validity is checked at action.created_at: granted_at cannot be later than preparation, and expires_at (when present) must be strictly later. Tests reject future-issued and expired grants.
+- action.created_at must equal the CoreClock wall_time_utc observation; a mismatch is rejected and tested.
+- Run 50625893142 was partially complete at last inspection: test and msix-manifest passed; windows-native, package-wheel and windows-package-smoke remained in progress. The newest CoreClock timestamp commit requires a subsequent CI run; do not claim it passed yet.
