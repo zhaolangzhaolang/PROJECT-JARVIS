@@ -993,3 +993,11 @@
 - This is a design document only. No DNS, sockets, HTTP client, browser navigation, scraping, redirect following or source retrieval was added or authorized.
 - Provider origin and publisher trust snapshots remain empty; no provider key/origin is enrolled and no claim is VERIFIED.
 - Next implementation gate is offline-only immutable origin policy and URL/path canonicalization, followed by offline IP classification and fake-only transport protocol tests. Real network acquisition remains disabled pending independent provenance, trusted local owner confirmation, durable audit, adversarial tests and separate explicit owner approval.
+
+
+## 2026-12-20 — Offline provider source locator implementation (CI pending)
+
+- Added jarvis_core/provider_source_locator.py, tests/test_provider_source_locator.py and docs/PROVIDER_SOURCE_LOCATOR_DESIGN.md.
+- The immutable locator binds provider ID, endpoint ID/revision, exact endpoint identity digest, canonical HTTPS URL/path and locator SHA-256. It rejects userinfo, query/fragment, controls, backslashes, IP literals, origin/port mismatch, ambiguous paths and path-prefix lookalikes.
+- This is offline validation only. It does not establish provider ownership, consult or mutate trust, resolve DNS, classify actual destinations, open sockets, fetch bytes, follow redirects or use an HTTP client.
+- The source locator code, tests and design are committed; the new final-head Actions matrix is pending. Do not report this module as verified until all five jobs pass.
