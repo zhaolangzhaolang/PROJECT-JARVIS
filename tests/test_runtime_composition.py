@@ -313,6 +313,13 @@ class RuntimeCompositionTests(unittest.TestCase):
             result.validated_response.data["answer"], "Core runtime connected"
         )
         self.assertEqual(adapter.calls, 1)
+        audit = runtime.inference_audit_snapshot
+        self.assertEqual(len(audit), 1)
+        self.assertEqual(audit[0].outcome_code, "SUCCESS")
+        self.assertEqual(audit[0].provider_id, "fake-local")
+        self.assertEqual(audit[0].input_bytes, len("Hello".encode("utf-8")))
+        self.assertNotIn("Hello", repr(audit[0]))
+        self.assertNotIn("Core runtime connected", repr(audit[0]))
         with self.assertRaisesRegex(
             RuntimeCompositionError, "REGISTRATION_REQUIRES_STOPPED"
         ):
@@ -354,6 +361,10 @@ class RuntimeCompositionTests(unittest.TestCase):
                 received_at="2026-12-20T11:59:03Z",
             )
         self.assertEqual(adapter.calls, 0)
+        audit = runtime.inference_audit_snapshot
+        self.assertEqual(len(audit), 1)
+        self.assertEqual(audit[0].outcome_code, "NO_ELIGIBLE_PROVIDER")
+        self.assertIsNone(audit[0].provider_id)
         runtime.stop()
 
     def test_configured_resource_budget_is_used_without_starting_workers(self):
