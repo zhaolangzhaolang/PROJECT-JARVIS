@@ -1476,3 +1476,14 @@
 - Added deterministic tests for missing trusted time and updated provenance signature tests to supply a fixed timestamp.
 - Latest code/test commits: 5819cdc5f49d33ebc533d5d4e52e570b9ac4e5cc, f6c6d3cbef2165c7a3a706bb7b5caedfe1d43293, d2337af14d1316ff2abe0b8f757cd0d200c36aff, a60cfe95a84b4120b7d72e665f80d89f10ef1afd. Five-job CI for this hardening is pending; do not call it verified until complete.
 - Scope: this hardens helper APIs but does not yet prove production callers supply the Runtime-owned CoreClock. The full production caller graph still needs inspection and migration. No worker, approval decision, IPC, shell, network or real model egress enabled.
+
+
+## CoreClock 安全时间接线 Phase 2 — 进展（2026-12-20）
+- Policy 与 Provenance 的显式可信时间要求及 Artifact Inspection 包装层改造，最终测试提交 `a0020a7f86d300e60705be9e6bbbef6188cf922f` 对应 Actions run `50617460405`（#1566）五个 jobs 全部 success。此前中间提交 #1562/#1565 的测试失败已由后续测试修正覆盖；以 #1566 为当前验证结果。
+- `verify_and_inspect_skill_archive` 现在要求 timezone-aware `now`，并在缺失/无效时以稳定的 `ARTIFACT_TRUSTED_TIME_REQUIRED` 失败；签名测试统一使用固定 UTC 时间。
+- 继续追踪发现 `SQLiteTaskRepository.ingest_verified_skill_artifact` 是仓库内唯一生产签名验证调用链：它从调用方接收 `now`，在 ZIP inspection 前及 `BEGIN IMMEDIATE` 内重验时复用同一时间值。该值目前尚未由 Runtime CoreClock 强制产生；需要新增 Core-owned ingestion facade/接口接线，不能把 Repository 的参数视为可信时间证明。
+- `evaluate_action` 目前仍是 Policy helper；本轮抽查的生产 Runtime/Repository 路径未发现生产调用。其缺少时间时已 fail-closed，但全仓调用者图仍需进一步确认。
+- 发现 `CoreRuntimeComposition.run_inference` 仍接收调用者提供的 `now` / `received_at`，且审计时间另取系统 wall clock。已移除这两个外部时间参数，改为在 READY 门禁后读取同一份 Runtime-owned CoreClock UTC 时间，同时用于 Inference Builder 的 `now`、`received_at` 和 Runtime inference audit timestamp。对应代码 commit `d91a667894639dbc6188e7f3ed4d270d5b159722`，测试 commit `06a28d92329de64eac0d6a533def6a27ba605d53`。
+- Inference 时间接线 Actions run `50617810231`（#1567）已排队，尚未验证；不能标记通过。
+- 本轮仍未完成全仓 exhaustive call graph。Owner Auth、Credential、Approval Review、Private Egress、Provider Evidence/Acquisition 的显式时间参数仍需由 Core-owned facade 固定供时；CLI inbox 展示与 Runtime audit 还有独立系统时钟读取待迁移。
+- 未启用 Worker、IPC、shell、外网、真实 Provider SDK/API、模型请求或审批决策。
