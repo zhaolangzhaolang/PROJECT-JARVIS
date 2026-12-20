@@ -17,7 +17,7 @@ def fixture():
     payload = {
         "schema_version": "0.2",
         "action": {
-            "task_id": "task-1", "step_id": "step-1", "session_id": "session-1",
+            "request_id": "request-1", "task_id": "task-1", "step_id": "step-1", "session_id": "session-1",
             "skill_id": "skill.echo", "skill_version": "1.0.0",
             "manifest_digest": digest, "operation_id": "echo",
             "target_ref": "local:fixture", "parameters_digest": digest,
@@ -98,6 +98,13 @@ class ActionSnapshotV02SchemaTests(unittest.TestCase):
             validate_action_snapshot_v02(value)
         value = fixture()
         del value["evidence"]["clock"]["health"]
+        with self.assertRaises(CoreValidationError):
+            validate_action_snapshot_v02(value)
+
+    def test_source_request_identity_must_match_action(self):
+        value = fixture()
+        value["evidence"]["source"]["request_id"] = "request-other"
+        refresh_section_digests(value)
         with self.assertRaises(CoreValidationError):
             validate_action_snapshot_v02(value)
 
