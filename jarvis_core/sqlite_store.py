@@ -1859,10 +1859,14 @@ class SQLiteTaskRepository:
         self, *, publisher_id: str, key_fingerprint: str,
     ) -> dict[str, Any] | None:
         """Resolve a trust root by the signed publisher/key identity."""
+        columns = {item["name"] for item in self.conn.execute(
+            "PRAGMA table_info(skill_trust_roots)"
+        ).fetchall()}
+        revision_column = "root_revision" if "root_revision" in columns else "0 AS root_revision"
         row = self.conn.execute(
-            """SELECT key_id,publisher_id,algorithm,public_key_b64,key_fingerprint,
-                      valid_from,valid_until,status,root_revision
-               FROM skill_trust_roots WHERE publisher_id=? AND key_fingerprint=?""",
+            f"""SELECT key_id,publisher_id,algorithm,public_key_b64,key_fingerprint,
+                       valid_from,valid_until,status,{revision_column}
+                FROM skill_trust_roots WHERE publisher_id=? AND key_fingerprint=?""",
             (publisher_id, key_fingerprint),
         ).fetchone()
         if row is None:
@@ -2169,10 +2173,16 @@ class SQLiteTaskRepository:
 
         self.conn.execute("BEGIN IMMEDIATE")
         try:
+            trust_columns = {item["name"] for item in self.conn.execute(
+                "PRAGMA table_info(skill_trust_roots)"
+            ).fetchall()}
+            revision_column = (
+                "root_revision" if "root_revision" in trust_columns else "0 AS root_revision"
+            )
             trust_row = self.conn.execute(
-                """SELECT key_id,publisher_id,algorithm,public_key_b64,key_fingerprint,
-                          valid_from,valid_until,status,root_revision
-                   FROM skill_trust_roots WHERE publisher_id=? AND key_fingerprint=?""",
+                f"""SELECT key_id,publisher_id,algorithm,public_key_b64,key_fingerprint,
+                           valid_from,valid_until,status,{revision_column}
+                    FROM skill_trust_roots WHERE publisher_id=? AND key_fingerprint=?""",
                 (statement.get("publisher_id"), statement.get("key_fingerprint")),
             ).fetchone()
             if trust_row is None:
