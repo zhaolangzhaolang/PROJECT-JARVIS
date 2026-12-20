@@ -80,7 +80,6 @@ def build_provider_evidence_viewer_bundle(
     projection = project_provider_evidence_review(
         evidence,
         artifact_receipt=receipt,
-        text_view=text_view,
         signature_result=signature_result,
         review=review,
     )
@@ -94,6 +93,7 @@ def build_provider_evidence_viewer_bundle(
         evidence_canonical_bytes=evidence.canonical_bytes(),
         artifact_bytes=artifact_bytes,
         artifact_receipt=receipt,
+        text_view=text_view,
         signature_result=signature_result,
         review_projection=projection,
         source_uri=evidence.source_uri,
