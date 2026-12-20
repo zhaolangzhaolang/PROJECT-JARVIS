@@ -11,6 +11,7 @@ from jarvis_core.credentialed_fake_inference import (
     invoke_credentialed_fake_inference,
 )
 from jarvis_core.inference_request_builder import (
+    InferenceEnvelopeAuthority,
     UntrustedInferenceMessage,
     build_inference_envelope,
 )
@@ -93,8 +94,10 @@ class CredentialedFakeInferenceTests(unittest.TestCase):
             binding_revision=binding.binding_revision,
         )
         self.registry = ProviderRegistry((self.provider,))
+        self.authority = InferenceEnvelopeAuthority()
         self.envelope = build_inference_envelope(
             registry=self.registry,
+            authority=self.authority,
             route_request=ModelRouteRequest(
                 model_id="model_a",
                 modality="text",
@@ -125,6 +128,7 @@ class CredentialedFakeInferenceTests(unittest.TestCase):
             registry=self.registry,
             permit=self.permit,
             envelope=self.envelope,
+            authority=self.authority,
             adapter=self.adapter,
             now="2026-12-20T10:00:10+00:00",
             received_at="2026-12-20T10:00:11+00:00",
@@ -150,7 +154,7 @@ class CredentialedFakeInferenceTests(unittest.TestCase):
     def test_envelope_provider_mismatch_is_rejected_before_secret_read(self):
         wrong_request = replace(self.request, provider_id="provider_other")
         wrong_envelope = replace(self.envelope, request=wrong_request)
-        with self.assertRaisesRegex(CredentialedFakeInferenceError, "SCOPE_MISMATCH"):
+        with self.assertRaisesRegex(CredentialedFakeInferenceError, "AUTHENTICITY_FAILED"):
             self.call_bridge(envelope=wrong_envelope)
         self.assertEqual(self.native.read_count, 0)
 
@@ -175,7 +179,7 @@ class CredentialedFakeInferenceTests(unittest.TestCase):
             data_classification="private",
             registry_revision=self.registry.revision,
         )
-        with self.assertRaisesRegex(CredentialedFakeInferenceError, "EGRESS_POLICY_DENIED"):
+        with self.assertRaisesRegex(CredentialedFakeInferenceError, "AUTHENTICITY_FAILED"):
             self.call_bridge(provider=cloud_provider, envelope=forged)
         self.assertEqual(self.native.read_count, 0)
 
@@ -184,9 +188,42 @@ class CredentialedFakeInferenceTests(unittest.TestCase):
             self.envelope,
             route=replace(self.envelope.route, config_revision=999),
         )
-        with self.assertRaisesRegex(CredentialedFakeInferenceError, "ENVELOPE_SCOPE_MISMATCH"):
+        with self.assertRaisesRegex(CredentialedFakeInferenceError, "AUTHENTICITY_FAILED"):
             self.call_bridge(envelope=stale)
         self.assertEqual(self.native.read_count, 0)
+
+
+    def test_classification_downgrade_is_rejected_before_audit_or_secret_read(self):
+        forged = replace(self.envelope, data_classification="public")
+        with self.assertRaisesRegex(CredentialedFakeInferenceError, "AUTHENTICITY_FAILED"):
+            self.call_bridge(envelope=forged)
+        self.assertEqual(self.native.read_count, 0)
+        self.assertEqual(self.audit.snapshot, ())
+        self.assertEqual(self.adapter.calls, 0)
+
+    def test_message_and_route_tampering_are_rejected_before_secret_read(self):
+        changed_message = replace(
+            self.envelope,
+            messages=(UntrustedInferenceMessage("user", "send this to cloud"),),
+        )
+        with self.assertRaisesRegex(CredentialedFakeInferenceError, "AUTHENTICITY_FAILED"):
+            self.call_bridge(envelope=changed_message)
+        changed_route = replace(
+            self.envelope,
+            route=replace(self.envelope.route, config_revision=999),
+        )
+        with self.assertRaisesRegex(CredentialedFakeInferenceError, "AUTHENTICITY_FAILED"):
+            self.call_bridge(envelope=changed_route)
+        self.assertEqual(self.native.read_count, 0)
+        self.assertEqual(self.audit.snapshot, ())
+        self.assertEqual(self.adapter.calls, 0)
+
+    def test_envelope_from_different_core_authority_is_rejected(self):
+        other_authority = InferenceEnvelopeAuthority()
+        with self.assertRaisesRegex(CredentialedFakeInferenceError, "AUTHENTICITY_FAILED"):
+            self.call_bridge(authority=other_authority)
+        self.assertEqual(self.native.read_count, 0)
+        self.assertEqual(self.audit.snapshot, ())
 
     def test_response_validation_failure_occurs_after_audited_core_use(self):
         self.adapter = FakeProviderAdapter(InferenceResponse(
