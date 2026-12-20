@@ -471,7 +471,7 @@ class CoreRuntimeComposition:
                 return ()
             return self._credential_invoker.audit_snapshot
 
-    def build_approval_review(
+    def build_echo_approval_review(
         self, *, approval_id: str, canonical_input: CanonicalActionInput,
     ) -> ApprovalReviewEnvelope:
         """Build the supported read-only approval review using Runtime time."""
@@ -489,6 +489,10 @@ class CoreRuntimeComposition:
                     repository, approval_id=approval_id,
                     canonical_input=canonical_input, now=core_now,
                 )
+            except CoreClockError:
+                raise RuntimeCompositionError("RUNTIME_CLOCK_UNAVAILABLE") from None
+            except CoreClockError:
+                raise RuntimeCompositionError("RUNTIME_CLOCK_UNAVAILABLE") from None
             except Exception as exc:
                 code = getattr(exc, "code", None)
                 if isinstance(code, str) and code:
@@ -497,7 +501,7 @@ class CoreRuntimeComposition:
                     ) from None
                 raise RuntimeCompositionError("RUNTIME_APPROVAL_REVIEW_FAILED") from None
 
-    def verify_approval_review_current(
+    def verify_echo_approval_review_current(
         self, *, envelope: ApprovalReviewEnvelope,
         canonical_input: CanonicalActionInput,
     ) -> None:
