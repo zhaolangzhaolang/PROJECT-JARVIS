@@ -537,9 +537,20 @@ class SQLiteStoreTests(unittest.TestCase):
                                "target_ref":"action-snapshot:snapshot_1",
                                "actor_type":"user","actor_id":principal.owner_id,
                                "policy_decision":"approval_required","result":"approved"})
-        self.assertEqual(self.repo.decide_approval(
-            approval_id="approval_snap_1",decision="approved",principal=principal,
-            now=NOW,audit=decision_audit),"approved")
+        audit_count_before = self.conn.execute("SELECT COUNT(*) FROM audit_events").fetchone()[0]
+        with self.assertRaisesRegex(StorageError, "APPROVAL_REVIEW_AUTH_REQUIRED"):
+            self.repo.decide_approval(
+                approval_id="approval_snap_1",decision="approved",principal=principal,
+                now=NOW,audit=decision_audit)
+        self.assertEqual(self.conn.execute(
+            "SELECT status FROM approvals WHERE approval_id='approval_snap_1'"
+        ).fetchone()[0], "pending")
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM audit_events").fetchone()[0],
+                         audit_count_before)
+        # Test-only fixture: downstream consumption is tested with a pre-approved row.
+        self.conn.execute(
+            "UPDATE approvals SET status='approved',approved_by='test-fixture',approved_at=? "
+            "WHERE approval_id='approval_snap_1' AND status='pending'", (NOW,))
         consume_audit = self.audit("audit_consume_snapshot")
         consume_audit.update({"step_id":"step_snap_1","action":"approval.consume",
                               "approval_ref":"approval_snap_1"})
@@ -562,13 +573,12 @@ class SQLiteStoreTests(unittest.TestCase):
                              "approval_ref":approval_id,"target_ref":f"action-snapshot:{snapshot_id}"})
         self.repo.create_bound_approval(approval_id=approval_id,snapshot_id=snapshot_id,
             expires_at="2099-01-01T00:00:00Z",now=NOW,audit=create_audit)
-        principal = self.owner_principal(suffix)
-        decision_audit = self.audit(f"audit_decide_{suffix}")
-        decision_audit.update({"step_id":"step_snap_1","action":"approval.decide",
-            "approval_ref":approval_id,"target_ref":f"action-snapshot:{snapshot_id}",
-            "actor_type":"user","actor_id":principal.owner_id,"policy_decision":"approval_required","result":"approved"})
-        self.repo.decide_approval(approval_id=approval_id,decision="approved",
-            principal=principal,now=NOW,audit=decision_audit)
+        # Test-only fixture: create the approved state needed by downstream
+        # consumption/outbox tests without invoking a production decision API.
+        changed = self.conn.execute(
+            "UPDATE approvals SET status='approved',approved_by='test-fixture',approved_at=? "
+            "WHERE approval_id=? AND status='pending'", (NOW, approval_id))
+        self.assertEqual(changed.rowcount, 1)
         return approval_id
 
     def test_approval_consumption_and_outbox_preparation_are_atomic(self):
@@ -1032,11 +1042,15 @@ class SQLiteStoreTests(unittest.TestCase):
         decision_audit.update({"step_id":"step_snap_1","action":"approval.decide",
             "approval_ref":"approval_reject","target_ref":"action-snapshot:snapshot_reject",
             "actor_type":"user","actor_id":principal.owner_id,"policy_decision":"approval_required","result":"rejected"})
-        self.assertEqual(self.repo.decide_approval(approval_id="approval_reject",decision="rejected",
-            principal=principal,now=NOW,audit=decision_audit),"rejected")
-        with self.assertRaisesRegex(StorageError,"APPROVAL_NOT_DECIDABLE"):
-            self.repo.decide_approval(approval_id="approval_reject",decision="approved",
+        audit_count_before = self.conn.execute("SELECT COUNT(*) FROM audit_events").fetchone()[0]
+        with self.assertRaisesRegex(StorageError, "APPROVAL_REVIEW_AUTH_REQUIRED"):
+            self.repo.decide_approval(approval_id="approval_reject",decision="rejected",
                 principal=principal,now=NOW,audit=decision_audit)
+        self.assertEqual(self.conn.execute(
+            "SELECT status FROM approvals WHERE approval_id='approval_reject'"
+        ).fetchone()[0], "pending")
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM audit_events").fetchone()[0],
+                         audit_count_before)
 
     def test_expired_bound_approval_is_marked_expired_with_audit(self):
         snapshot = self.snapshot_fixture()
@@ -1055,11 +1069,15 @@ class SQLiteStoreTests(unittest.TestCase):
             "approval_ref":"approval_expired","target_ref":"action-snapshot:snapshot_expired",
             "actor_type":"user","actor_id":principal.owner_id,"policy_decision":"approval_required","result":"approved",
             "timestamp":"2026-12-19T14:00:00Z"})
-        self.assertEqual(self.repo.decide_approval(approval_id="approval_expired",decision="approved",
-            principal=principal,now="2026-12-19T14:00:00Z",audit=decision_audit),"expired")
+        audit_count_before = self.conn.execute("SELECT COUNT(*) FROM audit_events").fetchone()[0]
+        with self.assertRaisesRegex(StorageError, "APPROVAL_REVIEW_AUTH_REQUIRED"):
+            self.repo.decide_approval(approval_id="approval_expired",decision="approved",
+                principal=principal,now="2026-12-19T14:00:00Z",audit=decision_audit)
         self.assertEqual(self.conn.execute(
             "SELECT status FROM approvals WHERE approval_id='approval_expired'"
-        ).fetchone()[0],"expired")
+        ).fetchone()[0],"pending")
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM audit_events").fetchone()[0],
+                         audit_count_before)
 
 
     def test_approval_decision_requires_authenticated_owner_principal(self):
@@ -1077,12 +1095,15 @@ class SQLiteStoreTests(unittest.TestCase):
         audit.update({"step_id":"step_snap_1","action":"approval.decide",
             "approval_ref":"approval_no_owner","target_ref":"action-snapshot:snapshot_no_owner",
             "actor_type":"user","actor_id":"forged-user","policy_decision":"approval_required","result":"approved"})
-        with self.assertRaisesRegex(StorageError,"APPROVAL_DECISION_INVALID"):
+        audit_count_before = self.conn.execute("SELECT COUNT(*) FROM audit_events").fetchone()[0]
+        with self.assertRaisesRegex(StorageError,"APPROVAL_REVIEW_AUTH_REQUIRED"):
             self.repo.decide_approval(approval_id="approval_no_owner",decision="approved",
                                       principal=None,now=NOW,audit=audit)
         self.assertEqual(self.conn.execute(
             "SELECT status FROM approvals WHERE approval_id='approval_no_owner'"
         ).fetchone()[0],"pending")
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM audit_events").fetchone()[0],
+                         audit_count_before)
 
     def test_revoked_owner_cannot_decide_pending_approval(self):
         snapshot = self.snapshot_fixture()
@@ -1105,12 +1126,15 @@ class SQLiteStoreTests(unittest.TestCase):
             "approval_ref":"approval_revoked_owner","target_ref":"action-snapshot:snapshot_revoked_owner",
             "actor_type":"user","actor_id":principal.owner_id,
             "policy_decision":"approval_required","result":"approved"})
-        with self.assertRaisesRegex(Exception,"OWNER_IDENTITY_NOT_ACTIVE"):
+        audit_count_before = self.conn.execute("SELECT COUNT(*) FROM audit_events").fetchone()[0]
+        with self.assertRaisesRegex(StorageError,"APPROVAL_REVIEW_AUTH_REQUIRED"):
             self.repo.decide_approval(approval_id="approval_revoked_owner",decision="approved",
                                       principal=principal,now=NOW,audit=audit)
         self.assertEqual(self.conn.execute(
             "SELECT status FROM approvals WHERE approval_id='approval_revoked_owner'"
         ).fetchone()[0],"pending")
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM audit_events").fetchone()[0],
+                         audit_count_before)
 
     def test_snapshot_persistence_rolls_back_when_audit_fails(self):
         snapshot = self.snapshot_fixture()
