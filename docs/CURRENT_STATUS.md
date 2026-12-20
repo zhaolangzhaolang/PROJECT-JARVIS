@@ -1107,3 +1107,9 @@
 - [x] Final-head Actions run `50604422162` passed all five jobs.
 - No Runtime startup integration, automatic reconciliation, retry, transport, network, credentials or provider calls.
 
+
+## Owner-bound acquisition reconciliation — design gate only
+
+- [x] Specify explicit owner-confirmed `mark_interrupted` semantics, one-use proposal binding, live owner revalidation inside `BEGIN IMMEDIATE`, append-only owner-decision audit and no automatic replay.
+- [ ] Trusted local owner UI and independent confirmation channel do not exist; do not implement migration 014 or mutation API until these prerequisites are available and separately reviewed.
+- [ ] No manual mark-completed path; recovered success requires a separate exact-byte receipt verifier.
