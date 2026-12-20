@@ -1648,3 +1648,9 @@
 - Added `docs/CORE_SESSION_LIFECYCLE_DESIGN_V0.1.md` (design only): monotonic active → closed/revoked lifecycle, atomic grant revocation, same-transaction checks; expiry semantics intentionally unresolved.
 - Added `docs/PRODUCTION_ACTION_PREPARATION_DESIGN_V0.1.md` (design only): production prepare transaction and required evidence binding.
 - Actions run `50624017870` for production preparation design passed all five jobs. Session lifecycle and subsequent docs CI must still be checked.
+
+
+## CI follow-up (2026-12-20)
+- Production action preparation design: run `50624017870`, five jobs successful.
+- Core Session Lifecycle design: run `50624093572`, five jobs successful.
+- Core Operation Catalogue and latest continuity/status docs CI remain pending/in progress at last check.
