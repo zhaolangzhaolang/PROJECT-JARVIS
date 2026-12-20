@@ -168,8 +168,13 @@ class CredentialedFakeInferenceTests(unittest.TestCase):
 
     def test_private_data_cannot_use_cloud_provider_even_with_forged_envelope(self):
         cloud_provider = replace(self.provider, endpoint_class=ProviderEndpointClass.CLOUD)
-        forged_route = replace(self.envelope.route, provider_id="provider_a")
-        forged = replace(self.envelope, route=forged_route, data_classification="private")
+        self.registry.replace_all((cloud_provider,))
+        forged = replace(
+            self.envelope,
+            route=replace(self.envelope.route, config_revision=cloud_provider.config_revision),
+            data_classification="private",
+            registry_revision=self.registry.revision,
+        )
         with self.assertRaisesRegex(CredentialedFakeInferenceError, "EGRESS_POLICY_DENIED"):
             self.call_bridge(provider=cloud_provider, envelope=forged)
         self.assertEqual(self.native.read_count, 0)
