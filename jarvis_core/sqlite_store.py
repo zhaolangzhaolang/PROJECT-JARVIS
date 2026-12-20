@@ -2773,6 +2773,8 @@ class SQLiteTaskRepository:
                WHERE task_id IS NULL AND step_id IS NULL
                  AND actor_type='core' AND actor_id=? AND action='skill.registry.stage.v02'
                  AND target_ref=? AND policy_decision='not_applicable' AND timestamp=?
+                 AND result='success' AND error_code IS NULL
+                 AND length(correlation_id)>0
                LIMIT 1""",
             (value["created_by"], target, value["created_at"]),
         ).fetchone()
