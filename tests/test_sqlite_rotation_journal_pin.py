@@ -274,6 +274,37 @@ os._exit(74)
             SQLiteRotationJournalPinStore(database_path)
         self.assertEqual(blocker.read_text(encoding="utf-8"), "keep")
 
+    def test_malformed_persisted_pin_fails_closed(self):
+        self.store.enroll(self.empty)
+        cases = [
+            ("sequence", -1, None),
+            ("sequence", 1, "not-a-digest"),
+            ("sequence", 1, None),
+        ]
+        for column, sequence, digest in cases:
+            with self.subTest(sequence=sequence, digest=digest):
+                conn = sqlite3.connect(self.path)
+                try:
+                    conn.execute(
+                        "UPDATE rotation_journal_pin SET sequence=?,digest=? WHERE singleton=1",
+                        (sequence, digest))
+                    conn.commit()
+                finally:
+                    conn.close()
+                with self.assertRaisesRegex(
+                        SQLiteRotationJournalPinStoreError,
+                        "stored SQLite pin is malformed"):
+                    self.store.read()
+                # Restore a valid row so the next independent corruption case
+                # starts from a known enrolled state.
+                conn = sqlite3.connect(self.path)
+                try:
+                    conn.execute(
+                        "UPDATE rotation_journal_pin SET sequence=0,digest=NULL WHERE singleton=1")
+                    conn.commit()
+                finally:
+                    conn.close()
+
     def test_invalid_pin_cannot_be_enrolled(self):
         with self.assertRaises(JournalPinError):
             self.store.enroll("not-a-pin")
