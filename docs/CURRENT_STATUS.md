@@ -531,3 +531,12 @@
 - Commits: `482d6751d5d79afc3331d730e3f31c70b034b578`, `a13a9ea9f9962869a85ce8749b651127c3b58cd0`, `11eb6a0cb13d35c5dc15dfd64fae778854838793`, `e3388b156b0077b7bf898548afce6eb93efe6e9e`.
 - No Actions run was returned for the latest test commit at inspection time; CI is pending. No test pass is claimed.
 - Important: this is a protocol/fixture milestone only. Real provider adapters, credentials, HTTP, Runtime integration, streaming, and model-proposed tool execution remain disabled.
+
+
+## Provider Routing + Fake Inference CI verified — 2026-12-20
+- GitHub Actions Run #998 (`50573122646`), head `9cc9c1da5b2d3cac41ac468e72f10ea3d639c178`, completed successfully. All five jobs passed: `test`, `windows-native`, `package-wheel`, `windows-package-smoke`, and `msix-manifest`.
+- This run includes the provider routing and fake inference code/tests already on main. It establishes CI success for those changes; it does not establish real provider connectivity or runtime execution.
+- Added `jarvis_core/provider_registry.py`: thread-safe in-memory registry, duplicate protection, deterministic immutable snapshots, versioned replace/enable/disable, explicit remove/get behavior.
+- Added `tests/test_provider_registry.py` and `docs/PROVIDER_REGISTRY_DESIGN.md`.
+- Registry is metadata-only and process-local. It performs no persistence, credential lookup, network calls, health probes, provider invocation, or tool execution.
+- Provider Registry V0.1 has been committed, but its own test run is pending. Do not claim its tests pass until a new Actions run completes successfully.
