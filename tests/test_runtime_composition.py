@@ -170,7 +170,10 @@ class RuntimeCompositionTests(unittest.TestCase):
         result = runtime.start(correlation_id="runtime_clock_001")
         self.assertEqual(result.snapshot.state, CoreState.READY)
         self.assertTrue(clock.health.value == "healthy")
-        self.assertIn("core_clock", [event.check_name for event in result.events])
+        self.assertTrue(any(
+            event.get("details", {}).get("check_name") == "core_clock"
+            for event in result.events
+        ))
         runtime.stop()
 
     def test_task_coordinator_is_created_only_after_core_ready(self):
