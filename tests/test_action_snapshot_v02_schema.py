@@ -53,6 +53,9 @@ class ActionSnapshotV02SchemaTests(unittest.TestCase):
         result = validate_action_snapshot_v02(fixture())
         self.assertRegex(result.snapshot_digest, r"^sha256:[0-9a-f]{64}$")
         self.assertEqual(result.evidence.section("session")["status"], "active")
+        self.assertIsInstance(result.evidence.section("grants")["active_grants"], tuple)
+        with self.assertRaises(TypeError):
+            result.payload["action"]["task_id"] = "tampered"
 
     def test_unknown_or_missing_root_and_section_fields_rejected(self):
         value = fixture()
