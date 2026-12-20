@@ -133,3 +133,29 @@ Before implementation, also inventory non-Python integrations and public package
 - No non-Python integration is present in the scanned repository tree. External consumers remain possible because `SQLiteRepository` is importable from its module.
 
 This narrows the in-repository bypass surface to the repository method and its unit tests, but does not remove the public method's callable status. API closure remains a required implementation gate.
+
+
+## 13. Repository transaction preflight findings (2026-12-20)
+
+A focused source review of the current owner-auth implementation and approval repository boundary found:
+
+- `issue_owner_auth_challenge` generates a random challenge before opening the write transaction, then uses `BEGIN IMMEDIATE` to re-read the active owner row, insert the challenge and append the mandatory Core audit atomically. This is acceptable for randomness generation outside the lock, provided every security-relevant owner binding is revalidated inside the transaction.
+- `redeem_owner_auth_challenge` opens `BEGIN IMMEDIATE`, joins the challenge to the current owner identity row, verifies canonical challenge bytes and the signature against the currently enrolled public key, consumes the challenge exactly once, and writes the outcome audit before commit. Challenge consumption and audit roll back together on failure.
+- `AuthenticatedPrincipal` is a short-lived in-memory object. `require_active_owner` checks its Core-created seal, owner binding, expiry, and the live owner key fingerprint/status through the repository connection. Its documentation explicitly requires this check to run inside the same write transaction as a privileged mutation.
+- The generic owner-auth challenge payload binds owner ID, challenge ID, nonce and timestamps, but does not bind approval ID, snapshot ID/digest, review digest, intended decision, or the owner-key fingerprint as a signed challenge field. It must not be repurposed as an approval challenge.
+- The public legacy `decide_approval` remains an unconditional fail-closed error and must stay that way until a separate authenticated review-bound decision route is safe.
+
+### Required transaction shape for a future decision route
+
+1. Validate input shape and reconstruct only non-authoritative request data before acquiring the write lock; do not accept a caller-provided review digest as proof.
+2. Enter `BEGIN IMMEDIATE` before reading approval, snapshot, challenge or live owner identity rows.
+3. Rebuild/verify the exact fixture review from the rows read in this transaction; require pending/unexpired approval and exact approval/snapshot/review bindings.
+4. Validate the authenticated principal and independently verify the trusted authenticator response against the exact challenge payload, including current owner-key fingerprint/revision and intended decision.
+5. Atomically consume the one-time challenge, update approval state, and append the mandatory audit record. Any failure must roll back all three.
+6. Do not create capability, invocation, outbox, dispatch or execution side effects in this transaction.
+
+### Open issue: trusted time
+
+Current repository methods receive `now` from their caller. Timezone-aware parsing prevents ambiguous timestamps but does not establish a trusted clock. A future challenge/decision implementation must define a Core-owned clock source, monotonic/UTC handling, rollback behavior and test injection boundary. Expiry must fail closed when clock integrity is uncertain; caller-supplied timestamps alone are not sufficient evidence for a production security boundary.
+
+This is a source-review/design update only. No schema, repository behavior, authenticator integration, or approval mutation was changed.
