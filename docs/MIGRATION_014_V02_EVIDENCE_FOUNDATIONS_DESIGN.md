@@ -419,3 +419,52 @@ The eventual Migration 014 SQL should follow these rules:
 - Define the exact lifecycle transition matrix (active->closed/expired only; whether close reason is mandatory) and audit action names.
 - Confirm schema migration 014 table/column naming against all design docs and test fixture assumptions.
 - Only then author SQL and tests together. No SQL has been created or applied in this checkpoint.
+
+
+## 15. Compatibility refinements after test-fixture inspection
+
+### 15.1 Do not add columns directly to sessions
+
+The existing test suite and V0.1 fixtures use positional INSERT INTO sessions VALUES(?,?,?,?,?). Adding lifecycle columns directly to sessions would change the table's positional shape and break existing V0.1 callers/fixtures. To preserve the original table contract, use a side table instead:
+
+- session_lifecycle: session_id primary key/FK, lifecycle_state constrained to legacy_unknown|active|closed|expired, lifecycle_revision >= 0, and nullable observed_at.
+- Backfill every existing session with legacy_unknown/0 and observed_at=NULL; do not synthesize lifecycle timestamps.
+- An AFTER INSERT ON sessions trigger creates a legacy_unknown/0 row for sessions inserted through existing V0.1 paths after migration. This preserves the existing five-column sessions table and positional INSERT compatibility.
+- A new V0.2 Core session-creation transaction inserts the ordinary session row, then CAS-transitions its lifecycle side-table row from legacy_unknown/0 to active/1, and appends the corresponding lifecycle event and audit in the same transaction. No caller may infer active from the session row alone.
+- Lifecycle state and revision are read from the side table. Missing lifecycle evidence is fail-closed as legacy/unknown, never active.
+
+This supersedes the direct ALTER TABLE sessions ADD COLUMN lifecycle_state/lifecycle_revision candidate in Sections 13.2 and 14.3.
+
+### 15.2 Preserve trust-root event history without fabricated revision numbers
+
+Existing trust roots may already have both trust_root.added and trust_root.revoked events. Adding root_revision NOT NULL DEFAULT 0 plus a unique (key_id, root_revision) constraint would collide for old event pairs and would falsely assign a revision to historical events.
+
+Use instead:
+- Add nullable root_revision INTEGER to skill_trust_root_events, constrained to NULL or a positive integer.
+- Leave every existing event at NULL; do not backfill synthetic revision numbers.
+- Add a partial unique index on (key_id, root_revision) WHERE root_revision IS NOT NULL.
+- New root enrollment writes root revision 1 and its trust_root.added event at revision 1.
+- New revocation writes root revision old+1 and its trust_root.revoked event at that exact revision, in one transaction with audit.
+- A V0.2 trust-root evidence reader requires a complete revisioned event chain for the current root and rejects revision-zero roots or historical NULL-revision event streams as V0.2 trust evidence. V0.1 trust-root verification remains unchanged.
+
+### 15.3 Existing test fixture implications
+
+Inspection of tests/test_sqlite_store.py found:
+- Positional five-value inserts into sessions; the lifecycle side table avoids breaking them.
+- Existing trust-root tests insert events using explicit column lists and assert append-only behavior; nullable revision preserves these fixtures.
+- The registry manifest-drift test deliberately mutates skill_registry.manifest_json directly to prove dispatch rejects digest drift. Do not add a blanket registry UPDATE trigger in Migration 014. Instead, enforce revision CAS in Core write APIs and keep digest/binding validation at read/commit time.
+- Existing dispatch tests revoke a grant directly to simulate a race; retain V0.1 schema/read behavior and ensure V0.2 evidence APIs are separate.
+- Existing action-snapshot tests only insert/read snapshots and verify audit rollback; no direct UPDATE/DELETE maintenance path was found in this test file.
+
+### 15.4 Corrected schema candidate summary
+
+The side-table approach is now the preferred contract:
+- Keep sessions unchanged; add session_lifecycle plus session_lifecycle_events.
+- Add proposal_revision to task_steps.
+- Add grant_revision and nullable legacy-compatible expires_at to session_permission_grants.
+- Add root_revision to skill_trust_roots; add nullable root_revision to existing trust-root events and a partial unique index.
+- Add registry_revision to skill_registry.
+- Add immutable action-snapshot triggers after verifying no tests or maintenance paths require mutation.
+- Preserve all V0.1 readers, writers, positional session inserts, and legacy event rows. New V0.2 evidence methods are separate and fail closed on revision 0/unknown evidence.
+
+No SQL has been authored or applied. This refinement prevents a migration designed for V0.2 evidence from silently breaking the existing V0.1 table/API contract.
