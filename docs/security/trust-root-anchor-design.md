@@ -344,3 +344,37 @@ The test-only recovery coordinator applies an exact-tuple rule:
 Recovery must re-establish the same external verification assertions as the original operation: old-key authorization, successor proof of possession, transition checkpoint signature/linkage, and rotation authorization. The booleans accepted by the current pure/test coordinator are caller assertions only; they are not cryptographic proofs or a durable pending journal.
 
 The current implementation only tests this reconciliation rule with `InMemoryCheckpointAnchorStore`. It does not make lifecycle records durable, provide a crash-safe journal, or prove storage durability/acknowledgement semantics. A production design still needs an independently retained transition envelope, durable pending record, atomic anchor CAS, idempotent finalization, and adapter-level crash tests across actual process termination and restart.
+
+
+## 14. Pending rotation journal contract (test-only)
+
+The repository now contains a small journal contract prototype in
+`jarvis_core/evidence_key_rotation_journal.py`. A pending record binds a
+transition ID, old and successor key IDs/fingerprints, prior anchor generation
+and checkpoint digest, transition checkpoint digest, and a journal state.
+It deliberately stores no private key material, exported key bytes, or bearer
+secrets.
+
+The prototype state machine is:
+
+- `PREPARED`: the transition intent is recorded before anchor handoff.
+- `FINALIZED`: anchor handoff has been reconciled and lifecycle finalization
+  has been recorded by the coordinating workflow.
+- `ABORTED`: a prepared transition was abandoned before handoff.
+
+Prepare with the same exact record is idempotent. Reusing a transition ID with
+different contents is rejected. Finalize and abort are idempotent in their own
+terminal state; a finalized record cannot be aborted and an aborted record
+cannot be finalized.
+
+The current `InMemoryEvidenceKeyRotationJournal` is TEST ONLY and volatile.
+It demonstrates record validation and state-transition semantics, not durable
+write acknowledgement, cross-process locking, atomicity with the independent
+anchor, or crash recovery. It is not yet wired into the rotation coordinator.
+A production implementation must persist PREPARED before anchor CAS, reconcile
+the exact old/new anchor tuple after restart, and finalize idempotently only
+after the independently retained anchor confirms the successor tuple. If
+journal and anchor disagree, recovery must fail closed; neither side may be
+silently overwritten. A future durable adapter must test process termination
+at every boundary, duplicate/reordered requests, partial writes, stale backup
+restore, and concurrent writers.
