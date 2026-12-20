@@ -1,5 +1,7 @@
 """Exact structural contract for Action Snapshot V0.2 evidence.
 
+Grant-set digests are recomputed over canonical typed records before acceptance.
+
 Validation is structural only: it does not authenticate records, establish trust,
 or authorize review, approval, dispatch, persistence, or execution.
 """
