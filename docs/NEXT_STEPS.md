@@ -1918,3 +1918,10 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] Check documentation Actions for continuity/status/protocol-review commits; do not mark docs CI complete until every job succeeds.
 - [ ] Next safe work: define a device-neutral authenticated transaction-display payload contract and authenticator evaluation checklist.
 - [ ] Keep approval decisions fail-closed; no challenge migration/API, device enrollment, UI, IPC, capability, Outbox, worker, network or execution.
+
+
+## Trusted transaction display contract (2026-12-20)
+- [x] Added device-neutral `docs/TRUSTED_TRANSACTION_DISPLAY_CONTRACT_V0.1.md` with payload binding, display requirements, user-presence rules, response binding, failure behavior and device evaluation checklist.
+- [ ] Check all documentation Actions runs for continuity, status, protocol review and display contract commits.
+- [ ] Continue safe Core work that does not require selecting a device or opening approval decisions.
+- [ ] Do not implement device enrollment, challenge migration/API, UI, IPC, capability, Outbox, worker or execution before the trusted-display selection gate is met.
