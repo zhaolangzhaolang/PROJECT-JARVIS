@@ -1,21 +1,28 @@
-"""Core-owned construction of bounded, routed inference envelopes.
+"""Core-owned construction and authentication of bounded inference envelopes.
 
-This module creates request metadata only. It does not call adapters, resolve
-credentials, transmit prompts, or authorize model-proposed actions.
+Classification is conservative: all current untrusted message sources are PRIVATE.
+No caller-provided classification value is accepted as authority.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
+import hashlib
+import hmac
+import json
 import re
+import secrets
 
 from .provider_inference import InferenceRequest, _parse_timestamp
 from .provider_registry import ProviderRegistry
-from .provider_routing import ModelRouteRequest, RouteDecision, select_provider
+from .provider_routing import (
+    DataClassification, ModelRouteRequest, RouteDecision, select_provider,
+)
 
 
 _SCHEMA_RE = re.compile(r"^[a-z][a-z0-9_.-]{0,63}$")
 _ALLOWED_SOURCES = frozenset({"user", "assistant_history", "retrieved_context"})
+_ENVELOPE_VERSION = 1
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,11 +46,73 @@ class CoreInferenceEnvelope:
     messages: tuple[UntrustedInferenceMessage, ...]
     input_bytes: int
     registry_revision: int
+    auth_tag: bytes = b""
+
+
+class InferenceEnvelopeAuthority:
+    """Process-local HMAC authority; not a sandbox against code inside Core."""
+
+    def __init__(self) -> None:
+        self.__key = secrets.token_bytes(32)
+
+    @staticmethod
+    def _canonical(envelope: CoreInferenceEnvelope) -> bytes:
+        request = envelope.request
+        route = envelope.route
+        payload = {
+            "version": _ENVELOPE_VERSION,
+            "request": {
+                "request_id": request.request_id,
+                "provider_id": request.provider_id,
+                "model_id": request.model_id,
+                "deadline": request.deadline,
+                "max_output_bytes": request.max_output_bytes,
+            },
+            "route": {
+                "provider_id": route.provider_id,
+                "model_id": route.model_id,
+                "reason_code": route.reason_code,
+                "config_revision": route.config_revision,
+            },
+            "schema_id": envelope.schema_id,
+            "data_classification": envelope.data_classification,
+            "messages": [
+                {"source": item.source, "content": item.content}
+                for item in envelope.messages
+            ],
+            "input_bytes": envelope.input_bytes,
+            "registry_revision": envelope.registry_revision,
+        }
+        try:
+            return json.dumps(
+                payload, ensure_ascii=False, sort_keys=True,
+                separators=(",", ":"), allow_nan=False,
+            ).encode("utf-8")
+        except (TypeError, ValueError, UnicodeError):
+            raise ValueError("ENVELOPE_CANONICALIZATION_FAILED") from None
+
+    def _seal(self, envelope: CoreInferenceEnvelope) -> CoreInferenceEnvelope:
+        tag = hmac.new(self.__key, self._canonical(envelope), hashlib.sha256).digest()
+        return replace(envelope, auth_tag=tag)
+
+    def verify(self, envelope: CoreInferenceEnvelope) -> bool:
+        if not isinstance(envelope, CoreInferenceEnvelope) or type(envelope.auth_tag) is not bytes:
+            return False
+        if len(envelope.auth_tag) != hashlib.sha256().digest_size:
+            return False
+        try:
+            expected = hmac.new(
+                self.__key, self._canonical(envelope), hashlib.sha256
+            ).digest()
+        except (AttributeError, TypeError, ValueError):
+            return False
+        return hmac.compare_digest(expected, envelope.auth_tag)
 
 
 def build_inference_envelope(
     *,
     registry: ProviderRegistry,
+    authority: InferenceEnvelopeAuthority,
     route_request: ModelRouteRequest,
     request_id: str,
     deadline: str,
@@ -54,14 +123,16 @@ def build_inference_envelope(
     max_input_bytes: int = 32_768,
     max_messages: int = 64,
 ) -> CoreInferenceEnvelope:
-    """Select from a stable registry snapshot and construct a bounded request."""
+    """Build and authenticate a bounded envelope using Core's safe classification."""
     if not isinstance(registry, ProviderRegistry):
         raise TypeError("registry must be a ProviderRegistry")
+    if not isinstance(authority, InferenceEnvelopeAuthority):
+        raise TypeError("authority must be an InferenceEnvelopeAuthority")
     if not isinstance(route_request, ModelRouteRequest):
         raise TypeError("route_request must be a ModelRouteRequest")
     if not isinstance(messages, tuple) or not messages:
         raise ValueError("messages must be a non-empty tuple")
-    if len(messages) > max_messages or type(max_messages) is not int or max_messages < 1:
+    if type(max_messages) is not int or not 1 <= max_messages <= 256 or len(messages) > max_messages:
         raise ValueError("MESSAGE_COUNT_LIMIT_EXCEEDED")
     if type(max_input_bytes) is not int or not 1 <= max_input_bytes <= 1_048_576:
         raise ValueError("INVALID_INPUT_BYTE_LIMIT")
@@ -74,13 +145,25 @@ def build_inference_envelope(
     now_at = _parse_timestamp(now, "now")
     if deadline_at <= now_at:
         raise ValueError("DEADLINE_NOT_IN_FUTURE")
+    if type(max_output_bytes) is not int or not 1 <= max_output_bytes <= 1_048_576:
+        raise ValueError("INVALID_OUTPUT_BYTE_LIMIT")
 
     input_bytes = sum(len(message.content.encode("utf-8")) for message in messages)
     if input_bytes > max_input_bytes:
         raise ValueError("INPUT_BYTE_LIMIT_EXCEEDED")
 
+    # All currently accepted inputs are untrusted/private. A caller's
+    # ModelRouteRequest.data_classification is intentionally not authoritative.
+    classification = DataClassification.PRIVATE
+    safe_route_request = ModelRouteRequest(
+        model_id=route_request.model_id,
+        modality=route_request.modality,
+        required_capabilities=route_request.required_capabilities,
+        data_classification=classification,
+        preferred_provider_ids=route_request.preferred_provider_ids,
+    )
     snapshot = registry.snapshot()
-    route = select_provider(snapshot.providers, route_request)
+    route = select_provider(snapshot.providers, safe_route_request)
     request = InferenceRequest(
         request_id=request_id,
         provider_id=route.provider_id,
@@ -88,12 +171,13 @@ def build_inference_envelope(
         deadline=deadline,
         max_output_bytes=max_output_bytes,
     )
-    return CoreInferenceEnvelope(
+    unsigned = CoreInferenceEnvelope(
         request=request,
         route=route,
         schema_id=schema_id,
-        data_classification=route_request.data_classification.value,
+        data_classification=classification.value,
         messages=messages,
         input_bytes=input_bytes,
         registry_revision=snapshot.revision,
     )
+    return authority._seal(unsigned)
