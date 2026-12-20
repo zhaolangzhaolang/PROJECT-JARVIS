@@ -2053,3 +2053,10 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - Specified revision-zero legacy treatment, revision-one new Core records, exact read-path/CAS/rollback/concurrency requirements, SQLite compatibility checks, and staged schema/API rollout.
 - No SQL or runtime APIs have been implemented. V0.2 production preparation remains disabled pending live evidence loading and final transactional rechecks.
 - Latest CI run for the preceding API-contract design commit `50626910899`: test and MSIX jobs passed; package-wheel, Windows-native, and Windows package smoke were still running at last check. The migration-matrix commit and subsequent continuity updates have their own CI runs queued/pending.
+
+ 
+## 2026-12-20 — Migration 014 method-level audit follow-up
+- Actions runs #50626977446, #50626991771, #50626997677 and #50627002321 each completed all five jobs successfully.
+- Added Section 11 to the Migration 014 design with exact repository method names, SQL read/write locations, test fixture boundaries, and trust-root ingestion race behavior.
+- The two direct grant-table readers found in `sqlite_store.py` are `claim_next_outbox` and `get_active_session_permissions`; both currently use revocation-only filtering. A repository-wide scan is still required before claiming there are no other readers.
+- Next: scan all modules/migrations for direct references and repository wrappers; inspect migration runner/SQLite minimum version and transaction tests; then decide if the schema can be implemented safely in staged commits. Do not create Migration 014 SQL before that gate.
