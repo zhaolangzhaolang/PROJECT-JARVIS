@@ -1560,3 +1560,14 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [x] Correct the tamper test to isolate digest mismatch and harden digest/byte-count type validation after Actions exposed the test-order issue.
 - [ ] Verify the corrected safe-preview code head on all five GitHub Actions jobs; inspect failures before claiming completion.
 - [ ] After verification, design a separate full Approval Review Envelope and safe persistence projection. Do not add approval mutation, owner review controls, UI, IPC, capability, Outbox, Worker, shell, network or real model egress.
+
+
+## Safe Preview Projection V0.1 — verified
+
+- [x] Strict safe-preview code head `029d85d680dbdfca376171d813afbfe1a50e25a1` passed all five jobs in Actions run `50609697235`.
+- [x] Linux tests, Windows native tests, Windows package smoke, MSIX manifest validation and package/wheel checks all completed successfully.
+- [x] Confirmed this remains an ephemeral, fixture-only `jarvis.test.echo` projection; no persistence, approval mutation, UI, IPC, capability or execution was introduced.
+- [ ] Complete the repository-wide `create_action_snapshot` production call-site inventory; indexed code search is inconclusive and must not be treated as proof that no callers exist.
+- [ ] Next: implement a fixture-only read-only Approval Review Envelope. It must load one exact pending approval and persisted snapshot, verify the repository binding, accept only Core-built canonical input for the exact echo fixture, regenerate the preview in memory, and bind approval ID, snapshot ID/digest, expiry, generated time and preview digest into an immutable envelope.
+- [ ] Add adversarial tests for missing/legacy approval, non-pending status, expiry, snapshot corruption, approval-to-snapshot mismatch, canonical-input mismatch, tampered preview/envelope and no database writes/mtime changes. Keep the helper read-only.
+- [ ] Do not persist raw parameters or data scope; do not add approval decisions, owner challenge, UI, IPC, capability, Outbox, Worker, shell, network, provider SDK or real model egress.
