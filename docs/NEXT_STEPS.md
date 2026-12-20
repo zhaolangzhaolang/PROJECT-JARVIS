@@ -1052,3 +1052,15 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] Add a mandatory-audit Core invocation facade. It must not return a lease or borrowed secret view.
 - [ ] Add deterministic barrier-based tests for revoke-first, invoke-first, native-read race, callback failure, audit failure and repeated concurrent revoke/rebind.
 - [ ] Keep the facade disconnected from Runtime and real provider transport until the entire matrix passes.
+
+
+## 2026-12-20 — Core-Owned Credential Invocation Seam V0.1 verified
+
+- [x] Implement the binding-registry guard and prevent same-thread reentrant bind/revoke while guarded.
+- [x] Implement mandatory-audit `CoreCredentialInvoker`; keep credential lease and borrowed view inside one synchronous Core-owned operation.
+- [x] Add deterministic revoke/invoke/rebind, native-read, cleanup, audit-failure, permit-scope and concurrent deadlock regression tests.
+- [x] Final head `da6c89c74738d144e03f38c4f07b05f45058f907` passed all five Actions jobs in run #1163 (`50597943485`).
+- [ ] Review and build a fake-only Core inference invocation bridge that uses the new invoker without exposing credentials, permits, bindings, audit or store handles to provider/model adapters.
+- [ ] Keep the bridge disconnected from Runtime and keep real provider SDK/HTTP/network and real model requests disabled. No external transport until a separate security design and explicit approval.
+- [ ] Document legacy resolver `resolve()` as compatibility-only; ensure production call sites use the mandatory-audit facade.
+- [ ] Revisit process-wide binding-lock serialization and Python best-effort buffer wiping before any real transport or Runtime activation.
