@@ -190,6 +190,12 @@ def validate_action_snapshot_v02(payload: Mapping[str, Any]) -> ActionSnapshotV0
         grant_ids.append(grant["grant_id"])
     if grant_ids != sorted(set(grant_ids)):
         _fail("Active grants must be sorted by unique grant_id.")
+    computed_grant_digest = action_snapshot_v02_digest({
+        "schema_version": "0.2",
+        "active_grants": grants["active_grants"],
+    })
+    if grants["digest"] != computed_grant_digest:
+        _fail("Grant-set digest does not match the canonical active grant records.")
 
     _identifier(policy["schema_version"], "policy.schema_version")
     _revision(policy["revision"], "policy.revision")
