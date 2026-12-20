@@ -891,3 +891,12 @@
 - No DNS, sockets, HTTP, SDK, credential access or network calls.
 - Commits: `7c5a2fdd`, `901852d6`, `6fc7d5d4`, `9409b7c0`. Actions #1254-#1257 were queued/in progress at documentation time; do not treat this code as verified until final-head CI completes.
 - Added `docs/PROVIDER_ENDPOINT_IDENTITY_DESIGN.md` and `docs/PROVIDER_HANDLING_EVIDENCE_DESIGN.md` describing the endpoint trust and provider data-handling evidence gates. All provider handling claims remain UNKNOWN.
+
+
+## Provider data-handling evidence model V0.1 — CI pending
+
+- Added jarvis_core/provider_handling_evidence.py and offline tests. Immutable evidence records bind provider/service/product/account-plan/region scope, effective interval, exact source artifact digest, publisher/signer metadata, verifier/trust-root revision and claim-level source locators.
+- Evidence records carry no self-asserted trust status. A Core-injected immutable trust snapshot determines VERIFIED/CONTRADICTED/CONFLICTED/REVOKED; missing membership is UNKNOWN and out-of-interval evidence is EXPIRED. Missing dimensions remain UNKNOWN even if other dimensions verify.
+- Snapshot states are mutually exclusive; exact evidence digest binds every field. No provider claim has been inserted or verified; trust snapshots remain empty.
+- No scraping, web fetch, LLM attestation, network, credential access or model request.
+- Endpoint identity final-head code verification: Actions #1257 (50600624494) passed all five jobs on 9409b7c0. Documentation runs #1260/#1261 passed; #1262 remains in progress. Evidence model runs #1264/#1265 and latest hardening run are pending at this update.
