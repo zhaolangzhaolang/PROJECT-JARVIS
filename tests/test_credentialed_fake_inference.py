@@ -92,6 +92,22 @@ class CredentialedFakeInferenceTests(unittest.TestCase):
             expires_at="2026-12-20T10:01:00+00:00",
             binding_revision=binding.binding_revision,
         )
+        self.registry = ProviderRegistry((self.provider,))
+        self.envelope = build_inference_envelope(
+            registry=self.registry,
+            route_request=ModelRouteRequest(
+                model_id="model_a",
+                modality="text",
+                required_capabilities=frozenset({"structured_output"}),
+                data_classification=DataClassification.PRIVATE,
+            ),
+            request_id="request_1",
+            deadline="2026-12-20T10:02:00+00:00",
+            max_output_bytes=1024,
+            schema_id="default",
+            messages=(UntrustedInferenceMessage("user", "hello"),),
+            now="2026-12-20T10:00:00+00:00",
+        )
         self.adapter = FakeProviderAdapter(InferenceResponse(
             request_id="request_1",
             provider_id="provider_a",
