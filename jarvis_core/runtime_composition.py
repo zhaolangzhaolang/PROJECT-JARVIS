@@ -379,6 +379,55 @@ class CoreRuntimeComposition:
                     raise RuntimeCompositionError(f"RUNTIME_ARTIFACT_INGEST_FAILED:{code}") from None
                 raise RuntimeCompositionError("RUNTIME_ARTIFACT_INGEST_FAILED") from None
 
+    def configure_credential_invoker(self, invoker: CoreCredentialInvoker) -> None:
+        """Bind the single trusted credential invoker before Core startup."""
+        with self._lock:
+            if self._readiness.snapshot.state is not CoreState.STOPPED:
+                raise RuntimeCompositionError("RUNTIME_CREDENTIAL_CONFIG_REQUIRES_STOPPED")
+            if self._credential_invoker is not None:
+                raise RuntimeCompositionError("RUNTIME_CREDENTIAL_INVOKER_ALREADY_CONFIGURED")
+            if not isinstance(invoker, CoreCredentialInvoker):
+                raise RuntimeCompositionError("RUNTIME_CREDENTIAL_INVOKER_INVALID")
+            self._credential_invoker = invoker
+
+    def invoke_credential_operation(
+        self, provider: ModelProvider, permit: CredentialAccessPermit, *,
+        request_id: str, operation,
+    ):
+        """Invoke a trusted synchronous Core callback using one CoreClock instant.
+
+        This callback is an internal Core trust boundary, never a model,
+        plugin, CLI, or provider-adapter callback. Callers cannot supply time.
+        """
+        with self._lock:
+            if self._readiness.snapshot.state is not CoreState.READY:
+                raise RuntimeCompositionError("RUNTIME_CORE_NOT_READY")
+            if self._credential_invoker is None:
+                raise RuntimeCompositionError("RUNTIME_CREDENTIAL_INVOKER_NOT_CONFIGURED")
+            try:
+                core_now = self._read_core_utc()
+            except CoreClockError:
+                raise RuntimeCompositionError("RUNTIME_CLOCK_UNAVAILABLE") from None
+            try:
+                return self._credential_invoker.invoke(
+                    provider, permit, request_id=request_id,
+                    now=core_now, operation=operation,
+                )
+            except CredentialInvocationError as exc:
+                raise RuntimeCompositionError(
+                    f"RUNTIME_CREDENTIAL_INVOCATION_FAILED:{exc.code}"
+                ) from None
+            except Exception:
+                raise RuntimeCompositionError("RUNTIME_CREDENTIAL_INVOCATION_FAILED") from None
+
+    @property
+    def credential_audit_snapshot(self):
+        """Return immutable metadata-only credential audit events."""
+        with self._lock:
+            if self._credential_invoker is None:
+                return ()
+            return self._credential_invoker._audit.snapshot
+
     def create_dispatcher(self, repository: SQLiteTaskRepository) -> CoreDispatcher:
         """Create the single dispatcher only after its Core coordinator exists."""
         with self._lock:
