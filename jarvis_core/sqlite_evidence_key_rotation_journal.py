@@ -276,8 +276,8 @@ class SQLiteEvidenceKeyRotationJournal(EvidenceKeyRotationJournal):
             raise SQLiteEvidenceKeyRotationJournalError("prepare requires a PREPARED rotation record")
         conn = self._connect()
         try:
-            conn.execute("BEGIN IMMEDIATE")
             try:
+                conn.execute("BEGIN IMMEDIATE")
                 _, records = self._verified_history(conn)
                 current = records.get(record.transition_id)
                 if current is not None:
