@@ -2015,3 +2015,9 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - Approval Inbox 已将原来的 `verified` 改为 `v01_integrity_verified`，并明确 warning `v01_integrity_only_not_provenance_verified`；这只表示 V0.1 checksum/binding 通过，不是 publisher/provenance 认证。
 - V0.2 temporal consistency run #50625933822 五 jobs success；文档 run #50625957114 五 jobs success。
 - 最新 inbox label/test commit 仍待独立 CI。之后继续做 live evidence read-only verifier contract 和消费者分阶段迁移设计。
+
+
+### V0.2 live evidence blockers
+- 已完成 migrations 001–013 的只读字段可用性审计，详见 docs/ACTION_SNAPSHOT_V02_LIVE_EVIDENCE_AVAILABILITY.md。
+- 生产 verifier/prepare 目前被真实 schema 缺口阻塞：session lifecycle/version、step_version、grant revision/expiry、生产 catalogue、policy config revision、trust-root revision 语义尚不存在；CoreClock 只在内存。
+- 下一阶段应先定义这些基础数据模型与版本语义，再考虑 Migration 014；不能在缺少字段时先写 loader/constructor。
