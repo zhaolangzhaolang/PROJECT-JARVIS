@@ -2530,6 +2530,12 @@ class SQLiteTaskRepository:
             if lifecycle is None or lifecycle["lifecycle_state"] != "active" or lifecycle["lifecycle_revision"] < 1:
                 raise StorageError("SESSION_LIFECYCLE_NOT_ACTIVE",
                                    "V0.2 grants require a revisioned active session.")
+            if not self._session_lifecycle_record_complete(
+                session_id=session_id, state=lifecycle["lifecycle_state"],
+                revision=lifecycle["lifecycle_revision"], observed_at=lifecycle["observed_at"],
+            ):
+                raise StorageError("SESSION_LIFECYCLE_EVENT_MISSING",
+                                   "V0.2 grant requires matching lifecycle event and audit evidence.")
             active_at, active_dt = _normalize_utc_timestamp(
                 lifecycle["observed_at"], code="SESSION_LIFECYCLE_EVIDENCE_INVALID",
                 field="lifecycle observed_at",
@@ -2644,6 +2650,12 @@ class SQLiteTaskRepository:
                                "V0.2 session lifecycle evidence is unavailable.")
         if lifecycle["lifecycle_state"] != "active" or lifecycle["lifecycle_revision"] < 1:
             return []
+        if not self._session_lifecycle_record_complete(
+            session_id=session_id, state=lifecycle["lifecycle_state"],
+            revision=lifecycle["lifecycle_revision"], observed_at=lifecycle["observed_at"],
+        ):
+            raise StorageError("SESSION_LIFECYCLE_EVENT_MISSING",
+                               "V0.2 grant read requires matching lifecycle event and audit evidence.")
         _, active_dt = _normalize_utc_timestamp(
             lifecycle["observed_at"], code="SESSION_LIFECYCLE_EVIDENCE_INVALID",
             field="lifecycle observed_at",
@@ -2913,6 +2925,15 @@ class SQLiteTaskRepository:
                 ).fetchone()
                 code = "SESSION_LIFECYCLE_EVIDENCE_MISSING" if exists else "SESSION_NOT_FOUND"
                 raise StorageError(code, "Session lifecycle evidence is unavailable.")
+            if not self._session_lifecycle_record_complete(
+                session_id=session_id, state=row["lifecycle_state"],
+                revision=row["lifecycle_revision"],
+                observed_at=self.conn.execute(
+                    "SELECT observed_at FROM session_lifecycle WHERE session_id=?", (session_id,)
+                ).fetchone()["observed_at"],
+            ):
+                raise StorageError("SESSION_LIFECYCLE_EVENT_MISSING",
+                                   "Current lifecycle state lacks matching event and audit evidence.")
             if row["lifecycle_revision"] != expected_revision:
                 raise StorageError("SESSION_LIFECYCLE_REVISION_CONFLICT",
                                    "Session lifecycle revision changed.")
