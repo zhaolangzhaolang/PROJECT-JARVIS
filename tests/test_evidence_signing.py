@@ -73,6 +73,17 @@ class EvidenceSigningTests(unittest.TestCase):
         with self.assertRaisesRegex(EvidenceSigningError, "EVIDENCE_KEY_FINGERPRINT_MISMATCH"):
             self.verify(envelope)
 
+    def test_envelope_cannot_self_assert_key_trust_or_revocation_status(self):
+        envelope = self.signer.sign(DOMAIN, b"checkpoint")
+        # Trust lifecycle state belongs to the independently maintained key
+        # record, never to a signer-controlled evidence envelope.
+        envelope["key_status"] = "trusted"
+        with self.assertRaisesRegex(EvidenceSigningError, "EVIDENCE_ENVELOPE_INVALID"):
+            self.verify(envelope)
+
+        envelope.pop("key_status")
+        self.assertEqual(self.verify(envelope), b"checkpoint")
+
     def test_unknown_fields_are_rejected(self):
         envelope = self.signer.sign(DOMAIN, b"checkpoint")
         envelope["private_key_b64"] = "must-not-be-accepted"
