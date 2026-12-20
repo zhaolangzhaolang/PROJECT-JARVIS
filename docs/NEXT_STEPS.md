@@ -1910,3 +1910,11 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [x] Verified source-bound approval review milestone: Actions run `50622988599`, all five jobs successful.
 - [ ] Next: review the review-digest-bound one-time decision challenge and authenticator threat model; produce protocol/state-machine and adversarial failure matrix.
 - [ ] No decision API, challenge migration, second-device assumption, or execution path until trusted display and user-presence requirements are resolved.
+
+
+## Approval challenge protocol review (2026-12-20)
+- [x] Added `docs/APPROVAL_DECISION_CHALLENGE_PROTOCOL_REVIEW_V0.1.md`: challenge state machine, exact binding, issue/redeem transaction shape, and adversarial failure matrix.
+- [x] Confirmed implementation blockers: independent trusted display/authenticator and production review schema are unresolved; no device is assumed.
+- [ ] Check documentation Actions for continuity/status/protocol-review commits; do not mark docs CI complete until every job succeeds.
+- [ ] Next safe work: define a device-neutral authenticated transaction-display payload contract and authenticator evaluation checklist.
+- [ ] Keep approval decisions fail-closed; no challenge migration/API, device enrollment, UI, IPC, capability, Outbox, worker, network or execution.
