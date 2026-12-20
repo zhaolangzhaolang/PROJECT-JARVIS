@@ -146,6 +146,38 @@ class CoreCredentialInvocationTests(unittest.TestCase):
         self.assertTrue(revoked.is_set())
         self.assertEqual(result, ["ok"])
 
+    def test_rebind_waits_for_blocked_native_read_and_scoped_use(self):
+        self.native.block_read = True
+        permit = self.permit()
+        invoked = []
+        invoke_thread = threading.Thread(
+            target=lambda: invoked.append(self.invoke(permit, lambda view: bytes(view)))
+        )
+        invoke_thread.start()
+        self.assertTrue(self.native.read_started.wait(3))
+
+        rebound = threading.Event()
+
+        def rebind():
+            self.bindings.bind(
+                self.provider, credential_ref="vault_handle_b",
+                confirmation_id="confirm_2",
+            )
+            rebound.set()
+
+        rebind_thread = threading.Thread(target=rebind)
+        rebind_thread.start()
+        time.sleep(0.05)
+        self.assertFalse(rebound.is_set(), "rebind must wait while native read/use is scoped")
+        self.native.allow_read.set()
+        invoke_thread.join(3)
+        rebind_thread.join(3)
+        self.assertFalse(invoke_thread.is_alive())
+        self.assertFalse(rebind_thread.is_alive())
+        self.assertTrue(rebound.is_set())
+        self.assertEqual(invoked, [b"secret-value"])
+        self.assertEqual(self.bindings.get("provider_a").credential_ref, "vault_handle_b")
+
     def test_callback_failure_wipes_and_releases_binding_lock(self):
         retained = []
 
