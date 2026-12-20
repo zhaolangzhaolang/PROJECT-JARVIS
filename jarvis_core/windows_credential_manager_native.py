@@ -73,23 +73,23 @@ class WindowsCredentialManagerNativeApi:
     def current_identity(self) -> CredentialStoreIdentity:
         token = wintypes.HANDLE()
         if not self._advapi32.OpenProcessToken(self._kernel32.GetCurrentProcess(), _TOKEN_QUERY, ctypes.byref(token)):
-            raise CredentialStoreError("CREDENTIAL_IDENTITY_UNAVAILABLE")
+            raise CredentialStoreError("CREDENTIAL_IDENTITY_OPEN_TOKEN_FAILED")
         sid_text = wintypes.LPWSTR()
         try:
             size = wintypes.DWORD()
             self._advapi32.GetTokenInformation(token, _TOKEN_USER, None, 0, ctypes.byref(size))
             if not size.value:
-                raise CredentialStoreError("CREDENTIAL_IDENTITY_UNAVAILABLE")
+                raise CredentialStoreError("CREDENTIAL_IDENTITY_TOKEN_USER_SIZE_FAILED")
             user_buffer = ctypes.create_string_buffer(size.value)
             if not self._advapi32.GetTokenInformation(token, _TOKEN_USER, user_buffer, size.value, ctypes.byref(size)):
-                raise CredentialStoreError("CREDENTIAL_IDENTITY_UNAVAILABLE")
+                raise CredentialStoreError("CREDENTIAL_IDENTITY_TOKEN_USER_READ_FAILED")
             sid_pointer = ctypes.cast(user_buffer, ctypes.POINTER(ctypes.c_void_p))[0]
             if not self._advapi32.ConvertSidToStringSidW(sid_pointer, ctypes.byref(sid_text)):
-                raise CredentialStoreError("CREDENTIAL_IDENTITY_UNAVAILABLE")
+                raise CredentialStoreError("CREDENTIAL_IDENTITY_SID_CONVERSION_FAILED")
             stats = _TOKEN_STATISTICS()
             stats_size = wintypes.DWORD()
             if not self._advapi32.GetTokenInformation(token, _TOKEN_STATISTICS, ctypes.byref(stats), ctypes.sizeof(stats), ctypes.byref(stats_size)):
-                raise CredentialStoreError("CREDENTIAL_IDENTITY_UNAVAILABLE")
+                raise CredentialStoreError("CREDENTIAL_IDENTITY_TOKEN_STATISTICS_FAILED")
             luid = stats.AuthenticationId
             session = f"{luid.HighPart & 0xffffffff:08x}{luid.LowPart:08x}"
             return CredentialStoreIdentity(sid_text.value, session)
