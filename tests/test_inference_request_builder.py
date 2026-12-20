@@ -59,11 +59,14 @@ class InferenceRequestBuilderTests(unittest.TestCase):
 
     def test_caller_cannot_downgrade_untrusted_input_to_public(self):
         kwargs = dict(self.kwargs)
-        kwargs["route_request"] = route_request(DataClassification.PRIVATE)
+        kwargs["route_request"] = route_request(DataClassification.PUBLIC)
         envelope = build_inference_envelope(**kwargs)
         self.assertEqual(envelope.route.provider_id, "local-a")
         self.assertEqual(envelope.data_classification, "private")
         self.assertTrue(self.authority.verify(envelope))
+        kwargs["route_request"] = route_request(DataClassification.INTERNAL)
+        internal_envelope = build_inference_envelope(**kwargs)
+        self.assertEqual(internal_envelope.data_classification, "private")
 
     def test_local_only_never_selects_cloud(self):
         kwargs = dict(self.kwargs)
