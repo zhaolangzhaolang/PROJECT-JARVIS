@@ -67,9 +67,9 @@ def _digest(value: Any, label: str) -> None:
         _fail(f"{label} must be a lowercase SHA-256 digest.")
 
 
-def _timestamp(value: Any, label: str, *, nullable: bool = False) -> None:
+def _timestamp(value: Any, label: str, *, nullable: bool = False) -> datetime | None:
     if nullable and value is None:
-        return
+        return None
     if not isinstance(value, str):
         _fail(f"{label} must be a timezone-aware UTC timestamp.")
     try:
@@ -78,6 +78,7 @@ def _timestamp(value: Any, label: str, *, nullable: bool = False) -> None:
         _fail(f"{label} must be a valid ISO-8601 timestamp.")
     if parsed.tzinfo is None or parsed.utcoffset() is None or parsed.utcoffset().total_seconds() != 0:
         _fail(f"{label} must use UTC.")
+    return parsed
 
 
 @dataclass(frozen=True)
@@ -145,7 +146,7 @@ def validate_action_snapshot_v02(payload: Mapping[str, Any]) -> ActionSnapshotV0
         _fail("Unknown action reversibility.")
     if action["policy_decision"] not in {"allowed", "approval_required"}:
         _fail("Denied or unknown policy decisions cannot be snapshotted.")
-    _timestamp(action["created_at"], "action.created_at")
+    action_created_at = _timestamp(action["created_at"], "action.created_at")
 
     src, ses, cat, prov, grants, policy, clock = (sections[n] for n in _FIELDS)
     for key in ("request_id", "task_id", "step_id", "resolver_id", "resolver_version"):
@@ -201,8 +202,12 @@ def validate_action_snapshot_v02(payload: Mapping[str, Any]) -> ActionSnapshotV0
         _revision(grant["revision"], "grant.revision")
         _identifier(grant["permission_type"], "grant.permission_type")
         _digest(grant["scope_digest"], "grant.scope_digest")
-        _timestamp(grant["granted_at"], "grant.granted_at")
-        _timestamp(grant["expires_at"], "grant.expires_at", nullable=True)
+        granted_at = _timestamp(grant["granted_at"], "grant.granted_at")
+        expires_at = _timestamp(grant["expires_at"], "grant.expires_at", nullable=True)
+        if granted_at > action_created_at:
+            _fail("An active grant cannot be granted after snapshot preparation.")
+        if expires_at is not None and expires_at <= action_created_at:
+            _fail("An expired grant cannot appear in the active grant set.")
         grant_ids.append(grant["grant_id"])
     if grant_ids != sorted(set(grant_ids)):
         _fail("Active grants must be sorted by unique grant_id.")
