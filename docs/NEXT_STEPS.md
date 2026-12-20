@@ -1090,3 +1090,14 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] Remove caller-controlled data-classification authority. Derive classification from Core-trusted intake/provenance; use conservative defaults and make downgrade impossible.
 - [ ] Add tamper tests for classification downgrade, message/source/content, request bounds, route/config revision, schema and registry revision.
 - [ ] Keep the bridge fake-only and disconnected from Runtime. No SDK, HTTP, network, real model request, API onboarding, automatic fallback or Worker/IPC without separate security design and explicit approval.
+
+
+## Inference envelope provenance design — documented; implementation next
+
+- [x] Add `docs/INFERENCE_ENVELOPE_PROVENANCE_DESIGN.md` covering Core-derived classification, process-local envelope HMAC, canonical field binding, verification ordering, lock ordering and required tamper tests.
+- [x] Explicitly reject the unsafe assumption that HMAC alone can legitimize caller-supplied classification; user/history/retrieved content defaults to PRIVATE until a trusted public provenance source exists.
+- [ ] Implement Core-issued classified input and remove caller-controlled classification from the authoritative builder path.
+- [ ] Implement process-local envelope authority and authenticate all security-relevant fields; bridge verifies before credential/audit access.
+- [ ] Add dataclass-replacement/direct-construction tamper tests and assert no audit reservation, permit consumption, native read or adapter call on rejection.
+- [ ] Run and verify the complete five-job Actions matrix before marking the security gate complete.
+- [ ] Keep the bridge fake-only and disconnected from Runtime. No SDK, HTTP, network, real model request, API onboarding, automatic fallback or Worker/IPC.
