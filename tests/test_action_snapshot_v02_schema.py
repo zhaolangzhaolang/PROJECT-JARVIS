@@ -11,7 +11,7 @@ from jarvis_core.validation import CoreValidationError
 
 def fixture():
     digest = "sha256:" + "a" * 64
-    return {
+    payload = {
         "schema_version": "0.2",
         "action": {
             "task_id": "task-1", "step_id": "step-1", "session_id": "session-1",
@@ -51,6 +51,13 @@ def fixture():
                       "observation_sequence": 1},
         },
     }
+    payload["evidence"]["section_digests"] = {
+        name: action_snapshot_v02_digest({
+            "schema_version": "0.2", "section": name, "record": record,
+        })
+        for name, record in payload["evidence"].items()
+    }
+    return payload
 
 
 class ActionSnapshotV02SchemaTests(unittest.TestCase):
@@ -108,6 +115,22 @@ class ActionSnapshotV02SchemaTests(unittest.TestCase):
                  "scope_digest": "sha256:" + "b" * 64,
                  "granted_at": "2026-12-20T12:00:00Z", "expires_at": None}
         value["evidence"]["grants"]["active_grants"] = [grant, dict(grant)]
+        with self.assertRaises(CoreValidationError):
+            validate_action_snapshot_v02(value)
+
+    def test_section_digest_must_match_exact_evidence_record(self):
+        value = fixture()
+        value["evidence"]["section_digests"]["session"] = "sha256:" + "d" * 64
+        with self.assertRaises(CoreValidationError):
+            validate_action_snapshot_v02(value)
+
+    def test_section_digest_map_rejects_unknown_and_missing_sections(self):
+        value = fixture()
+        value["evidence"]["section_digests"]["unexpected"] = "sha256:" + "e" * 64
+        with self.assertRaises(CoreValidationError):
+            validate_action_snapshot_v02(value)
+        value = fixture()
+        del value["evidence"]["section_digests"]["clock"]
         with self.assertRaises(CoreValidationError):
             validate_action_snapshot_v02(value)
 
