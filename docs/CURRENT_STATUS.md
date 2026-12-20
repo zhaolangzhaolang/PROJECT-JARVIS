@@ -1051,3 +1051,10 @@
 - The offline response validator requires HTTP 200, unique safe headers, exact media type, identity content encoding, consistent optional Content-Length, non-empty body <= 5 MiB and exact expected SHA-256. It rejects redirects, cookies, Location/auth challenges and transfer-encoding.
 - TLS metadata checks require TLS 1.2/1.3, exact SNI hostname and positive chain/hostname flags, but these are explicitly caller-supplied transport claims, not cryptographic proof. No publisher or claim trust is conferred.
 - No DNS, socket, TLS handshake, HTTP client, download, credential access, provider API or dispatch is implemented. Latest request/response code and docs Actions verification is pending.
+
+
+## HTTP response CI correction
+
+- Request-target hardening commit 06f6eb863e86068db5290b743c3fe93acaac273c passed all five Actions jobs.
+- The first response-validator Actions run #1326 had one test error: the test created an intentionally invalid TLS evidence DTO before entering its expected-exception assertion. Production validation correctly rejected the TLSv1.1 DTO at construction. Corrected the test to assert invalid DTO construction directly and separately test hostname mismatch.
+- Corrected response test commit 08cf17c7a2ab3b20b1699157a09e44ce7e51fe55; final-head CI rerun pending.
