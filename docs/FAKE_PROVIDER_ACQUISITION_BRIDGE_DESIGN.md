@@ -40,3 +40,14 @@ A process crash after reservation leaves a reserved intent. The bridge never ret
 The implementation must accept only the exact built-in `FakeProviderSourceTransport` type, not arbitrary transport implementations or subclasses. It must not use DNS, sockets, TLS, HTTP clients, redirects, proxies, credentials, provider SDKs, model APIs, Runtime startup or real network. The fake transport is fixture-driven and single-use.
 
 The bridge does not revalidate live endpoint/publisher trust snapshots or owner approval. Those prerequisites are absent: production trust snapshots remain empty and no trusted owner approval UI exists. The bridge is not a production acquisition path and must not be wired into Runtime or exposed as a general tool.
+
+
+## V0.1 implementation status
+
+Implemented as `jarvis_core/fake_provider_acquisition_bridge.py` with offline tests:
+- Requires exact built-in fake transport type and single-use fixture.
+- Validates the complete authorization/request-plan binding before reservation.
+- Calls the durable store's atomic reserve first; fake exchange occurs only after reserve returns.
+- Validates the fake response with the existing strict HTTP response validator and commits the exact digest/media type/size receipt.
+- Persists fixed metadata-only failure outcomes. If terminal commit fails after the fake exchange, leaves the intent unresolved and never retries.
+- No Runtime integration, trust enrollment, owner approval UI, production transport, DNS, sockets, TLS, HTTP client, SDK, credential, model call or network access.
