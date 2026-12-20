@@ -811,3 +811,11 @@
 - The credentialed fake bridge additionally proves these altered envelopes are rejected before audit reservation, native credential read or adapter invocation.
 - Explicitly tested that caller labels PUBLIC and INTERNAL cannot downgrade user/history/retrieved inputs from PRIVATE; LOCAL_ONLY remains an allowed stricter elevation.
 - Final head `14e825c2d08839f82ce65706bd21f241e9790754` passed all five GitHub Actions jobs in run #1215 (`50599582591`): `test`, `windows-native`, `package-wheel`, `windows-package-smoke`, and `msix-manifest`.
+
+
+## Private inference egress approval — design recorded
+
+- Added `docs/PRIVATE_INFERENCE_EGRESS_APPROVAL_DESIGN.md` to solve the cloud-routing constraint without weakening classification.
+- The chosen direction is a separate authenticated owner approval for one exact PRIVATE payload and one exact provider/model/config/registry revision. PRIVATE remains PRIVATE; LOCAL_ONLY is never eligible for cloud, and approval does not authorize model-proposed tools.
+- The design requires a complete byte-accurate preview, one-shot consumption, expiry/revocation, atomic dispatch intent + audit, no fallback, and metadata-only audit.
+- This is documentation only. No cloud SDK, HTTP/network call, provider credential onboarding or real model request has been implemented.
