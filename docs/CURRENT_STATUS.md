@@ -1358,3 +1358,14 @@
 - Code commit: `a56302ff688c0a61522e84486bf34dc5c8f830bb`; regression tests commit: `005e580bf15abc37294ecd063d8bbc95adce65d0`.
 - GitHub Actions run `50612669673` completed successfully across all five jobs: isolated tests, Windows native, Windows package smoke, package wheel and MSIX manifest.
 - The independent trusted-display/user-presence device remains unselected. No replacement decision API, challenge migration, approval UI, IPC, capability, Outbox, Worker, shell, network or real model egress was added.
+
+
+## Approval Review Envelope timestamp contract hardening — implementation complete, CI pending
+
+- In `jarvis_core/approval_review.py`, review generation is rejected when `generated_at < approval.created_at`, both at build time and envelope verification time.
+- The envelope verifier now maps malformed, missing and timezone-naive timestamp values to stable `CoreValidationError("APPROVAL_REVIEW_TIMESTAMP_INVALID", ...)` rather than leaking the builder/storage-layer `StorageError` contract. Builder-side timestamp failures remain `StorageError`.
+- Added regression coverage for each of the three timestamp fields (`created_at`, `expires_at`, `generated_at`) with malformed and timezone-naive values, plus the before-creation boundary.
+- Code commit: `d80cd916d8cf428f6a531e2a4045f8cec4223829`; test commit: `f802c91286829a94dcff6633d990f5cafaa0fd51`.
+- GitHub Actions run `50613144103`: Linux isolated tests, Windows native tests, Wheel/Package and MSIX manifest passed; Windows package smoke was still running at last inspection. Do not mark this change fully CI-verified until that fifth job succeeds.
+- Updated `docs/APPROVAL_REVIEW_ENVELOPE_V0.1.md` to state that `review_digest` is an unkeyed checksum only: it is not a signature, does not prove Core provenance or trusted display, and can be recomputed by an actor who replaces both envelope and digest.
+- No approval decision API, user-presence proof, trusted-display device, UI, IPC, capability, Outbox, Worker, shell, network, credentials or real model call was added.
