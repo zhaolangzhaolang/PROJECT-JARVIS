@@ -183,11 +183,14 @@ def verify_echo_safe_preview(preview: SafePreviewProjection) -> None:
             or any(not isinstance(value, str) or not value for value in (
                 preview.task_id, preview.step_id, preview.session_id,
             ))
-            or any(not isinstance(value, str) or not value.startswith("sha256:") or len(value) != 71
+            or any(not isinstance(value, str)
+                   or re.fullmatch(r"sha256:[0-9a-f]{64}", value) is None
                    for value in (
                        preview.manifest_digest, preview.snapshot_digest,
                        preview.parameters_digest, preview.data_scope_digest,
-                   ))):
+                   ))
+            or type(preview.message_utf8_bytes) is not int
+            or not 1 <= preview.message_utf8_bytes <= 256):
         raise CoreValidationError("SAFE_PREVIEW_INVALID", "Safe preview catalogue or binding metadata is invalid.")
     _validate_message(preview.message)
     if preview.message_utf8_bytes != len(preview.message.encode("utf-8")):
