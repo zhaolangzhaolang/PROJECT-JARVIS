@@ -2,7 +2,7 @@
 import unittest
 
 from jarvis_core.evidence_signing import EphemeralEd25519TestSigner, EvidenceSigningService
-from jarvis_core.evidence_checkpoint import build_checkpoint_statement, verify_signed_checkpoint
+from jarvis_core.evidence_checkpoint import build_checkpoint_statement, checkpoint_statement_bytes, verify_signed_checkpoint
 from jarvis_core.checkpoint_bundle import (
     BUNDLE_FORMAT, BUNDLE_SCHEMA_VERSION, MAX_BUNDLE_BYTES,
     CheckpointBundleError, export_checkpoint_bundle, import_checkpoint_bundle,
@@ -23,7 +23,7 @@ class CheckpointBundleTests(unittest.TestCase):
             "statement": statement,
             "signature": EvidenceSigningService(self.signer).sign(
                 "JARVIS_EVIDENCE_TRUST_ROOT_CHECKPOINT",
-                __import__("jarvis_core.evidence_checkpoint", fromlist=["checkpoint_statement_bytes"]).checkpoint_statement_bytes(statement),
+                checkpoint_statement_bytes(statement),
             ),
         }
 
