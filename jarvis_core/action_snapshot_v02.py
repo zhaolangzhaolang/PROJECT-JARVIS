@@ -93,6 +93,14 @@ class ActionSnapshotV02:
     evidence: ActionSnapshotV02Evidence
 
 
+def _freeze(value: Any) -> Any:
+    if isinstance(value, dict):
+        return MappingProxyType({key: _freeze(item) for key, item in value.items()})
+    if isinstance(value, list):
+        return tuple(_freeze(item) for item in value)
+    return value
+
+
 def validate_action_snapshot_v02(payload: Mapping[str, Any]) -> ActionSnapshotV02:
     """Validate exact envelope shape, typed fields and internal cross-references."""
     if not isinstance(payload, Mapping) or set(payload) != {"schema_version", "action", "evidence"}:
@@ -203,15 +211,8 @@ def validate_action_snapshot_v02(payload: Mapping[str, Any]) -> ActionSnapshotV0
         _fail("CoreClock must be healthy at preparation.")
     _revision(clock["observation_sequence"], "clock.observation_sequence")
 
-    # Freeze shallow section mappings and arrays; canonical digest is integrity only.
-    frozen_sections = {
-        name: MappingProxyType(dict(section)) for name, section in sections.items()
-    }
-    frozen_evidence = MappingProxyType(frozen_sections)
-    frozen_payload = MappingProxyType({
-        "schema_version": "0.2",
-        "action": MappingProxyType(dict(action)),
-        "evidence": frozen_evidence,
-    })
+    # Recursively freeze mappings and arrays; digest remains integrity only.
     digest = action_snapshot_v02_digest(payload)
+    frozen_payload = _freeze(dict(payload))
+    frozen_evidence = frozen_payload["evidence"]
     return ActionSnapshotV02(frozen_payload, digest, ActionSnapshotV02Evidence(frozen_evidence))
