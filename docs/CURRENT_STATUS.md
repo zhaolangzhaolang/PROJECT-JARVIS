@@ -727,3 +727,12 @@
 - Resolver checks exact current binding/reference/revision, provider configuration revision and request ID; consumes the one-shot permit before native read; rechecks binding after read and wipes the secret buffer if a concurrent binding change is detected.
 - `CredentialLease` provides context-manager cleanup and best-effort zeroing. This reduces secret lifetime but is not a memory-isolation guarantee; Python cannot prevent retained views or guarantee erasure of every copy.
 - No actual provider API secret onboarding, external model request, network transport, Runtime activation or model-adapter credential exposure has been enabled.
+
+
+## 2026-12-20 — Credential Access Audit V0.1 verified
+
+- Credential Access Audit V0.1 的最终修正提交 `3757f5370756bdee7f28b32787a023ebbc529d5d` 已通过 GitHub Actions run `50596960491` 的五个 jobs：`test`、`windows-native`、`package-wheel`、`windows-package-smoke`、`msix-manifest`。
+- 审计账本为有界、追加式、进程内、只含元数据；记录 request/provider/config revision/binding revision/read/timestamp/allowlisted outcome，不记录 credential reference、permit ID、secret bytes、prompt、模型输出或异常文本。
+- 容量耗尽时拒绝新增记录；secret-shaped identifiers 被拒绝。
+- **集成限制仍在：**目前仅有 `ensure_capacity()` + `append()`，尚不是并发安全的原子容量预留；尚未接入 Credential Resolver，也没有 Runtime/持久化集成。不得把当前审计模块描述成已覆盖真实凭据读取。
+- Resolver 的 revoke/rebind 与 lease 生命周期仍有并发边界：读取后复核可检测读取期间的变更，但不能宣称撤销与 lease 返回完全原子；后续必须由 Core-owned invocation seam 限定 lease 生命周期并明确锁顺序。
