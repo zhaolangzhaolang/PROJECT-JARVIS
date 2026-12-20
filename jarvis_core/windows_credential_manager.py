@@ -80,8 +80,13 @@ class WindowsCredentialManagerAdapter:
             identity = self._native.current_identity()
         except CredentialStoreError as exc:
             raise CredentialStoreError(exc.code) from None
-        except Exception:
-            raise CredentialStoreError("CREDENTIAL_IDENTITY_UNAVAILABLE") from None
+        except Exception as exc:
+            # Preserve only safe exception metadata, never native exception text.
+            error_name = type(exc).__name__.upper()
+            missing = getattr(exc, "name", None)
+            if isinstance(missing, str) and missing.isidentifier():
+                error_name += "_" + missing.upper()
+            raise CredentialStoreError("CREDENTIAL_IDENTITY_NATIVE_EXCEPTION_" + error_name) from None
         if not isinstance(identity, CredentialStoreIdentity):
             raise CredentialStoreError("CREDENTIAL_IDENTITY_INVALID_TYPE")
         if not isinstance(identity.user_sid, str) or not identity.user_sid:
