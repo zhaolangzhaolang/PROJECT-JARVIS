@@ -1666,3 +1666,14 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] Confirm all five jobs in Actions run `50613144103` complete successfully; four passed and Windows package smoke remained in progress at last inspection.
 - [x] Document that `review_digest` is an unkeyed checksum, not a signature, Core provenance proof, or evidence of trusted owner display.
 - [ ] Next: review SQLite transaction/isolation semantics and read consistency of approval envelope construction; keep it read-only and avoid adding any decision route until a trusted-display/user-presence design is selected.
+
+
+## Approval review read-snapshot consistency
+
+- [x] Confirm the prior timestamp-contract hardening completed all five Actions jobs in run `50613144103`.
+- [x] Wrap approval-row lookup, persisted snapshot verification, row/payload binding checks and safe-preview reconstruction in one explicit SQLite read transaction.
+- [x] Reject an already-active caller transaction rather than silently joining it or committing/rolling it back on the caller's behalf.
+- [x] Ensure the builder commits its own read transaction on success and rolls it back on any exception.
+- [x] Add tests proving the authoritative snapshot verifier runs while the read transaction is active and that a caller-owned transaction is preserved.
+- [ ] Verify all five jobs in Actions run `50613458067` before calling this change CI-verified.
+- [ ] Continue reviewing WAL/read isolation, connection ownership, and stale-review semantics. A read snapshot only guarantees internally consistent review construction; it does not make the envelope current forever or authorize a decision.
