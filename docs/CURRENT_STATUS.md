@@ -1582,3 +1582,15 @@
 - 随后的 validator API cleanup Actions run `50622230438` 五个 jobs 全部成功：Linux tests、Windows native、package-wheel、Windows package smoke、MSIX manifest。
 - 文档更新 Actions runs `50622184479`、`50622188492` 五个 jobs 全部成功。
 - 当前实现仅完成 fixture proposal 的只读 provenance 解析与 Core facade。尚未从 resolver 自动构造 Safe Preview / Action Snapshot；未创建审批、capability、Outbox 或任何执行路径。
+
+
+## 2026-12-20：Fixture source → ephemeral Safe Preview V0.1
+
+- 新增 `build_echo_safe_preview_from_source`：仅接受 Core resolver 产生的 fixture source；重新验证 canonical input 与固定 skill/version/operation/target。
+- 使用版本化、Core-owned fixture catalogue 计算稳定 SHA-256 digest；该 digest 仅标识测试 fixture catalogue，不是签名 publisher manifest，也不代表 production registry trust。
+- 从 source 构造 transient ActionSnapshot，再构造 SafePreviewProjection；固定 `local_only`、L1、reversible、`approval_required`。这里的 `approval_required` 是保守的 preview-only fixture 标记，不是已创建审批或真实 Policy 授权结果。
+- Runtime 新增 READY-only `build_echo_safe_preview_for_step(task_id, step_id)`；Runtime CoreClock 提供创建时间；Runtime 不再公开返回原始 `CanonicalActionInput` 的 source resolver facade。
+- Preview 完全在内存中生成；没有 Snapshot 持久化、Approval 写入、Capability、Outbox、Dispatch、Worker、IPC、shell、网络或模型调用。
+- adversarial tests 覆盖 forged operation/target、source input、Core catalogue digest、只读 DB 和 Runtime READY/CoreClock 门禁。
+- Actions run `50622473775` 五个 jobs 全部成功：Linux tests、Windows native、package-wheel、Windows package smoke、MSIX manifest。
+- 仍需单独设计 source/snapshot/approval 在同一 SQLite read snapshot 中的一致性；不能将当前 ephemeral preview 当作审批授权或执行准备。
