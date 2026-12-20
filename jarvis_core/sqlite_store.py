@@ -2365,7 +2365,6 @@ class SQLiteTaskRepository:
         try:
             if principal is not None:
                 from jarvis_core.owner_auth import OwnerAuthorizationError, require_active_owner
-                require_active_owner(principal, owner_id=reviewer_id, now=now)
                 owner_row = self.conn.execute(
                     "SELECT status,key_fingerprint FROM core_owner_identities WHERE owner_id=?",
                     (reviewer_id,),
