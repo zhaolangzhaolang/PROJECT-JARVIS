@@ -1497,3 +1497,8 @@
 - 底层 Repository primitive 仍保留显式 `now` 参数；生产调用应只经 Runtime facade。仍需检查所有调用点并收紧低层调用面。
 - Owner Auth、Credential、Approval Review、Private Egress、Provider Evidence/Acquisition 时间入口仍待接线；全仓系统时钟扫描尚未 exhaustive。
 - 未启用 Worker、IPC、shell、外网、真实 Provider SDK/API、模型请求或审批决策。
+
+
+## Artifact ingestion facade CI 修正记录（2026-12-20）
+- 首次五 job CI run `50618089101`（#1572）中，Linux test 与 Windows native 均因测试期望时间字符串格式不一致失败；实际 CoreClock 输出含固定六位微秒（`2026-12-20T00:00:00.000000Z`），不是生产逻辑失败。
+- 已修正测试断言以匹配 CoreClock 的标准输出格式，测试提交 `c70f0d0c8a19767a9eb8e487a0ebfa1e72eb3925`。对应 Actions run `50618181133`（#1575）正在运行，尚未完成五项验证。
