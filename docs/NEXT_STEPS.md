@@ -2021,3 +2021,10 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - 已完成 migrations 001–013 的只读字段可用性审计，详见 docs/ACTION_SNAPSHOT_V02_LIVE_EVIDENCE_AVAILABILITY.md。
 - 生产 verifier/prepare 目前被真实 schema 缺口阻塞：session lifecycle/version、step_version、grant revision/expiry、生产 catalogue、policy config revision、trust-root revision 语义尚不存在；CoreClock 只在内存。
 - 下一阶段应先定义这些基础数据模型与版本语义，再考虑 Migration 014；不能在缺少字段时先写 loader/constructor。
+
+
+### Migration 014 preparation gate
+- Migration 014 foundations 设计已写入 docs/MIGRATION_014_V02_EVIDENCE_FOUNDATIONS_DESIGN.md；目前仅设计，未创建 SQL。
+- Legacy session/step/grant/trust-root 均标记 unknown/0，V0.2 不接受；不通过 migration 回填伪造 active/version。
+- Actions #50626129516 五 jobs success，覆盖 inbox V0.1 integrity wording 修正。新 Migration 014 设计文档 CI #50626244490 待核验。
+- 下一步先核验 CI，再逐个核对 session/task-step/grant/trust-root 所有写入调用点，制定 migration 与 repository API 的原子改造方案。
