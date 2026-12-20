@@ -391,6 +391,40 @@ class RuntimeCompositionTests(unittest.TestCase):
         self.assertIsNone(audit[0].provider_id)
         runtime.stop()
 
+    def test_artifact_ingestion_uses_only_runtime_core_clock_time(self):
+        from unittest.mock import patch
+
+        runtime = CoreRuntimeComposition(
+            {"database": lambda: True}, _core_clock=_stable_core_clock()
+        )
+        connection = sqlite3.connect(":memory:")
+        repository = SQLiteTaskRepository(connection)
+        arguments = dict(
+            package=b"bounded-test-package",
+            signed_statement={"fixture": "untrusted"},
+            signature_b64="fixture-signature",
+            provenance_id="provenance-runtime-001",
+            verifier_id="jarvis-core",
+            verifier_version="0.1.0",
+            actor_id="owner-fixture",
+            audit={"action": "skill.provenance.ingest", "timestamp": "1999-01-01T00:00:00Z"},
+        )
+        with patch.object(
+            repository, "ingest_verified_skill_artifact", return_value={"status": "staged"}
+        ) as ingest:
+            with self.assertRaisesRegex(RuntimeCompositionError, "RUNTIME_CORE_NOT_READY"):
+                runtime.ingest_verified_skill_artifact(repository, **arguments)
+            runtime.start(correlation_id="runtime_artifact_clock_001")
+            result = runtime.ingest_verified_skill_artifact(repository, **arguments)
+            self.assertEqual(result, {"status": "staged"})
+            kwargs = ingest.call_args.kwargs
+            self.assertEqual(kwargs["now"], "2026-12-20T00:00:00Z")
+            self.assertEqual(kwargs["audit"]["timestamp"], kwargs["now"])
+            self.assertNotEqual(kwargs["audit"]["timestamp"], arguments["audit"]["timestamp"])
+            self.assertNotIn("now", arguments)
+            runtime.stop()
+        connection.close()
+
     def test_configured_resource_budget_is_used_without_starting_workers(self):
         config = CoreConfiguration.from_mapping({
             "database_path": "db.sqlite", "policy_path": "policy.json",
