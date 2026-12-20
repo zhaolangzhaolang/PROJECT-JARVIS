@@ -79,7 +79,6 @@ class CredentialAccessBroker:
         self._max_ttl_seconds = max_ttl_seconds
         self._lock = RLock()
         self._issued: dict[str, CredentialAccessPermit] = {}
-        self._consumed: set[str] = set()
 
     def issue(
         self, provider: ModelProvider, *, request_id: str, purpose: CredentialPurpose,
@@ -108,6 +107,11 @@ class CredentialAccessBroker:
             expires_at=expiry.isoformat(),
         )
         with self._lock:
+            # Expired outstanding permits cannot be used and are safe to discard.
+            self._issued = {
+                key: value for key, value in self._issued.items()
+                if _timestamp(value.expires_at, "expires_at") > current
+            }
             if len(self._issued) >= self._max_outstanding:
                 raise CredentialBoundaryError("CREDENTIAL_PERMIT_CAPACITY_EXHAUSTED")
             self._issued[permit.permit_id] = permit
@@ -122,7 +126,7 @@ class CredentialAccessBroker:
         current = _timestamp(now, "now")
         with self._lock:
             stored = self._issued.get(permit.permit_id)
-            if stored is None or stored != permit or permit.permit_id in self._consumed:
+            if stored is None or stored != permit:
                 raise CredentialBoundaryError("CREDENTIAL_PERMIT_UNKNOWN_OR_REPLAYED")
             if (
                 permit.provider_id != provider.provider_id
@@ -135,7 +139,6 @@ class CredentialAccessBroker:
                 raise CredentialBoundaryError("CREDENTIAL_PERMIT_SCOPE_MISMATCH")
             if current >= _timestamp(permit.expires_at, "expires_at"):
                 raise CredentialBoundaryError("CREDENTIAL_PERMIT_EXPIRED")
-            self._consumed.add(permit.permit_id)
             del self._issued[permit.permit_id]
             return CredentialAccessReceipt(
                 permit_id=permit.permit_id,
