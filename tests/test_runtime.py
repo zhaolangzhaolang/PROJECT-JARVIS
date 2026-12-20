@@ -282,5 +282,37 @@ class RuntimeTests(unittest.TestCase):
             self.assertIn("diagnostic_error", errors.getvalue())
 
 
+    def test_approval_inbox_cli_is_read_only_and_defaults_to_pending(self):
+        with tempfile.TemporaryDirectory() as temp:
+            database = Path(temp) / "jarvis.db"
+            initialize_database(database)
+            before = (database.read_bytes(), database.stat().st_mtime_ns)
+            output = io.StringIO()
+            with patch("sys.stdout", output):
+                code = main(["approval-inbox", "--database", str(database)])
+            self.assertEqual(code, 0)
+            result = json.loads(output.getvalue())
+            self.assertEqual(result["status"], "clear")
+            self.assertEqual(result["count"], 0)
+            self.assertEqual(result["items"], [])
+            self.assertTrue(result["read_only"])
+            self.assertFalse(result["decisions_made"])
+            self.assertFalse(result["services_started"])
+            self.assertEqual(before, (database.read_bytes(), database.stat().st_mtime_ns))
+
+    def test_approval_inbox_cli_requires_explicit_path_and_bounds_limit(self):
+        with self.assertRaises(SystemExit) as caught:
+            main(["approval-inbox"])
+        self.assertEqual(caught.exception.code, 2)
+        with tempfile.TemporaryDirectory() as temp:
+            database = Path(temp) / "jarvis.db"
+            initialize_database(database)
+            errors = io.StringIO()
+            with patch("sys.stderr", errors):
+                code = main(["approval-inbox", "--database", str(database), "--limit", "257"])
+            self.assertEqual(code, 3)
+            self.assertIn("diagnostic_error", errors.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()
