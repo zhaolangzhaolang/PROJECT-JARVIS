@@ -1268,3 +1268,12 @@
 - Tightened the projection verifier to require lowercase SHA-256 hex digests and a strict integer byte count (rejecting Python's bool-as-int behavior); added an adversarial test.
 - Fix commits: same-byte-length tamper test `16610e74e6ec0f15599e49f52cf14a8b4a5c876d`; strict metadata verifier `cc63b803725cf4893ffe130c4fb4b4f10ae7b46c`; boolean byte-count test `029d85d680dbdfca376171d813afbfe1a50e25a1`.
 - Earlier preview Actions runs failed only on that tamper-test expectation. The latest corrected code head is pending its five-job Actions matrix.
+
+
+## Safe Preview Projection V0.1 — final CI verification
+
+- Latest strict safe-preview code head `029d85d680dbdfca376171d813afbfe1a50e25a1` completed GitHub Actions run `50609697235`; all five jobs passed: Linux tests, Windows package smoke, Windows native tests, MSIX manifest validation and wheel/package verification.
+- This verifies the fixture-only, in-memory `jarvis.test.echo` projection and its adversarial tests. It does not verify a production approval preview or any execution path.
+- The projection is not persisted and is not associated with an approval ID or expiry. No approval decision, owner challenge, UI, IPC, capability, Outbox, Worker, shell, network or model call was added.
+- Repository-wide production call-site inventory for `create_action_snapshot` remains open: indexed code search did not return reliable matches, so no claim of zero external callers is made. The visible SQLite test fixture was migrated and the CI matrix passes.
+- Next safe milestone: implement a fixture-only, read-only Approval Review Envelope that joins an existing pending approval to its exact persisted Action Snapshot and a caller-provided Core-built canonical input; regenerate the safe preview in memory, verify every approval/snapshot/digest/expiry binding, and return immutable metadata. It must not write to SQLite or decide the approval. Do not persist raw parameters or broaden beyond the exact echo fixture.
