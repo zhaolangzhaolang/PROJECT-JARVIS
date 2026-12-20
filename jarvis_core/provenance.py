@@ -125,7 +125,17 @@ def verify_release_signature(
         raise ProvenanceValidationError(
             "PROVENANCE_SIGNER_MISMATCH", "Signed publisher/key identity does not match trust root."
         )
-    current = now or datetime.now(timezone.utc)
+    if now is None:
+        raise ProvenanceValidationError(
+            "PROVENANCE_TRUSTED_TIME_REQUIRED",
+            "Trust-root validity requires an explicit Core-owned timestamp.",
+        )
+    if not isinstance(now, datetime) or now.tzinfo is None or now.utcoffset() is None:
+        raise ProvenanceValidationError(
+            "PROVENANCE_TIME_INVALID",
+            "Verification time must be a timezone-aware datetime.",
+        )
+    current = now
     if current.tzinfo is None or current.utcoffset() is None:
         raise ProvenanceValidationError("PROVENANCE_TIME_INVALID", "Verification time must be timezone-aware.")
     try:
