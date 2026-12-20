@@ -1306,3 +1306,22 @@
 - Added `docs/APPROVAL_REVIEW_DECISION_CHALLENGE_DESIGN.md`: a separate versioned one-time challenge scoped to owner/key fingerprint, approval, snapshot, review digest and exact intended decision; issue/redeem must preserve live owner checks and atomic decision+audit.
 - Critical distinction recorded: Ed25519 key possession is not proof the owner saw the exact action. An independent user-presence authenticator and trusted-display threat model must be selected before decision controls are considered.
 - Design only: no migration, challenge API, signature path, approval mutation, UI, IPC, capability or execution path was added.
+
+
+## Approval authenticator threat model V0.1 — design only
+
+- Added `docs/APPROVAL_AUTHENTICATOR_THREAT_MODEL_V0.1.md`.
+- Compared Windows Hello/platform WebAuthn, generic FIDO2 touch/PIN keys, an independent second device with trusted transaction display, and app PIN/password confirmation.
+- Finding: Windows Hello user verification and ordinary FIDO2 touch establish local user verification/key operation, not that the owner saw the exact action. A host-controlled display can still be substituted.
+- Provisional security direction: do not select Windows Hello, generic security-key touch, or an app PIN as the sole informed-approval mechanism. Investigate an independent second device that verifies and displays the exact Core-authenticated review transaction. No such device is currently assumed available or selected.
+- If an independent trusted display cannot be provided, the product must state the weaker guarantee honestly and must not claim informed review for high-impact actions.
+- Design only. No authenticator SDK, WebAuthn/FIDO2 integration, mobile app, QR protocol, network, UI, migration, approval mutation, IPC, capability or execution was added.
+
+## Action Snapshot call-site inventory checkpoint
+
+- Retrieved the current default-branch Git tree and confirmed the repository is public, default branch `main`.
+- GitHub code search for `create_action_snapshot`, `CanonicalActionInput` and `ActionSnapshot(` returned no indexed matches; REST code search also returned zero with `incomplete_results=true`. These results are inconclusive and are not evidence of no callers.
+- Directly inspected `jarvis_core/action_snapshot.py`, `jarvis_core/policy.py`, `jarvis_core/canonical_action_input.py`, `jarvis_core/approval_review.py`, `tests/test_action_snapshot.py`, `tests/test_policy.py` and `tests/test_approval_review.py`.
+- In the inspected files, the only `create_action_snapshot` definition is in `jarvis_core/action_snapshot.py`; visible invocations are in the three named test modules. The implementation requires a `CanonicalActionInput` and verifies it before snapshot construction.
+- **Repository-wide inventory remains incomplete.** A full content scan of all source, test, script and CLI files could not be completed through the available GitHub code-search/index route. Do not infer that there are no other production call sites.
+- No code behavior changed in this inventory checkpoint. The authenticator threat model is a documentation-only addition.
