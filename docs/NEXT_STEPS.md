@@ -1849,3 +1849,6 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] 检查修正提交 9697b065976562fa21955010ef6a595d852a1404 的五项 CI。
 - [ ] 盘点 Approval Review 所需 CanonicalActionInput 的真实 Core 生产来源；当前 wrapper 只接受可信 Core transient input，不能由 UI/模型/CLI 构造后直接传入。
 - [ ] 在审批预览输入来源明确后，再评估下一安全边界；审批 decision API 保持 fail-closed，独立可信显示/用户在场认证器尚未选定。
+
+- [x] 修正 Review builder/stale-check 的 CoreClockError 归一化：builder 不再重复 except，stale-check 单独映射 RUNTIME_CLOCK_UNAVAILABLE。
+- [ ] 等待最新提交 967d6dbb24ee80a908617746da92e8927ba62cfb 的五项 Actions。
