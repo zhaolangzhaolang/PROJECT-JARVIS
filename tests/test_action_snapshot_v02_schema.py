@@ -60,6 +60,16 @@ def fixture():
     return payload
 
 
+def refresh_section_digests(value):
+    value["evidence"]["section_digests"] = {
+        name: action_snapshot_v02_digest({
+            "schema_version": "0.2", "section": name, "record": record,
+        })
+        for name, record in value["evidence"].items()
+        if name != "section_digests"
+    }
+
+
 class ActionSnapshotV02SchemaTests(unittest.TestCase):
     def test_valid_envelope_is_typed_and_integrity_digested(self):
         result = validate_action_snapshot_v02(fixture())
@@ -82,26 +92,31 @@ class ActionSnapshotV02SchemaTests(unittest.TestCase):
     def test_cross_section_identity_and_privacy_mismatch_rejected(self):
         value = fixture()
         value["evidence"]["source"]["task_id"] = "task-other"
+        refresh_section_digests(value)
         with self.assertRaises(CoreValidationError):
             validate_action_snapshot_v02(value)
         value = fixture()
         value["evidence"]["session"]["privacy_mode"] = "standard"
+        refresh_section_digests(value)
         with self.assertRaises(CoreValidationError):
             validate_action_snapshot_v02(value)
 
     def test_terminal_session_and_unhealthy_clock_rejected(self):
         value = fixture()
         value["evidence"]["session"]["status"] = "closed"
+        refresh_section_digests(value)
         with self.assertRaises(CoreValidationError):
             validate_action_snapshot_v02(value)
         value = fixture()
         value["evidence"]["clock"]["health"] = "rollback_suspected"
+        refresh_section_digests(value)
         with self.assertRaises(CoreValidationError):
             validate_action_snapshot_v02(value)
 
     def test_boolean_revision_and_bad_digest_rejected(self):
         value = fixture()
         value["evidence"]["session"]["lifecycle_version"] = True
+        refresh_section_digests(value)
         with self.assertRaises(CoreValidationError):
             validate_action_snapshot_v02(value)
         value = fixture()
@@ -115,6 +130,7 @@ class ActionSnapshotV02SchemaTests(unittest.TestCase):
                  "scope_digest": "sha256:" + "b" * 64,
                  "granted_at": "2026-12-20T12:00:00Z", "expires_at": None}
         value["evidence"]["grants"]["active_grants"] = [grant, dict(grant)]
+        refresh_section_digests(value)
         with self.assertRaises(CoreValidationError):
             validate_action_snapshot_v02(value)
 
@@ -137,16 +153,19 @@ class ActionSnapshotV02SchemaTests(unittest.TestCase):
     def test_grant_set_digest_must_match_canonical_records(self):
         value = fixture()
         value["evidence"]["grants"]["digest"] = "sha256:" + "c" * 64
+        refresh_section_digests(value)
         with self.assertRaises(CoreValidationError):
             validate_action_snapshot_v02(value)
 
     def test_policy_and_catalogue_cross_references_rejected(self):
         value = fixture()
         value["evidence"]["policy"]["decision"] = "approval_required"
+        refresh_section_digests(value)
         with self.assertRaises(CoreValidationError):
             validate_action_snapshot_v02(value)
         value = fixture()
         value["evidence"]["catalogue"]["operation_id"] = "different"
+        refresh_section_digests(value)
         with self.assertRaises(CoreValidationError):
             validate_action_snapshot_v02(value)
 
