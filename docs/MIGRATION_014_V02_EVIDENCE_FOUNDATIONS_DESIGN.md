@@ -312,3 +312,15 @@ Prefer dedicated immutable tables for operation catalogue and policy revisions r
 6. Verify migration 014 DDL against both measured SQLite versions and exercise it through the production `apply_migrations` runner, including failure rollback and two-connection CAS races.
 
 No Migration 014 SQL has been authored or applied. This section records candidate shape only; V0.2 production preparation remains disabled until live evidence loaders, trust-root history checks, and commit-time revalidation exist.
+
+
+### 13.6 Confirmed Linux and Windows runtime versions
+
+The corrected workflow commit `4069da23b88a188b36c6257d9db0f839808415e0` completed Actions run `50627758974` with all five jobs successful. Its two full-test job logs record:
+
+| Runner | Python | SQLite |
+|---|---|---|
+| `ubuntu-latest` (`test`) | 3.12.16 | 3.46.1 |
+| `windows-2025` (`windows-native`) | 3.12.10 | 3.49.1 |
+
+These are the actual CI runtime versions observed for this run. They establish compatibility targets for the project's current CI environments, not a universal minimum SQLite version. Migration 014 DDL and tests must pass on both versions. Do not use a feature introduced after SQLite 3.46.1 unless the supported runner matrix is deliberately changed and documented.
