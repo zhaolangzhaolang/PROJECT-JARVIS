@@ -2797,5 +2797,58 @@ class SQLiteStoreTests(unittest.TestCase):
 
 
 
+    def test_v02_skill_registry_stage_is_revisioned_and_audited(self):
+        manifest = self.registry_manifest()
+        target = "skill:demo.registry@1.0#registry:r1"
+        result = self.repo.stage_skill_manifest_v02(
+            manifest=manifest, source_ref="builtin://demo.registry.v02",
+            actor_id="jarvis-core", now=NOW,
+            audit=self.registry_audit(
+                "skill.registry.stage.v02", target, audit_id="audit_registry_stage_v02",
+            ),
+        )
+        self.assertEqual(result["registry_revision"], 1)
+        self.assertEqual(result["lifecycle_status"], "staged")
+        self.assertEqual(result["verification_status"], "pending_review")
+        evidence = self.repo.get_skill_registry_evidence_v02(
+            skill_id="demo.registry", skill_version="1.0",
+        )
+        self.assertEqual(evidence["registry_revision"], 1)
+        self.assertEqual(evidence["manifest"]["skill_id"], "demo.registry")
+        self.assertIsNone(self.repo.get_enabled_skill_manifest(
+            skill_id="demo.registry", skill_version="1.0",
+        ))
+
+    def test_v02_skill_registry_reader_rejects_legacy_revision_zero(self):
+        self.repo.stage_skill_manifest(
+            manifest=self.registry_manifest(), source_ref="builtin://legacy",
+            actor_id="jarvis-core", now=NOW,
+            audit=self.registry_audit("skill.registry.stage", "skill:demo.registry@1.0"),
+        )
+        with self.assertRaisesRegex(StorageError, "SKILL_REGISTRY_LEGACY_OR_UNSUPPORTED_REVISION"):
+            self.repo.get_skill_registry_evidence_v02(
+                skill_id="demo.registry", skill_version="1.0",
+            )
+
+    def test_v02_skill_registry_audit_failure_rolls_back_staging(self):
+        self.conn.execute("""CREATE TRIGGER reject_registry_v02_audit
+            BEFORE INSERT ON audit_events
+            WHEN NEW.action='skill.registry.stage.v02'
+            BEGIN SELECT RAISE(ABORT,'audit unavailable'); END""")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.repo.stage_skill_manifest_v02(
+                manifest=self.registry_manifest(), source_ref="builtin://demo.registry.v02",
+                actor_id="jarvis-core", now=NOW,
+                audit=self.registry_audit(
+                    "skill.registry.stage.v02",
+                    "skill:demo.registry@1.0#registry:r1",
+                    audit_id="audit_registry_stage_v02_rollback",
+                ),
+            )
+        self.assertEqual(self.conn.execute("SELECT count(*) FROM skill_registry").fetchone()[0], 0)
+
+
+
+
 if __name__ == "__main__":
     unittest.main()
