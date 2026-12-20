@@ -1523,3 +1523,14 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] Add unit tests for canonical action input and digest parity before adding any persistence.
 - [ ] Then add immutable safe preview projection persistence bound to snapshot, preferably storing only typed safe fields rather than plaintext raw action arguments.
 - [ ] No production skill, UI, owner decision control, Worker, shell, network or model egress until these gates are complete.
+
+
+## Canonical Action Input V0.1
+
+- [x] Inspect the current policy and Action Snapshot digest implementations; confirm the data-scope digest definitions differ.
+- [x] Add `docs/CANONICAL_ACTION_INPUT_DESIGN.md` specifying the shared immutable Core-owned canonical input, deterministic digest contract, security invariants and acceptance tests.
+- [ ] Inventory all production/test call sites of `evaluate_action` and `create_action_snapshot`, plus snapshot persistence, decoding and approval-binding paths.
+- [ ] Implement the pure canonical action-input DTO/builder; do not accept caller-supplied digests.
+- [ ] Integrate policy and Action Snapshot to consume the same canonical object; add byte-for-byte digest parity and tamper tests.
+- [ ] Run the full five-job GitHub Actions matrix and inspect every job before marking complete.
+- [ ] Only after parity, add the fixture-only safe preview projection. No plaintext raw action persistence by default; no UI, decision mutation, worker, shell, IPC, network, provider SDK or real model egress.
