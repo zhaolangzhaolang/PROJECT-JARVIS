@@ -476,6 +476,18 @@ journal.prepare(record)
         self.assertEqual(self.journal.head(), before)
         self.assertEqual(self.journal.read(self.record.transition_id), self.record)
 
+    def test_parent_path_permission_or_type_failure_is_normalized(self):
+        blocking_file = Path(self.temp.name) / "not-a-directory"
+        blocking_file.write_text("occupied", encoding="utf-8")
+        invalid_database_path = blocking_file / "rotation-journal.sqlite3"
+
+        with self.assertRaisesRegex(
+                SQLiteEvidenceKeyRotationJournalError,
+                "SQLite journal initialization failed"):
+            SQLiteEvidenceKeyRotationJournal(invalid_database_path)
+
+        self.assertEqual(blocking_file.read_text(encoding="utf-8"), "occupied")
+
     def test_schema_version_mismatch_fails_closed(self):
         conn = sqlite3.connect(self.path)
         try:
