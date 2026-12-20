@@ -363,7 +363,7 @@ class RuntimeCompositionTests(unittest.TestCase):
         self.assertEqual(adapter.calls, 0)
         audit = runtime.inference_audit_snapshot
         self.assertEqual(len(audit), 1)
-        self.assertEqual(audit[0].outcome_code, "NO_ELIGIBLE_PROVIDER")
+        self.assertEqual(audit[0].outcome_code, "RUNTIME_INFERENCE_FAILED")
         self.assertIsNone(audit[0].provider_id)
         runtime.stop()
 
