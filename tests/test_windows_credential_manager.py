@@ -127,7 +127,7 @@ class WindowsCredentialManagerContractTests(unittest.TestCase):
             self.adapter.delete("provider_a")
 
     def test_invalid_native_read_buffer_is_wiped(self):
-        bad = bytearray(2049)
+        bad = bytearray(b"x" * 2049)
         class BadRead(FakeCredentialManager):
             def read_generic(inner_self, target, *, expected_identity):
                 return bad
