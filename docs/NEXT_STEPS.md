@@ -1542,7 +1542,9 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [x] Require `CanonicalActionInput` in Action Snapshot construction; remove independent raw parameter/data-scope digest computation.
 - [x] Verify canonical JSON and digest integrity before snapshot binding.
 - [x] Add direct policy-to-snapshot digest parity and canonical-input tamper tests.
-- [ ] Complete repository-wide call-site inventory and resolve any compatibility callers before merging further integration.
+- [x] Migrate the SQLite snapshot test fixture to the canonical input builder after CI identified its legacy constructor call.
+- [x] Tighten canonical scope verification for exact shape, booleans, privacy, sorted unique permissions and external service identifiers.
+- [ ] Complete repository-wide call-site inventory and resolve any remaining compatibility callers before considering the API migration complete.
 - [ ] Poll all Actions runs for commits `49d5e512`, `a5c4ddb7`, `29caf8e0`, `755cbbb8`, `cd1ab915`, and `05789b84`; require all five jobs to pass.
-- [ ] Add canonical data-scope structure and strict value validation to the verifier; ensure it rejects malformed booleans, unsorted/duplicate permission entries and malformed service identifiers.
+- [x] Add canonical data-scope structure and strict value validation; reject malformed booleans, unsorted/duplicate permission entries and malformed service identifiers.
 - [ ] Only after full parity and call-site verification, design a minimal safe preview projection for fixture-only `jarvis.test.echo`. No raw action persistence by default.
