@@ -391,6 +391,52 @@ class RuntimeCompositionTests(unittest.TestCase):
         self.assertIsNone(audit[0].provider_id)
         runtime.stop()
 
+    def test_approval_review_facades_use_runtime_clock_and_bound_repository(self):
+        from unittest.mock import patch
+        from jarvis_core.approval_review import ApprovalReviewEnvelope
+        from jarvis_core.canonical_action_input import CanonicalActionInput
+        from jarvis_core.sqlite_store import SQLiteTaskRepository
+
+        runtime = CoreRuntimeComposition(
+            {"database": lambda: True}, _core_clock=_stable_core_clock()
+        )
+        repository = object.__new__(SQLiteTaskRepository)
+        runtime._task_repository = repository
+        canonical_input = CanonicalActionInput("", "", "", "")
+        envelope = object.__new__(ApprovalReviewEnvelope)
+        with patch(
+            "jarvis_core.runtime_composition.build_echo_approval_review_envelope",
+            return_value=envelope,
+        ) as build, patch(
+            "jarvis_core.runtime_composition.verify_echo_approval_review_is_current"
+        ) as verify:
+            with self.assertRaisesRegex(RuntimeCompositionError, "RUNTIME_CORE_NOT_READY"):
+                runtime.build_approval_review(
+                    approval_id="approval_1", canonical_input=canonical_input
+                )
+            runtime.start(correlation_id="runtime_approval_review_clock_001")
+            self.assertIs(
+                runtime.build_approval_review(
+                    approval_id="approval_1", canonical_input=canonical_input
+                ),
+                envelope,
+            )
+            self.assertEqual(
+                build.call_args.kwargs["now"], "2026-12-20T00:00:00.000000Z"
+            )
+            runtime.verify_approval_review_current(
+                envelope=envelope, canonical_input=canonical_input
+            )
+            self.assertEqual(
+                verify.call_args.kwargs["now"], "2026-12-20T00:00:00.000000Z"
+            )
+            with self.assertRaises(TypeError):
+                runtime.build_approval_review(
+                    approval_id="approval_1", canonical_input=canonical_input,
+                    now="1999-01-01T00:00:00Z",
+                )
+            runtime.stop()
+
     def test_credential_permit_issuance_uses_registry_and_core_clock(self):
         from unittest.mock import patch
         from jarvis_core.credential_invocation import CoreCredentialInvoker
