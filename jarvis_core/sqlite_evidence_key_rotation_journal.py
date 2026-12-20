@@ -96,6 +96,11 @@ class SQLiteEvidenceKeyRotationJournal(EvidenceKeyRotationJournal):
                                  (self.SCHEMA_VERSION, 0, None))
                 elif row["schema_version"] != self.SCHEMA_VERSION:
                     raise SQLiteEvidenceKeyRotationJournalError("unsupported SQLite journal schema version")
+                # Force a real write inside this transaction. CREATE IF NOT EXISTS
+                # is a no-op for an existing schema and can otherwise let a
+                # read-only database appear writable during initialization.
+                conn.execute("""UPDATE rotation_journal_meta
+                    SET schema_version=schema_version WHERE singleton=1""")
                 conn.commit()
             except Exception:
                 if conn.in_transaction:
