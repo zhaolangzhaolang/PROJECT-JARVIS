@@ -1218,3 +1218,15 @@
 - Added policy tests for mapping/permission/service ordering, Unicode, meaningful list-order preservation, non-finite rejection and strict boolean data-handling flags.
 - Commits: module `ee67d5ad45e91b458bded3e01537f09746f97581`; policy integration `432afb93b5e4e2c37a0a9d9ec77b26e3e132bbbc`; tests `ef0aa9ba9b312e98f6a11406ea1cc64628dfc799`.
 - Important: Action Snapshot still independently hashes raw `data_scope`; parity is NOT yet fixed. No snapshot signature, persistence schema, preview, approval flow or execution authority changed. The new implementation's Actions run is pending.
+
+
+## Canonical Action Input and Snapshot binding — implementation in CI
+
+- Refactored `create_action_snapshot` to require a Core `CanonicalActionInput`; it no longer accepts separate raw `parameters` and `data_scope` values and independently hashes them.
+- Snapshot construction now verifies canonical JSON and both SHA-256 digests before binding them into the immutable snapshot.
+- Added a direct policy-to-snapshot parity test: both parameter and data-scope digests must match for the same manifest, privacy selection and action parameters.
+- Added tests that reject arbitrary caller-shaped digest objects and tampered canonical input.
+- Latest code commits: snapshot binding `49d5e5125f9eb0e5c78c719697b15fa09768eee1`; snapshot tests `a5c4ddb791d0efef123bb9d94554badc5804aff1`; policy/snapshot parity `29caf8e020773af72484f2d45fafdc6f4c1d5c7e`; canonical input integrity verifier `755cbbb86e534bad54f1f52fc1c3794e498ab605`; snapshot verifier integration `cd1ab91508a0896b75111eb2d59339cdc8c2885b`; tamper test `05789b842d63892075783c02b5bc44bdd7aa397d`.
+- Actions runs for these code commits are being queued/executed. No test pass is claimed yet.
+- Important integration limitation: this change updates the snapshot constructor contract, but repository-wide production call-site inventory still needs completion. Do not treat an absent code-search result as proof that no external callers exist.
+- No preview persistence, schema migration, UI, owner decision mutation, worker, shell, IPC, network, provider SDK or real model egress was added.
