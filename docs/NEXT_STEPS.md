@@ -1357,3 +1357,13 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [x] Add adversarial tests and docs/PROVIDER_DNS_ANSWER_POLICY_DESIGN.md. Final-head Actions verification is pending.
 - [ ] Confirm all five Actions jobs pass for DNS policy implementation before marking it verified.
 - [ ] Next: design a fake-only connection-pinning contract that binds a validated DNS answer to one exact TLS hostname/SNI/HTTP authority and prevents a second DNS lookup. No sockets, TLS connection or HTTP client.
+
+
+## Offline connection pin plan
+
+- [x] Add immutable connection plan bound to exact endpoint identity/revision, source locator digest and validated DNS snapshot.
+- [x] Require selected connect IP to be a member of the complete validated answer set; preserve canonical hostname for TLS SNI/certificate validation and HTTP authority.
+- [x] Add injected connector Protocol and fake-only tests; no production connector, sockets, TLS or HTTP.
+- [x] Document that a plan is not a capability and a future connector must prove it cannot re-resolve DNS or bypass the pinned IP.
+- [ ] Confirm final-head Actions for DNS answer-set policy and connection pin plan; latest runs #1320/#1321 are pending at last check.
+- [ ] Next: design a fake-only TLS/HTTP request contract with strict hostname verification, no cookies/credentials, no redirects and exact method/path binding. No TLS handshake or HTTP client.
