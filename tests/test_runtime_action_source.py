@@ -54,17 +54,17 @@ class RuntimeActionSourceTests(unittest.TestCase):
 
     def test_facade_requires_ready_runtime_and_core_repository_binding(self):
         with self.assertRaisesRegex(RuntimeCompositionError, "RUNTIME_CORE_NOT_READY"):
-            self.runtime.resolve_echo_action_source(task_id="task_1", step_id="step_1")
+            self.runtime.build_echo_safe_preview_for_step(task_id="task_1", step_id="step_1")
         self.runtime.start(correlation_id="action_source_runtime_001")
         with self.assertRaisesRegex(
             RuntimeCompositionError, "RUNTIME_ACTION_SOURCE_REPOSITORY_NOT_BOUND"
         ):
-            self.runtime.resolve_echo_action_source(task_id="task_1", step_id="step_1")
+            self.runtime.build_echo_safe_preview_for_step(task_id="task_1", step_id="step_1")
         self.runtime.create_task_coordinator(self.repo)
-        resolved = self.runtime.resolve_echo_action_source(
+        preview = self.runtime.build_echo_safe_preview_for_step(
             task_id="task_1", step_id="step_1"
         )
-        self.assertEqual(resolved.canonical_input.parameters_json, '{"message":"runtime test"}')
+        self.assertEqual(preview.message, "runtime test")
         self.runtime.stop()
 
     def test_runtime_builds_review_only_preview_without_database_writes(self):
