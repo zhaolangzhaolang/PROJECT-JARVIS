@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from .credential_invocation import CoreCredentialInvoker, CredentialInvocationError
 from .credential_boundary import CredentialAccessPermit
-from .inference_request_builder import CoreInferenceEnvelope
+from .inference_request_builder import CoreInferenceEnvelope, InferenceEnvelopeAuthority
 from .provider_inference import (
     FakeProviderAdapter,
     InferenceRequest,
@@ -35,6 +35,7 @@ def _invoke_credentialed_fake_inference_locked(
     registry: ProviderRegistry,
     permit: CredentialAccessPermit,
     envelope: CoreInferenceEnvelope,
+    authority: InferenceEnvelopeAuthority,
     adapter: FakeProviderAdapter,
     now: str,
     received_at: str,
@@ -57,6 +58,8 @@ def _invoke_credentialed_fake_inference_locked(
         raise CredentialedFakeInferenceError("CREDENTIAL_REFERENCE_UNAVAILABLE")
     if not isinstance(envelope, CoreInferenceEnvelope):
         raise CredentialedFakeInferenceError("INFERENCE_ENVELOPE_INVALID")
+    if not isinstance(authority, InferenceEnvelopeAuthority) or not authority.verify(envelope):
+        raise CredentialedFakeInferenceError("INFERENCE_ENVELOPE_AUTHENTICITY_FAILED")
     current_provider = next(
         (item for item in registry_snapshot.providers if item.provider_id == provider.provider_id),
         None,
@@ -142,6 +145,7 @@ def invoke_credentialed_fake_inference(
     registry: ProviderRegistry,
     permit: CredentialAccessPermit,
     envelope: CoreInferenceEnvelope,
+    authority: InferenceEnvelopeAuthority,
     adapter: FakeProviderAdapter,
     now: str,
     received_at: str,
@@ -156,6 +160,7 @@ def invoke_credentialed_fake_inference(
             registry=registry,
             permit=permit,
             envelope=envelope,
+            authority=authority,
             adapter=adapter,
             now=now,
             received_at=received_at,
