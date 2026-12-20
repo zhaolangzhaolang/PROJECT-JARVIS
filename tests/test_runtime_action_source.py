@@ -83,7 +83,7 @@ class RuntimeActionSourceTests(unittest.TestCase):
         self.runtime.start(correlation_id="action_source_runtime_002")
         self.runtime.create_task_coordinator(self.repo)
         with self.assertRaises(TypeError):
-            self.runtime.resolve_echo_action_source(
+            self.runtime.build_echo_safe_preview_for_step(
                 task_id="task_1", step_id="step_1", now="2099-01-01T00:00:00Z"
             )
         self.runtime.stop()
