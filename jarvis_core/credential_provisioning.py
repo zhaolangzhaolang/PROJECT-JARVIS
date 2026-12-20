@@ -26,9 +26,9 @@ class CredentialProvisioningError(RuntimeError):
 
 
 class ProvisioningConfirmationVerifier(Protocol):
-    """Trusted UI/approval boundary; model and provider adapters are not verifiers."""
+    """Atomically consume a single-use approval; never implemented by a model/adapter."""
 
-    def verify_confirmation(
+    def consume_confirmation(
         self, confirmation_id: str, *, provider_id: str, credential_ref: str
     ) -> bool: ...
 
@@ -51,7 +51,7 @@ class CredentialBindingRegistry:
     """Process-local registry of confirmed opaque handles; never stores secrets."""
 
     def __init__(self, verifier: ProvisioningConfirmationVerifier, *, max_bindings: int = 256):
-        if not callable(getattr(verifier, "verify_confirmation", None)):
+        if not callable(getattr(verifier, "consume_confirmation", None)):
             raise ValueError("trusted confirmation verifier required")
         if type(max_bindings) is not int or not 1 <= max_bindings <= 4096:
             raise ValueError("max_bindings must be between 1 and 4096")
@@ -73,7 +73,7 @@ class CredentialBindingRegistry:
         if not isinstance(confirmation_id, str) or not _PROVIDER_RE.fullmatch(confirmation_id):
             raise CredentialProvisioningError("CREDENTIAL_CONFIRMATION_INVALID")
         try:
-            confirmed = self._verifier.verify_confirmation(
+            confirmed = self._verifier.consume_confirmation(
                 confirmation_id, provider_id=provider.provider_id,
                 credential_ref=credential_ref,
             )
