@@ -1140,3 +1140,13 @@
 - [x] Add cryptographic Ed25519 owner-auth test fixtures and coverage for missing principal and revoked owner.
 - [ ] Verify final-head five-job Actions matrix.
 - No graphical approval center, remote approval, delegation, automatic approval or production worker activation.
+
+
+## Core approval authentication boundary V0.1 — CI verified
+
+- [x] `SQLiteTaskRepository.decide_approval` now requires a Core-authenticated owner principal; arbitrary `actor_id` strings are not accepted as identity proof.
+- [x] Inside the same `BEGIN IMMEDIATE` transaction, Core revalidates principal expiry, active owner status and exact enrolled key fingerprint before changing the approval.
+- [x] Decision audit actor must match the authenticated owner; Action Snapshot integrity and approval/audit exact binding remain enforced.
+- [x] Tests cover cryptographic Ed25519 challenge redemption, approved/rejected/expired decisions, absent principal, revoked owner, and existing atomicity regressions.
+- [x] Final-head GitHub Actions run `50605537581`: all five jobs passed (test, Windows-native, MSIX manifest, Windows package smoke, package wheel).
+- No graphical approval inbox, remote approval, delegated approver, multi-owner quorum or automatic approval has been implemented.
