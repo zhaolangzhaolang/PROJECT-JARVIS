@@ -2023,6 +2023,27 @@ class SQLiteTaskRepository:
             ):
                 raise StorageError("TRUST_ROOT_REVOCATION_BINDING_MISMATCH",
                                    "Trust-root revocation actor/time differs from its event.")
+            revocation_evidence = revocation["evidence"]
+            expected_revocation_evidence = {
+                "schema_version": "0.1",
+                "key_id": key_id,
+                "key_fingerprint": fingerprint,
+                "revoked_by": value["revoked_by"],
+                "revoked_at": value["revoked_at"],
+                "root_revision": 2,
+            }
+            if (
+                not isinstance(revocation_evidence, dict)
+                or any(revocation_evidence.get(field) != expected
+                       for field, expected in expected_revocation_evidence.items())
+                or set(revocation_evidence) != set(expected_revocation_evidence) | {"details"}
+                or not isinstance(revocation_evidence.get("details"), dict)
+            ):
+                raise StorageError(
+                    "TRUST_ROOT_REVOCATION_EVIDENCE_MISMATCH",
+                    "Trust-root revocation evidence is not bound to its identity and revision.",
+                )
+            revocation["evidence"] = revocation_evidence["details"]
         expected_status = "trusted" if revision == 1 else "revoked"
         if value["status"] != expected_status:
             raise StorageError("TRUST_ROOT_STATE_REVISION_MISMATCH",
@@ -2079,12 +2100,21 @@ class SQLiteTaskRepository:
             )
             if changed.rowcount != 1:
                 raise StorageError("TRUST_ROOT_REVISION_CONFLICT", "Trust root changed during revocation.")
+            bound_evidence = {
+                "schema_version": "0.1",
+                "key_id": key_id,
+                "key_fingerprint": current["key_fingerprint"],
+                "revoked_by": revoked_by,
+                "revoked_at": canonical_revoked,
+                "root_revision": next_revision,
+                "details": dict(evidence),
+            }
             self.conn.execute(
                 """INSERT INTO skill_trust_root_events
                    (event_id,key_id,event_type,actor_id,occurred_at,evidence_json,root_revision)
                    VALUES(?,?,'trust_root.revoked',?,?,?,?)""",
                 (str(uuid.uuid4()), key_id, revoked_by, canonical_revoked,
-                 json.dumps(dict(evidence), sort_keys=True, separators=(",", ":"),
+                 json.dumps(bound_evidence, sort_keys=True, separators=(",", ":"),
                             ensure_ascii=False, allow_nan=False), next_revision),
             )
             self._insert_audit(audit)
