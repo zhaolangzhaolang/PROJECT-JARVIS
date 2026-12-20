@@ -1838,3 +1838,5 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] 审查 CredentialInvoker 配置依赖是否可在 Runtime STOPPED 阶段构造并正确关联当前 ProviderRegistry；维持真实秘密不被返回。
 - [ ] 接入 Approval Review build/stale-check：只能使用 Runtime CoreClock 时间、Runtime READY 状态及 Core-owned repository；保留只读事务和 stale 检查，决策 API 继续 fail-closed。
 - 禁止真实 Provider SDK/HTTP、模型 API、Worker、IPC、shell、审批决定及执行。
+
+- [x] Credential permit issuance implementation and tests passed all five CI jobs: 50619600751 and 50619613644.
