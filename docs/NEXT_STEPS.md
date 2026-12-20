@@ -2046,3 +2046,10 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - Explicitly preserved legacy rows as revision zero/unknown; new Core-created evidence starts at revision one. No synthetic legacy lifecycle, expiry, provenance, or revision facts are inferred.
 - Defined CAS, atomic audit/event, rollback, race, read-path parity, V0.1 byte-preservation, and no-external-calls-in-transaction test gates.
 - No Migration 014 SQL or runtime API implementation has been created. Next: map each proposed API to current callers and fixtures; produce the migration/test matrix before SQL authoring.
+
+
+## 2026-12-20 — Migration 014 test matrix
+- Added a six-area migration/test matrix to `docs/MIGRATION_014_V02_EVIDENCE_FOUNDATIONS_DESIGN.md`: sessions, request/task/step proposals, permission grants, publisher trust roots/events, immutable operation catalogue, and immutable policy revisions.
+- Specified revision-zero legacy treatment, revision-one new Core records, exact read-path/CAS/rollback/concurrency requirements, SQLite compatibility checks, and staged schema/API rollout.
+- No SQL or runtime APIs have been implemented. V0.2 production preparation remains disabled pending live evidence loading and final transactional rechecks.
+- Latest CI run for the preceding API-contract design commit `50626910899`: test and MSIX jobs passed; package-wheel, Windows-native, and Windows package smoke were still running at last check. The migration-matrix commit and subsequent continuity updates have their own CI runs queued/pending.
