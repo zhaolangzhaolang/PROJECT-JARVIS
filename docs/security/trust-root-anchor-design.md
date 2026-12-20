@@ -378,3 +378,32 @@ journal and anchor disagree, recovery must fail closed; neither side may be
 silently overwritten. A future durable adapter must test process termination
 at every boundary, duplicate/reordered requests, partial writes, stale backup
 restore, and concurrent writers.
+
+
+## 15. Journaled rotation workflow prototype
+
+A test-only orchestration module now demonstrates the required ordering between
+the pending journal and the independent anchor:
+
+1. Construct and idempotently persist the exact `PREPARED` transition record.
+2. Invoke the existing generation-bound anchor rotation coordinator.
+3. Only after the coordinator confirms the exact successor anchor tuple, mark
+   the journal `FINALIZED`.
+4. If coordination raises, leave `PREPARED` intact. The caller must not infer
+   that the anchor CAS failed; it must re-read the journal and reconcile the
+   independent anchor using the exact prior/successor tuple recovery rule.
+5. Recovery finalizes only when the exact successor tuple is observed. An exact
+   prior tuple remains PREPARED and may be retried after all verification is
+   re-established. Any other tuple leaves the journal pending and fails closed.
+
+The workflow prototype is covered by tests for successful ordering, failure
+before handoff, simulated crash after handoff, ambiguous anchor state, and
+transition-ID conflict.
+
+This is not yet a durable crash-safe implementation. Both current adapters are
+in-memory and independently volatile; there is no atomic transaction spanning
+them, no persistent journal acknowledgement, and no process-restart guarantee.
+The workflow also relies on caller-supplied verification assertions. A
+production implementation requires durable adapters, explicit write/flush
+semantics, independently verifiable transition evidence, and crash/restart
+fault-injection tests at every boundary.
