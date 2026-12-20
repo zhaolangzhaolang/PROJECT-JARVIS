@@ -30,7 +30,7 @@ assert len(migrations) == 12, f"expected 12 migrations, got {len(migrations)}"
 assert VERSION == "0.1.0-dev", VERSION
 database = Path(sys.argv[2]) / "jarvis-installed-wheel.db"
 initialized = initialize_database(database)
-assert initialized["migration_count"] == 11, initialized
+assert initialized["migration_count"] == 12, initialized
 health = check_database(database)
 assert health["status"] == "healthy", health
 assert health["read_only"] is True, health
