@@ -222,6 +222,9 @@ class SQLiteEvidenceKeyRotationJournal(EvidenceKeyRotationJournal):
             if conn.in_transaction:
                 conn.rollback()
             raise
+        except sqlite3.Error as exc:
+            raise SQLiteEvidenceKeyRotationJournalError(
+                "SQLite journal read failed") from exc
         finally:
             conn.close()
 
@@ -258,6 +261,9 @@ class SQLiteEvidenceKeyRotationJournal(EvidenceKeyRotationJournal):
                 if conn.in_transaction:
                     conn.rollback()
                 raise
+        except sqlite3.Error as exc:
+            raise SQLiteEvidenceKeyRotationJournalError(
+                "SQLite journal transition failed") from exc
         finally:
             conn.close()
 
@@ -283,6 +289,9 @@ class SQLiteEvidenceKeyRotationJournal(EvidenceKeyRotationJournal):
                 if conn.in_transaction:
                     conn.rollback()
                 raise
+        except sqlite3.Error as exc:
+            raise SQLiteEvidenceKeyRotationJournalError(
+                "SQLite journal prepare failed") from exc
         finally:
             conn.close()
 
