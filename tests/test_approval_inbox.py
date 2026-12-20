@@ -87,8 +87,9 @@ class ApprovalInboxTests(unittest.TestCase):
         self.assertEqual([r["approval_id"] for r in rows_before],
                          [r[0] for r in self.repo.conn.execute("SELECT * FROM approvals ORDER BY approval_id").fetchall()])
         self.assertEqual([item.approval_id for item in result.items], ["high", "low", "legacy"])
-        self.assertEqual(result.items[0].snapshot_integrity, "verified")
+        self.assertEqual(result.items[0].snapshot_integrity, "v01_integrity_verified")
         self.assertIn("irreversible_action", result.items[0].warnings)
+        self.assertIn("v01_integrity_only_not_provenance_verified", result.items[0].warnings)
         self.assertEqual(result.items[-1].snapshot_integrity, "legacy_unbound")
         self.assertEqual(result.items[-1].warnings, ("legacy_ticket_without_action_snapshot",))
         with self.assertRaises(FrozenInstanceError):
@@ -126,7 +127,7 @@ class ApprovalInboxTests(unittest.TestCase):
         self.add("valid")
         result = build_approval_inbox_snapshot(self.repo, now=NOW)
         self.assertEqual(self.repo.verified, ["valid"])
-        self.assertEqual(result.items[0].snapshot_integrity, "verified")
+        self.assertEqual(result.items[0].snapshot_integrity, "v01_integrity_verified")
 
     def test_snapshot_row_identity_mismatch_fails_closed(self):
         self.add("tampered")
