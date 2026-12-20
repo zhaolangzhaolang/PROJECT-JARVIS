@@ -558,7 +558,7 @@ class SQLiteStoreTests(unittest.TestCase):
         decision_audit = self.audit(f"audit_decide_{suffix}")
         decision_audit.update({"step_id":"step_snap_1","action":"approval.decide",
             "approval_ref":approval_id,"target_ref":f"action-snapshot:{snapshot_id}",
-            "actor_type":"user","actor_id":"user","policy_decision":"approval_required","result":"approved"})
+            "actor_type":"user","actor_id":principal.owner_id,"policy_decision":"approval_required","result":"approved"})
         self.repo.decide_approval(approval_id=approval_id,decision="approved",
             principal=principal,now=NOW,audit=decision_audit)
         return approval_id
@@ -1052,6 +1052,57 @@ class SQLiteStoreTests(unittest.TestCase):
         self.assertEqual(self.conn.execute(
             "SELECT status FROM approvals WHERE approval_id='approval_expired'"
         ).fetchone()[0],"expired")
+
+
+    def test_approval_decision_requires_authenticated_owner_principal(self):
+        snapshot = self.snapshot_fixture()
+        snap_audit = self.audit("audit_snapshot_no_owner")
+        snap_audit.update({"step_id":"step_snap_1","action":"action_snapshot.persist",
+                           "target_ref":"action-snapshot:snapshot_no_owner"})
+        self.repo.persist_action_snapshot(snapshot=snapshot,snapshot_id="snapshot_no_owner",audit=snap_audit)
+        create_audit = self.audit("audit_create_no_owner")
+        create_audit.update({"step_id":"step_snap_1","action":"approval.create",
+                             "approval_ref":"approval_no_owner","target_ref":"action-snapshot:snapshot_no_owner"})
+        self.repo.create_bound_approval(approval_id="approval_no_owner",snapshot_id="snapshot_no_owner",
+            expires_at="2099-01-01T00:00:00Z",now=NOW,audit=create_audit)
+        audit = self.audit("audit_decide_no_owner")
+        audit.update({"step_id":"step_snap_1","action":"approval.decide",
+            "approval_ref":"approval_no_owner","target_ref":"action-snapshot:snapshot_no_owner",
+            "actor_type":"user","actor_id":"forged-user","policy_decision":"approval_required","result":"approved"})
+        with self.assertRaisesRegex(StorageError,"APPROVAL_DECISION_INVALID"):
+            self.repo.decide_approval(approval_id="approval_no_owner",decision="approved",
+                                      principal=None,now=NOW,audit=audit)
+        self.assertEqual(self.conn.execute(
+            "SELECT status FROM approvals WHERE approval_id='approval_no_owner'"
+        ).fetchone()[0],"pending")
+
+    def test_revoked_owner_cannot_decide_pending_approval(self):
+        snapshot = self.snapshot_fixture()
+        snap_audit = self.audit("audit_snapshot_revoked_owner")
+        snap_audit.update({"step_id":"step_snap_1","action":"action_snapshot.persist",
+                           "target_ref":"action-snapshot:snapshot_revoked_owner"})
+        self.repo.persist_action_snapshot(snapshot=snapshot,snapshot_id="snapshot_revoked_owner",audit=snap_audit)
+        create_audit = self.audit("audit_create_revoked_owner")
+        create_audit.update({"step_id":"step_snap_1","action":"approval.create",
+            "approval_ref":"approval_revoked_owner","target_ref":"action-snapshot:snapshot_revoked_owner"})
+        self.repo.create_bound_approval(approval_id="approval_revoked_owner",snapshot_id="snapshot_revoked_owner",
+            expires_at="2099-01-01T00:00:00Z",now=NOW,audit=create_audit)
+        principal = self.owner_principal("revoked")
+        self.conn.execute(
+            "UPDATE core_owner_identities SET status='revoked' WHERE owner_id=?",
+            (principal.owner_id,),
+        )
+        audit = self.audit("audit_decide_revoked_owner")
+        audit.update({"step_id":"step_snap_1","action":"approval.decide",
+            "approval_ref":"approval_revoked_owner","target_ref":"action-snapshot:snapshot_revoked_owner",
+            "actor_type":"user","actor_id":principal.owner_id,
+            "policy_decision":"approval_required","result":"approved"})
+        with self.assertRaisesRegex(Exception,"OWNER_IDENTITY_NOT_ACTIVE"):
+            self.repo.decide_approval(approval_id="approval_revoked_owner",decision="approved",
+                                      principal=principal,now=NOW,audit=audit)
+        self.assertEqual(self.conn.execute(
+            "SELECT status FROM approvals WHERE approval_id='approval_revoked_owner'"
+        ).fetchone()[0],"pending")
 
     def test_snapshot_persistence_rolls_back_when_audit_fails(self):
         snapshot = self.snapshot_fixture()
