@@ -901,3 +901,14 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] Inspect Linux and Windows logs for genuine failures; fix code or tests without weakening security assertions.
 - [ ] Confirm full five-job CI success before marking the audit milestone complete.
 - [ ] Next design topic after green CI: persisted provider configuration snapshots and provider health metadata, with credential storage kept separate and threat-modelled. Do not add real providers, secrets, network calls, retries/fallback, model-driven tools, or real Worker/process/IPC.
+
+
+## Provider Health V0.1 — submitted; CI pending
+
+- [x] Inference Audit V0.1: final corrected commit passed all five jobs in Actions run #1044.
+- [x] Add immutable provider health observation records with explicit TTL/freshness semantics.
+- [x] Reject stale observations so delayed reports cannot overwrite newer state.
+- [x] Bound failure counts and stable outcome identifiers; exclude free-form exception text.
+- [x] Add unit tests and a security/design contract.
+- [ ] Verify the full five-job Actions matrix for Provider Health V0.1.
+- [ ] After green CI, design durable provider configuration snapshots separately from credentials. Do not add secrets, real provider network calls, automatic health probes, retries/fallback, model-driven tools, or real Worker/process/IPC.
