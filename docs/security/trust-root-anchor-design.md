@@ -588,3 +588,79 @@ prove distributed locking, durable idempotency across process restarts, or
 cross-device exactly-once execution. Production adapters must preserve
 transition-ID uniqueness transactionally and retain the Anchor CAS as the
 authoritative handoff boundary.
+
+
+## 23. Production persistence adapter contract (design only)
+
+The existing Python protocols define the minimum operations used by the
+orchestrator; they do not, by themselves, guarantee durable acknowledgement,
+cross-process serialization, or crash consistency. A production adapter must
+meet the following stronger behavioral contract before it can be injected.
+
+### 23.1 Rotation journal
+
+- Every mutating call is linearizable across processes for a given transition
+  ID and journal head.
+- `prepare(record)` atomically enforces transition-ID uniqueness and exact
+  payload equality. It must commit the PREPARED event, materialized state, and
+  updated local head in one durable transaction before returning success.
+- `finalize(id)` and `abort(id)` must atomically append exactly one terminal
+  event and update materialized state. Repeating the same terminal operation
+  returns the existing record without appending another event.
+- A successful return means the adapter has crossed its documented durable
+  commit boundary (including required fsync/transaction commit semantics).
+  A timeout or lost response is an unknown outcome, never proof of failure.
+- Event sequence allocation and previous-digest selection must be serialized;
+  two processes cannot append different events at the same sequence.
+- Reads must verify the complete event chain and materialized-state agreement,
+  and report corruption rather than silently truncating or rebuilding history.
+
+### 23.2 Independent journal-head pin
+
+- The pin must be administered and retained outside the journal's storage,
+  backup, and recovery boundary. A second table or file in the same database
+  is not independent.
+- Enrollment is explicit and one-time. Updates authenticate the authorized
+  writer and use CAS over the complete prior sequence/digest pair.
+- The pin store must provide durable monotonic advancement. It must never
+  silently accept an older backup, reset, or re-enrollment as current state.
+- A successful advance response means the new pin is durably committed.
+  Lost responses are resolved by reading the exact pin; callers must not
+  blindly retry with a guessed predecessor.
+- Multi-device writers require a defined authority/consensus model. Last-write-
+  wins is not acceptable for security state.
+
+### 23.3 Checkpoint anchor
+
+- The anchor must atomically CAS the complete tuple: generation, key ID,
+  canonical public-key pin, and checkpoint digest.
+- Key handoff and ordinary checkpoint advancement must serialize against the
+  same generation/digest state, so only one competing transition wins.
+- The adapter must authenticate callers and enforce its own authorization
+  boundary; accepting caller-supplied `*_verified=True` values is insufficient.
+- Anchor unavailability, corruption, stale generation, or ambiguous restore
+  must fail closed. It must not be treated as an empty/un-enrolled anchor.
+
+### 23.4 Required fault-injection acceptance matrix
+
+A production adapter is not accepted based only on unit tests or thread races.
+It must be tested with real process termination and restart at each boundary:
+
+| Fault point | Required recovery behavior |
+| --- | --- |
+| Before PREPARED commit | No transition exists; safe to retry with same ID |
+| After PREPARED commit, before pin | Reconcile exactly one journal event to pin |
+| After PREPARED pin, before Anchor CAS | Exact prior Anchor tuple; retry only after re-verification |
+| Anchor CAS committed, response lost | Exact successor tuple; do not repeat handoff |
+| After Anchor CAS, before FINALIZED commit | Recover successor tuple and append FINALIZED once |
+| FINALIZED committed, before pin | Reconcile exactly one event to pin |
+| Pin committed, response lost | Exact matching pin is idempotent success |
+| Pin ahead of journal | Fail closed; never rewind pin |
+| Journal or pin restored from stale backup | Detect mismatch against independently retained monotonic state |
+| Two processes race same transition | One handoff winner; loser reconciles exact durable state |
+| Two devices submit conflicting histories | Apply explicit authority/consensus policy or fail closed |
+
+The current repository does not implement these production adapters or pass
+this process-restart acceptance matrix. This section is a normative design
+contract only. The in-memory implementations remain TEST ONLY and must not be
+selected as production providers.
