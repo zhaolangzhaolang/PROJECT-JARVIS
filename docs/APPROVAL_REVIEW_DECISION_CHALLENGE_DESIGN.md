@@ -109,3 +109,16 @@ Before any production challenge implementation is considered complete:
 The challenge redemption, live owner-key revalidation, exact review/snapshot revalidation, challenge consumption, approval mutation and audit must remain in one `BEGIN IMMEDIATE` transaction. No decision method may issue capability, create Outbox work or dispatch execution.
 
 This is a design constraint only. No method, migration or runtime behavior was changed.
+
+
+## 11. Decision API and mutation-path inventory
+
+A source/test scan of the repository's Python files was performed after identifying the legacy-path risk:
+
+- The only `decide_approval(` definition found is `SQLiteRepository.decide_approval` in `jarvis_core/sqlite_store.py`.
+- The only direct call sites found are in `tests/test_sqlite_store.py`; no current Core/runtime/CLI production caller was found in the scanned Python tree.
+- Direct `UPDATE approvals` statements in `tests/test_approval_review.py` and `tests/test_database_schema.py` are adversarial fixture/tamper/schema-constraint tests, not application decision paths.
+- The repository also has `create_bound_approval` and `consume_approval_and_prepare_invocation`; creation and post-approval consumption are separate lifecycle operations. The latter must continue to require a previously approved state and must never be treated as a decision API.
+- This inventory does not make the public method safe: external Python consumers or future code could still call it directly. It remains a bypass until its public contract is changed and the tests prove that an owner principal alone cannot decide an approval.
+
+Before implementation, also inventory non-Python integrations and public package exports, then gate or remove the legacy method. Tests that need to exercise the old transaction behavior must be rewritten to use the secure review-bound path or a narrowly isolated repository fixture; they must not preserve a production bypass.
