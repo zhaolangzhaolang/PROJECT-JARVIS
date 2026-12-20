@@ -1515,3 +1515,5 @@
 - Runtime Owner Auth facade 代码提交 `72062aa2780d7c35dec9803493c59f333196aa1d` 对应 Actions #1578（run `50618253893`）五个 jobs 全部 success。
 - 测试提交 `bcf4e90242d9f99b6f21d13abca0c282b6fa6cb6` 对应 Actions #1579（run `50618267783`）：Linux test、Windows native、MSIX manifest、package-wheel 已 success；Windows package smoke 尚在运行。待五项全完成后才能把代码+测试整体标记为 CI verified。
 - 新增 Runtime 只持有一个 OwnerAuthenticationService 的组装入口；challenge issue/redeem 都在 Runtime READY 后执行，CoreClock 时间替代外部时间，并覆盖 audit timestamp。尚未提供脱离事务的 owner-current 检查包装，也未将任何审批决定重新开放。
+
+- 后续轮询确认 Actions #1579（run `50618267783`）Windows package smoke 也已 success；因此 Owner Auth facade 代码与测试五个 jobs 全部通过。验证覆盖 Linux test、Windows native、MSIX manifest、package-wheel、Windows package smoke。
