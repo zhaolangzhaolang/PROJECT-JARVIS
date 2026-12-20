@@ -21,19 +21,25 @@ class FakeCredentialManager:
     def current_identity(self):
         return self.identity
 
-    def write_generic(self, target, secret):
+    def write_generic(self, target, secret, *, expected_identity):
+        if self.current_identity() != expected_identity:
+            raise OSError("identity changed")
         if self.fail_write:
             raise OSError("must never leak native error")
         self.last_write_buffer = secret
         self.values[target] = bytearray(secret)
 
-    def read_generic(self, target):
+    def read_generic(self, target, *, expected_identity):
+        if self.current_identity() != expected_identity:
+            raise OSError("identity changed")
         if self.fail_read:
             raise OSError("secret-bearing native details")
         value = self.values.get(target)
         return None if value is None else bytearray(value)
 
-    def delete_generic(self, target):
+    def delete_generic(self, target, *, expected_identity):
+        if self.current_identity() != expected_identity:
+            raise OSError("identity changed")
         if self.fail_delete:
             raise OSError("native delete detail")
         if target not in self.values:
@@ -123,7 +129,7 @@ class WindowsCredentialManagerContractTests(unittest.TestCase):
     def test_invalid_native_read_buffer_is_wiped(self):
         bad = bytearray(2049)
         class BadRead(FakeCredentialManager):
-            def read_generic(inner_self, target):
+            def read_generic(inner_self, target, *, expected_identity):
                 return bad
         adapter = WindowsCredentialManagerAdapter(BadRead(), platform_name="nt")
         with self.assertRaisesRegex(CredentialStoreError, "CREDENTIAL_SIZE_INVALID"):
