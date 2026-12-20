@@ -1,0 +1,70 @@
+"""Tests for isolated evidence-signing primitives."""
+import base64
+import unittest
+
+from jarvis_core.evidence_signing import (
+    EphemeralEd25519TestSigner,
+    EvidenceSigningError,
+    EvidenceSigningProvider,
+    verify_evidence_signature,
+)
+
+
+DOMAIN = "JARVIS_EVIDENCE_TRUST_ROOT_CHECKPOINT"
+
+
+class EvidenceSigningTests(unittest.TestCase):
+    def setUp(self):
+        self.signer = EphemeralEd25519TestSigner(key_id="test-checkpoint-key")
+
+    def verify(self, envelope, *, domain=DOMAIN, key_id="test-checkpoint-key"):
+        return verify_evidence_signature(
+            envelope,
+            trusted_public_key_b64=self.signer.public_key_b64,
+            expected_domain=domain,
+            expected_key_id=key_id,
+        )
+
+    def test_test_signer_satisfies_provider_protocol(self):
+        self.assertIsInstance(self.signer, EvidenceSigningProvider)
+
+    def test_round_trip_returns_exact_message(self):
+        message = b'{"checkpoint":1,"revision":7}'
+        envelope = self.signer.sign(DOMAIN, message)
+        self.assertEqual(self.verify(envelope), message)
+
+    def test_same_message_is_bound_to_domain(self):
+        envelope = self.signer.sign(DOMAIN, b"checkpoint")
+        with self.assertRaisesRegex(EvidenceSigningError, "EVIDENCE_DOMAIN_MISMATCH"):
+            self.verify(envelope, domain="JARVIS_EVIDENCE_OTHER")
+
+    def test_key_identity_mismatch_is_rejected(self):
+        envelope = self.signer.sign(DOMAIN, b"checkpoint")
+        with self.assertRaisesRegex(EvidenceSigningError, "EVIDENCE_KEY_ID_MISMATCH"):
+            self.verify(envelope, key_id="different-key")
+
+    def test_tampered_message_is_rejected(self):
+        envelope = self.signer.sign(DOMAIN, b"checkpoint")
+        envelope["message_b64"] = base64.b64encode(b"tampered").decode("ascii")
+        with self.assertRaisesRegex(EvidenceSigningError, "EVIDENCE_SIGNATURE_INVALID"):
+            self.verify(envelope)
+
+    def test_tampered_fingerprint_is_rejected(self):
+        envelope = self.signer.sign(DOMAIN, b"checkpoint")
+        envelope["key_fingerprint"] = "sha256:" + "0" * 64
+        with self.assertRaisesRegex(EvidenceSigningError, "EVIDENCE_KEY_FINGERPRINT_MISMATCH"):
+            self.verify(envelope)
+
+    def test_unknown_fields_are_rejected(self):
+        envelope = self.signer.sign(DOMAIN, b"checkpoint")
+        envelope["private_key_b64"] = "must-not-be-accepted"
+        with self.assertRaisesRegex(EvidenceSigningError, "EVIDENCE_ENVELOPE_INVALID"):
+            self.verify(envelope)
+
+    def test_invalid_domain_is_rejected_before_signing(self):
+        with self.assertRaisesRegex(EvidenceSigningError, "EVIDENCE_DOMAIN_INVALID"):
+            self.signer.sign("JARVIS_OWNER_AUTH_CHALLENGE", b"wrong domain")
+
+
+if __name__ == "__main__":
+    unittest.main()
