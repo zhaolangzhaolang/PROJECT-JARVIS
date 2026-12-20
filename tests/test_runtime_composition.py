@@ -411,7 +411,7 @@ class RuntimeCompositionTests(unittest.TestCase):
             "jarvis_core.runtime_composition.verify_echo_approval_review_is_current"
         ) as verify:
             with self.assertRaisesRegex(RuntimeCompositionError, "RUNTIME_CORE_NOT_READY"):
-                runtime.build_approval_review(
+                runtime.build_echo_approval_review(
                     approval_id="approval_1", canonical_input=canonical_input
                 )
             runtime.start(correlation_id="runtime_approval_review_clock_001")
@@ -424,7 +424,7 @@ class RuntimeCompositionTests(unittest.TestCase):
             self.assertEqual(
                 build.call_args.kwargs["now"], "2026-12-20T00:00:00.000000Z"
             )
-            runtime.verify_approval_review_current(
+            runtime.verify_echo_approval_review_current(
                 envelope=envelope, canonical_input=canonical_input
             )
             self.assertEqual(
