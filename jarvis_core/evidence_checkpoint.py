@@ -11,6 +11,7 @@ from datetime import datetime
 
 from jarvis_core.provenance import canonical_json, sha256_digest
 from jarvis_core.evidence_signing import EvidenceSigningError, EvidenceSigningService, verify_evidence_signature
+from jarvis_core.checkpoint_anchor import CheckpointAnchorError, CheckpointAnchorStore
 
 
 CANONICALIZATION = "jarvis-canonical-json-v1"
@@ -88,11 +89,37 @@ def build_checkpoint_statement(
     }
 
 
+def validate_checkpoint_statement(statement: dict[str, object]) -> dict[str, object]:
+    """Validate the complete versioned schema and canonical head ordering."""
+    required = {
+        "schema_version", "checkpoint_id", "created_at", "repository_instance_id",
+        "trust_root_revision_heads", "previous_checkpoint_digest", "canonicalization",
+    }
+    if not isinstance(statement, dict) or set(statement) != required:
+        raise CheckpointValidationError("checkpoint statement fields are missing or unexpected")
+    if statement["schema_version"] != "0.1":
+        raise CheckpointValidationError("unsupported checkpoint schema version")
+    if statement["canonicalization"] != CANONICALIZATION:
+        raise CheckpointValidationError("unsupported checkpoint canonicalization")
+    try:
+        normalized = build_checkpoint_statement(
+            checkpoint_id=statement["checkpoint_id"],
+            created_at=statement["created_at"],
+            repository_instance_id=statement["repository_instance_id"],
+            trust_root_revision_heads=statement["trust_root_revision_heads"],
+            previous_checkpoint_digest=statement["previous_checkpoint_digest"],
+        )
+    except (TypeError, KeyError) as exc:
+        raise CheckpointValidationError("checkpoint statement has invalid field types") from exc
+    if normalized != statement:
+        raise CheckpointValidationError("checkpoint statement is not in canonical schema form")
+    return normalized
+
+
 def checkpoint_statement_bytes(statement: dict[str, object]) -> bytes:
     """Return canonical bytes; callers must sign these bytes under CHECKPOINT_DOMAIN."""
-    if not isinstance(statement, dict) or statement.get("canonicalization") != CANONICALIZATION:
-        raise CheckpointValidationError("unsupported checkpoint canonicalization")
-    return canonical_json(statement).encode("utf-8")
+    validated = validate_checkpoint_statement(statement)
+    return canonical_json(validated).encode("utf-8")
 
 
 def checkpoint_statement_digest(statement: dict[str, object]) -> str:
@@ -131,3 +158,23 @@ def verify_signed_checkpoint(
         raise CheckpointValidationError("checkpoint does not extend the independently retained checkpoint")
     digest = sha256_digest(canonical_json(checkpoint).encode("utf-8"))
     return {"statement": statement, "checkpoint_digest": digest}
+
+
+def verify_and_advance_checkpoint(
+    checkpoint: dict[str, object], anchor_store: CheckpointAnchorStore
+) -> dict[str, object]:
+    """Verify against the independently pinned anchor, then advance it using CAS."""
+    anchor = anchor_store.read()
+    if anchor is None:
+        raise CheckpointValidationError("no independently enrolled checkpoint anchor")
+    verified = verify_signed_checkpoint(
+        checkpoint,
+        trusted_public_key_b64=anchor.public_key_b64,
+        expected_key_id=anchor.key_id,
+        expected_previous_checkpoint_digest=anchor.checkpoint_digest,
+    )
+    updated = anchor_store.advance(
+        expected_digest=anchor.checkpoint_digest,
+        new_digest=verified["checkpoint_digest"],
+    )
+    return {"statement": verified["statement"], "checkpoint_digest": updated.checkpoint_digest}
