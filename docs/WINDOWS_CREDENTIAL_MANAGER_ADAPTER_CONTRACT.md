@@ -28,3 +28,10 @@ Expose only stable codes such as `CREDENTIAL_PLATFORM_UNSUPPORTED`, `CREDENTIAL_
 
 ## Test contract
 Windows CI must exercise actual native APIs for current-user write/read/delete, missing entries, target separation, size boundaries, identity changes, native allocation cleanup, rotation interruption and delete failure. Linux tests validate Core behavior against a fake only and must not be described as Windows security validation.
+
+
+## Contract prototype submitted
+- Added `jarvis_core/windows_credential_manager.py` as a platform-guarded wrapper around an injected native API protocol; it performs no Windows DLL loading or native calls.
+- The wrapper pins the user SID/logon-session identity at construction, checks it before every operation and passes the expected identity into each native call so the eventual native implementation can re-check it at the actual Cred* boundary.
+- Writes accept mutable bytearrays only, enforce the 2,048-byte limit and wipe the adapter-owned temporary copy in `finally`. Reads return a bounded mutable bytearray for the Core resolver to consume; malformed returned buffers are wiped. Native exception details are replaced with stable non-secret codes.
+- Cross-platform fake tests validate the wrapper only. They are not Windows OS security tests. The actual CredWriteW/CredReadW/CredDeleteW implementation remains unimplemented.
