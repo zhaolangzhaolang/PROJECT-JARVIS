@@ -53,14 +53,12 @@ from jarvis_core.core_clock import CoreClock, CoreClockError
 from jarvis_core.owner_auth import OwnerAuthenticationService
 from jarvis_core.credential_invocation import CoreCredentialInvoker, CredentialInvocationError
 from jarvis_core.credential_boundary import CredentialAccessPermit
-from jarvis_core.canonical_action_input import CanonicalActionInput
-from jarvis_core.approval_review import (
-    ApprovalReviewEnvelope, build_echo_approval_review_envelope,
-    verify_echo_approval_review_is_current,
-)
+from jarvis_core.approval_review import ApprovalReviewEnvelope
 from jarvis_core.action_source import (
     resolve_echo_action_source,
     build_echo_safe_preview_from_source,
+    build_echo_approval_review_from_step,
+    verify_echo_approval_review_from_step_is_current,
 )
 from jarvis_core.safe_preview import SafePreviewProjection
 
@@ -505,22 +503,39 @@ class CoreRuntimeComposition:
                 raise RuntimeCompositionError("RUNTIME_ACTION_PREVIEW_FAILED") from None
 
     def build_echo_approval_review(
-        self, *, approval_id: str, canonical_input: CanonicalActionInput,
+        self, *, approval_id: str, canonical_input: object,
     ) -> ApprovalReviewEnvelope:
-        """Build the supported read-only approval review using Runtime time."""
+        """Deprecated caller-canonical-input path; fail closed."""
+        with self._lock:
+            if self._readiness.snapshot.state is not CoreState.READY:
+                raise RuntimeCompositionError("RUNTIME_CORE_NOT_READY")
+            raise RuntimeCompositionError("RUNTIME_APPROVAL_SOURCE_REQUIRED")
+
+    def verify_echo_approval_review_current(
+        self, *, envelope: ApprovalReviewEnvelope,
+        canonical_input: object,
+    ) -> None:
+        """Deprecated caller-canonical-input path; fail closed."""
+        with self._lock:
+            if self._readiness.snapshot.state is not CoreState.READY:
+                raise RuntimeCompositionError("RUNTIME_CORE_NOT_READY")
+            raise RuntimeCompositionError("RUNTIME_APPROVAL_SOURCE_REQUIRED")
+
+    def build_echo_approval_review_for_step(
+        self, *, approval_id: str, task_id: str, step_id: str,
+    ) -> ApprovalReviewEnvelope:
+        """Build a source-bound review from one shared Core-owned read snapshot."""
         with self._lock:
             repository = self._task_repository
             if self._readiness.snapshot.state is not CoreState.READY:
                 raise RuntimeCompositionError("RUNTIME_CORE_NOT_READY")
             if repository is None:
                 raise RuntimeCompositionError("RUNTIME_APPROVAL_REPOSITORY_NOT_BOUND")
-            if not isinstance(canonical_input, CanonicalActionInput):
-                raise RuntimeCompositionError("RUNTIME_APPROVAL_INPUT_INVALID")
             try:
                 core_now = self._read_core_utc()
-                return build_echo_approval_review_envelope(
+                return build_echo_approval_review_from_step(
                     repository, approval_id=approval_id,
-                    canonical_input=canonical_input, now=core_now,
+                    task_id=task_id, step_id=step_id, now=core_now,
                 )
             except CoreClockError:
                 raise RuntimeCompositionError("RUNTIME_CLOCK_UNAVAILABLE") from None
@@ -532,26 +547,24 @@ class CoreRuntimeComposition:
                     ) from None
                 raise RuntimeCompositionError("RUNTIME_APPROVAL_REVIEW_FAILED") from None
 
-    def verify_echo_approval_review_current(
+    def verify_echo_approval_review_for_step_current(
         self, *, envelope: ApprovalReviewEnvelope,
-        canonical_input: CanonicalActionInput,
+        task_id: str, step_id: str,
     ) -> None:
-        """Recheck a review envelope against a fresh read snapshot and Core time."""
+        """Recheck source, approval and snapshot in one Core-owned read snapshot."""
         with self._lock:
             repository = self._task_repository
             if self._readiness.snapshot.state is not CoreState.READY:
                 raise RuntimeCompositionError("RUNTIME_CORE_NOT_READY")
             if repository is None:
                 raise RuntimeCompositionError("RUNTIME_APPROVAL_REPOSITORY_NOT_BOUND")
-            if not isinstance(envelope, ApprovalReviewEnvelope) or not isinstance(
-                canonical_input, CanonicalActionInput
-            ):
+            if not isinstance(envelope, ApprovalReviewEnvelope):
                 raise RuntimeCompositionError("RUNTIME_APPROVAL_INPUT_INVALID")
             try:
                 core_now = self._read_core_utc()
-                verify_echo_approval_review_is_current(
+                verify_echo_approval_review_from_step_is_current(
                     repository, envelope=envelope,
-                    canonical_input=canonical_input, now=core_now,
+                    task_id=task_id, step_id=step_id, now=core_now,
                 )
             except CoreClockError:
                 raise RuntimeCompositionError("RUNTIME_CLOCK_UNAVAILABLE") from None
