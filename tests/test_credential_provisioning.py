@@ -11,9 +11,14 @@ class Verifier:
     def __init__(self, allowed=True):
         self.allowed = allowed
         self.calls = []
+        self.used = set()
 
-    def verify_confirmation(self, confirmation_id, *, provider_id, credential_ref):
+    def consume_confirmation(self, confirmation_id, *, provider_id, credential_ref):
         self.calls.append((confirmation_id, provider_id, credential_ref))
+        if confirmation_id in self.used:
+            return False
+        if self.allowed:
+            self.used.add(confirmation_id)
         return self.allowed
 
 
@@ -49,13 +54,24 @@ class CredentialProvisioningTests(unittest.TestCase):
             )
 
         class Broken:
-            def verify_confirmation(self, *args, **kwargs):
+            def consume_confirmation(self, *args, **kwargs):
                 raise RuntimeError("sensitive detail")
 
         broken = CredentialBindingRegistry(Broken())
         with self.assertRaisesRegex(CredentialProvisioningError, "CONFIRMATION_UNAVAILABLE"):
             broken.bind(
                 provider(), credential_ref="vault_handle_a", confirmation_id="confirm_1"
+            )
+
+    def test_confirmation_is_single_use(self):
+        verifier = Verifier()
+        registry = CredentialBindingRegistry(verifier)
+        registry.bind(
+            provider(), credential_ref="vault_handle_a", confirmation_id="confirm_1"
+        )
+        with self.assertRaisesRegex(CredentialProvisioningError, "CONFIRMATION_REQUIRED"):
+            registry.bind(
+                provider(), credential_ref="vault_handle_b", confirmation_id="confirm_1"
             )
 
     def test_secret_like_values_and_disabled_providers_rejected(self):
