@@ -1176,7 +1176,7 @@
 - Approval Inbox V0.1 implementation and adversarial tests are on the default branch. Final projection/test commit Actions run `50606578402` passed all five jobs.
 - Added `jarvis-core approval-inbox --database PATH [--limit 1..256] [--all]` as a separate diagnostic command. Default output includes pending tickets only; `--all` includes terminal states.
 - CLI opens the existing database in SQLite read-only URI mode, enforces `query_only`, reuses the Core repository snapshot verifier, and serializes only the immutable allowlisted inbox DTO. It makes no approval decision, audit write, capability issuance, service startup, or dispatch.
-- CLI implementation commits: `74653d1fe9ba705b7524d2c760957f243cceadbd` and `1ef59a1b92f2b689dedfa68e0b8323af922a3c78`. Actions runs `50607721500` and `50607726146` were still in progress at this status update; do not treat the CLI as CI-verified until the final-head five-job matrix succeeds.
+- CLI implementation commits: `74653d1fe9ba705b7524d2c760957f243cceadbd` and `1ef59a1b92f2b689dedfa68e0b8323af922a3c78`. CLI code/test Actions runs `50607721500` and `50607726146` each completed all five jobs successfully. The code and CLI tests are CI-verified.
 - Added `docs/TRUSTED_LOCAL_APPROVAL_CENTER_DESIGN.md`: design only. It requires a separate human-readable review envelope and an independently authenticated owner confirmation before any decision UI. The current digest-only inbox is not a complete action preview.
-- Design-doc Actions run `50607766726` was queued at this status update.
+- Design-doc Actions run `50607766726` was still in progress at this status update.
 - No graphical UI, decision button, local server, IPC bridge, authenticator integration, worker, shell, network, provider SDK, or real model egress is enabled.
