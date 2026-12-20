@@ -1447,3 +1447,12 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [x] Final-head Actions run `50604817983` passed all five jobs.
 - [x] CLI integration remains separate from Runtime readiness; database is opened read-only/query-only and output is allowlisted.
 - Next: preserve the no-network boundary; continue owner-confirmation design and review the end-to-end provider acquisition threat model before any mutation API or production transport.
+
+
+## Core approval authentication boundary
+
+- [x] Require Core-authenticated owner principal for approval decisions; reject arbitrary actor ID as proof of user identity.
+- [x] Re-read live owner status/fingerprint within the decision transaction to close revocation races.
+- [x] Document scope and limitations in `docs/CORE_APPROVAL_AUTHENTICATION_DESIGN.md`.
+- [ ] Verify final-head GitHub Actions matrix.
+- [ ] Next: add a bounded read-only approval inbox/projection with exact Action Snapshot preview metadata; no UI or decision mutation beyond the authenticated API.
