@@ -203,5 +203,6 @@ class CoreCredentialResolver:
                     raise
                 return CredentialLease(secret)
         finally:
-            if reservation is not None and self._audit is not None:
+            if (reservation is not None and self._audit is not None
+                and not reservation.completed):
                 self._audit.release(reservation)
