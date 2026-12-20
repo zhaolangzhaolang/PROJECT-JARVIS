@@ -2547,9 +2547,9 @@ class SQLiteTaskRepository:
         """Create a V0.2 session and activate its lifecycle in one audited transaction."""
         if not isinstance(session_id, str) or not session_id:
             raise StorageError("SESSION_ID_INVALID", "A session ID is required.")
-        if source not in {"desktop_text", "desktop_voice", "mobile", "api"}:
+        if not isinstance(source, str) or source not in {"desktop_text", "desktop_voice", "mobile", "api"}:
             raise StorageError("SESSION_SOURCE_INVALID", "Unknown session source.")
-        if privacy_mode not in {"standard", "private", "local_only"}:
+        if not isinstance(privacy_mode, str) or privacy_mode not in {"standard", "private", "local_only"}:
             raise StorageError("SESSION_PRIVACY_MODE_INVALID", "Unknown session privacy mode.")
         if not isinstance(actor_id, str) or not actor_id or not isinstance(event_id, str) or not event_id:
             raise StorageError("SESSION_LIFECYCLE_IDENTITY_INVALID",
