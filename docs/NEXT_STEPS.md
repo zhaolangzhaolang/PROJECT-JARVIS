@@ -1725,3 +1725,10 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] 检查本轮代码/测试提交对应的完整五项 GitHub Actions 结果；失败则修复并重跑。
 - [ ] 在独立审查后再决定是否接入 Runtime；接入前完成所有安全敏感 `now` 参数调用点盘点，并保留显式测试时钟注入边界。
 - [ ] 不将该原语宣称为跨重启可信时钟或抵御管理员/kernel 的安全时钟；持久化高水位与强可信时间源仍需单独设计。
+
+
+## 下一步增量（2026-12-20）
+1. CoreClock V0.1 已由 Actions runs `50614275555`、`50614278503` 五个 jobs 全部验证通过。
+2. 先完成生产代码时间源与 `now` 参数的调用点盘点，分类为：安全决策时间、显示/审计时间、纯测试注入；检查是否存在模块各自读取系统时钟、调用方可伪造 `now` 或 wall-clock 单独判定过期。
+3. 盘点完成前不把 CoreClock 接入审批/凭证/Owner Auth；随后单独设计跨模块迁移与事务边界。CoreClock unhealthy 必须 fail closed，不可自动降级为系统时间。
+4. 审批决策仍保持 fail-closed；没有绑定精确 review digest 的一次性挑战与独立用户在场证明之前，不恢复批准/拒绝写 API。
