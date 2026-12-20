@@ -1794,3 +1794,8 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] 下一阶段按顺序接入 Owner Auth、Credential、Approval Review 的 Core-owned time provider；每个事务/授权操作固定一次 reading，事务内重新读取状态并校验。
 - [ ] 再接 Private Egress、Provider Evidence/Acquisition，最后统一 CLI inbox、Runtime audit、SQLite migration/recovery 与 operational log 时间。
 - 不启用真实 Worker、IPC、shell、网络、Provider SDK/模型 API、审批决定或执行。
+
+
+## Artifact ingestion facade CI 修正（2026-12-20）
+- [x] 修正 #1572 中的测试期望格式：CoreClock UTC 字符串包含六位微秒，测试不应错误期待无微秒格式。
+- [ ] 等待 Actions #1575（run `50618181133`）五个 jobs 全部完成；如有失败读取日志并修复。
