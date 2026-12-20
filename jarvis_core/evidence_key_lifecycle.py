@@ -189,3 +189,66 @@ def validate_evidence_key_rotation(
         transition_checkpoint_digest=transition_checkpoint_digest,
     )
 
+@dataclass(frozen=True)
+class EvidenceKeyRotationResult:
+    """Atomic in-memory result of a verified rotation transition."""
+
+    retired_key: EvidenceKeyRecord
+    trusted_key: EvidenceKeyRecord
+    transition_checkpoint_digest: str
+
+
+def commit_evidence_key_rotation(
+    proposal: EvidenceKeyRotation,
+    old_record: EvidenceKeyRecord,
+    new_record: EvidenceKeyRecord,
+    *,
+    transition_checkpoint_verified: bool,
+    rotation_authorization_verified: bool,
+) -> EvidenceKeyRotationResult:
+    """Return both successor states together; never mutate either input record.
+
+    The caller must independently verify the transition checkpoint, the
+    authorization proof, and the proposal's provenance before calling this.
+    This pure operation is not durable/transactional storage and does not
+    advance a CheckpointAnchorStore.
+    """
+    if not isinstance(proposal, EvidenceKeyRotation):
+        raise KeyLifecycleError("rotation proposal is invalid")
+    if not isinstance(old_record, EvidenceKeyRecord) or not isinstance(new_record, EvidenceKeyRecord):
+        raise KeyLifecycleError("rotation key records are invalid")
+    if old_record.state is not KeyLifecycleState.TRUSTED:
+        raise KeyLifecycleError("old rotation key must still be trusted")
+    if new_record.state is not KeyLifecycleState.PENDING_ENROLLMENT:
+        raise KeyLifecycleError("successor key must still be pending enrollment")
+    if (
+        proposal.old_key_id != old_record.key_id
+        or proposal.old_key_fingerprint != old_record.key_fingerprint
+        or proposal.new_key_id != new_record.key_id
+        or proposal.new_key_fingerprint != new_record.key_fingerprint
+    ):
+        raise KeyLifecycleError("rotation proposal does not match current key records")
+    if not _valid_checkpoint_digest(proposal.transition_checkpoint_digest):
+        raise KeyLifecycleError("rotation proposal checkpoint digest is invalid")
+    if transition_checkpoint_verified is not True:
+        raise KeyLifecycleError("transition checkpoint is not independently verified")
+    if rotation_authorization_verified is not True:
+        raise KeyLifecycleError("rotation authorization is not independently verified")
+    retired = EvidenceKeyRecord(
+        key_id=old_record.key_id,
+        key_fingerprint=old_record.key_fingerprint,
+        state=KeyLifecycleState.RETIRED,
+        effective_checkpoint_digest=proposal.transition_checkpoint_digest,
+    )
+    trusted = EvidenceKeyRecord(
+        key_id=new_record.key_id,
+        key_fingerprint=new_record.key_fingerprint,
+        state=KeyLifecycleState.TRUSTED,
+        effective_checkpoint_digest=proposal.transition_checkpoint_digest,
+    )
+    return EvidenceKeyRotationResult(
+        retired_key=retired,
+        trusted_key=trusted,
+        transition_checkpoint_digest=proposal.transition_checkpoint_digest,
+    )
+
