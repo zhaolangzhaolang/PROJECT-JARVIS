@@ -1766,3 +1766,12 @@
 - Specified revision-zero legacy treatment, revision-one new Core records, exact read-path/CAS/rollback/concurrency requirements, SQLite compatibility checks, and staged schema/API rollout.
 - No SQL or runtime APIs have been implemented. V0.2 production preparation remains disabled pending live evidence loading and final transactional rechecks.
 - Latest CI run for the preceding API-contract design commit `50626910899`: test and MSIX jobs passed; package-wheel, Windows-native, and Windows package smoke were still running at last check. The migration-matrix commit and subsequent continuity updates have their own CI runs queued/pending.
+
+
+## 2026-12-20 — Migration 014 concrete repository/caller map
+- Rechecked queued Actions runs #50626977446, #50626991771, #50626997677 and #50627002321: all five jobs in each run completed successfully.
+- Completed a focused method-level review of `SQLiteTaskRepository` and related tests; details are in Section 11 of `docs/MIGRATION_014_V02_EVIDENCE_FOUNDATIONS_DESIGN.md`.
+- Exact grant-table SELECT sites in `sqlite_store.py`: `claim_next_outbox` dispatch-time permission revalidation and `get_active_session_permissions`. Both currently filter only `revoked_at IS NULL`; expiry/revision/legacy rules must be unified. Earlier “at least three” wording is narrowed to two direct SELECTs in this file; repository-wide callers still need a final scan.
+- Exact trust-root methods: `add_skill_trust_root`, `get_skill_trust_root`, and `ingest_verified_skill_artifact`. Ingestion already re-reads and re-verifies the trust root inside `BEGIN IMMEDIATE`, but does not bind an explicit root revision or ordered revocation-event history. No Core-owned revoke method exists.
+- Exact registry insertion paths: `stage_skill_manifest` and the staged-row branch of `ingest_verified_skill_artifact`. Owner reviews remain append-only. Session and step proposal creation APIs are absent; dispatch/recovery writes only workflow state and must not alter proposal revision.
+- No Migration 014 SQL or runtime API implementation was created. Next gate: repository-wide direct-table/wrapper search, migration-runner SQLite compatibility review, and final transaction/rollback design before SQL authoring.
