@@ -6,6 +6,7 @@ from jarvis_core.evidence_signing import (
     EphemeralEd25519TestSigner,
     EvidenceSigningError,
     EvidenceSigningProvider,
+    EvidenceSigningService,
     verify_evidence_signature,
 )
 
@@ -24,6 +25,23 @@ class EvidenceSigningTests(unittest.TestCase):
             expected_domain=domain,
             expected_key_id=key_id,
         )
+
+    def test_service_without_provider_fails_closed(self):
+        service = EvidenceSigningService()
+        self.assertFalse(service.available)
+        with self.assertRaisesRegex(EvidenceSigningError, "EVIDENCE_SIGNING_UNAVAILABLE"):
+            service.sign(DOMAIN, b"checkpoint")
+
+    def test_service_uses_only_explicitly_injected_provider(self):
+        service = EvidenceSigningService(self.signer)
+        self.assertTrue(service.available)
+        envelope = service.sign(DOMAIN, b"checkpoint")
+        self.assertEqual(self.verify(envelope), b"checkpoint")
+
+    def test_service_rejects_invalid_message_type(self):
+        service = EvidenceSigningService(self.signer)
+        with self.assertRaisesRegex(EvidenceSigningError, "EVIDENCE_MESSAGE_INVALID"):
+            service.sign(DOMAIN, "not-bytes")
 
     def test_test_signer_satisfies_provider_protocol(self):
         self.assertIsInstance(self.signer, EvidenceSigningProvider)
