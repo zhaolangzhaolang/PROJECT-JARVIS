@@ -14,7 +14,7 @@ from jarvis_core.canonical_action_input import (
     build_canonical_action_input,
 )
 from jarvis_core.safe_preview import _validate_message
-from jarvis_core.sqlite_store import SQLiteTaskRepository, StorageError
+from jarvis_core.sqlite_store import SQLiteTaskRepository
 
 
 _FIXTURE_SKILL_ID = "jarvis.test.echo"
@@ -168,7 +168,7 @@ def resolve_echo_action_source(
         if conn.in_transaction:
             conn.rollback()
         raise
-    except (StorageError, Exception):
+    except Exception:
         if conn.in_transaction:
             conn.rollback()
         raise ActionSourceError("ACTION_SOURCE_STORAGE_UNAVAILABLE") from None
