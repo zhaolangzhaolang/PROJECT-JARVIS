@@ -33,6 +33,8 @@ class ProviderEndpointIdentityTests(unittest.TestCase):
         item = identity("https://api.example.com:8443/v1")
         self.assertEqual(item.port, 8443)
         self.assertEqual(item.canonical_url, "https://api.example.com:8443/v1")
+        with self.assertRaises(EndpointIdentityError):
+            identity("https://api.example.com:0/v1")
 
     def test_idna_hostname_is_canonicalized(self):
         item = identity("https://bücher.example/api")
@@ -61,6 +63,7 @@ class ProviderEndpointIdentityTests(unittest.TestCase):
             "https://[::1]/v1",
             "https://api.example.com./v1",
             "https://api%2eexample.com/v1",
+            "https://api.example.com\n.evil/v1",
         ):
             with self.subTest(url=url), self.assertRaises(EndpointIdentityError):
                 identity(url)
