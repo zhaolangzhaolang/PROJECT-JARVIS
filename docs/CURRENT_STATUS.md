@@ -1741,3 +1741,13 @@
 - Actions run #50626129516 已五个 jobs 全部 completed/success；此 run 覆盖 Approval Inbox 的 `v01_integrity_verified` / `v01_integrity_only_not_provenance_verified` 状态修正，以及 live evidence audit 文档。
 - 新增 `docs/MIGRATION_014_V02_EVIDENCE_FOUNDATIONS_DESIGN.md`：明确旧 sessions/steps/grants/trust roots 采用 legacy_unknown/0，不虚构历史版本；新记录显式从 1 开始；定义 session lifecycle、proposal_revision、grant expiry/revision、trust-root revision、immutable operation catalogue 和 policy revision 的设计门槛。
 - Migration 014 仍未创建或应用；设计文档提交触发 Actions #50626244490，当前 queued/in progress，待核验。
+
+
+
+## 2026-12-20 — Migration 014 repository write-callsite audit
+- Migration 014 remains design-only; no SQL migration has been created or applied.
+- GitHub Actions run `50626244490` completed successfully: `test`, `windows-native`, `msix-manifest`, `package-wheel`, and `windows-package-smoke` all succeeded.
+- Static source audit identified the production write surface: session rows and task-step proposals currently have no Core repository creation API; task-step writes found in Core are dispatch/recovery status transitions only. Session/task-step INSERTs are currently test fixtures.
+- Grants have audited create/revoke APIs, but active-grant readers and dispatch revalidation currently filter revocation only; expiry/revision must be wired consistently.
+- Trust-root enrollment is implemented with an append-only added event; no Core-owned trust-root revocation method was found in the audited source. Registry staging has two insertion paths; provenance and owner reviews are append-only.
+- Updated `docs/MIGRATION_014_V02_EVIDENCE_FOUNDATIONS_DESIGN.md` with the detailed inventory and explicit audit boundary. Next gate: review repository public methods and callers, design missing session/task-step creation and trust-root revocation APIs, then finalize migration semantics before authoring SQL.
