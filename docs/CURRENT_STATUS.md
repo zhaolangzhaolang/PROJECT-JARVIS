@@ -1695,3 +1695,12 @@
 - 增加 grant-set digest 重算：按规范化 active grant records 重新计算域分离 digest，与声明 digest 不一致即拒绝；新增 mismatch 测试。
 - schema 初始提交对应 Actions run #50624973391 五个 jobs 全部 success；后续 deep-freeze 与 grant digest 更新分别触发新 run，当前待完成核验。
 - 当前仍是纯结构/完整性验证，不认证签名、publisher、trust root 或数据库实时状态。
+
+
+## 2026-12-20 — V0.2 evidence digest and pure verifier
+
+- 已核验 Actions run #50625152672：五个 jobs 全部 completed/success（对应此前 typed schema/deep-freeze/grant digest 基线）。
+- 新增 evidence.section_digests 精确摘要表：每个 source/session/catalogue/provenance/grants/policy/clock 分区都按名称域分离重算 SHA-256，任何摘要不匹配或缺失/多余分区均拒绝。
+- 新增 verify_action_snapshot_v02_bytes(raw)：先验证 canonical UTF-8 JSON 字节，再验证 typed schema、grant digest、section digests 和跨字段关系，返回递归不可变结果。
+- 新增对应篡改测试；这些最新提交的 CI 尚未确认，不提前宣称通过。
+- 该 verifier 仍只验证规范化完整性和结构，不验证签名、publisher/trust-root 真伪、live DB freshness 或授权。
