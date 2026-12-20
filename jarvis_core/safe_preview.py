@@ -173,8 +173,22 @@ def verify_echo_safe_preview(preview: SafePreviewProjection) -> None:
             or preview.operation_label != _OPERATION_LABEL
             or preview.target_id != _FIXTURE_TARGET
             or preview.target_label != _TARGET_LABEL
-            or preview.schema_version != "0.1"):
-        raise CoreValidationError("SAFE_PREVIEW_INVALID", "Safe preview catalogue identity is invalid.")
+            or preview.schema_version != "0.1"
+            or preview.skill_id != _FIXTURE_OPERATION
+            or preview.skill_version != _FIXTURE_SKILL_VERSION
+            or preview.privacy != "local_only"
+            or preview.risk_level != "L1"
+            or preview.reversibility != "reversible"
+            or preview.policy_decision != "allowed"
+            or any(not isinstance(value, str) or not value for value in (
+                preview.task_id, preview.step_id, preview.session_id,
+            ))
+            or any(not isinstance(value, str) or not value.startswith("sha256:") or len(value) != 71
+                   for value in (
+                       preview.manifest_digest, preview.snapshot_digest,
+                       preview.parameters_digest, preview.data_scope_digest,
+                   ))):
+        raise CoreValidationError("SAFE_PREVIEW_INVALID", "Safe preview catalogue or binding metadata is invalid.")
     _validate_message(preview.message)
     if preview.message_utf8_bytes != len(preview.message.encode("utf-8")):
         raise CoreValidationError("SAFE_PREVIEW_INVALID", "Safe preview message byte count is inconsistent.")
