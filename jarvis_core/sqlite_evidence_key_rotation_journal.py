@@ -244,8 +244,8 @@ class SQLiteEvidenceKeyRotationJournal(EvidenceKeyRotationJournal):
     def _transition(self, transition_id: str, target: RotationJournalState) -> PendingRotation:
         conn = self._connect()
         try:
-            conn.execute("BEGIN IMMEDIATE")
             try:
+                conn.execute("BEGIN IMMEDIATE")
                 _, records = self._verified_history(conn)
                 current = records.get(transition_id)
                 if current is None:
