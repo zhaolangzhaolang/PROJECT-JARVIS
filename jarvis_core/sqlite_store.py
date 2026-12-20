@@ -2518,6 +2518,131 @@ class SQLiteTaskRepository:
         ).fetchall()
         return [{"type": row["permission_type"], "scope": row["scope"]} for row in rows]
 
+    def get_session_lifecycle_evidence(self, *, session_id: str) -> dict[str, Any]:
+        """Return persisted session identity plus fail-closed V0.2 lifecycle evidence."""
+        if not isinstance(session_id, str) or not session_id:
+            raise StorageError("SESSION_ID_INVALID", "A session ID is required.")
+        row = self.conn.execute(
+            """SELECT s.session_id,s.source,s.privacy_mode,s.created_at,s.last_active_at,
+                      l.lifecycle_state,l.lifecycle_revision,l.observed_at
+               FROM sessions s
+               LEFT JOIN session_lifecycle l ON l.session_id=s.session_id
+               WHERE s.session_id=?""",
+            (session_id,),
+        ).fetchone()
+        if row is None:
+            raise StorageError("SESSION_NOT_FOUND", "Session does not exist.")
+        if row["lifecycle_state"] is None:
+            raise StorageError(
+                "SESSION_LIFECYCLE_EVIDENCE_MISSING",
+                "Session has no lifecycle side-table evidence; V0.2 must fail closed.",
+            )
+        return dict(row)
+
+    def transition_session_lifecycle(
+        self, *, session_id: str, expected_revision: int, target_state: str,
+        actor_id: str, observed_at: str, event_id: str,
+        evidence: Mapping[str, Any], audit: Mapping[str, Any],
+    ) -> dict[str, Any]:
+        """CAS-transition a V0.2 session lifecycle with event and audit atomically."""
+        if not isinstance(session_id, str) or not session_id:
+            raise StorageError("SESSION_ID_INVALID", "A session ID is required.")
+        if (isinstance(expected_revision, bool) or not isinstance(expected_revision, int)
+                or expected_revision < 0):
+            raise StorageError("SESSION_LIFECYCLE_REVISION_INVALID",
+                               "Expected lifecycle revision must be a non-negative integer.")
+        if target_state not in {"active", "closed", "expired"}:
+            raise StorageError("SESSION_LIFECYCLE_STATE_INVALID", "Unknown target lifecycle state.")
+        if not isinstance(actor_id, str) or not actor_id or not isinstance(event_id, str) or not event_id:
+            raise StorageError("SESSION_LIFECYCLE_IDENTITY_INVALID",
+                               "Lifecycle actor and event ID are required.")
+        try:
+            parsed_observation = datetime.fromisoformat(observed_at.replace("Z", "+00:00"))
+            if parsed_observation.tzinfo is None:
+                raise ValueError("timezone required")
+            evidence_json = json.dumps(
+                dict(evidence), sort_keys=True, separators=(",", ":"),
+                ensure_ascii=False, allow_nan=False,
+            )
+        except (AttributeError, TypeError, ValueError) as exc:
+            raise StorageError("SESSION_LIFECYCLE_EVIDENCE_INVALID",
+                               "Observation must be timezone-aware and evidence must be finite JSON.") from exc
+        if not isinstance(evidence, Mapping):
+            raise StorageError("SESSION_LIFECYCLE_EVIDENCE_INVALID", "Evidence must be a JSON object.")
+        expected_target = (
+            f"session:{session_id}#lifecycle:{target_state}:r{expected_revision + 1}"
+        )
+        if (
+            audit.get("task_id") is not None
+            or audit.get("step_id") is not None
+            or audit.get("actor_type") != "core"
+            or audit.get("actor_id") != actor_id
+            or audit.get("action") != "session.lifecycle.transition"
+            or audit.get("target_ref") != expected_target
+            or audit.get("policy_decision") != "allowed"
+            or audit.get("timestamp") != observed_at
+            or not audit.get("correlation_id")
+        ):
+            raise StorageError("SESSION_LIFECYCLE_AUDIT_MISMATCH",
+                               "Lifecycle audit must bind to the exact transition and observation.")
+
+        self.conn.execute("BEGIN IMMEDIATE")
+        try:
+            row = self.conn.execute(
+                """SELECT lifecycle_state,lifecycle_revision
+                   FROM session_lifecycle WHERE session_id=?""",
+                (session_id,),
+            ).fetchone()
+            if row is None:
+                exists = self.conn.execute(
+                    "SELECT 1 FROM sessions WHERE session_id=?", (session_id,)
+                ).fetchone()
+                code = "SESSION_LIFECYCLE_EVIDENCE_MISSING" if exists else "SESSION_NOT_FOUND"
+                raise StorageError(code, "Session lifecycle evidence is unavailable.")
+            if row["lifecycle_revision"] != expected_revision:
+                raise StorageError("SESSION_LIFECYCLE_REVISION_CONFLICT",
+                                   "Session lifecycle revision changed.")
+            from_state = row["lifecycle_state"]
+            allowed = (
+                (from_state == "legacy_unknown" and target_state == "active")
+                or (from_state == "active" and target_state in {"closed", "expired"})
+            )
+            if not allowed:
+                raise StorageError("SESSION_LIFECYCLE_TRANSITION_INVALID",
+                                   "Lifecycle transition is not permitted.")
+            next_revision = expected_revision + 1
+            changed = self.conn.execute(
+                """UPDATE session_lifecycle
+                   SET lifecycle_state=?,lifecycle_revision=?,observed_at=?
+                   WHERE session_id=? AND lifecycle_revision=? AND lifecycle_state=?""",
+                (target_state, next_revision, observed_at, session_id,
+                 expected_revision, from_state),
+            )
+            if changed.rowcount != 1:
+                raise StorageError("SESSION_LIFECYCLE_REVISION_CONFLICT",
+                                   "Session lifecycle changed during transition.")
+            self.conn.execute(
+                """INSERT INTO session_lifecycle_events
+                   (event_id,session_id,lifecycle_revision,from_state,to_state,
+                    actor_id,observed_at,evidence_json)
+                   VALUES(?,?,?,?,?,?,?,json(?))""",
+                (event_id, session_id, next_revision, from_state, target_state,
+                 actor_id, observed_at, evidence_json),
+            )
+            self._insert_audit(audit)
+            self.conn.commit()
+            return {
+                "session_id": session_id,
+                "lifecycle_state": target_state,
+                "lifecycle_revision": next_revision,
+                "observed_at": observed_at,
+                "event_id": event_id,
+            }
+        except Exception:
+            if self.conn.in_transaction:
+                self.conn.rollback()
+            raise
+
     def get_enabled_skill_manifest(self, *, skill_id: str, skill_version: str) -> dict[str, Any] | None:
         """Resolve only explicitly enabled and verified registry entries."""
         row = self.conn.execute(
