@@ -55,3 +55,38 @@
 状态：Proposed
 决定：建立 database/001_initial_schema.sql 作为 P1 初始数据库结构草案，包含会话、请求、任务、步骤、任务事件、审批、安全审计、产物和迁移记录。
 验证要求：在隔离测试数据库执行并验证外键、事务、并发审批消费、幂等、崩溃恢复和 migration 行为；不得直接在用户正式环境执行。
+
+## TD-013：Evidence Signing 与 Owner Authentication 密钥隔离
+状态：Proposed（架构边界已确认；密钥托管方案 Open）
+
+决定：
+- Trust Root 历史检查点使用独立的 Evidence Signing Key，不复用 Owner Authentication Challenge Key，也不复用 publisher release-signing key。
+- 密码学协议放在独立的纯函数/协议模块；Core runtime 负责注入签名提供器和受信公钥来源；SQLite Repository 只负责事务性保存事件与检查点引用，不持有私钥、不调用 OS 密钥 API。
+- 首阶段只实现可注入的测试签名提供器与离线验证；生产 OS-backed provider、私钥生成/导入、备份恢复和独立 checkpoint retention 暂不实现。
+- 不把私钥、可导出私钥字节或 bearer secret 放入 SQLite、Git、日志、模型上下文或 Skill Worker。
+- 单纯保存签名和公钥在同一 SQLite 数据库不构成独立信任锚；验证公钥必须来自数据库信任边界之外的固定/受保护来源，且已签名 checkpoint 必须独立留存。
+
+原因：
+- `owner_identity.py` 明确不存储/生成私钥；其 Challenge Domain 专用于 Owner Authentication。
+- `owner_auth.py` 的 AuthenticatedPrincipal 是 Core 内存授权上下文，不是签名密钥托管接口。
+- `runtime.py` 当前是显式 CLI 诊断/初始化入口，尚无长期运行的服务容器或 OS key provider 生命周期。
+- `SQLiteTaskRepository` 是事务型数据访问层，不应承担密钥托管或平台 API 职责。
+
+建议依赖方向：
+`Core Runtime / composition root → Evidence Signing Provider Protocol`
+`Core Runtime → checkpoint orchestration → canonical evidence functions`
+`checkpoint orchestration → SQLite repository (persist/read evidence only)`
+`OS-backed provider → platform secure storage (future adapter; injected, never imported by repository)`
+
+验证要求：
+1. 测试 provider 可在隔离测试中签名/验证，但测试私钥只在测试进程内生成。
+2. 相同 canonical checkpoint 在不同运行中产生相同待签名字节；签名 envelope 严格校验 domain、schema、key fingerprint 和 signature。
+3. Owner Authentication 与 Evidence Signing 使用不同 domain、key identity 和生命周期；测试拒绝跨域复用。
+4. Repository 测试证明数据库只保存公钥标识、签名和 checkpoint 元数据，不保存私钥材料。
+5. OS provider 缺失、密钥不可用、密钥撤销或独立 anchor 缺失时，检查点创建/验证失败关闭。
+6. 独立 retention 与受信公钥来源落实前，不宣称能够抵御完整数据库回滚/重写。
+
+未决事项：
+- Windows Credential Manager / CNG / DPAPI 与 Linux Secret Service / TPM 等候选的可用性、保护级别和恢复语义需逐平台研究，不能仅凭 API 名称假定等价。
+- 需要决定 checkpoint 的独立备份介质、恢复流程、多设备一致性与密钥轮换授权。
+
