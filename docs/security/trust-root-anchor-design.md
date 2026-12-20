@@ -564,3 +564,27 @@ does not make the two stores atomic. Real deployment still requires durable
 journal flush, independently durable monotonic pin storage, authenticated
 verification inputs (not caller booleans), and crash-tested cross-store
 recovery semantics.
+
+
+## 22. Concurrent and repeated rotation requests
+
+The journal's transition-ID uniqueness and immutable pending payload reject a
+second request that reuses an ID with different key identities, fingerprints,
+generation, or checkpoint boundary. An identical concurrent PREPARED request
+may observe the same pending record, but the generation-bound Anchor CAS is
+the final single-winner gate: only one caller can hand off the expected
+generation and prior tuple. The loser must fail rather than overwrite the
+winner. Once FINALIZED, another execute attempt with the same transition ID
+cannot restart the handoff.
+
+Tests exercise two simultaneous requests using the same transition ID and
+assert one success, one rejection, one Anchor generation increment, exactly
+two journal events, and a pin matching the final head. A repeated execution
+after finalization is also rejected without additional journal or Anchor
+mutation.
+
+These are concurrency-contract tests over in-memory adapters. They do not
+prove distributed locking, durable idempotency across process restarts, or
+cross-device exactly-once execution. Production adapters must preserve
+transition-ID uniqueness transactionally and retain the Anchor CAS as the
+authoritative handoff boundary.
