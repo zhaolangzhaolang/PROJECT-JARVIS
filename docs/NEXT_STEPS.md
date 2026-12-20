@@ -1191,7 +1191,19 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [x] Bind target provider/model/endpoint/config/registry, owner key revision, request bounds, schema, deadline and purpose.
 - [x] Require metadata-only durable storage and ephemeral raw payload; no prompt/message content in ordinary audit.
 - [x] Identify provider data-handling evidence registry as a prerequisite; unknown provider handling means approval disabled.
-- [ ] Implement a Core-only, read-only preview candidate builder that verifies the envelope authority and current registry snapshot, with LOCAL_ONLY hard denial. It must not persist, read credentials or invoke adapters yet.
+- [x] Implement a Core-only, read-only preview candidate builder that verifies envelope authority and current registry snapshot, preserves PRIVATE classification/local source route, pins one CLOUD target, and hard-denies LOCAL_ONLY. It does not persist, read credentials or invoke adapters.
 - [ ] Design and implement verified provider data-handling declarations and revocation/expiry semantics before allowing owner approval.
 - [ ] Then add owner-bound durable preview record + metadata-only audit in one SQLite transaction, using the repository-backed owner guard inside that transaction.
 - [ ] Keep approval, dispatch intent, real network, SDK, credential read and model API disabled until preview and provider-trust tests pass.
+
+
+## Private egress candidate preview V0.1 verified
+
+- [x] Add verified canonical envelope bytes and SHA-256 digest for preview binding.
+- [x] Build a diagnostic-only cloud candidate from a signed PRIVATE local envelope without changing its route or classification.
+- [x] Pin provider registry revision, source provider/config and exact target cloud provider/model/config.
+- [x] Reject LOCAL_ONLY, tampered/foreign envelopes, stale registry, missing/disabled providers, unsupported model, non-cloud target and expired deadline.
+- [x] Keep candidate approval-ineligible while provider handling and endpoint identity remain unverified and owner-bound durable preview/audit is absent.
+- [x] Final head `53d541080f0dcbddc3b5ae59b77d7c3a80ca1193` passed all five Actions jobs in run #1253 (`50600529128`).
+- [ ] Next: build a verified provider data-handling declaration registry with provenance, expiry, revocation and fail-closed review.
+- [ ] Then persist owner-bound preview metadata and audit atomically, without storing raw payload/message content.
