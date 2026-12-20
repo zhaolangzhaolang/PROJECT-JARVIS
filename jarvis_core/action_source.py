@@ -13,7 +13,7 @@ from jarvis_core.canonical_action_input import (
     CanonicalActionInput,
     build_canonical_action_input,
 )
-from jarvis_core.safe_preview import _validate_message
+from jarvis_core.safe_preview import validate_echo_message
 from jarvis_core.sqlite_store import SQLiteTaskRepository
 
 
@@ -94,7 +94,7 @@ def _parse_fixture_proposal(raw: Any) -> dict[str, str]:
     if not isinstance(value, dict) or set(value) != {"message"}:
         raise ActionSourceError("ACTION_SOURCE_INPUT_INVALID")
     try:
-        _validate_message(value["message"])
+        validate_echo_message(value["message"])
     except Exception:
         raise ActionSourceError("ACTION_SOURCE_MESSAGE_INVALID") from None
     return {"message": value["message"]}
