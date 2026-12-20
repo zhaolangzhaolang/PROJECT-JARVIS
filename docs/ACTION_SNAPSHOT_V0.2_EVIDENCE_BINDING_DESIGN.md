@@ -2,7 +2,7 @@
 
 ## Status
 
-Design-only. No code, migration, resolver, approval decision, capability, Outbox, Worker, IPC, shell, network, provider/model egress, or execution path is added. V0.1 remains unchanged. Legacy V0.1 snapshots are never upgraded by inventing missing evidence.
+Design baseline with pure canonicalization and typed structural-verifier layers implemented (see Section 14). No migration, production evidence resolver, approval decision, capability, Outbox, Worker, IPC, shell, network, provider/model egress, or execution path is added. V0.1 remains unchanged. Legacy V0.1 snapshots are never upgraded by inventing missing evidence.
 
 ## 1. Security objective
 
