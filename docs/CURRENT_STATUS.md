@@ -1434,3 +1434,15 @@
 - `credential_boundary.py`、`credential_resolver.py`、`credential_invocation.py`：permit 签发/消费与凭证审计操作接收调用方 `now`；需要追踪真实 Core 调用路径，并确保时间来自 CoreClock，而非模型/适配器/任意调用者。
 - `approval_review.py`、`inference_request_builder.py`、`private_egress_preview.py`、`provider_acquisition_audit.py`、`provider_source_authenticity.py` 也接收 `now` 并用于 expiry/deadline/freshness 判断。
 - 当前只完成高风险模块首轮抽样，不是全仓 exhaustive inventory；尚未修改这些调用点。CoreClock 尚未成为权威时间源，不能宣称时钟统一或安全时间已解决。
+
+
+## CoreClock 调用点盘点第二轮（2026-12-20）
+- 已核验上一轮文档提交 Actions run `50614836515`：Linux tests、Windows native、MSIX manifest、package-wheel、Windows package smoke 五个 jobs 全部 success。
+- 新发现两处高风险隐式系统时钟回退：`jarvis_core/policy.py:evaluate_action` 的 `now` 可省略，审批验证会回退 `datetime.now(timezone.utc)`；`jarvis_core/provenance.py:verify_release_signature` 的 `now` 也可省略，并以系统 wall clock 判定 publisher trust root 有效期。这两处都属于授权/信任有效期判断，必须列为 CoreClock 接入优先级高项；本轮仅记录，未修改。
+- `jarvis_core/operational_log.py:build_operational_event` 缺省时间直接读取系统时钟，当前看是日志时间戳，不是授权判定；应改为由 Runtime 提供统一事件时间，或明确标记为非安全时间。
+- `jarvis_core/task_coordinator.py` 使用注入的 `self._clock()` 为任务 claim/pause/resume/priority 等持久化操作提供时间，是较好的 Core-owned seam；仍需核实构造器默认值是否安全以及所有 Runtime 组装路径是否都注入同一个 CoreClock。
+- `jarvis_core/provider_handling_evidence.py`、`provider_acquisition_audit.py`、`provider_source_authenticity.py`、`approval_review.py`、`credential_boundary.py`、`owner_identity.py` 等均使用显式 `now` 参数计算证据/审批/凭证/挑战有效期；模块本身不读取系统时钟，但必须由可信 Core 调用方供时，不能接受模型/adapter/user 传入时间。
+- `jarvis_core/runtime_composition.py:run_inference` 接收 `now` 与 `received_at` 并将其传入 Inference Builder；自身审计事件时间另行读取系统时钟。需要将 request receipt time 定义为 Core 接收时刻，禁止调用方伪造。
+- `jarvis_core/sqlite_store.py:utc_now()` 直接读取系统时钟，用于 Migration applied_at；`recover_interrupted_tasks(now=None)` 默认回退到 `utc_now()`。恢复时间影响审计/状态记录，仍应统一供时，但优先级低于授权有效期。
+- `jarvis_core/approval_inbox.py` 接收 `now` 并只用于展示过期状态；`jarvis_core/runtime.py` 的 CLI 调用处直接取系统时间。该路径是只读展示，不会改变审批状态或执行权限，但应统一时钟以避免 UI 时间不一致。
+- `jarvis_core/provenance.py`、`jarvis_core/policy.py` 的可选 `now` 回退是当前发现的两处必须先消除隐式 wall-clock 依赖的风险点。尚未完成全仓所有生产文件与构造器调用路径的 exhaustive inventory；本记录明确为第二轮，不代表全仓完成。
