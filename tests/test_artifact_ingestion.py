@@ -204,6 +204,51 @@ class ArtifactIngestionTests(unittest.TestCase):
         self.assertEqual(envelope["correlation_id"], "trace_v02_enrollment_writer")
         self.assertEqual(envelope["root_revision"], 1)
 
+    def test_v02_trust_root_enrollment_rolls_back_on_audit_insert_failure(self):
+        private_key = Ed25519PrivateKey.generate()
+        public_key = private_key.public_key().public_bytes(
+            encoding=serialization.Encoding.Raw,
+            format=serialization.PublicFormat.Raw,
+        )
+        trust_root = {
+            **self.trust_root,
+            "key_id": "publisher-key-v02-rollback",
+            "public_key_b64": base64.b64encode(public_key).decode("ascii"),
+            "key_fingerprint": sha256_digest(public_key),
+        }
+        target = f"trust-root:{trust_root['key_id']}:{trust_root['key_fingerprint']}#r1"
+        audit = self.audit("trust_root.add.v02", target, "audit_root_v02_rollback")
+        audit["correlation_id"] = "trace_v02_enrollment_rollback"
+        self.repo._insert_audit(audit)
+        event_count = self.conn.execute(
+            "SELECT count(*) FROM skill_trust_root_events WHERE key_id=?",
+            (trust_root["key_id"],),
+        ).fetchone()[0]
+        audit_count = self.conn.execute(
+            "SELECT count(*) FROM audit_events"
+        ).fetchone()[0]
+
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.repo.add_skill_trust_root_v02(
+                trust_root=trust_root, actor_id="owner", now=NOW, audit=audit,
+            )
+
+        self.assertIsNone(self.conn.execute(
+            "SELECT 1 FROM skill_trust_roots WHERE key_id=?",
+            (trust_root["key_id"],),
+        ).fetchone())
+        self.assertEqual(
+            self.conn.execute(
+                "SELECT count(*) FROM skill_trust_root_events WHERE key_id=?",
+                (trust_root["key_id"],),
+            ).fetchone()[0],
+            event_count,
+        )
+        self.assertEqual(
+            self.conn.execute("SELECT count(*) FROM audit_events").fetchone()[0],
+            audit_count,
+        )
+
     def test_v02_trust_root_reader_rejects_mismatched_enrollment_audit_correlation(self):
         self._convert_fixture_root_to_v02()
         row = self.conn.execute(
