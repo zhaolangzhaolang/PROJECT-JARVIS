@@ -1023,7 +1023,7 @@ class SQLiteStoreTests(unittest.TestCase):
         decision_audit = self.audit("audit_decide_reject")
         decision_audit.update({"step_id":"step_snap_1","action":"approval.decide",
             "approval_ref":"approval_reject","target_ref":"action-snapshot:snapshot_reject",
-            "actor_type":"user","actor_id":"user","policy_decision":"approval_required","result":"rejected"})
+            "actor_type":"user","actor_id":principal.owner_id,"policy_decision":"approval_required","result":"rejected"})
         self.assertEqual(self.repo.decide_approval(approval_id="approval_reject",decision="rejected",
             principal=principal,now=NOW,audit=decision_audit),"rejected")
         with self.assertRaisesRegex(StorageError,"APPROVAL_NOT_DECIDABLE"):
