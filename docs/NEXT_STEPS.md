@@ -2091,3 +2091,13 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - Reviewed action_snapshots SQL in sqlite_store.py: one repository INSERT path, remaining references are SELECTs, and no UPDATE/DELETE repository path. Section 13.8 records the finding and proposed database immutability triggers; still check test/manual maintenance compatibility before SQL.
 - Recommended design decisions are recorded in Section 13.7: proposal CAS plus durable snapshots, active/closed/expired lifecycle, mandatory expiry for new grants, explicit registry revision, trust-root revision events.
 - No migration SQL has been created. Next: review exact DDL and tests, including old-row preservation, immutability triggers, rollback and two-connection CAS races.
+
+
+## 2026-12-20 — V0.1 compatibility and migration contract audit
+- Migration 014 design Sections 14–16 now explicitly preserve V0.1 grant behavior, session table shape, historical trust-root events, and registry tamper-test behavior.
+- Keep sessions table unchanged; use session_lifecycle side table plus insert trigger to preserve positional five-column inserts. Existing sessions become legacy_unknown/0; V0.2 session creation explicitly activates revision 1.
+- Preserve V0.1 grant APIs/readers; add separate V0.2 grant evidence API requiring revision>=1 and explicit unexpired CoreClock expiry. Do not silently invalidate existing grants.
+- Trust-root event revision remains NULL for old events; partial unique index applies only to new revisioned events. Existing event history is not backfilled with invented revisions.
+- Registry writers mapped: stage_skill_manifest insert and ingest_verified_skill_artifact insert/bind update. New path requires explicit revisions and CAS; no blanket UPDATE trigger because tests intentionally tamper manifest_json to verify digest-drift rejection.
+- Action snapshot insert-only repository path confirmed; tests exercise insert/read and audit rollback only. New DB-level immutability triggers still require complete CI verification.
+- No Migration 014 SQL has been authored. Next: finalize exact DDL/test fixture adjustments, then implement migration and tests together, followed by new V0.2 APIs. Production V0.2 prep remains disabled.
