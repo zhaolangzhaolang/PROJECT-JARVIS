@@ -50,6 +50,7 @@ class StructuredResponseValidatorTests(unittest.TestCase):
     def validate(self, content, **kwargs):
         return validate_structured_response(
             self.envelope, self.response(content, **kwargs), self.schema,
+            authority=self.authority,
             received_at="2026-12-20T11:59:03Z",
         )
 
@@ -100,6 +101,7 @@ class StructuredResponseValidatorTests(unittest.TestCase):
         with self.assertRaisesRegex(StructuredResponseError, "SCHEMA_ID_MISMATCH"):
             validate_structured_response(
                 self.envelope, self.response('{"answer":"ok"}'), wrong,
+                authority=self.authority,
                 received_at="2026-12-20T11:59:03Z",
             )
 
@@ -115,6 +117,7 @@ class StructuredResponseValidatorTests(unittest.TestCase):
             self.envelope,
             self.response('{"answer":{"items":[1,2]}}'),
             schema,
+            authority=self.authority,
             received_at="2026-12-20T11:59:03Z",
         )
         with self.assertRaises(TypeError):
@@ -129,6 +132,7 @@ class StructuredResponseValidatorTests(unittest.TestCase):
         with self.assertRaisesRegex(StructuredResponseError, "DEPTH_LIMIT"):
             validate_structured_response(
                 self.envelope, self.response(nested), schema,
+                authority=self.authority,
                 received_at="2026-12-20T11:59:03Z", max_json_depth=2,
             )
 
