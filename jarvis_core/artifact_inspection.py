@@ -319,13 +319,15 @@ def verify_and_inspect_skill_archive(
     signed_statement: Mapping[str, Any],
     signature_b64: str,
     limits: ArchiveLimits | None = None,
-    now: datetime | None = None,
+    now: datetime,
 ) -> ArtifactInspection:
     """Verify publisher signature, inspect exact package bytes, and bind Manifest identity.
 
     The caller must obtain trust_root from the Core-owned trust store. This
     function does not persist provenance, review policy, or enable the skill.
     """
+    if not isinstance(now, datetime) or now.tzinfo is None or now.utcoffset() is None:
+        raise ArtifactInspectionError("ARTIFACT_TRUSTED_TIME_REQUIRED")
     verify_release_signature(trust_root, signed_statement, signature_b64, now=now)
     result = inspect_skill_archive(
         package,
