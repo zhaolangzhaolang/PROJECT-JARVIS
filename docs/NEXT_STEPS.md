@@ -1311,3 +1311,14 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] Next design step: specify a safe, bounded source-inspection surface (raw-byte inspection plus explicitly derived text extraction) without choosing a frontend stack until the repository gains a UI framework.
 - [ ] Do not add HTML/PDF parsing, browser navigation, source acquisition, network, owner-review mutation, publisher-key enrollment, credential access, provider calls or egress dispatch without their separate security designs and required trust prerequisites.
 - [ ] Current publisher trust and owner claim-review snapshots remain empty; no provider claim is verified.
+
+
+## Strict provider evidence text view — next gate
+
+- [x] Confirm viewer bundle runs #1296–#1298 passed all five jobs; #1300 status update also passed all five jobs.
+- [x] Add strict UTF-8 text/plain-only derived text view with exact byte round-trip, digest metadata, 5 MiB bound, NUL rejection and control/bidi warnings.
+- [x] Integrate optional derived text only for text/plain; leave all other source formats opaque.
+- [x] Document unsupported formats and inert-rendering requirements.
+- [ ] Verify the new text-view module, tests, integration and updated status in the final-head five-job Actions matrix.
+- [ ] Next: design source-origin acquisition separately (origin authentication, redirect/DNS/IP protections, response size/time limits and exact-byte capture) before any network retrieval. Do not enable network acquisition until this design and owner approval exist.
+- [ ] No trusted publisher keys or durable owner claim decisions are enrolled; no claim is verified.
