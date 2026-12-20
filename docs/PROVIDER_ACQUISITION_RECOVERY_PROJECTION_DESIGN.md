@@ -27,3 +27,8 @@ Expose a bounded, immutable Core diagnostic view of acquisitions left in `reserv
 ## Hard boundary
 
 No DNS, sockets, TLS, HTTP, provider SDK, credentials, model calls, owner approval UI or network access. This is not a production acquisition path.
+
+
+## Verification record
+
+The read-only recovery projection, its tests and the updated project documentation passed all five GitHub Actions jobs in run `50604422162`.
