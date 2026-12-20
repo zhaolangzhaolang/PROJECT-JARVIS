@@ -97,3 +97,29 @@ Until these decisions are answered, do not generate or persist a production sign
 ## 7. Current guarantees (do not overstate)
 
 The current V0.2 evidence reader provides local consistency and tamper detection for covered fields, plus append-only protections under normal application operation. It does not provide independently anchored historical authenticity against an attacker with full database write access. The checkpoint design above is a proposal, not an implemented capability.
+
+## 8. Platform key-custody research (design findings)
+
+### Windows
+
+- **CNG/KSP is the preferred integration boundary**, not direct access to key files. CNG separates cryptographic operations from key storage providers and exposes create/open/sign/export policy through NCrypt. The Microsoft Software KSP is software-backed; the Microsoft Platform Crypto Provider uses TPM-backed storage where supported. Provider selection and actual algorithm support must be probed at runtime. See [CNG Key Storage Providers](https://learn.microsoft.com/en-us/windows/win32/seccertenroll/cng-key-storage-providers) and [CNG key storage and retrieval](https://learn.microsoft.com/en-us/windows/desktop/SecCNG/key-storage-and-retrieval).
+- **TPM-backed Platform Crypto Provider is the preferred hardware-backed candidate** when the device has a usable TPM and the required signing algorithm is supported. Do not silently fall back to the Software KSP when a hardware-backed policy was requested.
+- **DPAPI is protection for stored key material, not a signing key provider or a non-exportable key guarantee.** It can protect a wrapped software key at rest, but the application must decrypt/use key bytes and therefore has a different exposure profile from signing through a KSP. Microsoft describes DPAPI as protecting user/machine-scoped data at rest: [CNG overview](https://learn.microsoft.com/en-us/windows/win32/seccng).
+- **Algorithm compatibility is unresolved.** The current project release-verification path uses Ed25519, while the documented built-in CNG KSP algorithm lists prominently specify ECDSA curves and RSA rather than guaranteeing Ed25519 support. A hardware provider must pass an explicit create/open/sign/verify capability test before it can be selected. Do not claim TPM + Ed25519 compatibility from the existence of TPM support alone.
+
+### Linux
+
+- **Freedesktop Secret Service is a useful secret-storage integration**, commonly backed by a desktop keyring/wallet in the user's login session. It supports collections/items, locked state, and prompts. It is a storage API for secret bytes, not by itself a hardware-backed asymmetric signing API or a non-exportable private-key interface. A client retrieving a secret receives secret material in its process; therefore a Secret Service adapter may protect a software key at rest but must not be described as HSM isolation. See [Secret Service API](https://specifications.freedesktop.org/secret-service/).
+- The Secret Service specification does not mandate a particular access-control model, encryption-at-rest implementation, or master-password policy. Runtime presence, locked/unlocked state, prompt behavior, and service identity must be checked; headless/no-session environments must fail closed when policy requires protected storage.
+- **TPM-backed signing is a separate provider path**, not a property of Secret Service. A future TPM2/PKCS#11 or platform-specific adapter must prove key generation/import policy, non-exportability, supported signature algorithm, authorization behavior, and recovery semantics on the actual device. No Linux TPM adapter is selected or implemented in this phase.
+
+### Decision for the first implementation increment
+
+1. Keep the provider contract algorithm-neutral at the orchestration boundary, but version the checkpoint envelope with an explicit signature algorithm identifier. The initial software test provider may use Ed25519.
+2. Define provider capabilities explicitly: algorithm, hardware-backed status, private-key export policy, user-presence requirement, key identifier/fingerprint, and signing operation. Do not infer these from a provider name.
+3. Separate **software secret-at-rest** from **hardware-backed non-exportable signing** as distinct assurance levels. Never silently downgrade between them.
+4. Add an explicit user-visible setup decision before creating any persistent production key. Until then, only ephemeral test keys are permitted.
+5. The verifier remains offline and uses a separately pinned public key. Public-key pinning and independent checkpoint retention remain separate requirements.
+
+This research narrows candidate interfaces; it does not establish that the current target machine has a TPM, that Linux Secret Service is installed, or that either platform can perform Ed25519 signing through a hardware-backed provider.
+
