@@ -111,7 +111,12 @@ class ProviderEndpointIdentity:
         protocol_profile_id: str,
         allowed_methods: frozenset[str] = frozenset({"POST"}),
     ) -> "ProviderEndpointIdentity":
-        if not isinstance(url, str) or len(url) > 2048:
+        if (
+            not isinstance(url, str)
+            or not url
+            or len(url) > 2048
+            or any(ord(char) <= 0x20 or ord(char) == 0x7F for char in url)
+        ):
             raise EndpointIdentityError("INVALID_ENDPOINT_URL")
         try:
             parsed = urlsplit(url)
@@ -123,7 +128,7 @@ class ProviderEndpointIdentity:
                 raise EndpointIdentityError("ENDPOINT_QUERY_OR_FRAGMENT_DENIED")
             if not parsed.hostname:
                 raise EndpointIdentityError("INVALID_ENDPOINT_HOST")
-            port = parsed.port or 443
+            port = parsed.port if parsed.port is not None else 443
         except ValueError:
             raise EndpointIdentityError("INVALID_ENDPOINT_URL") from None
         return cls(
