@@ -120,14 +120,15 @@ def build_approval_inbox_snapshot(
                     or payload.get("policy_decision") != "approval_required"):
                 raise StorageError("APPROVAL_SNAPSHOT_MISMATCH", "Snapshot review metadata is invalid.")
             _parse_aware(payload.get("created_at"), "snapshot.created_at")
-            integrity = "verified"
+            # V0.1 checksum/binding is not production provenance verification.
+            integrity = "v01_integrity_verified"
             skill_version = payload["skill_version"]
             privacy = payload["privacy"]
             risk = payload["risk_level"]
             reversibility = payload["reversibility"]
             policy = payload["policy_decision"]
             manifest_digest = payload["manifest_digest"]
-            warnings = []
+            warnings = ["v01_integrity_only_not_provenance_verified"]
             if reversibility == "irreversible":
                 warnings.append("irreversible_action")
             elif reversibility == "unknown":
