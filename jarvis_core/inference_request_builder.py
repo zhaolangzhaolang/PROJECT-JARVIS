@@ -154,7 +154,11 @@ def build_inference_envelope(
 
     # All currently accepted inputs are untrusted/private. A caller's
     # ModelRouteRequest.data_classification is intentionally not authoritative.
-    classification = DataClassification.PRIVATE
+    classification = (
+        DataClassification.LOCAL_ONLY
+        if route_request.data_classification is DataClassification.LOCAL_ONLY
+        else DataClassification.PRIVATE
+    )
     safe_route_request = ModelRouteRequest(
         model_id=route_request.model_id,
         modality=route_request.modality,
