@@ -1,5 +1,6 @@
 """Tests for the fake-only credentialed inference integration seam."""
 import unittest
+from dataclasses import replace
 
 from jarvis_core.credential_audit import CredentialAuditLedger
 from jarvis_core.credential_boundary import CredentialAccessBroker, CredentialPurpose
@@ -8,6 +9,15 @@ from jarvis_core.credential_provisioning import CredentialBindingRegistry
 from jarvis_core.credentialed_fake_inference import (
     CredentialedFakeInferenceError,
     invoke_credentialed_fake_inference,
+)
+from jarvis_core.inference_request_builder import (
+    UntrustedInferenceMessage,
+    build_inference_envelope,
+)
+from jarvis_core.provider_registry import ProviderRegistry
+from jarvis_core.provider_routing import (
+    DataClassification,
+    ModelRouteRequest,
 )
 from jarvis_core.provider_inference import FakeProviderAdapter, InferenceRequest, InferenceResponse
 from jarvis_core.provider_routing import ModelProvider, ProviderEndpointClass
@@ -97,7 +107,7 @@ class CredentialedFakeInferenceTests(unittest.TestCase):
             invoker=self.invoker,
             provider=self.provider,
             permit=self.permit,
-            request=self.request,
+            envelope=self.envelope,
             adapter=self.adapter,
             now="2026-12-20T10:00:10+00:00",
             received_at="2026-12-20T10:00:11+00:00",
@@ -120,16 +130,28 @@ class CredentialedFakeInferenceTests(unittest.TestCase):
             self.call_bridge(adapter=CustomAdapter())
         self.assertEqual(self.native.read_count, 0)
 
-    def test_request_provider_mismatch_is_rejected_before_secret_read(self):
-        wrong = InferenceRequest(
-            request_id="request_1",
-            provider_id="provider_other",
-            model_id="model_a",
-            deadline="2026-12-20T10:02:00+00:00",
-            max_output_bytes=1024,
-        )
+    def test_envelope_provider_mismatch_is_rejected_before_secret_read(self):
+        wrong_request = replace(self.request, provider_id="provider_other")
+        wrong_envelope = replace(self.envelope, request=wrong_request)
         with self.assertRaisesRegex(CredentialedFakeInferenceError, "SCOPE_MISMATCH"):
-            self.call_bridge(request=wrong)
+            self.call_bridge(envelope=wrong_envelope)
+        self.assertEqual(self.native.read_count, 0)
+
+    def test_private_data_cannot_use_cloud_provider_even_with_forged_envelope(self):
+        cloud_provider = replace(self.provider, endpoint_class=ProviderEndpointClass.CLOUD)
+        forged_route = replace(self.envelope.route, provider_id="provider_a")
+        forged = replace(self.envelope, route=forged_route, data_classification="private")
+        with self.assertRaisesRegex(CredentialedFakeInferenceError, "EGRESS_POLICY_DENIED"):
+            self.call_bridge(provider=cloud_provider, envelope=forged)
+        self.assertEqual(self.native.read_count, 0)
+
+    def test_stale_provider_config_revision_is_rejected_before_secret_read(self):
+        stale = replace(
+            self.envelope,
+            route=replace(self.envelope.route, config_revision=999),
+        )
+        with self.assertRaisesRegex(CredentialedFakeInferenceError, "ENVELOPE_SCOPE_MISMATCH"):
+            self.call_bridge(envelope=stale)
         self.assertEqual(self.native.read_count, 0)
 
     def test_response_validation_failure_occurs_after_audited_core_use(self):
