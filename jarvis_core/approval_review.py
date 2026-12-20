@@ -248,3 +248,33 @@ def verify_echo_approval_review_envelope(envelope: ApprovalReviewEnvelope) -> No
         raise CoreValidationError("APPROVAL_REVIEW_EXPIRED", "Envelope is not within its approval validity window.")
     if sha256_digest(envelope.payload()) != envelope.review_digest:
         raise CoreValidationError("APPROVAL_REVIEW_DIGEST_MISMATCH", "Review digest does not match the envelope.")
+
+
+def verify_echo_approval_review_is_current(
+    repository: Any, *, envelope: ApprovalReviewEnvelope,
+    canonical_input: CanonicalActionInput, now: str,
+) -> None:
+    """Read-only freshness check; this is not an atomic decision authorization.
+
+    Rebuilds the exact supported review from the current database snapshot and
+    compares the complete immutable payload and digest. A successful result only
+    says the envelope matched the database snapshot observed by this call.
+    Any later mutation can make it stale immediately.
+    """
+    verify_echo_approval_review_envelope(envelope)
+    try:
+        current = build_echo_approval_review_envelope(
+            repository, approval_id=envelope.approval_id,
+            canonical_input=canonical_input, now=now,
+        )
+    except StorageError as exc:
+        raise CoreValidationError(
+            "APPROVAL_REVIEW_STALE",
+            "Approval is no longer reviewable in its current database state.",
+        ) from exc
+    if (current.payload() != envelope.payload()
+            or current.review_digest != envelope.review_digest):
+        raise CoreValidationError(
+            "APPROVAL_REVIEW_STALE",
+            "Approval, snapshot or review content changed after this envelope was built.",
+        )
