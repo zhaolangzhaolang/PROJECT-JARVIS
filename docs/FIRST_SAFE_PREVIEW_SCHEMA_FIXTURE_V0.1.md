@@ -2,7 +2,7 @@
 
 ## Status
 
-Design only. This defines a deliberately tiny fixture contract to validate the review-envelope architecture. It does not register a skill, create a production operation, add a migration, or enable execution.
+Fixture contract design. Canonical policy/snapshot digest parity is now implemented and CI-verified. The upcoming preview implementation is ephemeral and read-only; it will not register a skill, create a production operation, add a migration, or enable execution.
 
 ## Why start with a fixture
 
@@ -40,7 +40,7 @@ The review envelope shows the exact message string as inert escaped text, with b
 
 ## Canonical data-scope schema
 
-The fixture requires exactly an empty data-scope list. No resource read/write, network access, external recipient, or persistent storage is allowed. Any non-empty scope is rejected.
+The fixture requires zero resource permission entries, no network access, no external transfer and no external services. Its canonical data-scope digest still uses the shared Core payload shape (`permissions=[]`, both data-handling flags `false`, `external_services=[]`, and `privacy=local_only`); do not hash a bare empty list or trust a supplied digest.
 
 ## Fixed Core-authored presentation
 
@@ -61,7 +61,7 @@ The fixture review envelope binds:
 - privacy, risk, reversibility, policy decision and approval expiry;
 - preview schema version and envelope digest.
 
-The implementation must resolve the current digest-contract discrepancy before integration: `evaluate_action` computes `data_scope_digest` from permissions + network/external-service handling + privacy, while `create_action_snapshot` currently hashes the supplied `data_scope` object directly. The first production envelope must use one Core-defined canonical data-scope digest payload for both policy and snapshot, with tests proving equality. Do not paper over this by trusting a caller-supplied digest.
+Resolved in V0.1: `evaluate_action` and `create_action_snapshot` consume the same verified `CanonicalActionInput`. The shared builder derives data-scope identity from permissions + network/external-service handling + privacy. Policy-to-snapshot equality is covered by tests. The fixture preview must bind both exact digests from that same canonical object.
 
 ## Fail-closed conditions
 
@@ -82,3 +82,8 @@ Reject unsupported operation IDs, catalogue versions, unknown parameters, non-em
 ## Explicit non-goals
 
 No real skill, filesystem access, network, external communication, secret-bearing parameters, production permission, approval decision, capability issuance, UI, or Worker.
+
+
+## Implementation boundary
+
+The first code implementation may produce only an in-memory immutable preview projection from the exact canonical input and a matching fixture Action Snapshot. It must not persist preview data, create an approval, issue a capability, enqueue work, dispatch, render HTML, or start a Worker. The operation remains a test fixture and is not added to any production skill registry or allowlist.
