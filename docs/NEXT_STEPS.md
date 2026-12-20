@@ -1511,3 +1511,15 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] Implement envelope builder/verifier only after that schema is reviewed; no UI and no approval mutation in this phase.
 - [ ] Extend owner-auth challenge later to bind exact review digest + intended decision + fresh nonce, and select/threat-model an independent user-presence authenticator before any decision controls.
 - [ ] Keep worker, shell, network acquisition, provider SDK and real model egress disabled.
+
+
+## First safe preview schema
+
+- [x] Inspect `evaluate_action`, `create_action_snapshot`, snapshot persistence and approval binding.
+- [x] Record the current critical gap: raw parameter/data-scope values are not persisted; current approval records cannot reconstruct them.
+- [x] Record digest-contract discrepancy: policy's data-scope digest includes manifest permissions/network/external services/privacy, while snapshot builder hashes its `data_scope` argument directly.
+- [x] Define fixture-only `jarvis.test.echo` safe preview schema with exact bounded message, empty data scope, no side effects, fixed Core labels and inert rendering.
+- [ ] Next: design a single Core-owned canonical action-input structure shared by policy evaluation, Action Snapshot creation and preview derivation. Ensure parameters and data-scope digests are byte-for-byte identical across all three.
+- [ ] Add unit tests for canonical action input and digest parity before adding any persistence.
+- [ ] Then add immutable safe preview projection persistence bound to snapshot, preferably storing only typed safe fields rather than plaintext raw action arguments.
+- [ ] No production skill, UI, owner decision control, Worker, shell, network or model egress until these gates are complete.
