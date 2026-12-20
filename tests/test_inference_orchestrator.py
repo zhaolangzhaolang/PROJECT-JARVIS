@@ -3,7 +3,7 @@ import unittest
 from jarvis_core.inference_orchestrator import (
     InferenceOrchestrationError, orchestrate_inference,
 )
-from jarvis_core.inference_request_builder import UntrustedInferenceMessage
+from jarvis_core.inference_request_builder import InferenceEnvelopeAuthority, UntrustedInferenceMessage
 from jarvis_core.provider_inference import FakeProviderAdapter, InferenceResponse
 from jarvis_core.provider_registry import ProviderRegistry
 from jarvis_core.provider_routing import (
@@ -16,7 +16,8 @@ from jarvis_core.structured_response_validator import (
 
 class InferenceOrchestratorTests(unittest.TestCase):
     def setUp(self):
-        self.registry = ProviderRegistry((
+        self.authority = InferenceEnvelopeAuthority()
+        self.registry = ProviderRegistry(( 
             ModelProvider(
                 "cloud-a", ProviderEndpointClass.CLOUD, ("model-main",),
                 frozenset({"structured_output"}), frozenset({"text"}), priority=1,
@@ -59,13 +60,13 @@ class InferenceOrchestratorTests(unittest.TestCase):
         cloud = self.adapter("cloud-a")
         local = self.adapter("local-a")
         result = orchestrate_inference(
-            registry=self.registry, adapters={"cloud-a": cloud, "local-a": local},
+            registry=self.registry, authority=self.authority, adapters={"cloud-a": cloud, "local-a": local},
             route_request=self.route, **self.times,
         )
-        self.assertEqual(result.envelope.route.provider_id, "cloud-a")
+        self.assertEqual(result.envelope.route.provider_id, "local-a")
         self.assertEqual(result.validated_response.data["answer"], "hello")
-        self.assertEqual(cloud.calls, 1)
-        self.assertEqual(local.calls, 0)
+        self.assertEqual(cloud.calls, 0)
+        self.assertEqual(local.calls, 1)
 
     def test_private_data_routes_to_local_adapter_without_cloud_fallback(self):
         cloud = self.adapter("cloud-a")
@@ -82,7 +83,7 @@ class InferenceOrchestratorTests(unittest.TestCase):
         cloud = self.adapter("cloud-a")
         with self.assertRaisesRegex(InferenceOrchestrationError, "ADAPTER_UNAVAILABLE"):
             orchestrate_inference(
-                registry=self.registry, adapters={"local-a": self.adapter("local-a")},
+                registry=self.registry, adapters={"cloud-a": self.adapter("cloud-a")},
                 route_request=self.route, **self.times,
             )
         self.assertEqual(cloud.calls, 0)
@@ -103,7 +104,7 @@ class InferenceOrchestratorTests(unittest.TestCase):
         adapter = self.adapter("cloud-a", '{"answer":"hello","tool_calls":[]}')
         with self.assertRaisesRegex(StructuredResponseError, "AUTHORITY_FIELD"):
             orchestrate_inference(
-                registry=self.registry, adapters={"cloud-a": adapter},
+                registry=self.registry, adapters={"local-a": adapter},
                 route_request=self.route, **self.times,
             )
         self.assertEqual(adapter.calls, 1)
@@ -127,7 +128,7 @@ class InferenceOrchestratorTests(unittest.TestCase):
     def test_invalid_selected_adapter_is_rejected_without_invocation(self):
         with self.assertRaisesRegex(InferenceOrchestrationError, "ADAPTER_INVALID"):
             orchestrate_inference(
-                registry=self.registry, adapters={"cloud-a": object()},
+                registry=self.registry, adapters={"local-a": object()},
                 route_request=self.route, **self.times,
             )
 
