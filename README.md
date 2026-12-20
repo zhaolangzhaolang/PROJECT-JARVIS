@@ -1,6 +1,6 @@
 # PROJECT JARVIS
 
-A private, modular AI assistant and intelligent control center for Windows.
+An open-source, modular AI assistant and intelligent control center for Windows.
 
 ## Vision
 
