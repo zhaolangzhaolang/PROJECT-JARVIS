@@ -1409,3 +1409,11 @@
 - Added design-only `docs/CORE_OWNED_TIME_SOURCE_DESIGN_V0.1.md`: pair UTC wall time with monotonic elapsed time, centralize clock ownership in Runtime composition, latch rollback/discontinuity as unhealthy, and fail closed for approval challenge issue/redemption.
 - Explicit limitation: local UTC + monotonic clocks and a SQLite high-water mark can detect accidental rollback, but cannot prove time against an administrator/kernel attacker or an attacker who can roll back all local state. Stronger assurance requires a separately selected trusted time authority.
 - No code, migration, external time service, network, approval mutation or execution capability added.
+
+
+## 2026-12-20 CoreClock primitive V0.1 — CI pending
+- 新增 `jarvis_core/core_clock.py`：配对 UTC wall time 与 monotonic nanoseconds；校验时区感知时间和 monotonic 类型；检测 wall/monotonic 差值超容差、时钟回拨/前跳及 monotonic 不推进；异常状态进程内锁存；`require_healthy` 失效关闭。
+- 新增 `tests/test_core_clock.py`：覆盖 UTC 标准化、naive 时间、回拨、前跳、小幅调整、monotonic 不推进、健康状态锁存、非法配置和非法 monotonic 值。
+- 代码提交 `e2d528138885ec9a263ebd7de31f5989b8f45b2e`；测试提交 `aec055a48ee854b00e2c17721f1faf945585355e`。
+- 当前仅为隔离的基础设施原语，尚未接入 Runtime、Owner Authentication、Approval Review 或任何授权流程；不解决跨进程重启的时钟回拨，也不是抵御管理员/kernel 攻击的可信时间源。
+- 等待 GitHub Actions 五项矩阵验证；不得把提交视为测试通过。
