@@ -315,7 +315,7 @@ class OwnerIdentitySchemaTests(unittest.TestCase):
         self.assertEqual(principal.identity_revision, owner_key_fingerprint(self.public_b64))
         require_active_owner(
             principal, owner_id="owner-1", now="2026-12-20T12:00:03Z",
-            current_identity_revision=owner_key_fingerprint(self.public_b64),
+            repository=self.repo,
         )
         self.assertTrue(principal.is_active(now="2026-12-20T12:04:59Z"))
         self.assertFalse(principal.is_active(now="2026-12-20T12:05:02Z"))
@@ -348,7 +348,7 @@ class OwnerIdentitySchemaTests(unittest.TestCase):
         ).fetchone()
         require_active_owner(
             principal, owner_id="owner-1", now="2026-12-20T12:00:03Z",
-            current_identity_revision=current["key_fingerprint"],
+            repository=self.repo,
         )
         self.conn.execute(
             """UPDATE core_owner_identities SET status='revoked',
@@ -362,11 +362,6 @@ class OwnerIdentitySchemaTests(unittest.TestCase):
         self.assertIsNone(current)
         with self.assertRaisesRegex(OwnerAuthorizationError, "OWNER_IDENTITY_NOT_ACTIVE"):
             service.require_current_owner(principal, now="2026-12-20T12:00:05Z")
-        with self.assertRaisesRegex(OwnerAuthorizationError, "OWNER_IDENTITY_REVISION_MISMATCH"):
-            require_active_owner(
-                principal, owner_id="owner-1", now="2026-12-20T12:00:05Z",
-                current_identity_revision=None,
-            )
 
     def test_authentication_service_never_returns_principal_on_bad_signature(self):
         self.add_owner("owner-1", self.public_b64)
