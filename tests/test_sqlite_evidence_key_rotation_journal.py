@@ -219,6 +219,26 @@ class SQLiteEvidenceKeyRotationJournalTests(unittest.TestCase):
         self.assertEqual(self.journal.events(), ())
         self.assertIsNone(self.journal.read(self.record.transition_id))
 
+    def test_disk_full_during_append_fails_closed_without_partial_state(self):
+        original_append = self.journal._append
+
+        def append_then_disk_full(conn, record):
+            original_append(conn, record)
+            raise sqlite3.OperationalError("database or disk is full")
+
+        self.journal._append = append_then_disk_full
+        try:
+            with self.assertRaisesRegex(
+                    SQLiteEvidenceKeyRotationJournalError,
+                    "SQLite journal prepare failed"):
+                self.journal.prepare(self.record)
+        finally:
+            self.journal._append = original_append
+
+        self.assertEqual(self.journal.head().sequence, 0)
+        self.assertEqual(self.journal.events(), ())
+        self.assertIsNone(self.journal.read(self.record.transition_id))
+
     def test_process_crash_during_uncommitted_append_recovers_old_state(self):
         script = r"""
 import os
