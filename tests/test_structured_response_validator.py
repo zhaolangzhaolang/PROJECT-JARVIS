@@ -5,7 +5,7 @@ from jarvis_core.inference_request_builder import (
 )
 from jarvis_core.provider_registry import ProviderRegistry
 from jarvis_core.provider_routing import (
-    ModelProvider, ModelRouteRequest, ProviderEndpointClass,
+    DataClassification, ModelProvider, ModelRouteRequest, ProviderEndpointClass,
 )
 from jarvis_core.provider_inference import InferenceResponse
 from jarvis_core.structured_response_validator import (
@@ -25,7 +25,7 @@ class StructuredResponseValidatorTests(unittest.TestCase):
             registry=self.registry,
             route_request=ModelRouteRequest(
                 "test-model", "text", frozenset({"structured_output"}),
-                __import__("jarvis_core.provider_routing", fromlist=["DataClassification"]).DataClassification.PUBLIC,
+                DataClassification.PUBLIC,
             ),
             request_id="req-001",
             deadline="2026-12-20T12:00:00Z",
