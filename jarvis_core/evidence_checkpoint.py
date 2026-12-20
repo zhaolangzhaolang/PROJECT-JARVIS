@@ -10,6 +10,7 @@ import re
 from datetime import datetime
 
 from jarvis_core.provenance import canonical_json, sha256_digest
+from jarvis_core.evidence_signing import EvidenceSigningError, EvidenceSigningService, verify_evidence_signature
 
 
 CANONICALIZATION = "jarvis-canonical-json-v1"
@@ -97,3 +98,36 @@ def checkpoint_statement_bytes(statement: dict[str, object]) -> bytes:
 def checkpoint_statement_digest(statement: dict[str, object]) -> str:
     """Return the digest of the canonical unsigned statement."""
     return sha256_digest(checkpoint_statement_bytes(statement))
+
+
+def create_signed_checkpoint(statement: dict[str, object], signing_service: EvidenceSigningService) -> dict[str, object]:
+    """Sign canonical statement bytes using an explicitly configured Core service."""
+    message = checkpoint_statement_bytes(statement)
+    signature = signing_service.sign(CHECKPOINT_DOMAIN, message)
+    return {"statement": statement, "signature": signature}
+
+
+def verify_signed_checkpoint(
+    checkpoint: dict[str, object], *, trusted_public_key_b64: str,
+    expected_key_id: str, expected_previous_checkpoint_digest: str | None,
+) -> dict[str, object]:
+    """Verify with an externally pinned key and independently retained chain head."""
+    if not isinstance(checkpoint, dict) or set(checkpoint) != {"statement", "signature"}:
+        raise CheckpointValidationError("signed checkpoint must contain exactly statement and signature")
+    statement, signature = checkpoint["statement"], checkpoint["signature"]
+    if not isinstance(statement, dict) or not isinstance(signature, dict):
+        raise CheckpointValidationError("statement and signature must be objects")
+    message = checkpoint_statement_bytes(statement)
+    try:
+        verified_message = verify_evidence_signature(
+            signature, trusted_public_key_b64=trusted_public_key_b64,
+            expected_domain=CHECKPOINT_DOMAIN, expected_key_id=expected_key_id,
+        )
+    except EvidenceSigningError:
+        raise
+    if verified_message != message:
+        raise CheckpointValidationError("signature message does not match canonical checkpoint statement")
+    if statement.get("previous_checkpoint_digest") != expected_previous_checkpoint_digest:
+        raise CheckpointValidationError("checkpoint does not extend the independently retained checkpoint")
+    digest = sha256_digest(canonical_json(checkpoint).encode("utf-8"))
+    return {"statement": statement, "checkpoint_digest": digest}
