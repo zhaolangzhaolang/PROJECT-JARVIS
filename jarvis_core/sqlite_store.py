@@ -2726,7 +2726,42 @@ class SQLiteTaskRepository:
                 "SESSION_LIFECYCLE_EVIDENCE_MISSING",
                 "Session has no lifecycle side-table evidence; V0.2 must fail closed.",
             )
+        if not self._session_lifecycle_record_complete(
+            session_id=session_id, state=row["lifecycle_state"],
+            revision=row["lifecycle_revision"], observed_at=row["observed_at"],
+        ):
+            raise StorageError(
+                "SESSION_LIFECYCLE_EVENT_MISSING",
+                "Lifecycle state lacks its matching durable event and audit record.",
+            )
         return dict(row)
+
+    def _session_lifecycle_record_complete(
+        self, *, session_id: str, state: str, revision: int, observed_at: str | None,
+    ) -> bool:
+        """Require matching event and audit evidence for every non-legacy lifecycle revision."""
+        if revision == 0:
+            return state == "legacy_unknown" and observed_at is None
+        if revision < 0 or state not in {"active", "closed", "expired"} or not observed_at:
+            return False
+        event = self.conn.execute(
+            """SELECT actor_id,observed_at,to_state FROM session_lifecycle_events
+               WHERE session_id=? AND lifecycle_revision=?""",
+            (session_id, revision),
+        ).fetchone()
+        if event is None or event["to_state"] != state or event["observed_at"] != observed_at:
+            return False
+        target = f"session:{session_id}#lifecycle:{state}:r{revision}"
+        audit = self.conn.execute(
+            """SELECT 1 FROM audit_events
+               WHERE task_id IS NULL AND step_id IS NULL
+                 AND action='session.lifecycle.transition'
+                 AND target_ref=? AND actor_type='core' AND actor_id=?
+                 AND policy_decision='allowed' AND timestamp=?
+               LIMIT 1""",
+            (target, event["actor_id"], observed_at),
+        ).fetchone()
+        return audit is not None
 
     def create_session_v02(
         self, *, session_id: str, source: str, privacy_mode: str,
