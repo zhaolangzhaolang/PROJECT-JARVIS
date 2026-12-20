@@ -276,8 +276,10 @@ os._exit(74)
 
     def test_malformed_persisted_pin_fails_closed(self):
         self.store.enroll(self.empty)
+        # The schema CHECK constraint rejects negative sequences before
+        # they can be persisted; exercise malformed values that can exist
+        # in a tampered row after bypassing application-level validation.
         cases = [
-            ("sequence", -1, None),
             ("sequence", 1, "not-a-digest"),
             ("sequence", 1, None),
         ]
