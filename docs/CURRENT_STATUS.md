@@ -1808,3 +1808,13 @@
 - Added proposed resolutions: current step proposal CAS plus durable immutable action snapshots (no separate history table initially); session states active/closed/expired; all new grants expire; registry revision increments on identity/state transitions; trust-root revision/event/audit atomicity.
 - Docs CI #50627893186 and #50627923711 were still in progress at last check. Continuity docs commits #50627845605, #50627850597, #50627854870 completed successfully.
 - No Migration 014 SQL or runtime schema changes have been made.
+
+
+## 2026-12-20 — Migration 014 compatibility review deepened
+- Added design Sections 14–16 after reading the production migration runner, actual SQLiteTaskRepository APIs, migration 003/006/007 schemas, and test fixtures.
+- Critical compatibility correction: keep existing V0.1 grant readers/writers unchanged; add separate V0.2 revision/expiry evidence APIs. Do not globally filter legacy grants in claim_next_outbox or get_active_session_permissions.
+- Another compatibility correction: do not add lifecycle columns to sessions. Existing fixtures use positional five-column INSERTs. Use session_lifecycle side table, backfill legacy_unknown/0, and an AFTER INSERT trigger for V0.1-created sessions; V0.2 session creation explicitly transitions to active/1.
+- Existing trust-root events can include added and revoked rows per key. Keep historical event root_revision NULL and add a partial unique index only for new revisioned events; no fabricated historical revisions.
+- Reviewed tests: no action_snapshots UPDATE/DELETE path; registry manifest-drift test intentionally mutates registry directly, so no blanket registry UPDATE trigger. Two registry write paths found: stage insert and artifact-ingest insert/bind update. Owner review is append-only/read-only against registry.
+- Trust-root ingestion currently rechecks identity under BEGIN IMMEDIATE; V0.2 must additionally compare exact root_revision and revisioned event chain.
+- No Migration 014 SQL or runtime API changes. Last CI: #50628231393 succeeded; #50628330678 was in progress at last check.
