@@ -73,13 +73,26 @@ class CoreCredentialInvoker:
 
     @staticmethod
     def _validate_result(result: object) -> None:
-        if isinstance(result, (bytes, bytearray, memoryview, CredentialLease)):
-            raise CredentialInvocationError("CREDENTIAL_OPERATION_RESULT_UNSAFE")
         if inspect.isawaitable(result) or inspect.isgenerator(result) or inspect.isasyncgen(result):
             close = getattr(result, "close", None)
             if callable(close):
                 close()
             raise CredentialInvocationError("CREDENTIAL_OPERATION_MUST_BE_SYNCHRONOUS")
+
+        def safe_immutable(value: object, depth: int = 0) -> bool:
+            if depth > 16:
+                return False
+            if value is None or type(value) in (bool, int, float, str):
+                return True
+            if isinstance(value, (bytes, bytearray, memoryview, CredentialLease)):
+                return False
+            if type(value) in (tuple, frozenset):
+                return all(safe_immutable(item, depth + 1) for item in value)
+            return False
+
+        # Mutable/custom result objects could retain the borrowed secret view.
+        if not safe_immutable(result):
+            raise CredentialInvocationError("CREDENTIAL_OPERATION_RESULT_UNSAFE")
 
     def invoke(
         self, provider: ModelProvider, permit: CredentialAccessPermit, *,
