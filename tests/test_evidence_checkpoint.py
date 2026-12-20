@@ -1,12 +1,16 @@
 """Tests for deterministic Trust Root checkpoint statement construction."""
 import unittest
 
+from jarvis_core.evidence_signing import EphemeralEd25519TestSigner, EvidenceSigningService
+
 from jarvis_core.evidence_checkpoint import (
     CANONICALIZATION,
     CheckpointValidationError,
     build_checkpoint_statement,
     checkpoint_statement_bytes,
     checkpoint_statement_digest,
+    create_signed_checkpoint,
+    verify_signed_checkpoint,
 )
 
 
@@ -22,6 +26,38 @@ class EvidenceCheckpointTests(unittest.TestCase):
             ],
             "previous_checkpoint_digest": None,
         }
+
+    def test_signed_checkpoint_round_trip_uses_external_trust_inputs(self):
+        signer = EphemeralEd25519TestSigner(key_id="checkpoint-test-key")
+        statement = build_checkpoint_statement(**self.valid_kwargs())
+        checkpoint = create_signed_checkpoint(statement, EvidenceSigningService(signer))
+        verified = verify_signed_checkpoint(
+            checkpoint, trusted_public_key_b64=signer.public_key_b64,
+            expected_key_id="checkpoint-test-key", expected_previous_checkpoint_digest=None,
+        )
+        self.assertEqual(verified["statement"], statement)
+        self.assertTrue(verified["checkpoint_digest"].startswith("sha256:"))
+
+    def test_checkpoint_rejects_wrong_independent_anchor(self):
+        signer = EphemeralEd25519TestSigner(key_id="checkpoint-test-key")
+        statement = build_checkpoint_statement(**self.valid_kwargs())
+        checkpoint = create_signed_checkpoint(statement, EvidenceSigningService(signer))
+        with self.assertRaisesRegex(CheckpointValidationError, "independently retained"):
+            verify_signed_checkpoint(
+                checkpoint, trusted_public_key_b64=signer.public_key_b64,
+                expected_key_id="checkpoint-test-key", expected_previous_checkpoint_digest="sha256:" + "f" * 64,
+            )
+
+    def test_checkpoint_rejects_signature_from_untrusted_key(self):
+        signer = EphemeralEd25519TestSigner(key_id="checkpoint-test-key")
+        other = EphemeralEd25519TestSigner(key_id="checkpoint-test-key")
+        statement = build_checkpoint_statement(**self.valid_kwargs())
+        checkpoint = create_signed_checkpoint(statement, EvidenceSigningService(other))
+        with self.assertRaisesRegex(Exception, "fingerprint"):
+            verify_signed_checkpoint(
+                checkpoint, trusted_public_key_b64=signer.public_key_b64,
+                expected_key_id="checkpoint-test-key", expected_previous_checkpoint_digest=None,
+            )
 
     def test_heads_are_sorted_and_statement_is_deterministic(self):
         first = build_checkpoint_statement(**self.valid_kwargs())
