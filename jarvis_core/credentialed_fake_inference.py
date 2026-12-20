@@ -51,10 +51,10 @@ def invoke_credentialed_fake_inference(
         raise CredentialedFakeInferenceError("CREDENTIAL_REFERENCE_UNAVAILABLE")
     if not isinstance(request, InferenceRequest):
         raise CredentialedFakeInferenceError("INFERENCE_REQUEST_INVALID")
-    if (request.provider_id, request.model_id) != (
-        provider.provider_id,
-        request.model_id,
-    ) or request.model_id not in provider.model_ids:
+    if (
+        request.provider_id != provider.provider_id
+        or request.model_id not in provider.model_ids
+    ):
         raise CredentialedFakeInferenceError("INFERENCE_REQUEST_SCOPE_MISMATCH")
     if type(adapter) is not FakeProviderAdapter:
         raise CredentialedFakeInferenceError("REAL_OR_CUSTOM_ADAPTER_DISABLED")
