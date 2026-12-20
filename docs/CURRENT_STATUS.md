@@ -900,3 +900,11 @@
 - Snapshot states are mutually exclusive; exact evidence digest binds every field. No provider claim has been inserted or verified; trust snapshots remain empty.
 - No scraping, web fetch, LLM attestation, network, credential access or model request.
 - Endpoint identity final-head code verification: Actions #1257 (50600624494) passed all five jobs on 9409b7c0. Documentation runs #1260/#1261 passed; #1262 remains in progress. Evidence model runs #1264/#1265 and latest hardening run are pending at this update.
+
+
+## Provider evidence model CI update
+
+- Provider endpoint identity V0.1 final code head 9409b7c0d23ce69cc924ee603f70274d9286f44a passed all five Actions jobs in #1257 (50600624494).
+- Provider handling evidence model and test head 621c5c5530efe730a7eb3a013acafc925d50f59b passed all five Actions jobs in #1265 (50600760759).
+- Follow-up type-hardening code head c667f78398e1033190b6790caf2f1b080d463c53 is in Actions #1266; latest known test job passed, but remaining jobs/run completion were still pending. Documentation head #1267 is queued.
+- Both trust snapshots remain empty; neither syntactically valid endpoints nor imported evidence are considered trusted by default.
