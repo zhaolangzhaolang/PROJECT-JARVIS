@@ -1345,3 +1345,16 @@
 
 - Latest documentation commits `23517e89601971aa2bd1e4e737576515b9e3c827`, `aa04fb52c90864148b1a1a4f45669e4aedf534d1` and `06f662863fb2974c7ff8c38550bc467217551c6a` each have a completed successful GitHub Actions run: `50611651034`, `50611635382` and `50611560609`.
 - These are documentation/inventory commits; successful CI does not imply the legacy approval decision path has been closed or that an authenticator has been integrated.
+
+
+## Legacy approval decision API fail-closed hardening — CI verified 2026-12-20
+
+- Changed `SQLiteRepository.decide_approval` to an unconditional, immediate `StorageError("APPROVAL_REVIEW_AUTH_REQUIRED", ...)`.
+- The legacy method preserves its signature temporarily for deterministic compatibility diagnostics, but it does not inspect arguments, read or mutate approval rows, start a transaction, validate an owner principal, or append audit records.
+- The method docstring explains the security reason: owner-key authentication alone does not prove that the owner reviewed the exact human-readable approval envelope. A future route must bind a one-time challenge to the review digest and independent user presence.
+- Updated `tests/test_sqlite_store.py`: valid, missing and revoked principals, rejection attempts and expired approvals all prove that the pending state and audit row count remain unchanged after the legacy call.
+- Downstream consumption/outbox tests now use explicit SQL state setup confined to test fixtures only; no packaged Core decision API is exposed by this fixture.
+- Post-approval consumption semantics are unchanged and continue to require an already-approved, unexpired approval bound to the immutable Action Snapshot.
+- Code commit: `a56302ff688c0a61522e84486bf34dc5c8f830bb`; regression tests commit: `005e580bf15abc37294ecd063d8bbc95adce65d0`.
+- GitHub Actions run `50612669673` completed successfully across all five jobs: isolated tests, Windows native, Windows package smoke, package wheel and MSIX manifest.
+- The independent trusted-display/user-presence device remains unselected. No replacement decision API, challenge migration, approval UI, IPC, capability, Outbox, Worker, shell, network or real model egress was added.
