@@ -25,3 +25,7 @@ Models and adapters never receive credential references or permits. Only a separ
 - Removed the unbounded consumed-permit ID set. A consumed permit is no longer in the issued ledger, so replay is rejected as unknown without retaining an ever-growing history.
 - New issuance reclaims expired outstanding permits before checking capacity. Expired permits therefore cannot permanently exhaust the bounded in-memory ledger.
 - Regression test verifies expired permit reclamation and rejection of the expired permit.
+
+
+## Provisioning gate
+See `PROVIDER_CREDENTIAL_PROVISIONING_DESIGN.md` for the separate confirmation-gated opaque-handle binding layer. It is not a vault and is not yet wired into Runtime.
