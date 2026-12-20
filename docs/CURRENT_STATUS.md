@@ -1088,3 +1088,13 @@
 - [x] Verify final-head GitHub Actions run `50603938519`: test, Windows-native, MSIX manifest, Windows package smoke and package wheel all passed.
 - [x] Add a concurrent-reservation regression test; final-head run `50604040019` passed all five jobs.
 - No transport, DNS, TLS, HTTP, source retrieval, credential access, provider SDK, model call or dispatch is integrated. Endpoint and publisher trust snapshots remain empty; no provider claim is VERIFIED.
+
+
+## Fake-only provider acquisition bridge V0.1 — implementation added, CI pending
+
+- [x] Add a test-only bridge that binds `ProviderAcquisitionAuthorization` to the exact request plan and durable SQLite intent.
+- [x] Require the exact built-in single-use fake transport; durable reservation + audit must commit before fake exchange.
+- [x] Validate captured fixture response with existing strict response validator; commit exact artifact receipt or fixed metadata-only failure.
+- [x] Keep terminal-commit uncertainty unresolved; never retry an exchange or infer success after commit failure.
+- [ ] Verify final-head five-job Actions matrix for bridge code/tests and updated documentation.
+- This is not a production acquisition path. No Runtime integration, live trust revalidation, owner approval UI, DNS, sockets, TLS, HTTP client, source download, credentials, provider SDK, model call or network access.
