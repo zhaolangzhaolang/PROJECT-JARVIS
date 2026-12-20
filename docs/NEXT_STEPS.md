@@ -791,3 +791,24 @@
 - package-wheel passed, including sdist rebuild, packaged migration/schema verification, isolated wheel installation and installed-wheel smoke test. msix-manifest passed. windows-package-smoke completed its substantive build/rebuild/install/smoke steps successfully; cleanup was still finishing at the time of inspection.
 - Both test jobs executed 486 tests and reported 6 failures plus 2 errors. The remaining diagnostics are concentrated in TaskCoordinator rollback/priority event validation, module lifecycle degraded-vs-failed state, and process-session/handle teardown test behavior. These are being investigated as code/test issues, not hidden by weakening assertions.
 - No full CI pass is claimed. Keep real process/worker activation disabled until lifecycle and ownership failures are resolved and verified.
+
+
+## 2026-12-20 — Current next milestone: Model Provider Routing V0.1
+
+The latest verified CI baseline is GitHub Actions run #984 (`50572553078`): all five jobs passed; Linux 486/486 and Windows 486/486; wheel, Windows package smoke, and MSIX checks passed. Earlier Run #971 and pre-step provisioning failures are historical, not the current status.
+
+Architecture review found no existing provider adapter/router or unified tool catalog under `jarvis_core/`. The design contract is recorded in `docs/MODEL_PROVIDER_ROUTING_DESIGN.md`.
+
+### Implementation order
+1. Add immutable provider/model metadata and strict validation (pure Python; no secrets or I/O).
+2. Add Core-owned deterministic routing policy: capability/modality filtering, data-egress class, explicit preference, bounded fallback eligibility, and stable reason codes.
+3. Add fake provider adapter and response validation for correlation, deadline, schema, and output bounds.
+4. Add unit tests and update status/docs; require Linux and Windows CI before claiming completion.
+5. Only later consider real provider adapters, each explicitly configured and backed by Core-owned credential references.
+
+### Non-negotiable boundaries
+- No API keys, OAuth, external requests, SDKs, or network calls in this milestone.
+- No silent cloud fallback for local-only/private data.
+- Provider/model output is untrusted; tool calls remain proposals validated by Core.
+- Providers never receive SQLite, capability tokens, owner signing keys, or direct tool handles.
+- No automatic model-driven tool execution and no real Worker/process/IPC activation.
