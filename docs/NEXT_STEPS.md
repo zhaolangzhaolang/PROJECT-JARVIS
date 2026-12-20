@@ -1173,3 +1173,12 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] Begin the private egress preview contract: immutable byte-accurate preview, payload digest, exact destination/provider/model/config/registry binding, and a Core-generated preview identifier. Preview creation itself must use a live authenticated owner and durable audit.
 - [ ] Then implement owner approval and one-shot fake-only dispatch intent in SQLite transactions, with revocation/expiry/replay/concurrency tests. No HTTP or provider SDK.
 - [ ] Keep LOCAL_ONLY cloud egress impossible and PRIVATE classification unchanged.
+
+
+## 2026-12-20 — Byte-accurate private egress preview contract
+
+- [x] Add `docs/PRIVATE_INFERENCE_EGRESS_PREVIEW_CONTRACT.md` defining canonical exact payload bytes, digest/versioning, immutable preview binding, transaction-scoped owner validation, and required replay/concurrency/audit tests.
+- [x] Record current blockers explicitly: provider registry has no Core-owned concrete endpoint identity/revision; provider-handling declarations have no verified provenance path; no trusted UI exists to display the complete payload for approval.
+- [ ] Next implementation should be limited to Core-owned endpoint identity metadata and provider-handling evidence model/design. Do not invent endpoint URLs or privacy claims.
+- [ ] After those trust inputs and trusted preview display boundary exist, implement durable preview + metadata-only audit. Then approval and fake-only one-shot dispatch intent.
+- [ ] No credential reads, adapter calls, HTTP/SDK, or real provider requests.
