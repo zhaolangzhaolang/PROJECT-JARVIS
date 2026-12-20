@@ -231,6 +231,11 @@ class CoreCredentialInvocationTests(unittest.TestCase):
             )
         self.assertEqual(self.native.read_count, 0)
 
+    def test_nested_borrowed_view_cannot_escape_in_callback_result(self):
+        with self.assertRaisesRegex(CredentialInvocationError, "RESULT_UNSAFE"):
+            self.invoke(self.permit(), lambda view: ("result", (view,)))
+        self.assertEqual(self.audit.snapshot[0].outcome_code, "AUTHORIZED_READ")
+
     def test_async_or_generator_operation_is_rejected(self):
         def generator_operation(view):
             yield bytes(view)
