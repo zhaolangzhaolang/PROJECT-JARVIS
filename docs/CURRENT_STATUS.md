@@ -911,3 +911,13 @@
 
 
 - Final follow-up: type-hardening head c667f78398e1033190b6790caf2f1b080d463c53 passed all five Actions jobs in #1266 (50600778057). The docs-only head #1267 remains in progress; no code verification is pending for the evidence model.
+
+
+## Provider evidence source authenticity V0.1 — CI pending
+
+- Added `jarvis_core/provider_source_authenticity.py` and `tests/test_provider_source_authenticity.py`.
+- Offline Ed25519 signature verification binds the exact canonical evidence statement to a Core-injected publisher trust record: publisher/provider/service/product/account-plan scope, signer fingerprint, trust-root revision, validity interval and revocation state.
+- Explicit results distinguish authenticated signature, invalid signature, untrusted signer/scope, revoked key, expired key and stale trust snapshot.
+- Critical boundary: a valid signature authenticates bytes under a key already in the trusted snapshot only. It does not prove real-world publisher ownership, truth/applicability of claims or operational compliance. It does not populate ProviderEvidenceTrustSnapshot or change any claim from UNKNOWN to VERIFIED.
+- Trust snapshot remains empty; no provider keys, URLs or claims are enrolled. No network, source fetch, credential access, model call or dispatch.
+- Actions for verifier code/tests and docs are pending; verify the final code head before marking complete.
