@@ -1726,3 +1726,11 @@
 - Actions run #50625957114（文档更新）五个 jobs 全部 success。
 - 修正 Approval Inbox 对 V0.1 的过度表述：绑定/校验成功现在显示 `v01_integrity_verified`，并附带 `v01_integrity_only_not_provenance_verified` warning；不再用含混的 `verified` 让人误以为生产来源已认证。
 - 新 inbox 标签及测试已提交，独立 CI 仍待确认。
+
+
+## V0.2 live evidence availability audit
+
+- 新增 `docs/ACTION_SNAPSHOT_V02_LIVE_EVIDENCE_AVAILABILITY.md`，逐表核对 migrations 001–013 与 Core source。
+- 关键阻塞：sessions 缺少 lifecycle/status revision；task_steps 缺少 step_version；permission grants 缺少 revision/expiry；无持久化生产 operation catalogue、policy revision/config record；CoreClock 仅进程内；trust root 无显式 revision。现有 provenance/owner-review 表有数据字段，但仍须真正验证签名、live trust/revocation 和关联摘要。
+- 因此当前不能实现可信的 production live evidence loader 或 production V0.2 preparation；禁止把 updated_at、row existence 或 digest 字符串冒充 revision/active state/authentication。
+- 新审计只读、文档化；没有创建 Migration 014 或更改执行边界。
