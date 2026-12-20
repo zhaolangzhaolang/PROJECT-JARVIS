@@ -11,6 +11,7 @@ import base64
 import binascii
 import hashlib
 from dataclasses import dataclass
+from enum import Enum
 
 from .checkpoint_anchor import CheckpointAnchor, CheckpointAnchorStore
 from .evidence_key_lifecycle import (
@@ -135,7 +136,7 @@ def coordinate_evidence_key_rotation(
     return AnchoredEvidenceKeyRotation(lifecycle=lifecycle, anchor=updated)
 
 
-class RotationRecoveryStatus(str, __import__("enum").Enum):
+class RotationRecoveryStatus(str, Enum):
     NOT_COMMITTED = "not_committed"
     COMMITTED = "committed"
 
