@@ -1,0 +1,133 @@
+"Windows Credential Manager native boundary (current-logon-session only)."
+from __future__ import annotations
+import ctypes
+import os
+from ctypes import wintypes
+from .windows_credential_manager import CredentialStoreError, CredentialStoreIdentity
+
+_ERROR_NOT_FOUND = 1168
+_TOKEN_QUERY = 0x0008
+_TOKEN_USER = 1
+_TOKEN_STATISTICS = 10
+_CRED_TYPE_GENERIC = 1
+_CRED_PERSIST_SESSION = 1
+
+class _LUID(ctypes.Structure):
+    _fields_ = [("LowPart", wintypes.DWORD), ("HighPart", wintypes.LONG)]
+
+class _TOKEN_STATISTICS(ctypes.Structure):
+    _fields_ = [("TokenId", _LUID), ("AuthenticationId", _LUID),
+        ("ExpirationTime", ctypes.c_longlong), ("TokenType", wintypes.DWORD),
+        ("ImpersonationLevel", wintypes.DWORD), ("DynamicCharged", wintypes.DWORD),
+        ("DynamicAvailable", wintypes.DWORD), ("GroupCount", wintypes.DWORD),
+        ("PrivilegeCount", wintypes.DWORD), ("ModifiedId", _LUID)]
+
+class _CREDENTIALW(ctypes.Structure):
+    _fields_ = [("Flags", wintypes.DWORD), ("Type", wintypes.DWORD),
+        ("TargetName", wintypes.LPWSTR), ("Comment", wintypes.LPWSTR),
+        ("LastWritten", ctypes.c_longlong), ("CredentialBlobSize", wintypes.DWORD),
+        ("CredentialBlob", ctypes.c_void_p), ("Persist", wintypes.DWORD),
+        ("AttributeCount", wintypes.DWORD), ("Attributes", ctypes.c_void_p),
+        ("TargetAlias", wintypes.LPWSTR), ("UserName", wintypes.LPWSTR)]
+
+class WindowsCredentialManagerNativeApi:
+    """Concrete Cred*W implementation; only valid on Windows."""
+    def __init__(self) -> None:
+        if os.name != "nt":
+            raise CredentialStoreError("CREDENTIAL_PLATFORM_UNSUPPORTED")
+        try:
+            self._kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            self._advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+            self._configure_functions()
+        except Exception:
+            raise CredentialStoreError("CREDENTIAL_NATIVE_API_UNAVAILABLE") from None
+
+    def _configure_functions(self) -> None:
+        k, a = self._kernel32, self._advapi32
+        k.GetCurrentProcess.restype = wintypes.HANDLE
+        k.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)]
+        k.OpenProcessToken.restype = wintypes.BOOL
+        k.GetTokenInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD)]
+        k.GetTokenInformation.restype = wintypes.BOOL
+        k.CloseHandle.argtypes = [wintypes.HANDLE]
+        k.CloseHandle.restype = wintypes.BOOL
+        a.ConvertSidToStringSidW.argtypes = [ctypes.c_void_p, ctypes.POINTER(wintypes.LPWSTR)]
+        a.ConvertSidToStringSidW.restype = wintypes.BOOL
+        k.LocalFree.argtypes = [wintypes.HLOCAL]
+        k.LocalFree.restype = wintypes.HLOCAL
+        a.CredWriteW.argtypes = [ctypes.POINTER(_CREDENTIALW), wintypes.DWORD]
+        a.CredWriteW.restype = wintypes.BOOL
+        a.CredReadW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.POINTER(ctypes.POINTER(_CREDENTIALW))]
+        a.CredReadW.restype = wintypes.BOOL
+        a.CredDeleteW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD]
+        a.CredDeleteW.restype = wintypes.BOOL
+        a.CredFree.argtypes = [ctypes.c_void_p]
+        a.CredFree.restype = None
+
+    def current_identity(self) -> CredentialStoreIdentity:
+        token = wintypes.HANDLE()
+        if not self._kernel32.OpenProcessToken(self._kernel32.GetCurrentProcess(), _TOKEN_QUERY, ctypes.byref(token)):
+            raise CredentialStoreError("CREDENTIAL_IDENTITY_UNAVAILABLE")
+        sid_text = wintypes.LPWSTR()
+        try:
+            size = wintypes.DWORD()
+            self._kernel32.GetTokenInformation(token, _TOKEN_USER, None, 0, ctypes.byref(size))
+            if not size.value:
+                raise CredentialStoreError("CREDENTIAL_IDENTITY_UNAVAILABLE")
+            user_buffer = ctypes.create_string_buffer(size.value)
+            if not self._kernel32.GetTokenInformation(token, _TOKEN_USER, user_buffer, size, ctypes.byref(size)):
+                raise CredentialStoreError("CREDENTIAL_IDENTITY_UNAVAILABLE")
+            sid_pointer = ctypes.cast(user_buffer, ctypes.POINTER(ctypes.c_void_p))[0]
+            if not self._advapi32.ConvertSidToStringSidW(sid_pointer, ctypes.byref(sid_text)):
+                raise CredentialStoreError("CREDENTIAL_IDENTITY_UNAVAILABLE")
+            stats = _TOKEN_STATISTICS()
+            stats_size = wintypes.DWORD()
+            if not self._kernel32.GetTokenInformation(token, _TOKEN_STATISTICS, ctypes.byref(stats), ctypes.sizeof(stats), ctypes.byref(stats_size)):
+                raise CredentialStoreError("CREDENTIAL_IDENTITY_UNAVAILABLE")
+            luid = stats.AuthenticationId
+            session = f"{luid.HighPart & 0xffffffff:08x}{luid.LowPart:08x}"
+            return CredentialStoreIdentity(sid_text.value, session)
+        finally:
+            if sid_text:
+                self._kernel32.LocalFree(ctypes.cast(sid_text, wintypes.HLOCAL))
+            self._kernel32.CloseHandle(token)
+
+    def _assert_identity(self, expected_identity: CredentialStoreIdentity) -> None:
+        if self.current_identity() != expected_identity:
+            raise CredentialStoreError("CREDENTIAL_IDENTITY_CHANGED")
+
+    def write_generic(self, target: str, secret: bytearray, *, expected_identity: CredentialStoreIdentity) -> None:
+        self._assert_identity(expected_identity)
+        blob = (ctypes.c_ubyte * len(secret)).from_buffer(secret)
+        record = _CREDENTIALW()
+        record.Type = _CRED_TYPE_GENERIC
+        record.TargetName = target
+        record.CredentialBlobSize = len(secret)
+        record.CredentialBlob = ctypes.cast(blob, ctypes.c_void_p)
+        record.Persist = _CRED_PERSIST_SESSION
+        record.UserName = "PROJECT-JARVIS"
+        if not self._advapi32.CredWriteW(ctypes.byref(record), 0):
+            raise OSError("credential write failed")
+
+    def read_generic(self, target: str, *, expected_identity: CredentialStoreIdentity) -> bytearray | None:
+        self._assert_identity(expected_identity)
+        pointer = ctypes.POINTER(_CREDENTIALW)()
+        if not self._advapi32.CredReadW(target, _CRED_TYPE_GENERIC, 0, ctypes.byref(pointer)):
+            if ctypes.get_last_error() == _ERROR_NOT_FOUND:
+                return None
+            raise OSError("credential read failed")
+        try:
+            record = pointer.contents
+            length = int(record.CredentialBlobSize)
+            if length > 2048 or length == 0 or not record.CredentialBlob:
+                return bytearray(b"x" * (2049 if length > 2048 else 0))
+            return bytearray(ctypes.string_at(record.CredentialBlob, length))
+        finally:
+            self._advapi32.CredFree(pointer)
+
+    def delete_generic(self, target: str, *, expected_identity: CredentialStoreIdentity) -> None:
+        self._assert_identity(expected_identity)
+        if not self._advapi32.CredDeleteW(target, _CRED_TYPE_GENERIC, 0):
+            if ctypes.get_last_error() == _ERROR_NOT_FOUND:
+                raise KeyError(target)
+            raise OSError("credential delete failed")
