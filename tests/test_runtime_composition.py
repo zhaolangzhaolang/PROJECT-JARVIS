@@ -394,7 +394,7 @@ class RuntimeCompositionTests(unittest.TestCase):
     def test_credential_invocation_uses_only_runtime_core_clock_time(self):
         from unittest.mock import patch
         from jarvis_core.credential_invocation import CoreCredentialInvoker
-        from jarvis_core.credential_boundary import CredentialAccessPermit
+        from jarvis_core.credential_boundary import CredentialAccessPermit, CredentialPurpose
         from jarvis_core.provider_routing import ModelProvider, ProviderEndpointClass
 
         runtime = CoreRuntimeComposition(
@@ -411,9 +411,7 @@ class RuntimeCompositionTests(unittest.TestCase):
         )
         permit = CredentialAccessPermit(
             "permit-fixture", "request_credential_001", "provider_a",
-            "vault_handle_a", 4, __import__(
-                "jarvis_core.credential_boundary", fromlist=["CredentialPurpose"]
-            ).CredentialPurpose.PROVIDER_INFERENCE,
+            "vault_handle_a", 4, CredentialPurpose.PROVIDER_INFERENCE,
             "2026-12-20T00:01:00.000000Z", 1,
         )
         with patch.object(invoker, "invoke", return_value="safe-result") as invoke:
