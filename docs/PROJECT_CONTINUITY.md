@@ -107,3 +107,12 @@ The five jobs are Linux tests, Windows native tests, package wheel, MSIX manifes
 - Defines monotonic active → closed/revoked lifecycle, atomic grant revocation, expected-version concurrency, same-transaction session checks, and outstanding approval/challenge invalidation.
 - No automatic expiry is inferred from `last_active_at`; V0.1 expiry semantics remain an explicit product gate.
 - No migration or code has been added. Production action preparation remains design-only.
+
+
+## Core Operation Catalogue V0.1 design (2026-12-20)
+
+- Added `docs/CORE_OPERATION_CATALOGUE_DESIGN_V0.1.md` (commit `604b4176c4fbcdeac4e2ec3c45cbee4501b5b6ff`).
+- Defines Core-owned immutable operation entries, strict input schemas, typed target resolvers, manifest/catalogue agreement, Core-authored review labels, and revision invalidation.
+- Production Action Preparation design is recorded in `docs/PRODUCTION_ACTION_PREPARATION_DESIGN_V0.1.md`.
+- Session lifecycle design is recorded in `docs/CORE_SESSION_LIFECYCLE_DESIGN_V0.1.md`.
+- Actions run `50624017870` verified the production preparation design with all five jobs successful. The session lifecycle and follow-up documentation commits were queued/in progress at last check; verify before claiming green.
