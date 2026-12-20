@@ -1180,3 +1180,15 @@
 - Added `docs/TRUSTED_LOCAL_APPROVAL_CENTER_DESIGN.md`: design only. It requires a separate human-readable review envelope and an independently authenticated owner confirmation before any decision UI. The current digest-only inbox is not a complete action preview.
 - Design-doc Actions run `50607766726` was still in progress at this status update.
 - No graphical UI, decision button, local server, IPC bridge, authenticator integration, worker, shell, network, provider SDK, or real model egress is enabled.
+
+
+## Trusted Approval Center and Human-readable Review Envelope — 2026-12-20
+
+- Trusted local Approval Center design: `docs/TRUSTED_LOCAL_APPROVAL_CENTER_DESIGN.md`.
+- Human-readable review envelope design: `docs/HUMAN_READABLE_APPROVAL_REVIEW_ENVELOPE_DESIGN.md`.
+- Critical storage finding: Action Snapshot and approval rows persist only parameter/data-scope digests, not the original values. The current DB cannot reconstruct a faithful human preview from these hashes. Never infer, ask a model to summarize, or silently treat the digest as an action preview.
+- Future implementation must capture a safe typed preview projection at the same Core-controlled boundary that canonicalizes and hashes the exact action inputs. Prefer persisting only the safe preview projection; do not add plaintext raw parameters/data-scope to SQLite by default.
+- Review envelope must be immutable, bounded, canonical, digest-bound to approval + snapshot + expiry, and fail closed on unsupported/unknown/secret/decision-critical redacted fields. Model/skill-provided labels remain inert untrusted text; fixed operation labels come from a Core-owned catalogue.
+- Existing owner-authenticated decision transaction does not yet bind a human review digest or independent user-presence proof. Those require separate changes and a selected authenticator threat model.
+- CI: approval-inbox CLI code runs `50607721500` and `50607726146` both passed all five jobs; local approval center design run `50607766726`, status docs runs `50607804095` and `50607810072`, and subsequent tracking-doc runs `50607829201` and `50607834345` each passed all five jobs.
+- No UI, review envelope runtime builder, migration, owner confirmation extension, IPC, worker, shell, network, provider SDK or real model egress is implemented.
