@@ -2341,6 +2341,7 @@ class SQLiteStoreTests(unittest.TestCase):
                     grant_id="grant_race",
                 ),
             )
+            conn.commit()
             conn.close()
 
             barrier = threading.Barrier(2)
@@ -2710,7 +2711,7 @@ class SQLiteStoreTests(unittest.TestCase):
             "publisher_id": "publisher.v02.example",
             "algorithm": "ed25519",
             "public_key_b64": public_b64,
-            "key_fingerprint": sha256_digest(public),
+            "key_fingerprint": "sha256:" + hashlib.sha256(public).hexdigest(),
             "valid_from": "2026-12-19T00:00:00Z",
             "valid_until": None,
             "status": "trusted",
