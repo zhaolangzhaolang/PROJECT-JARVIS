@@ -1962,3 +1962,11 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - 设计覆盖来源版本/输入 digest、Session lifecycle、Catalogue、Manifest/Artifact/Provenance/Trust Root/Owner Review、Grant Set、Policy、CoreClock、规范序列化、legacy V0.1、各审批消费者同步升级及 freshness/race。
 - 四个前序文档 CI run #50624165853/#50624179836/#50624187198/#50624195398 均五个 jobs success。
 - 下一步先审查 migration 序列和所有 snapshot 消费方，再冻结 canonical serializer/test vectors；确认 migration 编号可用后才实现 V0.2。
+
+
+### Snapshot V0.2 — 消费方审查补充
+- 当前 migration 序列为 001–013，014 可作为候选下一编号（实施前重查）。
+- 已确认消费者包括 action_snapshot、sqlite_store approval binding/consume、approval_inbox、approval_review、action_source、dispatcher/runtime 与相关测试。
+- Approval Inbox 当前 `verified` 仅表示 V0.1 digest/binding 完整性，不是生产 provenance 验证；V0.2 需要拆分状态。
+- `consume_approval_and_prepare_invocation` 是敏感的 approval/invocation/Outbox/capability 边界，必须纳入协调升级，不能单独绕过 V0.2。
+- 细节见 `docs/ACTION_SNAPSHOT_V0.2_EVIDENCE_BINDING_DESIGN.md` 第 13 节。
