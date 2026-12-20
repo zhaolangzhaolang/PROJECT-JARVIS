@@ -521,6 +521,49 @@ class ArtifactIngestionTests(unittest.TestCase):
             audit={**audit,"timestamp":"2026-12-19T13:00:00Z"},
         )
 
+    def test_v02_trust_root_revocation_rolls_back_on_audit_insert_failure(self):
+        self._convert_fixture_root_to_v02()
+        audit = self.audit(
+            "trust_root.revoke.v02",
+            f"trust-root:{self.trust_root['key_id']}:{self.fingerprint}#r2",
+            "audit_root_revoke_rollback",
+        )
+        audit["correlation_id"] = "trace_distinct_revocation"
+        audit["timestamp"] = "2026-12-19T13:00:00Z"
+        self.repo._insert_audit(audit)
+        event_count = self.conn.execute(
+            "SELECT count(*) FROM skill_trust_root_events WHERE key_id=?",
+            (self.trust_root["key_id"],),
+        ).fetchone()[0]
+        audit_count = self.conn.execute(
+            "SELECT count(*) FROM audit_events"
+        ).fetchone()[0]
+
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.repo.revoke_skill_trust_root_v02(
+                key_id=self.trust_root["key_id"], expected_revision=1,
+                revoked_by="owner", revoked_at="2026-12-19T13:00:00Z",
+                evidence={"reason": "owner_revoked"}, audit=audit,
+            )
+
+        root = self.conn.execute(
+            "SELECT status,root_revision,revoked_at FROM skill_trust_roots WHERE key_id=?",
+            (self.trust_root["key_id"],),
+        ).fetchone()
+        self.assertEqual((root["status"], root["root_revision"], root["revoked_at"]),
+                         ("trusted", 1, None))
+        self.assertEqual(
+            self.conn.execute(
+                "SELECT count(*) FROM skill_trust_root_events WHERE key_id=?",
+                (self.trust_root["key_id"],),
+            ).fetchone()[0],
+            event_count,
+        )
+        self.assertEqual(
+            self.conn.execute("SELECT count(*) FROM audit_events").fetchone()[0],
+            audit_count,
+        )
+
     def test_v02_trust_root_revisions_use_their_own_audit_correlations(self):
         self._revoke_v02_fixture_root()
         evidence = self.repo.get_skill_trust_root_evidence_v02(
