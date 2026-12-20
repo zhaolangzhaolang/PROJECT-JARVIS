@@ -220,7 +220,7 @@ class SQLiteStoreTests(unittest.TestCase):
 
     def test_migration_applies_and_is_idempotent(self):
         apply_migrations(self.conn, [Migration(1,"001_initial_schema.sql",INITIAL)])
-        self.assertEqual(self.conn.execute("SELECT count(*) FROM schema_migrations").fetchone()[0],13)
+        self.assertEqual(self.conn.execute("SELECT count(*) FROM schema_migrations").fetchone()[0],14)
 
     def test_provenance_schema_adds_trust_roots_and_registry_binding(self):
         columns = {row["name"] for row in self.conn.execute("PRAGMA table_info(skill_registry)")}
@@ -266,7 +266,7 @@ class SQLiteStoreTests(unittest.TestCase):
 
     def test_migration_versions_must_be_contiguous(self):
         with self.assertRaisesRegex(StorageError, "MIGRATION_HISTORY_GAP"):
-            apply_migrations(self.conn, [Migration(15, "015_gap.sql",
+            apply_migrations(self.conn, [Migration(16, "016_gap.sql",
                 "CREATE TABLE skipped_version(id INTEGER);")])
         self.assertIsNone(self.conn.execute(
             "SELECT name FROM sqlite_master WHERE name='skipped_version'").fetchone())
