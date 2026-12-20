@@ -1267,3 +1267,14 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] Do not implement trust-root mutation until trusted local UI and independently authenticated provider-key provenance channel exist.
 - [ ] Next implementation after those prerequisites: durable proposal staging and audit-only state machine, then owner-confirmed atomic activation/revocation. Until then, trust snapshots remain empty.
 - [ ] Keep source signature authenticity distinct from claim truth/applicability; no signed statement may automatically become VERIFIED.
+
+
+## Provider source artifact integrity
+
+- [x] Add offline exact-byte SHA-256 verifier for imported provider source artifacts.
+- [x] Enforce hard 5 MiB limit, exact media-type binding, non-empty bytes and immutable receipt bound to evidence revision/digest.
+- [x] Add tests for exact match, tampering, wrong media type, empty/oversized inputs and attempted limit escalation.
+- [ ] Verify final-head Actions for trust-root revision hardening and artifact integrity implementation.
+- [ ] Keep source acquisition separate: no URL fetch or parser until a Core-owned origin-authentication and bounded acquisition design exists.
+- [ ] Keep artifact integrity, publisher signature authenticity and human claim review as three separate gates; none may auto-elevate another.
+- [ ] Only after trusted local UI and independent publisher key provenance exist, implement owner-confirmed trust-root mutation.
