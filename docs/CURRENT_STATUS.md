@@ -1417,3 +1417,9 @@
 - 代码提交 `e2d528138885ec9a263ebd7de31f5989b8f45b2e`；测试提交 `aec055a48ee854b00e2c17721f1faf945585355e`。
 - 当前仅为隔离的基础设施原语，尚未接入 Runtime、Owner Authentication、Approval Review 或任何授权流程；不解决跨进程重启的时钟回拨，也不是抵御管理员/kernel 攻击的可信时间源。
 - 等待 GitHub Actions 五项矩阵验证；不得把提交视为测试通过。
+
+
+## CoreClock V0.1 — CI 完整通过（2026-12-20）
+- `jarvis_core/core_clock.py` 与 `tests/test_core_clock.py` 已提交；UTC wall clock + monotonic clock 配对检测，回拨/前跳/单调时钟不前进均触发进程内锁定的 unhealthy 状态。
+- GitHub Actions run `50614275555` 与 `50614278503` 的五个 jobs 均已完成且成功：Linux tests、Windows native、MSIX manifest、package-wheel、Windows package smoke。
+- 这只验证 CoreClock 独立模块；尚未接入 Runtime、Owner Auth、Credential、Approval Review 或数据库事务。时钟健康状态目前不跨重启持久化，也不防管理员/内核或数据库回滚攻击。
