@@ -1399,3 +1399,12 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] Implement migration 013 and SQLite repository with immutable identity fields, append-only events, terminal one-way state transitions and metadata-only persistence.
 - [ ] Add crash-recovery, capacity, concurrency, rollback, idempotency and exact-receipt binding tests; update migration fixtures/package checks.
 - [ ] Do not add any transport call. Startup must not replay unresolved acquisition intents.
+
+
+## Durable provider acquisition ledger implementation
+
+- [x] Add migration 013 and the SQLite-backed acquisition intent/event repository.
+- [x] Add adversarial tests for atomic reservation/audit, exact receipt binding, idempotency, bounded capacity, terminal state immutability and explicit interrupted reconciliation.
+- [ ] Verify the final-head five-job GitHub Actions matrix; fix any CI failures before calling this stage verified.
+- [ ] After CI passes, review the storage contract for startup integration. Keep real network disabled; next design should be a Core-owned coordinator that validates live trust snapshots and owner approval, reserves durably, and calls only a fake transport in tests.
+- [ ] Do not add real DNS, sockets, TLS, HTTP, source acquisition, provider SDK calls, credentials or egress until the independent origin/publisher trust and trusted owner-approval prerequisites are met.
