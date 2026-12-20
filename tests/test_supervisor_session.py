@@ -60,12 +60,12 @@ def trusted_coordinator():
 
 
 class CoreSessionSupervisorTests(unittest.TestCase):
-    def _active(self, *, pipe_close_failures=0, handle_close_failures=0):
+    def _active(self, *, pipe_close_failures=0, handle_close_failures=0, first_wait=WAIT_OBJECT_0):
         coordinator = trusted_coordinator()
         session = TrustedProcessSession()
         supervisor = CoreSessionSupervisor(coordinator, session)
         supervisor.record_process_created(4242)
-        api = FakeProcessApi([WAIT_TIMEOUT, WAIT_OBJECT_0], code=31,
+        api = FakeProcessApi([first_wait], code=31,
                              close_failures=handle_close_failures)
         monitor = WindowsProcessHandleMonitor(101, api=api)
         supervisor.attach_process_monitor(monitor)
@@ -75,7 +75,7 @@ class CoreSessionSupervisorTests(unittest.TestCase):
         return supervisor, coordinator, session, api, monitor, pipe
 
     def test_timeout_does_not_change_session_or_release_handle(self):
-        supervisor, _, session, api, monitor, _ = self._active()
+        supervisor, _, session, api, monitor, _ = self._active(first_wait=WAIT_TIMEOUT)
         result = supervisor.poll_process(10)
         self.assertEqual(result.status, ProcessWaitStatus.TIMEOUT)
         self.assertEqual(session.snapshot.state, ProcessSessionState.ACTIVE)
