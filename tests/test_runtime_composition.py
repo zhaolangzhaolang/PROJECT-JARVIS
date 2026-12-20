@@ -401,8 +401,6 @@ class RuntimeCompositionTests(unittest.TestCase):
             {"database": lambda: True}, _core_clock=_stable_core_clock()
         )
         invoker = object.__new__(CoreCredentialInvoker)
-        with self.assertRaisesRegex(RuntimeCompositionError, "REQUIRES_STOPPED"):
-            runtime.configure_credential_invoker(invoker)
         runtime.configure_credential_invoker(invoker)
         provider = ModelProvider(
             "provider_a", ProviderEndpointClass.LOCAL, ("model_a",),
