@@ -2551,11 +2551,16 @@ class SQLiteTaskRepository:
                 or expected_revision < 0):
             raise StorageError("SESSION_LIFECYCLE_REVISION_INVALID",
                                "Expected lifecycle revision must be a non-negative integer.")
-        if target_state not in {"active", "closed", "expired"}:
+        if not isinstance(target_state, str) or target_state not in {"active", "closed", "expired"}:
             raise StorageError("SESSION_LIFECYCLE_STATE_INVALID", "Unknown target lifecycle state.")
         if not isinstance(actor_id, str) or not actor_id or not isinstance(event_id, str) or not event_id:
             raise StorageError("SESSION_LIFECYCLE_IDENTITY_INVALID",
                                "Lifecycle actor and event ID are required.")
+        if not isinstance(evidence, Mapping) or any(not isinstance(key, str) for key in evidence):
+            raise StorageError("SESSION_LIFECYCLE_EVIDENCE_INVALID",
+                               "Evidence must be an object with string keys.")
+        if not isinstance(audit, Mapping):
+            raise StorageError("SESSION_LIFECYCLE_AUDIT_MISMATCH", "A bound audit record is required.")
         try:
             parsed_observation = datetime.fromisoformat(observed_at.replace("Z", "+00:00"))
             if parsed_observation.tzinfo is None:
@@ -2567,8 +2572,6 @@ class SQLiteTaskRepository:
         except (AttributeError, TypeError, ValueError) as exc:
             raise StorageError("SESSION_LIFECYCLE_EVIDENCE_INVALID",
                                "Observation must be timezone-aware and evidence must be finite JSON.") from exc
-        if not isinstance(evidence, Mapping):
-            raise StorageError("SESSION_LIFECYCLE_EVIDENCE_INVALID", "Evidence must be a JSON object.")
         expected_target = (
             f"session:{session_id}#lifecycle:{target_state}:r{expected_revision + 1}"
         )
