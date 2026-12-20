@@ -201,3 +201,10 @@ The five jobs are Linux tests, Windows native tests, package wheel, MSIX manifes
 - Current schema gaps: sessions lack lifecycle status/version; task_steps lack step_version; session grants lack revision/expiry; no persisted production operation catalogue or policy config revision; CoreClock is process-local; trust roots have no explicit revision. Provenance and owner-review records exist but still require real signature, trust-root and digest-link verification.
 - A production live-evidence loader or production V0.2 preparation cannot honestly be implemented until these models and revision semantics exist. Do not substitute updated_at, row existence or digest syntax for missing evidence.
 - Audit only; no Migration 014, production resolver, approval/dispatch changes or execution authority added.
+
+
+## Migration 014 evidence foundations design
+
+- Added docs/MIGRATION_014_V02_EVIDENCE_FOUNDATIONS_DESIGN.md. It specifies legacy_unknown/0 for existing session lifecycle, step proposal revision, grant revision and trust-root revision; new Core-created records start at explicit version 1. It also designs immutable Core operation-catalogue and policy-revision records.
+- Migration 014 SQL is not created or applied. The design requires repository API/call-site updates, rollback/concurrency tests and preservation of all V0.1 rows before any production resolver.
+- Actions run 50626129516 completed all five jobs successfully, including the Approval Inbox V0.1 integrity-only wording correction. The design-doc commit triggered run 50626244490, whose result is pending.
