@@ -139,3 +139,10 @@ The five jobs are Linux tests, Windows native tests, package wheel, MSIX manifes
 - Inspected `database/004_action_snapshots.sql`, `jarvis_core/action_snapshot.py`, `sqlite_store.py`, `approval_inbox.py`, `approval_review.py`, `action_source.py`, dispatcher and directly related test files.
 - Added section 13 to `docs/ACTION_SNAPSHOT_V0.2_EVIDENCE_BINDING_DESIGN.md` (commit `3536009f3b5381ae4ece9fb26d33f1b77b55db64`) identifying the exact consumers. Important: Approval Inbox currently labels V0.1 checksum/binding integrity as `verified`; V0.2 must separate integrity/profile/evidence states so this is not mistaken for production provenance verification.
 - The `consume_approval_and_prepare_invocation` repository method is a security-sensitive approval-consumption/invocation/outbox/capability boundary and must be included in coordinated V0.2 gating. No execution path was enabled.
+
+
+## 2026-12-20 — V0.2 canonicalization foundation
+
+- Implemented `jarvis_core/action_snapshot_v02_canonical.py` (commit `bf500f0e4de477e784e3d685c07966f2fd81e37a`) and adversarial tests `tests/test_action_snapshot_v02_canonical.py` (commit `0336f825051bd20c1802b4ce9e54784969973f47`).
+- The pure helper provides V0.2 domain-separated SHA-256, deterministic UTF-8 JSON, NFC enforcement, duplicate-key rejection, non-finite/floating-point rejection, bounded depth/size/items, and exact canonical-byte parsing. It grants no authority and performs no persistence or execution.
+- This is only the canonical serialization foundation, not the complete V0.2 typed evidence schema/verifier. CI for these commits is pending verification.
