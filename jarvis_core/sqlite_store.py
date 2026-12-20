@@ -2539,6 +2539,93 @@ class SQLiteTaskRepository:
             )
         return dict(row)
 
+    def create_session_v02(
+        self, *, session_id: str, source: str, privacy_mode: str,
+        created_at: str, observed_at: str, actor_id: str, event_id: str,
+        evidence: Mapping[str, Any], audit: Mapping[str, Any],
+    ) -> dict[str, Any]:
+        """Create a V0.2 session and activate its lifecycle in one audited transaction."""
+        if not isinstance(session_id, str) or not session_id:
+            raise StorageError("SESSION_ID_INVALID", "A session ID is required.")
+        if source not in {"desktop_text", "desktop_voice", "mobile", "api"}:
+            raise StorageError("SESSION_SOURCE_INVALID", "Unknown session source.")
+        if privacy_mode not in {"standard", "private", "local_only"}:
+            raise StorageError("SESSION_PRIVACY_MODE_INVALID", "Unknown session privacy mode.")
+        if not isinstance(actor_id, str) or not actor_id or not isinstance(event_id, str) or not event_id:
+            raise StorageError("SESSION_LIFECYCLE_IDENTITY_INVALID",
+                               "Lifecycle actor and event ID are required.")
+        if not isinstance(evidence, Mapping) or any(not isinstance(key, str) for key in evidence):
+            raise StorageError("SESSION_LIFECYCLE_EVIDENCE_INVALID",
+                               "Evidence must be an object with string keys.")
+        if not isinstance(audit, Mapping):
+            raise StorageError("SESSION_LIFECYCLE_AUDIT_MISMATCH", "A bound audit record is required.")
+        try:
+            created = datetime.fromisoformat(created_at.replace("Z", "+00:00"))
+            observed = datetime.fromisoformat(observed_at.replace("Z", "+00:00"))
+            if created.tzinfo is None or observed.tzinfo is None or observed < created:
+                raise ValueError("timestamps must be timezone-aware and ordered")
+            evidence_json = json.dumps(
+                dict(evidence), sort_keys=True, separators=(",", ":"),
+                ensure_ascii=False, allow_nan=False,
+            )
+        except (AttributeError, TypeError, ValueError) as exc:
+            raise StorageError("SESSION_LIFECYCLE_EVIDENCE_INVALID",
+                               "Session timestamps and evidence must be valid finite JSON.") from exc
+        expected_target = f"session:{session_id}#lifecycle:active:r1"
+        if (
+            audit.get("task_id") is not None
+            or audit.get("step_id") is not None
+            or audit.get("actor_type") != "core"
+            or audit.get("actor_id") != actor_id
+            or audit.get("action") != "session.lifecycle.transition"
+            or audit.get("target_ref") != expected_target
+            or audit.get("policy_decision") != "allowed"
+            or audit.get("timestamp") != observed_at
+            or not audit.get("correlation_id")
+        ):
+            raise StorageError("SESSION_LIFECYCLE_AUDIT_MISMATCH",
+                               "Session creation audit must bind to the initial active transition.")
+
+        self.conn.execute("BEGIN IMMEDIATE")
+        try:
+            self.conn.execute(
+                """INSERT INTO sessions(session_id,source,privacy_mode,created_at,last_active_at)
+                   VALUES(?,?,?,?,?)""",
+                (session_id, source, privacy_mode, created_at, observed_at),
+            )
+            changed = self.conn.execute(
+                """UPDATE session_lifecycle
+                   SET lifecycle_state='active',lifecycle_revision=1,observed_at=?
+                   WHERE session_id=? AND lifecycle_state='legacy_unknown'
+                     AND lifecycle_revision=0""",
+                (observed_at, session_id),
+            )
+            if changed.rowcount != 1:
+                raise StorageError("SESSION_LIFECYCLE_REVISION_CONFLICT",
+                                   "New session could not be activated from its initial state.")
+            self.conn.execute(
+                """INSERT INTO session_lifecycle_events
+                   (event_id,session_id,lifecycle_revision,from_state,to_state,
+                    actor_id,observed_at,evidence_json)
+                   VALUES(?,?,1,'legacy_unknown','active',?,?,json(?))""",
+                (event_id, session_id, actor_id, observed_at, evidence_json),
+            )
+            self._insert_audit(audit)
+            self.conn.commit()
+            return {
+                "session_id": session_id,
+                "source": source,
+                "privacy_mode": privacy_mode,
+                "lifecycle_state": "active",
+                "lifecycle_revision": 1,
+                "observed_at": observed_at,
+                "event_id": event_id,
+            }
+        except Exception:
+            if self.conn.in_transaction:
+                self.conn.rollback()
+            raise
+
     def transition_session_lifecycle(
         self, *, session_id: str, expected_revision: int, target_state: str,
         actor_id: str, observed_at: str, event_id: str,
