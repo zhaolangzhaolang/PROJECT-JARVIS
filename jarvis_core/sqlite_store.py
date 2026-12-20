@@ -2304,6 +2304,7 @@ class SQLiteTaskRepository:
             self.conn.commit()
             return {
                 "owner_id": row["owner_id"],
+                "key_fingerprint": row["key_fingerprint"] if valid else None,
                 "challenge_id": challenge_id,
                 "authenticated": valid,
                 "outcome": outcome,
@@ -2323,7 +2324,6 @@ class SQLiteTaskRepository:
         from jarvis_core.owner_auth import require_active_owner
 
         owner_id = getattr(principal, "owner_id", None)
-        require_active_owner(principal, owner_id=owner_id, now=now)
         if (audit.get("actor_type") != "user"
                 or audit.get("actor_id") != owner_id
                 or audit.get("action") != "skill.owner_review"):
@@ -2367,12 +2367,16 @@ class SQLiteTaskRepository:
                 from jarvis_core.owner_auth import OwnerAuthorizationError, require_active_owner
                 require_active_owner(principal, owner_id=reviewer_id, now=now)
                 owner_row = self.conn.execute(
-                    "SELECT status FROM core_owner_identities WHERE owner_id=?",
+                    "SELECT status,key_fingerprint FROM core_owner_identities WHERE owner_id=?",
                     (reviewer_id,),
                 ).fetchone()
                 if owner_row is None or owner_row["status"] != "active":
                     raise OwnerAuthorizationError("OWNER_IDENTITY_NOT_ACTIVE",
                                                   "Owner identity was revoked before review commit.")
+                require_active_owner(
+                    principal, owner_id=reviewer_id, now=now,
+                    current_identity_revision=owner_row["key_fingerprint"],
+                )
             row = self.conn.execute(
                 """SELECT p.provenance_id,p.skill_id,p.skill_version,p.manifest_digest,
                           p.artifact_digest,p.evidence_digest,p.decision,
