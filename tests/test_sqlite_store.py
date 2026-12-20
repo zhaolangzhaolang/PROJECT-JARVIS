@@ -152,7 +152,7 @@ class SQLiteStoreTests(unittest.TestCase):
     def registry_audit(self, action, target, audit_id="audit_registry"):
         return {"audit_id":audit_id,"task_id":None,"step_id":None,
             "actor_type":"core","actor_id":"jarvis-core","action":action,
-            "target_ref":target,"policy_decision":"not_applicable" if action=="skill.registry.stage" else "allowed",
+            "target_ref":target,"policy_decision":"not_applicable" if action in {"skill.registry.stage", "skill.registry.stage.v02"} else "allowed",
             "approval_ref":None,"result":"success","error_code":None,
             "timestamp":NOW,"correlation_id":"trace_registry"}
 
