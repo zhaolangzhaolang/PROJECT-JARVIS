@@ -105,7 +105,7 @@ class InferenceOrchestratorTests(unittest.TestCase):
         self.assertEqual(adapter.calls, 0)
 
     def test_invalid_model_output_is_rejected_after_single_invocation(self):
-        adapter = self.adapter("cloud-a", '{"answer":"hello","tool_calls":[]}')
+        adapter = self.adapter("local-a", '{"answer":"hello","tool_calls":[]}')
         with self.assertRaisesRegex(StructuredResponseError, "AUTHORITY_FIELD"):
             orchestrate_inference(
                 registry=self.registry, authority=self.authority,
