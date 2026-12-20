@@ -1643,3 +1643,15 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] Replace the owner-only decision contract with the review-bound challenge/authenticator contract; do not leave a callable owner-only route.
 
 - [x] Inspect package exports, `__main__`, CLI entry point and Runtime composition; no in-repo approval-decision CLI/runtime route or non-Python integration found. External Python consumers remain possible.
+
+
+## Immediate approval fail-closed hardening — next implementation
+
+- [x] Complete the 172-file decision API, direct SQL, package export, CLI, Runtime and non-Python surface inventory; see `docs/CURRENT_STATUS.md`.
+- [x] Confirm no in-repository production caller depends on the legacy owner-only `SQLiteRepository.decide_approval` method.
+- [ ] Before implementing any new authenticator flow, make the legacy owner-only decision API fail closed so an `AuthenticatedPrincipal` alone can no longer change approval state. Preserve the current pending state and do not silently mark expired/approved/rejected from this legacy route.
+- [ ] Replace tests that currently use the legacy API to manufacture approved fixtures with explicit test-only database fixtures; keep such SQL confined to tests and never expose it through packaged Core APIs.
+- [ ] Add regression tests proving direct legacy calls with valid, invalid and revoked principals all leave approval state and audit rows unchanged; test the public method remains non-decision-capable.
+- [ ] Keep post-approval consumption semantics unchanged: it must still require an already-approved, unexpired approval bound to a verified immutable Action Snapshot.
+- [ ] Do not add a replacement decision API until the independent trusted-display/user-presence device is selected and its threat model is accepted. The phone-as-separate-device question remains unanswered; do not infer consent from a generic “continue”.
+- [ ] Keep approval UI decision controls, challenge migration, IPC, capability, Outbox, Worker, shell, network, provider SDK and real model egress disabled until their respective gates are met.
