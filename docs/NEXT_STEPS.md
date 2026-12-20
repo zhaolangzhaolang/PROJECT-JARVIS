@@ -893,3 +893,11 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] Wait for full Actions matrix on runtime integration commits; fix any failures before proceeding.
 - [ ] Next: add an explicit inference audit event contract that stores only correlation/provider/model IDs, registry revision, schema ID, bounded timing/size metadata, and stable outcome codes—never prompts, raw model output, credentials, or capability tokens.
 - [ ] Then design a persisted provider configuration snapshot with secret references kept outside provider metadata; no secret store implementation or real providers until separately threat-modeled.
+
+
+## Next milestone — verify Inference Audit V0.1
+
+- [ ] Check all Actions runs triggered by the audit module, runtime integration, tests and documentation commits.
+- [ ] Inspect Linux and Windows logs for genuine failures; fix code or tests without weakening security assertions.
+- [ ] Confirm full five-job CI success before marking the audit milestone complete.
+- [ ] Next design topic after green CI: persisted provider configuration snapshots and provider health metadata, with credential storage kept separate and threat-modelled. Do not add real providers, secrets, network calls, retries/fallback, model-driven tools, or real Worker/process/IPC.
