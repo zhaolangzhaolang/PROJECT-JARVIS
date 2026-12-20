@@ -736,3 +736,16 @@
 - 容量耗尽时拒绝新增记录；secret-shaped identifiers 被拒绝。
 - **集成限制仍在：**目前仅有 `ensure_capacity()` + `append()`，尚不是并发安全的原子容量预留；尚未接入 Credential Resolver，也没有 Runtime/持久化集成。不得把当前审计模块描述成已覆盖真实凭据读取。
 - Resolver 的 revoke/rebind 与 lease 生命周期仍有并发边界：读取后复核可检测读取期间的变更，但不能宣称撤销与 lease 返回完全原子；后续必须由 Core-owned invocation seam 限定 lease 生命周期并明确锁顺序。
+
+
+## 2026-12-20 — Atomic Credential Audit + Resolver integration CI verified
+
+- [x] Audit ledger V0.2 增加并发安全的原子容量预留：`reserve()`、单次 `commit()`、`release()`；预留计入容量，禁止并发超额占用。
+- [x] 增加并发预留、跨账本、重复消费、非法提交和容量耗尽测试。
+- [x] `CoreCredentialResolver` 增加可选 Core-owned audit ledger 接入：读取前预留审计容量；先校验绑定和一次性 permit，再读取 Windows Credential Manager；读取后复核绑定；提交成功/失败的固定审计 outcome。
+- [x] 审计容量耗尽时在 native read 前 fail closed；成功审计提交失败时 wipe secret buffer 并拒绝返回 lease。
+- [x] 最新完整 head `78e19c361a4b5ada381bf960a3feb6f0292baecf` 通过 Actions run #1148 (`50597321266`) 五个 jobs：`test`、`windows-native`、`package-wheel`、`windows-package-smoke`、`msix-manifest` 全部成功。
+- [x] 原子 reservation 本身的测试/实现由 run #1144 (`50597177301`) 五个 jobs 全部成功验证；最终 resolver 集成 head 则由 #1148 验证。
+- **限制：**Resolver 的 audit 参数目前可选；没有注入 ledger 的调用仍然是未审计路径。后续任何 Core 生产调用必须强制提供 ledger，或由 Core-owned invocation facade 固定注入。当前未接入 Runtime。
+- **限制：**Resolver 仍返回短期 `CredentialLease`，尚未限制调用方把 lease 长期保留；读取后 binding recheck 不能保证 revoke 与 lease 使用完全原子。下一阶段必须设计 Core-owned invocation seam 和锁顺序。
+- **未启用：**真实 provider SDK/HTTP、外网、真实模型请求、API onboarding、Runtime activation、Worker/IPC、自动 fallback。
