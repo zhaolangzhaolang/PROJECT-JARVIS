@@ -111,6 +111,7 @@ class CoreRuntimeComposition:
         self._provider_config_error: str | None = None
         self._provider_config_audit: list[tuple[int, str, int, tuple[str, ...]]] = []
         self._owner_authentication_service: OwnerAuthenticationService | None = None
+        self._credential_invoker: CoreCredentialInvoker | None = None
 
     @classmethod
     def from_configuration(cls, configuration: CoreConfiguration) -> "CoreRuntimeComposition":
