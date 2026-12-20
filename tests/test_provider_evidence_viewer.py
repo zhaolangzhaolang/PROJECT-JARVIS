@@ -69,6 +69,27 @@ class ProviderEvidenceViewerTests(unittest.TestCase):
         self.assertEqual(bundle.source_uri, evidence.source_uri)
         self.assertEqual(bundle.review_projection.claims[0].decision.value, "verified")
 
+    def test_text_plain_bundle_includes_exact_derived_text_view(self):
+        artifact = b"Original\\r\\nEvidence text"
+        evidence, review, signature = fixture(artifact)
+        evidence = __import__("dataclasses").replace(evidence, media_type="text/plain")
+        bundle = build_provider_evidence_viewer_bundle(
+            evidence, artifact_bytes=artifact, media_type="text/plain",
+            signature_result=signature, review=review,
+        )
+        self.assertIsNotNone(bundle.text_view)
+        self.assertEqual(bundle.text_view.text.encode("utf-8"), artifact)
+        self.assertEqual(bundle.text_view.source_sha256, evidence.source_sha256)
+
+    def test_non_text_bundle_has_no_derived_text_view(self):
+        artifact = b"\\x00PDF-like\\xff"
+        evidence, review, signature = fixture(artifact)
+        bundle = build_provider_evidence_viewer_bundle(
+            evidence, artifact_bytes=artifact, media_type="application/octet-stream",
+            signature_result=signature, review=review,
+        )
+        self.assertIsNone(bundle.text_view)
+
     def test_bundle_is_immutable(self):
         artifact = b"source"
         evidence, review, signature = fixture(artifact)
