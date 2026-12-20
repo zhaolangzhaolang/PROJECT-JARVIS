@@ -1679,3 +1679,11 @@
 - 新增 `jarvis_core/action_snapshot_v02_canonical.py`：实现 V0.2 域分离 SHA-256、确定性 UTF-8 JSON、NFC 校验、重复键/非有限数字/浮点数拒绝、深度/大小/数组边界，以及严格 canonical bytes 解析。
 - 新增 `tests/test_action_snapshot_v02_canonical.py`，覆盖顺序一致性、重复键、NaN、浮点数、Unicode、schema 版本和摘要格式。
 - 这是纯序列化基础，不是完整证据 Schema/Verifier；不包含权限、持久化或执行路径。
+
+
+## 2026-12-20 — Action Snapshot V0.2 typed evidence schema
+
+- GitHub Actions run #50624765197 已核验：五个 jobs（test、windows-native、package-wheel、msix-manifest、windows-package-smoke）全部 completed/success。
+- 新增 `jarvis_core/action_snapshot_v02.py` 与 `tests/test_action_snapshot_v02_schema.py`。实现 exact envelope/section keys、source/session/catalogue/provenance/grants/policy/CoreClock 字段类型约束、digest/ID/revision/timestamp 校验及跨 section identity/privacy/decision consistency。
+- 该层只做结构验证并返回 immutable typed envelope 与完整 canonical integrity digest；明确不是来源认证、信任链验证或执行授权。未新增 migration、生产 resolver、approval/dispatch/worker/IPC/network/execution。
+- 新增 schema 代码与测试提交后，仍需核验其 Actions 全部 jobs；不把前一轮 canonical-only CI 当成本轮 schema CI。
