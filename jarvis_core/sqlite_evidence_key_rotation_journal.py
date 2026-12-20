@@ -29,7 +29,10 @@ class SQLiteEvidenceKeyRotationJournal(EvidenceKeyRotationJournal):
     def __init__(self, path: str | Path, *, busy_timeout_ms: int = 5000):
         if type(busy_timeout_ms) is not int or not 1 <= busy_timeout_ms <= 60000:
             raise SQLiteEvidenceKeyRotationJournalError("busy timeout must be 1..60000 ms")
-        self.path = str(path)
+        # Resolve the caller's working-directory dependency once. Every later
+        # operation opens a fresh connection and must keep addressing the same
+        # database even if the process changes its current directory.
+        self.path = str(Path(path).expanduser().absolute())
         self.busy_timeout_ms = busy_timeout_ms
         try:
             self._initialize()
