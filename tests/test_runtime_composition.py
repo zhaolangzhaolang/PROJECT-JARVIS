@@ -391,6 +391,58 @@ class RuntimeCompositionTests(unittest.TestCase):
         self.assertIsNone(audit[0].provider_id)
         runtime.stop()
 
+    def test_credential_permit_issuance_uses_registry_and_core_clock(self):
+        from unittest.mock import patch
+        from jarvis_core.credential_invocation import CoreCredentialInvoker
+        from jarvis_core.credential_boundary import CredentialAccessPermit, CredentialPurpose
+        from jarvis_core.provider_routing import ModelProvider, ProviderEndpointClass
+
+        runtime = CoreRuntimeComposition(
+            {"database": lambda: True}, _core_clock=_stable_core_clock()
+        )
+        invoker = object.__new__(CoreCredentialInvoker)
+        runtime.configure_credential_invoker(invoker)
+        provider = ModelProvider(
+            "provider_a", ProviderEndpointClass.LOCAL, ("model_a",),
+            frozenset({"structured_output"}), frozenset({"text"}),
+            credential_ref="vault_handle_a", config_revision=4,
+        )
+        runtime.register_model_provider(provider)
+        issued = CredentialAccessPermit(
+            "permit-fixture", "request_credential_002", "provider_a",
+            "vault_handle_a", 4, CredentialPurpose.PROVIDER_INFERENCE,
+            "2026-12-20T00:01:00+00:00", 9,
+        )
+        with patch.object(invoker, "issue_permit", return_value=issued) as issue:
+            with self.assertRaisesRegex(RuntimeCompositionError, "RUNTIME_CORE_NOT_READY"):
+                runtime.issue_credential_permit(
+                    "provider_a", request_id="request_credential_002"
+                )
+            runtime.start(correlation_id="runtime_credential_issue_001")
+            result = runtime.issue_credential_permit(
+                "provider_a", request_id="request_credential_002", ttl_seconds=30
+            )
+            self.assertIs(result, issued)
+            self.assertEqual(issue.call_args.args, (provider,))
+            self.assertEqual(
+                issue.call_args.kwargs,
+                {
+                    "request_id": "request_credential_002",
+                    "now": "2026-12-20T00:00:00.000000Z",
+                    "ttl_seconds": 30,
+                },
+            )
+            with self.assertRaises(TypeError):
+                runtime.issue_credential_permit(
+                    "provider_a", request_id="request_credential_002",
+                    now="1999-01-01T00:00:00Z",
+                )
+            with self.assertRaisesRegex(RuntimeCompositionError, "PROVIDER_NOT_FOUND"):
+                runtime.issue_credential_permit(
+                    "missing_provider", request_id="request_credential_002"
+                )
+            runtime.stop()
+
     def test_credential_invocation_uses_only_runtime_core_clock_time(self):
         from unittest.mock import patch
         from jarvis_core.credential_invocation import CoreCredentialInvoker
