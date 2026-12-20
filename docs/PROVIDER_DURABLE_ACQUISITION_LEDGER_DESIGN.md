@@ -118,3 +118,8 @@ The first durable-store implementation is now present:
 - Tests cover atomicity, audit rollback, duplicate keys, capacity, exact receipt binding, append-only triggers and unresolved-intent reconciliation.
 
 This implementation is still storage-only. It does not validate the trust snapshots itself, call a transport, resolve DNS, open sockets, perform TLS/HTTP, fetch source bytes, or enable any network side effect. A reserved row is not permission to perform transport; a future Core coordinator must validate current trust and owner approval separately after the durable reservation and before transport.
+
+
+## Verification record
+
+The durable store, migration fixture updates, wheel migration-count check and concurrent reservation regression test passed the final five-job GitHub Actions matrix in run `50604040019` (test, Windows-native, MSIX manifest, Windows package smoke and package wheel). Earlier CI attempts exposed outdated migration-count/gap fixtures and a SQLite trigger-order-dependent assertion; these were corrected before the passing final-head run.
