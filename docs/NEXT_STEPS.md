@@ -1456,3 +1456,11 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [x] Document scope and limitations in `docs/CORE_APPROVAL_AUTHENTICATION_DESIGN.md`.
 - [ ] Verify final-head GitHub Actions matrix.
 - [ ] Next: add a bounded read-only approval inbox/projection with exact Action Snapshot preview metadata; no UI or decision mutation beyond the authenticated API.
+
+
+## Core approval authentication boundary — verified
+
+- [x] Approval decisions now require Core-authenticated owner principal and transaction-scoped live owner revalidation.
+- [x] Final-head GitHub Actions run `50605537581` passed all five jobs.
+- [ ] Next: implement a bounded read-only approval inbox/projection exposing exact immutable Action Snapshot details and ticket status without permitting mutation; retain owner-authenticated decision API as the only decision path.
+- [ ] Then design trusted local approval UI and safe preview rendering. Do not add remote/model-driven approvals or enable real Worker/network execution.
