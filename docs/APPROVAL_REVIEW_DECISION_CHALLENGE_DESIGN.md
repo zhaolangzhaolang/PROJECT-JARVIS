@@ -122,3 +122,14 @@ A source/test scan of the repository's Python files was performed after identify
 - This inventory does not make the public method safe: external Python consumers or future code could still call it directly. It remains a bypass until its public contract is changed and the tests prove that an owner principal alone cannot decide an approval.
 
 Before implementation, also inventory non-Python integrations and public package exports, then gate or remove the legacy method. Tests that need to exercise the old transaction behavior must be rewritten to use the secure review-bound path or a narrowly isolated repository fixture; they must not preserve a production bypass.
+
+
+## 12. Public surface and CLI inventory
+
+- `jarvis_core/__init__.py` exports no decision API.
+- `jarvis_core/__main__.py` delegates to the read-only diagnostic `runtime.main`.
+- `pyproject.toml` exposes only the `jarvis-core = jarvis_core.runtime:main` console entry point.
+- The inspected `runtime.py` and `runtime_composition.py` contain no approval decision or owner-auth CLI/runtime route.
+- No non-Python integration is present in the scanned repository tree. External consumers remain possible because `SQLiteRepository` is importable from its module.
+
+This narrows the in-repository bypass surface to the repository method and its unit tests, but does not remove the public method's callable status. API closure remains a required implementation gate.
