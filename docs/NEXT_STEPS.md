@@ -1584,3 +1584,15 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] Complete repository-wide `create_action_snapshot` call-site inventory; indexed search is inconclusive.
 - [ ] Next design: bind `review_digest` and intended decision to a fresh, one-time owner challenge, with owner-key revocation rechecked inside the existing decision transaction and a separately threat-modelled user-presence authenticator.
 - [ ] Keep preview persistence, UI decision controls, IPC, capability, Outbox, Worker, shell, network, provider SDK and real model egress disabled.
+
+
+## Approval Review Envelope V0.1 — verified
+
+- [x] Latest code/test head `ed97a09cc0ee2245dd30ccac29a67be9cd755fe7` passed all five jobs in Actions run `50610249465`.
+- [x] Linux tests, Windows native tests, Windows package smoke, MSIX manifest validation and package/wheel verification all succeeded.
+- [x] Confirmed the implementation remains a read-only, transient, fixture-only `jarvis.test.echo` envelope; no approval mutation or execution authority was added.
+- [ ] Complete repository-wide `create_action_snapshot` production call-site inventory; indexed search remains inconclusive.
+- [ ] Next: design a separate owner review challenge that binds exact `approval_id`, `snapshot_digest`, `review_digest`, intended decision, fresh one-time nonce, expiry and current enrolled owner-key revision/fingerprint.
+- [ ] The challenge must be consumed and owner identity revalidated inside the same `BEGIN IMMEDIATE` transaction as decision + audit; replay, stale review, changed decision and owner revocation must fail closed.
+- [ ] Separately threat-model and select a user-presence authenticator before any approval decision controls or UI are considered.
+- [ ] Keep preview persistence, UI decision controls, IPC, capability, Outbox, Worker, shell, network, provider SDK and real model egress disabled.
