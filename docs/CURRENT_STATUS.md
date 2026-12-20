@@ -1192,3 +1192,11 @@
 - Existing owner-authenticated decision transaction does not yet bind a human review digest or independent user-presence proof. Those require separate changes and a selected authenticator threat model.
 - CI: approval-inbox CLI code runs `50607721500` and `50607726146` both passed all five jobs; local approval center design run `50607766726`, status docs runs `50607804095` and `50607810072`, and subsequent tracking-doc runs `50607829201` and `50607834345` each passed all five jobs.
 - No UI, review envelope runtime builder, migration, owner confirmation extension, IPC, worker, shell, network, provider SDK or real model egress is implemented.
+
+
+## First Safe Preview Fixture — 2026-12-20
+
+- Added `docs/FIRST_SAFE_PREVIEW_SCHEMA_FIXTURE_V0.1.md`, a design-only, inert `jarvis.test.echo` fixture: one exact bounded message string, empty data scope, no side effects, no production skill registration or dispatch.
+- The fixture defines strict Unicode/control/bidi/size validation, fixed Core-owned labels, inert text rendering, exact envelope bindings and fail-closed conditions.
+- Important integration finding: `evaluate_action` currently derives `data_scope_digest` from declared permissions + network/external-service handling + privacy, while `create_action_snapshot` hashes the supplied `data_scope` object directly. These are not necessarily the same canonical value. Before production preview integration, define one Core-owned digest payload and prove policy/snapshot equality; do not trust a caller-supplied digest.
+- This is documentation only. No code, schema, migration, UI, approval mutation, worker or execution capability was added.
