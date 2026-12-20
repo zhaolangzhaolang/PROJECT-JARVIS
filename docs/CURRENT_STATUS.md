@@ -1799,3 +1799,12 @@
 - Found the first instrumentation change had only added the version step to the Linux test job. Corrected .github/workflows/tests.yml in commit 4069da23b88a188b36c6257d9db0f839808415e0 to also report Windows-native Python/SQLite. Windows version remains pending a new run.
 - Added Section 13 to Migration 014 design: candidate additive columns, legacy revision-zero interpretation, immutable catalogue/policy revision tables, indexes, CAS/event/audit invariants and open decisions.
 - No SQL or runtime schema changes. Next: verify both platform runtime reports, settle proposal-history/lifecycle/non-expiring-grant/registry-revision choices, then write production-runner migration tests before SQL.
+
+
+## 2026-12-20 — Confirmed SQLite versions and snapshot immutability path
+- Actions #50627758974 completed all five jobs successfully. Its full-test jobs measured Linux Python 3.12.16 / SQLite 3.46.1 and Windows Python 3.12.10 / SQLite 3.49.1.
+- Updated Migration 014 Section 13 with both measured runtimes; treat these as CI compatibility targets, not an inferred minimum version.
+- Reviewed every action_snapshots SQL reference in sqlite_store.py: one INSERT in persist_action_snapshot and remaining SELECTs; no repository UPDATE/DELETE path. Added Section 13.8 recommending DB-level immutability triggers, pending direct-SQL test/maintenance compatibility checks.
+- Added proposed resolutions: current step proposal CAS plus durable immutable action snapshots (no separate history table initially); session states active/closed/expired; all new grants expire; registry revision increments on identity/state transitions; trust-root revision/event/audit atomicity.
+- Docs CI #50627893186 and #50627923711 were still in progress at last check. Continuity docs commits #50627845605, #50627850597, #50627854870 completed successfully.
+- No Migration 014 SQL or runtime schema changes have been made.
