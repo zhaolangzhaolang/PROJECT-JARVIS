@@ -1377,3 +1377,12 @@
 - Timestamp validation code commit `d80cd916d8cf428f6a531e2a4045f8cec4223829`; regression test commit `f802c91286829a94dcff6633d990f5cafaa0fd51`.
 - The verifier normalizes malformed/missing/naive timestamp errors; generation cannot precede approval creation. The review digest remains an unkeyed checksum, not a signature or trusted-display proof.
 - The subsequent read-snapshot transaction change is separate and pending Actions run `50613458067`; do not include it in the completed CI claim.
+
+
+## Approval Review SQLite read-snapshot consistency — CI verified
+
+- Actions run `50613458067` completed successfully: all five jobs passed (Linux isolated tests, Windows native, Wheel/Package, MSIX manifest, Windows package smoke).
+- Builder now owns an explicit deferred SQLite read transaction for the complete approval row + persisted snapshot verification + binding checks + safe-preview construction. It commits on success and rolls back on exception.
+- If the connection is already in a transaction, builder fails with `APPROVAL_REVIEW_TRANSACTION_ACTIVE`; it does not take over caller transaction ownership.
+- Code commit `b57aba689835408a8feb1a807e7e03abd66ee45f`; tests commit `c86104e505fae5cff2f16ea4b53ebf025f7e9623`.
+- This guarantees one consistent database snapshot while building the projection. It does not make a generated envelope current indefinitely and does not authorize a decision.
