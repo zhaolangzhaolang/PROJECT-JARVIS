@@ -1453,3 +1453,14 @@
 - 第三轮确认：`TaskCoordinator.__init__` 默认 `clock=utc_now`；`CoreRuntimeComposition.create_task_coordinator` 构造时未显式注入 clock，因此实际 Runtime 路径仍会落回 SQLite Store 的系统 wall clock。当前 RuntimeComposition 没有 CoreClock ownership。
 - 设计计划提出单个 Runtime-owned CoreClock、一次安全操作固定一份 reading、移除 Policy/Publisher Trust 的隐式 wall-clock fallback，并分阶段接入 Owner Auth、Approval、Credential、Inference/Egress、Provider Evidence/Acquisition，最后统一日志与展示时间。
 - 这是设计计划，不是实现；没有修改任何运行时代码或授权行为。审批决定 API 仍保持 fail-closed。
+
+
+## CoreClock Runtime Integration Phase 1 — implementation submitted (2026-12-20)
+- Added one CoreClock instance owned by each CoreRuntimeComposition; the same object is reused for that Runtime lifetime.
+- Added a required core_clock readiness check. Startup reads the clock and requires HEALTHY; clock unavailable or discontinuity causes readiness degradation rather than fallback to system time.
+- create_task_coordinator now injects Runtime's _read_core_utc callback instead of allowing TaskCoordinator to fall back to sqlite_store.utc_now.
+- The injected callback obtains one CoreClock reading and checks health before returning its UTC timestamp; a later clock anomaly fails the task operation closed.
+- Added Runtime composition tests for clock ownership, readiness inclusion and TaskCoordinator clock injection.
+- Code commit: a284eafb5f4baaa67b7fa5a843bab36bf8e902b4; test commits: a29f43c3d30440f95f9bb29488b334fad69ae83f and df6aaecf7926da70df7d6739a298db416449f22e.
+- CI for these latest code/test commits has not yet been checked; do not call this phase CI-verified until all five jobs pass.
+- Scope remains limited: Policy and Publisher Trust implicit time fallbacks, Owner Auth, Credential, Approval Review, inference/evidence/acquisition and storage timestamps are not yet migrated. No trusted external time source is added; CoreClock still cannot defend against host administrator/kernel manipulation or DB rollback.
