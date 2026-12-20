@@ -130,8 +130,12 @@ def recover_journaled_evidence_key_rotation(
         except Exception as exc:
             raise EvidenceKeyRotationWorkflowError("journal head pin reconciliation failed closed") from exc
     pending = journal.read(transition_id)
-    if pending is None or pending.state is not RotationJournalState.PREPARED:
-        raise EvidenceKeyRotationWorkflowError("recover requires an existing PREPARED journal record")
+    if pending is None or pending.state not in (
+        RotationJournalState.PREPARED, RotationJournalState.FINALIZED,
+    ):
+        raise EvidenceKeyRotationWorkflowError(
+            "recover requires an existing PREPARED or FINALIZED journal record"
+        )
     expected_generation = verification_and_anchor_inputs.get("expected_generation")
     expected_digest = verification_and_anchor_inputs.get("expected_anchor_digest")
     expected_record = _pending_record(
@@ -150,8 +154,15 @@ def recover_journaled_evidence_key_rotation(
             if journal_pin_store is not None:
                 reconcile_rotation_journal_pin(journal, journal_pin_store)
             return RecoveredEvidenceKeyRotation(finalized, recovery)
+        if pending.state is RotationJournalState.FINALIZED:
+            raise EvidenceKeyRotationWorkflowError(
+                "FINALIZED journal record conflicts with an uncommitted anchor"
+            )
         return RecoveredEvidenceKeyRotation(pending, recovery)
-    except (RotationJournalError, EvidenceKeyRotationCoordinatorError, TypeError, ValueError) as exc:
+    except (
+        RotationJournalError, JournalPinError,
+        EvidenceKeyRotationCoordinatorError, TypeError, ValueError,
+    ) as exc:
         raise EvidenceKeyRotationWorkflowError(
             "recovery failed closed; journal remains pending for investigation"
         ) from exc
