@@ -106,5 +106,80 @@ class CheckpointAnchorTests(unittest.TestCase):
         self.assertIsNone(self.store.read().checkpoint_digest)
 
 
+    def test_generation_bound_rotation_replaces_pin_and_advances_generation(self):
+        old = self.store.enroll(key_id="old-key", public_key_b64=self.public_key_b64)
+        prior = "sha256:" + "a" * 64
+        transition = "sha256:" + "b" * 64
+        self.store.advance(expected_digest=None, new_digest=prior)
+        successor_key = base64.b64encode(bytes(reversed(range(32)))).decode("ascii")
+        rotated = self.store.rotate_key(
+            expected_generation=old.generation,
+            expected_key_id=old.key_id,
+            expected_public_key_b64=old.public_key_b64,
+            expected_digest=prior,
+            new_key_id="new-key",
+            new_public_key_b64=successor_key,
+            transition_checkpoint_digest=transition,
+        )
+        self.assertEqual(rotated.generation, old.generation + 1)
+        self.assertEqual(rotated.key_id, "new-key")
+        self.assertEqual(rotated.public_key_b64, successor_key)
+        self.assertEqual(rotated.checkpoint_digest, transition)
+        advanced = self.store.advance(expected_digest=transition, new_digest="sha256:" + "c" * 64)
+        self.assertEqual(advanced.generation, rotated.generation)
+
+    def test_generation_bound_rotation_rejects_stale_or_substituted_anchor_without_mutation(self):
+        old = self.store.enroll(key_id="old-key", public_key_b64=self.public_key_b64)
+        prior = "sha256:" + "a" * 64
+        self.store.advance(expected_digest=None, new_digest=prior)
+        successor_key = base64.b64encode(bytes(reversed(range(32)))).decode("ascii")
+        before = self.store.read()
+        with self.assertRaisesRegex(CheckpointAnchorError, "generation-bound"):
+            self.store.rotate_key(
+                expected_generation=old.generation + 1,
+                expected_key_id=old.key_id,
+                expected_public_key_b64=old.public_key_b64,
+                expected_digest=prior,
+                new_key_id="new-key",
+                new_public_key_b64=successor_key,
+                transition_checkpoint_digest="sha256:" + "b" * 64,
+            )
+        with self.assertRaisesRegex(CheckpointAnchorError, "generation-bound"):
+            self.store.rotate_key(
+                expected_generation=old.generation,
+                expected_key_id=old.key_id,
+                expected_public_key_b64=old.public_key_b64,
+                expected_digest="sha256:" + "d" * 64,
+                new_key_id="new-key",
+                new_public_key_b64=successor_key,
+                transition_checkpoint_digest="sha256:" + "b" * 64,
+            )
+        self.assertEqual(self.store.read(), before)
+
+    def test_generation_bound_rotation_rejects_same_key_or_invalid_successor(self):
+        old = self.store.enroll(key_id="old-key", public_key_b64=self.public_key_b64)
+        with self.assertRaisesRegex(CheckpointAnchorError, "distinct key ID"):
+            self.store.rotate_key(
+                expected_generation=old.generation,
+                expected_key_id=old.key_id,
+                expected_public_key_b64=old.public_key_b64,
+                expected_digest=None,
+                new_key_id=old.key_id,
+                new_public_key_b64=base64.b64encode(bytes(reversed(range(32)))).decode("ascii"),
+                transition_checkpoint_digest="sha256:" + "b" * 64,
+            )
+        with self.assertRaisesRegex(CheckpointAnchorError, "canonical 32-byte"):
+            self.store.rotate_key(
+                expected_generation=old.generation,
+                expected_key_id=old.key_id,
+                expected_public_key_b64=old.public_key_b64,
+                expected_digest=None,
+                new_key_id="new-key",
+                new_public_key_b64=base64.b64encode(b"short").decode("ascii"),
+                transition_checkpoint_digest="sha256:" + "b" * 64,
+            )
+        self.assertEqual(self.store.read(), old)
+
+
 if __name__ == "__main__":
     unittest.main()
