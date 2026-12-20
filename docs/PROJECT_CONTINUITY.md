@@ -258,3 +258,11 @@ The five jobs are Linux tests, Windows native tests, package wheel, MSIX manifes
 - Added CI reporting of Python and SQLite runtime versions to both Linux and Windows full-test jobs. Commit dfa9ff52bdb57d17669ff1fe9f8a25d354c833ec is awaiting its own CI.
 - GitHub code-search did not provide usable repository-wide results, so this pass does not claim exhaustive exclusion of direct SQL callers across every module. Keep this as an explicit audit limitation.
 - Migration 014 remains design-only; no SQL or runtime schema changes.
+
+
+## Migration 014 candidate schema checkpoint (2026-12-20)
+- Verified successful CI runs 50627567684, 50627588057, 50627595341 (five jobs each).
+- Actual Linux test runner reports Python 3.12.16 and SQLite 3.46.1. The first version-report change missed Windows-native; commit 4069da23b88a188b36c6257d9db0f839808415e0 corrects this. Awaiting new CI evidence for Windows.
+- Added Section 13 to docs/MIGRATION_014_V02_EVIDENCE_FOUNDATIONS_DESIGN.md: candidate revision/expiry columns, legacy-zero semantics, immutable catalogue/policy revision tables, indexes and CAS/atomicity requirements.
+- Outstanding design decisions: proposal history vs current-row CAS, session lifecycle vocabulary/idle expiry, whether any permission can be non-expiring, and registry revision vs immutable registry events.
+- No Migration 014 SQL, database changes or runtime APIs created. V0.2 production prep remains disabled.
