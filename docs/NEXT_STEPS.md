@@ -1426,3 +1426,9 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [x] Verify final-head Actions run `50604422162`; all five jobs passed.
 - [ ] Design an explicit owner/Core reconciliation workflow. Do not wire source acquisition into Runtime or enable network while provider-origin trust and trusted owner approval prerequisites remain absent.
 
+
+## Owner-bound acquisition reconciliation
+
+- [x] Document the only permitted manual recovery decision as explicit `mark_interrupted`, bound to exact intent digest and live owner identity in one transaction.
+- [ ] Do not implement the mutation API or migration 014 until a trusted local owner UI and independent confirmation channel exist.
+- [ ] Next safe development: specify read-only recovery diagnostics integration boundaries; keep Runtime startup unchanged and all network acquisition disabled.
