@@ -819,3 +819,13 @@
 - The chosen direction is a separate authenticated owner approval for one exact PRIVATE payload and one exact provider/model/config/registry revision. PRIVATE remains PRIVATE; LOCAL_ONLY is never eligible for cloud, and approval does not authorize model-proposed tools.
 - The design requires a complete byte-accurate preview, one-shot consumption, expiry/revocation, atomic dispatch intent + audit, no fallback, and metadata-only audit.
 - This is documentation only. No cloud SDK, HTTP/network call, provider credential onboarding or real model request has been implemented.
+
+
+## 2026-12-20 — Owner principal key-revision binding (CI pending)
+
+- `AuthenticatedPrincipal` now carries the enrolled Ed25519 public-key fingerprint as an opaque identity revision. This is suitable for the current single-key, immutable identity model; no key rotation is supported.
+- Successful challenge redemption returns the fingerprint from the same database row whose public key was used to verify the signature.
+- Privileged owner review now rechecks active status and exact fingerprint inside its `BEGIN IMMEDIATE` transaction immediately before accepting the owner decision. Revocation or key-revision mismatch fails closed.
+- Removed the earlier pre-transaction-only authorization check; the decisive check is performed under the write transaction to avoid a revocation race.
+- Added a regression test that issues a principal, revokes the owner, and verifies the still-unexpired principal is rejected immediately.
+- GitHub Actions run #1225 (`50599986979`) is queued at the time of this update. Do not treat this change as verified until the latest-head run completes successfully.
