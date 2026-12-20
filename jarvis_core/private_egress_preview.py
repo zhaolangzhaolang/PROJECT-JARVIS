@@ -43,6 +43,7 @@ class PrivateEgressCandidate:
     source_provider_id: str
     target_provider_id: str
     endpoint_class: str
+    endpoint_identity_status: str
     model_id: str
     provider_config_revision: int
     registry_revision: int
@@ -146,6 +147,7 @@ def build_private_egress_candidate(
             "source_config_revision": source.config_revision,
             "target_provider_id": target.provider_id,
             "endpoint_class": target.endpoint_class.value,
+            "endpoint_identity_status": "not_configured",
             "model_id": envelope.request.model_id,
             "provider_config_revision": target.config_revision,
             "registry_revision": snapshot.revision,
@@ -164,6 +166,7 @@ def build_private_egress_candidate(
             source_provider_id=source.provider_id,
             target_provider_id=target.provider_id,
             endpoint_class=target.endpoint_class.value,
+            endpoint_identity_status="not_configured",
             model_id=envelope.request.model_id,
             provider_config_revision=target.config_revision,
             registry_revision=snapshot.revision,
@@ -179,6 +182,7 @@ def build_private_egress_candidate(
             approval_eligible=False,
             approval_blockers=(
                 "PROVIDER_HANDLING_UNVERIFIED",
+                "PROVIDER_ENDPOINT_IDENTITY_NOT_CONFIGURED",
                 "OWNER_BOUND_DURABLE_PREVIEW_NOT_IMPLEMENTED",
             ),
         )
