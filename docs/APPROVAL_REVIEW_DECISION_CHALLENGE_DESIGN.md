@@ -88,3 +88,24 @@ Until this is solved, a signed review challenge is only an additional cryptograp
 ## 8. Explicit non-goals
 
 No approval UI, button, automatic decision, generic remote RPC, HTTP listener, model-controlled confirmation, capability issuance, Outbox, Worker, shell, network, credential or provider/model invocation.
+
+
+## 10. Critical legacy-path closure requirement
+
+A repository inspection after this design found an important integration constraint:
+
+- The current public repository method `decide_approval(approval_id, decision, principal, now, audit)` directly changes approval state after checking the live owner principal inside `BEGIN IMMEDIATE`.
+- It verifies the persisted Action Snapshot binding and writes audit atomically, but it does not require a review envelope, review digest, transaction-specific challenge, or independent user-presence result.
+- Therefore, merely adding a new secure challenge method would **not** secure approvals: any caller still able to invoke the existing `decide_approval` method could bypass the new review-bound path.
+
+Before any production challenge implementation is considered complete:
+
+1. Inventory every caller of `decide_approval` and every other approval-state mutation route, including tests, CLI and runtime composition.
+2. Refactor the existing low-level SQL mutation into a private transaction helper that accepts only already-verified, transaction-bound decision evidence.
+3. Make the public approval decision boundary require the full Core-verified review envelope and one-time authenticator result; do not retain an alternate owner-auth-only approval route.
+4. If a migration period is unavoidable, the old method must fail closed for production use, and any test-only bypass must be isolated so it cannot be imported or enabled in packaged runtime.
+5. Test direct invocation of the legacy API, alternate mutation paths, stale review, owner revocation, replay and concurrent attempts.
+
+The challenge redemption, live owner-key revalidation, exact review/snapshot revalidation, challenge consumption, approval mutation and audit must remain in one `BEGIN IMMEDIATE` transaction. No decision method may issue capability, create Outbox work or dispatch execution.
+
+This is a design constraint only. No method, migration or runtime behavior was changed.
