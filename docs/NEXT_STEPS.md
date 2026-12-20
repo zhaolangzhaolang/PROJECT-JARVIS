@@ -1440,3 +1440,10 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [x] Verify output minimization and that database bytes/mtime remain unchanged in tests.
 - [ ] Verify final-head five-job Actions matrix.
 - [ ] After CI, continue designing owner-confirmation prerequisites; no reconciliation write API, real transport or provider activation.
+
+
+## Read-only acquisition recovery CLI — verified
+
+- [x] Final-head Actions run `50604817983` passed all five jobs.
+- [x] CLI integration remains separate from Runtime readiness; database is opened read-only/query-only and output is allowlisted.
+- Next: preserve the no-network boundary; continue owner-confirmation design and review the end-to-end provider acquisition threat model before any mutation API or production transport.
