@@ -9,7 +9,7 @@ from dataclasses import dataclass
 import json
 from typing import Any, Mapping
 
-from .inference_request_builder import CoreInferenceEnvelope
+from .inference_request_builder import CoreInferenceEnvelope, InferenceEnvelopeAuthority
 from .provider_inference import InferenceResponse, validate_response
 
 
@@ -116,6 +116,7 @@ def validate_structured_response(
     response: InferenceResponse,
     schema: StructuredResponseSchema,
     *,
+    authority: InferenceEnvelopeAuthority,
     received_at: str,
     max_json_depth: int = 16,
 ) -> ValidatedStructuredResponse:
@@ -124,6 +125,8 @@ def validate_structured_response(
         raise TypeError("envelope must be a CoreInferenceEnvelope")
     if not isinstance(schema, StructuredResponseSchema):
         raise TypeError("schema must be a StructuredResponseSchema")
+    if not isinstance(authority, InferenceEnvelopeAuthority) or not authority.verify(envelope):
+        raise StructuredResponseError("INFERENCE_ENVELOPE_AUTHENTICITY_FAILED")
     if schema.schema_id != envelope.schema_id:
         raise StructuredResponseError("SCHEMA_ID_MISMATCH")
     if type(max_json_depth) is not int or not 1 <= max_json_depth <= 64:
