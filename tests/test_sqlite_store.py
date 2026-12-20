@@ -1921,5 +1921,130 @@ class SQLiteStoreTests(unittest.TestCase):
             conn.close()
 
 
+    def lifecycle_audit(self, *, audit_id, session_id, target_state, revision, actor_id="jarvis-core"):
+        audit = self.audit(audit_id)
+        audit.update({
+            "task_id": None,
+            "step_id": None,
+            "actor_type": "core",
+            "actor_id": actor_id,
+            "action": "session.lifecycle.transition",
+            "target_ref": f"session:{session_id}#lifecycle:{target_state}:r{revision}",
+            "policy_decision": "allowed",
+            "result": "success",
+            "timestamp": NOW,
+            "correlation_id": "trace_session_lifecycle",
+        })
+        return audit
+
+    def test_v02_session_lifecycle_transition_is_cas_bound_and_audited(self):
+        initial = self.repo.get_session_lifecycle_evidence(session_id="session_0001")
+        self.assertEqual(initial["lifecycle_state"], "legacy_unknown")
+        self.assertEqual(initial["lifecycle_revision"], 0)
+        activated = self.repo.transition_session_lifecycle(
+            session_id="session_0001", expected_revision=0, target_state="active",
+            actor_id="jarvis-core", observed_at=NOW, event_id="lifecycle_activate_1",
+            evidence={"source": "core_session_create"},
+            audit=self.lifecycle_audit(
+                audit_id="audit_lifecycle_activate", session_id="session_0001",
+                target_state="active", revision=1,
+            ),
+        )
+        self.assertEqual(activated["lifecycle_state"], "active")
+        self.assertEqual(activated["lifecycle_revision"], 1)
+        with self.assertRaisesRegex(StorageError, "SESSION_LIFECYCLE_REVISION_CONFLICT"):
+            self.repo.transition_session_lifecycle(
+                session_id="session_0001", expected_revision=0, target_state="closed",
+                actor_id="jarvis-core", observed_at=NOW, event_id="lifecycle_stale",
+                evidence={}, audit=self.lifecycle_audit(
+                    audit_id="audit_lifecycle_stale", session_id="session_0001",
+                    target_state="closed", revision=1,
+                ),
+            )
+        closed = self.repo.transition_session_lifecycle(
+            session_id="session_0001", expected_revision=1, target_state="closed",
+            actor_id="jarvis-core", observed_at=NOW, event_id="lifecycle_close_1",
+            evidence={"reason": "owner_closed"},
+            audit=self.lifecycle_audit(
+                audit_id="audit_lifecycle_close", session_id="session_0001",
+                target_state="closed", revision=2,
+            ),
+        )
+        self.assertEqual(closed["lifecycle_revision"], 2)
+        self.assertEqual(
+            self.repo.get_session_lifecycle_evidence(session_id="session_0001")["lifecycle_state"],
+            "closed",
+        )
+        with self.assertRaisesRegex(StorageError, "SESSION_LIFECYCLE_TRANSITION_INVALID"):
+            self.repo.transition_session_lifecycle(
+                session_id="session_0001", expected_revision=2, target_state="active",
+                actor_id="jarvis-core", observed_at=NOW, event_id="lifecycle_reactivate",
+                evidence={}, audit=self.lifecycle_audit(
+                    audit_id="audit_lifecycle_reactivate", session_id="session_0001",
+                    target_state="active", revision=3,
+                ),
+            )
+        self.assertEqual(
+            self.conn.execute(
+                "SELECT count(*) FROM audit_events WHERE action='session.lifecycle.transition'"
+            ).fetchone()[0],
+            2,
+        )
+
+    def test_v02_session_lifecycle_event_failure_rolls_back_state_and_audit(self):
+        self.repo.transition_session_lifecycle(
+            session_id="session_0001", expected_revision=0, target_state="active",
+            actor_id="jarvis-core", observed_at=NOW, event_id="lifecycle_duplicate_event",
+            evidence={}, audit=self.lifecycle_audit(
+                audit_id="audit_lifecycle_first", session_id="session_0001",
+                target_state="active", revision=1,
+            ),
+        )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.repo.transition_session_lifecycle(
+                session_id="session_0001", expected_revision=1, target_state="closed",
+                actor_id="jarvis-core", observed_at=NOW, event_id="lifecycle_duplicate_event",
+                evidence={}, audit=self.lifecycle_audit(
+                    audit_id="audit_lifecycle_rolled_back", session_id="session_0001",
+                    target_state="closed", revision=2,
+                ),
+            )
+        current = self.repo.get_session_lifecycle_evidence(session_id="session_0001")
+        self.assertEqual((current["lifecycle_state"], current["lifecycle_revision"]), ("active", 1))
+        self.assertEqual(
+            self.conn.execute(
+                "SELECT count(*) FROM audit_events WHERE audit_id='audit_lifecycle_rolled_back'"
+            ).fetchone()[0],
+            0,
+        )
+
+    def test_v02_session_lifecycle_rejects_unbound_audit_and_nonfinite_evidence(self):
+        audit = self.lifecycle_audit(
+            audit_id="audit_lifecycle_wrong_target", session_id="session_0001",
+            target_state="active", revision=1,
+        )
+        audit["target_ref"] = "session:another#lifecycle:active:r1"
+        with self.assertRaisesRegex(StorageError, "SESSION_LIFECYCLE_AUDIT_MISMATCH"):
+            self.repo.transition_session_lifecycle(
+                session_id="session_0001", expected_revision=0, target_state="active",
+                actor_id="jarvis-core", observed_at=NOW, event_id="lifecycle_bad_audit",
+                evidence={}, audit=audit,
+            )
+        with self.assertRaisesRegex(StorageError, "SESSION_LIFECYCLE_EVIDENCE_INVALID"):
+            self.repo.transition_session_lifecycle(
+                session_id="session_0001", expected_revision=0, target_state="active",
+                actor_id="jarvis-core", observed_at=NOW, event_id="lifecycle_nan",
+                evidence={"bad": float("nan")},
+                audit=self.lifecycle_audit(
+                    audit_id="audit_lifecycle_nan", session_id="session_0001",
+                    target_state="active", revision=1,
+                ),
+            )
+        self.assertEqual(
+            self.repo.get_session_lifecycle_evidence(session_id="session_0001")["lifecycle_revision"],
+            0,
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
