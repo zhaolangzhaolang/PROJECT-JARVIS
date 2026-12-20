@@ -2772,6 +2772,23 @@ class SQLiteStoreTests(unittest.TestCase):
         with self.assertRaisesRegex(StorageError, "TRUST_ROOT_LEGACY_UNVERSIONED"):
             self.repo.get_skill_trust_root_evidence_v02(key_id=root["key_id"])
 
+    def test_v02_trust_root_evidence_rejects_unsuccessful_audit(self):
+        root = self.trust_root_v02_fixture("publisher-key-bad-audit")
+        self.repo.add_skill_trust_root_v02(
+            trust_root=root, actor_id="jarvis-core", now=NOW,
+            audit=self.trust_root_v02_audit(
+                action="trust_root.add.v02",
+                target=f"trust-root:{root['key_id']}:{root['key_fingerprint']}#r1",
+                audit_id="audit_trust_root_bad_result",
+            ),
+        )
+        self.conn.execute(
+            "UPDATE audit_events SET result='failed' WHERE audit_id=?",
+            ("audit_trust_root_bad_result",),
+        )
+        with self.assertRaisesRegex(StorageError, "TRUST_ROOT_AUDIT_CHAIN_INCOMPLETE"):
+            self.repo.get_skill_trust_root_evidence_v02(key_id=root["key_id"])
+
     def test_v02_trust_root_audit_failure_rolls_back_enrollment(self):
         root = self.trust_root_v02_fixture("publisher-key-rollback")
         self.conn.execute("""CREATE TRIGGER reject_v02_trust_root_audit
