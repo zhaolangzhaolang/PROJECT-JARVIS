@@ -555,3 +555,18 @@
 - User input, assistant history and retrieved context are all marked untrusted. Caller-supplied system/developer roles are not accepted.
 - No adapter invocation, network, credential lookup, retry/fallback, tool execution, capability issuance or approval changes are performed.
 - Latest builder hardening commit: `04439969fc86dd18d1299e515f7d522b2a2840df`. Its Actions result is pending; no pass is claimed yet.
+
+
+## Core Inference Request Builder V0.1 — CI verified; 2026-12-20
+- Builder and tests: `jarvis_core/inference_request_builder.py`, `tests/test_inference_request_builder.py`; design: `docs/INFERENCE_REQUEST_BUILDER_DESIGN.md`.
+- GitHub Actions Runs #1004–#1009 completed successfully for builder code, tests, validation hardening, and documentation commits.
+- Builder uses a single immutable registry snapshot, deterministic egress-aware routing, future timezone-aware deadline, bounded input/output, schema ID syntax, and closed-set untrusted message sources.
+- Additional hardening enforces source type and bounded message-count parameter types.
+
+## Structured Response Validator V0.1 — implementation added; CI pending
+- Added `jarvis_core/structured_response_validator.py`, `tests/test_structured_response_validator.py`, and `docs/STRUCTURED_RESPONSE_VALIDATOR_DESIGN.md`.
+- Validates response correlation/deadline/output bound through the existing inference validator, exact schema ID, complete finish reason, JSON object root, duplicate-key rejection, required/declared field types, additional-field policy and bounded nesting.
+- Rejects authority-shaped fields (tool calls, capabilities, approvals, permissions, execution directives) at any nesting level. Non-standard JSON constants are rejected.
+- Returned JSON data is recursively frozen (read-only mappings and tuples), not merely top-level immutable.
+- No tools are executed and no capabilities/approvals are issued. The response remains untrusted data even after schema validation.
+- Validator implementation and test commits are in Actions runs #1010–#1015; some were queued/running at the time of this update. No CI pass is claimed yet.
