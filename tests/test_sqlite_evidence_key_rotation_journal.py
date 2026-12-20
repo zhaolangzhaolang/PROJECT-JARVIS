@@ -70,6 +70,28 @@ class SQLiteEvidenceKeyRotationJournalTests(unittest.TestCase):
                 blocker.rollback()
             blocker.close()
 
+    def test_finalize_and_abort_lock_timeouts_fail_closed(self):
+        self.journal.prepare(self.record)
+        blocker = sqlite3.connect(self.path, timeout=0, isolation_level=None)
+        self.journal.busy_timeout_ms = 50
+        try:
+            blocker.execute("BEGIN IMMEDIATE")
+            for operation in (self.journal.finalize, self.journal.abort):
+                with self.subTest(operation=operation.__name__):
+                    with self.assertRaisesRegex(
+                            SQLiteEvidenceKeyRotationJournalError,
+                            "SQLite journal transition failed"):
+                        operation(self.record.transition_id)
+            self.assertEqual(self.journal.head().sequence, 1)
+            self.assertEqual(len(self.journal.events()), 1)
+            self.assertEqual(
+                self.journal.read(self.record.transition_id).state,
+                RotationJournalState.PREPARED)
+        finally:
+            if blocker.in_transaction:
+                blocker.rollback()
+            blocker.close()
+
     def test_prepare_finalize_survive_close_and_reopen(self):
         self.journal.prepare(self.record)
         self.journal.finalize(self.record.transition_id)
