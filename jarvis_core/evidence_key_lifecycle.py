@@ -98,6 +98,7 @@ def assess_historical_signature(
     signed_checkpoint_sequence: int,
     revocation_effective_sequence: int | None = None,
     compromise_from_sequence: int | None = None,
+    retirement_effective_sequence: int | None = None,
 ) -> HistoricalSignatureStatus:
     """Assess a historical signature using externally established sequence boundaries.
 
@@ -113,6 +114,7 @@ def assess_historical_signature(
     for name, value in (
         ("revocation", revocation_effective_sequence),
         ("compromise", compromise_from_sequence),
+        ("retirement", retirement_effective_sequence),
     ):
         if value is not None and (type(value) is not int or value < 1):
             raise KeyLifecycleError(f"{name} sequence must be a positive integer")
@@ -129,6 +131,10 @@ def assess_historical_signature(
             return HistoricalSignatureStatus.REJECTED_AFTER_REVOCATION
         return HistoricalSignatureStatus.ACCEPTED_HISTORICAL
     if record.state is KeyLifecycleState.RETIRED:
+        if retirement_effective_sequence is None:
+            raise KeyLifecycleError("retirement effective sequence is required")
+        if signed_checkpoint_sequence < retirement_effective_sequence:
+            return HistoricalSignatureStatus.ACCEPTED_HISTORICAL
         return HistoricalSignatureStatus.NOT_CURRENTLY_AUTHORIZED
     if record.state is KeyLifecycleState.TRUSTED:
         return HistoricalSignatureStatus.ACCEPTED_HISTORICAL
