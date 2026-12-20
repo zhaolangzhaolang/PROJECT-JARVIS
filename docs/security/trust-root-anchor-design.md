@@ -534,3 +534,33 @@ adopts one precisely linked event; it does not infer the semantic correctness
 of the transition itself. Cryptographic authorization, anchor state and
 transition proofs must still be independently verified by the higher-level
 rotation coordinator.
+
+
+## 21. End-to-end rotation workflow with independent journal pin
+
+The journaled rotation workflow accepts an optional independent
+`RotationJournalPinStore`. When supplied, it performs the journal-first
+protocol at both state boundaries:
+
+1. Append PREPARED, then reconcile the independent pin to that event.
+2. Verify and perform the generation-bound Anchor handoff.
+3. Append FINALIZED, then reconcile the independent pin to that event.
+
+Recovery first reconciles a possible single journal event that was appended
+before a crash but not yet pinned. It then compares the PREPARED record with
+the exact old/new key and Anchor tuple. If the handoff committed, recovery
+appends FINALIZED and advances the pin; if the handoff did not commit, PREPARED
+remains available for a safe retry. A pin-ahead or ambiguous state fails closed
+before any rotation mutation.
+
+End-to-end tests cover successful two-step pin advancement, recovery after
+Anchor handoff, and rejection of a pin-ahead state without mutating the Anchor
+or Journal.
+
+The pin parameter remains optional for compatibility with earlier test
+contracts. All adapters in this repository remain volatile in-memory test
+implementations. This workflow is not crash-durable in production, and it
+does not make the two stores atomic. Real deployment still requires durable
+journal flush, independently durable monotonic pin storage, authenticated
+verification inputs (not caller booleans), and crash-tested cross-store
+recovery semantics.
