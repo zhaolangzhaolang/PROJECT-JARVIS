@@ -40,3 +40,8 @@ The existing `approval.decide` audit record binds approval ID, task/step, exact 
 ## Required verification
 
 Tests must prove valid approval and rejection, unauthenticated caller denial, audit actor mismatch denial, expired principal denial, revoked/replaced key denial, expiry handling, audit rollback, and one-winner concurrent decision behavior.
+
+
+## Verification record
+
+The owner-authenticated approval decision boundary and regression tests passed all five GitHub Actions jobs in run `50605537581`.
