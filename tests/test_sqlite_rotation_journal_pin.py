@@ -124,7 +124,7 @@ os._exit(74)
         self.path.write_bytes(b"not a valid SQLite database")
         with self.assertRaisesRegex(
                 SQLiteRotationJournalPinStoreError,
-                "SQLite pin initialization failed"):
+                "SQLite pin connection failed"):
             SQLiteRotationJournalPinStore(self.path)
 
     def test_invalid_pin_cannot_be_enrolled(self):
