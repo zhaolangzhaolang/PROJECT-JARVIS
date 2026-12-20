@@ -67,6 +67,32 @@ def _signing_bytes(envelope: dict[str, str]) -> bytes:
     return canonical_json(unsigned).encode("utf-8")
 
 
+class EvidenceSigningService:
+    """Small Core composition seam for an explicitly injected signing provider.
+
+    No provider is selected by default. Production callers must inject an approved
+    provider; the ephemeral test signer is never constructed automatically.
+    """
+
+    def __init__(self, provider: EvidenceSigningProvider | None = None):
+        self._provider = provider
+
+    @property
+    def available(self) -> bool:
+        return self._provider is not None
+
+    def sign(self, domain: str, message: bytes) -> dict[str, str]:
+        if self._provider is None:
+            raise EvidenceSigningError(
+                "EVIDENCE_SIGNING_UNAVAILABLE",
+                "No evidence signing provider has been explicitly configured.",
+            )
+        _validate_domain(domain)
+        if not isinstance(message, bytes):
+            raise EvidenceSigningError("EVIDENCE_MESSAGE_INVALID", "message must be bytes.")
+        return self._provider.sign(domain, message)
+
+
 class EphemeralEd25519TestSigner:
     """TEST ONLY: an ephemeral key generated in process memory for isolated tests."""
 
