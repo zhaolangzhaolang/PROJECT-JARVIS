@@ -838,3 +838,15 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - First verify the new registry commits through Linux and Windows Actions. Fix any genuine failures without weakening validation.
 - After green CI, design a typed Core-owned inference request builder that derives provider/model selection and bounded request metadata from validated Core state. Keep prompt policy, data classification and egress checks in Core.
 - Do not add real provider SDKs/HTTP/API keys/OAuth, silent fallback, model-driven tool execution, or real Worker/process/IPC activation in this phase.
+
+
+## Provider Registry V0.1 — CI passed; next: Core request builder
+- Registry tests passed in GitHub Actions Run #1000 (`50573247294`); associated registry code/design/status runs #999, #1001, #1002 and #1003 also completed successfully.
+- The registry remains in-memory and metadata-only. Do not add persistence or credential resolution until a separate threat-modelled design exists.
+
+## Core Inference Request Builder V0.1 — implementation in progress
+- Implemented `jarvis_core/inference_request_builder.py` with tests and design notes.
+- It uses a single immutable registry snapshot, deterministic route selection, future absolute deadline, bounded input/output budgets, strict schema ID syntax and closed-set untrusted message sources.
+- It does not accept system/developer messages from the caller; all accepted message content remains untrusted.
+- Verify the builder tests on Linux and Windows Actions before considering any adapter bridge.
+- Next after green CI: define a separate Core-side structured response/schema validation contract. Only then consider a fake-only end-to-end provider pipeline. No real API, network, credentials, model-driven tools, or real Worker/process/IPC.
