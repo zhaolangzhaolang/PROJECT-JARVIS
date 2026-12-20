@@ -829,3 +829,12 @@
 - Removed the earlier pre-transaction-only authorization check; the decisive check is performed under the write transaction to avoid a revocation race.
 - Added a regression test that issues a principal, revokes the owner, and verifies the still-unexpired principal is rejected immediately.
 - GitHub Actions run #1225 (`50599986979`) is queued at the time of this update. Do not treat this change as verified until the latest-head run completes successfully.
+
+
+## Owner principal revocation hardening — initial boundary
+
+- [x] Authenticated principals now carry the exact enrolled public-key fingerprint explicitly, in addition to the identity revision binding.
+- [x] Add `OwnerAuthenticationService.require_current_owner()`: each privileged caller can re-read the live owner row and fail closed on missing, revoked, mismatched, or unavailable identity state.
+- [x] Extend the regression test to issue a principal, validate it while active, revoke the owner row, and prove the same principal is rejected immediately.
+- [ ] Close the check/use race for each privileged mutation by repeating the live identity check inside the same `BEGIN IMMEDIATE` transaction that commits the approval/dispatch/audit effect. The service-level live check alone is not atomic.
+- [ ] Run the complete five-job GitHub Actions matrix on the final code head before treating this gate as verified.
