@@ -1641,3 +1641,5 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [x] Record that the public method remains a potential bypass for external/future callers even though no in-repo production caller was found.
 - [ ] Inventory package exports and non-Python integrations before changing the public API.
 - [ ] Replace the owner-only decision contract with the review-bound challenge/authenticator contract; do not leave a callable owner-only route.
+
+- [x] Inspect package exports, `__main__`, CLI entry point and Runtime composition; no in-repo approval-decision CLI/runtime route or non-Python integration found. External Python consumers remain possible.
