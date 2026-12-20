@@ -1620,3 +1620,9 @@
 - Implementation is blocked on independent trusted-display authenticator selection and production-grade review schema. No device is assumed.
 - No approval decision API, migration, UI, IPC, capability, Outbox, worker, network or execution was enabled.
 - Documentation CI for the continuity/status commits was still in progress at last check; verify before claiming completion.
+
+
+## Trusted transaction display contract (2026-12-20)
+- Added device-neutral design document `docs/TRUSTED_TRANSACTION_DISPLAY_CONTRACT_V0.1.md`.
+- It defines the authenticated payload, minimum decision display, deliberate user action, response binding and device evaluation checklist.
+- No device is selected or assumed available; approval decisions remain fail-closed.
