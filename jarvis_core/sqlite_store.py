@@ -1901,7 +1901,15 @@ class SQLiteTaskRepository:
         ):
             raise StorageError("TRUST_ROOT_AUDIT_MISMATCH", "V0.2 enrollment audit must bind to revision 1.")
         event_id = str(uuid.uuid4())
-        evidence_json = canonical_json(dict(trust_root))
+        bound_evidence = {
+            "schema_version": "0.2",
+            "key_id": key_id,
+            "key_fingerprint": fingerprint,
+            "root_revision": 1,
+            "correlation_id": audit["correlation_id"],
+            "details": dict(trust_root),
+        }
+        evidence_json = canonical_json(bound_evidence)
         self.conn.execute("BEGIN IMMEDIATE")
         try:
             self.conn.execute(
@@ -1995,7 +2003,28 @@ class SQLiteTaskRepository:
                 "actor_id": event["actor_id"], "occurred_at": event["occurred_at"],
                 "root_revision": event["root_revision"], "evidence": evidence,
             })
-        enrollment = normalized_events[0]["evidence"]
+        enrollment_envelope = normalized_events[0]["evidence"]
+        enrollment_audit = audits[0]
+        expected_enrollment_evidence = {
+            "schema_version": "0.2",
+            "key_id": key_id,
+            "key_fingerprint": fingerprint,
+            "root_revision": 1,
+            "correlation_id": enrollment_audit["correlation_id"],
+        }
+        if (
+            not isinstance(enrollment_envelope, dict)
+            or any(enrollment_envelope.get(field) != expected
+                   for field, expected in expected_enrollment_evidence.items())
+            or set(enrollment_envelope) != set(expected_enrollment_evidence) | {"details"}
+            or not isinstance(enrollment_envelope.get("details"), dict)
+        ):
+            raise StorageError(
+                "TRUST_ROOT_ENROLLMENT_EVIDENCE_MISMATCH",
+                "Trust-root enrollment evidence is not bound to its identity and revision.",
+            )
+        enrollment = enrollment_envelope["details"]
+        normalized_events[0]["evidence"] = enrollment
         identity_fields = (
             "key_id", "publisher_id", "algorithm", "public_key_b64",
             "key_fingerprint", "valid_from", "valid_until",
