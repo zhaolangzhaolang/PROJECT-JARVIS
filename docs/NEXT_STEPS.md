@@ -1732,3 +1732,10 @@ Architecture review found no existing provider adapter/router or unified tool ca
 2. 先完成生产代码时间源与 `now` 参数的调用点盘点，分类为：安全决策时间、显示/审计时间、纯测试注入；检查是否存在模块各自读取系统时钟、调用方可伪造 `now` 或 wall-clock 单独判定过期。
 3. 盘点完成前不把 CoreClock 接入审批/凭证/Owner Auth；随后单独设计跨模块迁移与事务边界。CoreClock unhealthy 必须 fail closed，不可自动降级为系统时间。
 4. 审批决策仍保持 fail-closed；没有绑定精确 review digest 的一次性挑战与独立用户在场证明之前，不恢复批准/拒绝写 API。
+
+
+## CoreClock 调用点盘点进展（首轮，未完成）
+- CoreClock 两轮 Actions 五个 jobs 全部通过。
+- 已抽查 Runtime、SQLite Store、Owner Auth/Identity、Credential、Approval Review、Inference Builder、Private Egress 与 Provider Evidence/Acquisition 模块。发现 Runtime/SQLite Store 仍有直接系统 wall-clock 读取；多处高风险 API 的 `now` 由调用方传入。
+- 下一步必须继续追踪所有生产调用点和 `now` 的数据来源，区分展示/审计时间与安全授权时间；检查调用方是否可能来自不可信输入，以及跨事务是否使用同一时间快照。
+- 在完整盘点和迁移设计前，不接入 CoreClock、不更改既有接口、不以 CoreClock 的单元测试替代调用链安全验证。
