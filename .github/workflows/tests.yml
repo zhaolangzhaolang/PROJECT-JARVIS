@@ -38,6 +38,8 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Report SQLite runtime version
+        run: python -c "import sqlite3, sys; print('Python=' + sys.version); print('SQLite=' + sqlite3.sqlite_version)"
       - name: Install test dependency
         run: python -m pip install --disable-pip-version-check "jsonschema>=4.20,<5" "cryptography>=42,<50" "pytest>=8,<9"
       - name: Run full suite including Windows native probe tests
