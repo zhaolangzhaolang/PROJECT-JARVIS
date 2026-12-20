@@ -265,6 +265,53 @@ class CoreRuntimeComposition:
             self._task_repository = repository
             return coordinator
 
+    def ingest_verified_skill_artifact(
+        self, repository: SQLiteTaskRepository, *, package: bytes,
+        signed_statement: Mapping[str, object], signature_b64: str,
+        provenance_id: str, verifier_id: str, verifier_version: str,
+        actor_id: str, audit: Mapping[str, object],
+        source_ref: str | None = None,
+    ) -> dict[str, object]:
+        """Ingest one signed artifact using a single Runtime-owned time reading.
+
+        Callers cannot supply an authoritative timestamp. The same CoreClock
+        instant is bound to archive inspection, in-transaction trust-root
+        revalidation, registry/provenance timestamps, and the audit event.
+        """
+        with self._lock:
+            if self._readiness.snapshot.state is not CoreState.READY:
+                raise RuntimeCompositionError("RUNTIME_CORE_NOT_READY")
+            if not isinstance(repository, SQLiteTaskRepository):
+                raise RuntimeCompositionError("RUNTIME_ARTIFACT_REPOSITORY_INVALID")
+            if not isinstance(audit, Mapping):
+                raise RuntimeCompositionError("RUNTIME_ARTIFACT_AUDIT_INVALID")
+            try:
+                core_now = self._read_core_utc()
+            except CoreClockError:
+                raise RuntimeCompositionError("RUNTIME_CLOCK_UNAVAILABLE") from None
+            core_audit = dict(audit)
+            core_audit["timestamp"] = core_now
+            try:
+                return repository.ingest_verified_skill_artifact(
+                    package=package,
+                    signed_statement=signed_statement,
+                    signature_b64=signature_b64,
+                    provenance_id=provenance_id,
+                    verifier_id=verifier_id,
+                    verifier_version=verifier_version,
+                    actor_id=actor_id,
+                    now=core_now,
+                    audit=core_audit,
+                    source_ref=source_ref,
+                )
+            except Exception as exc:
+                # Keep the repository's stable domain error code without
+                # leaking SQLite details, signed payloads, or local paths.
+                code = getattr(exc, "code", None)
+                if isinstance(code, str) and code:
+                    raise RuntimeCompositionError(f"RUNTIME_ARTIFACT_INGEST_FAILED:{code}") from None
+                raise RuntimeCompositionError("RUNTIME_ARTIFACT_INGEST_FAILED") from None
+
     def create_dispatcher(self, repository: SQLiteTaskRepository) -> CoreDispatcher:
         """Create the single dispatcher only after its Core coordinator exists."""
         with self._lock:
