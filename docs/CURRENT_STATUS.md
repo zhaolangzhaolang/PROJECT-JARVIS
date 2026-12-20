@@ -937,3 +937,12 @@
 - `exact_bytes_match` is strictly byte integrity, not source authenticity, publisher identity, document completeness, claim truth or claim approval. It never changes claim trust status.
 - No network/source retrieval, document parsing, provider key enrollment, credential access, model request or dispatch.
 - Publisher verifier hardening commits require exact evidence-to-key trust-root revision equality; regression test added. Runs #1278/#1279 were still running at last check; enrollment design run #1280 queued. Artifact code/test/docs runs are pending.
+
+
+## Provider evidence review projection V0.1 — CI pending
+
+- Previous provider artifact integrity code/tests/docs and publisher trust enrollment design are now verified: #1280-#1287 all completed successfully (five-job matrix per run).
+- Added `jarvis_core/provider_evidence_review.py` and tests. It combines three independent gates: exact source artifact bytes, exact publisher signature authentication, and explicit per-claim review membership.
+- A claim is projected VERIFIED only when all three gates match the exact evidence/claim digests. Missing or mismatched inputs yield UNKNOWN; CONTRADICTED/CONFLICTED/REVOKED remain distinct. Each claim is evaluated independently.
+- Added `docs/PROVIDER_EVIDENCE_REVIEW_PROJECTION_DESIGN.md`. This is a pure diagnostic projection only; no durable review mutation, owner UI or owner-review workflow exists. Current review snapshot remains empty; no claim is VERIFIED.
+- Latest projection code/tests/design and status docs are awaiting Actions.
