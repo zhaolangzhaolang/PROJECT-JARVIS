@@ -1135,3 +1135,10 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] Add authenticated owner approval integration using existing owner identity primitives; models/adapters must never approve.
 - [ ] Keep provider trust/handling declaration verification separate; approval cannot make unverified provider claims trustworthy.
 - [ ] Do not add cloud SDK, HTTP/network, real model calls, API onboarding, automatic fallback, Worker/process/IPC until this design is implemented, fully tested, separately reviewed and explicitly approved.
+
+
+### Owner-auth prerequisite for private egress
+
+- [ ] Extend the short-lived authenticated principal to bind the enrolled owner key fingerprint and identity revision.
+- [ ] Revalidate current owner-key status/revision at preview, approval and one-shot consumption; revocation must invalidate existing principals immediately.
+- [ ] Add a regression test that revokes the owner after principal issuance and rejects both approval and consumption.
