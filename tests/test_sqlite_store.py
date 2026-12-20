@@ -2298,5 +2298,109 @@ class SQLiteStoreTests(unittest.TestCase):
             )
 
 
+    def test_v02_grant_revoke_two_connection_race_commits_once(self):
+        with tempfile.TemporaryDirectory() as temp:
+            database = Path(temp) / "v02-grant-race.db"
+            conn = connect_database(str(database))
+            migrations = [
+                Migration(1, "001_initial_schema.sql", INITIAL),
+                Migration(2, "002_execution_outbox.sql", OUTBOX),
+                Migration(3, "003_core_registry.sql", REGISTRY),
+                Migration(4, "004_action_snapshots.sql", SNAPSHOTS),
+                Migration(5, "005_execution_capabilities.sql", CAPABILITIES),
+                Migration(6, "006_skill_provenance.sql", PROVENANCE),
+                Migration(7, "007_trust_root_revocation.sql", REVOCATION),
+                Migration(8, "008_skill_owner_reviews.sql", OWNER_REVIEWS),
+                Migration(9, "009_owner_identity.sql", OWNER_IDENTITY),
+                Migration(10, "010_task_scheduling.sql", SCHEDULING),
+                Migration(11, "011_execution_receipts.sql", RECEIPTS),
+                Migration(12, "012_provider_configurations.sql", PROVIDER_CONFIGS),
+                Migration(13, "013_provider_acquisition_ledger.sql", PROVIDER_ACQUISITION),
+                Migration(14, "014_v02_evidence_foundations.sql", MIGRATION_014),
+            ]
+            apply_migrations(conn, migrations)
+            seed_repo = SQLiteTaskRepository(conn)
+            seed_repo.create_session_v02(
+                session_id="session_grant_race", source="api", privacy_mode="standard",
+                created_at=NOW, observed_at=NOW, actor_id="jarvis-core",
+                event_id="lifecycle_grant_race", evidence={},
+                audit=self.lifecycle_audit(
+                    audit_id="audit_session_grant_race", session_id="session_grant_race",
+                    target_state="active", revision=1,
+                ),
+            )
+            seed_repo.grant_session_permission_v02(
+                grant_id="grant_race", session_id="session_grant_race",
+                permission_type="filesystem.read", scope="workspace:/race",
+                granted_by="jarvis-core", granted_at=NOW,
+                expires_at="2026-12-19T13:00:00Z",
+                audit=self.grant_v02_audit(
+                    audit_id="audit_grant_race", session_id="session_grant_race",
+                    permission_type="filesystem.read", scope="workspace:/race",
+                    grant_id="grant_race",
+                ),
+            )
+            conn.close()
+
+            barrier = threading.Barrier(2)
+            outcomes = []
+
+            def revoke_from_independent_connection(index):
+                local = connect_database(str(database))
+                try:
+                    repository = SQLiteTaskRepository(local)
+                    barrier.wait(timeout=5)
+                    try:
+                        repository.revoke_session_permission_v02(
+                            grant_id="grant_race", expected_revision=1,
+                            revoked_by="jarvis-core", revoked_at=NOW,
+                            audit=self.grant_v02_audit(
+                                audit_id=f"audit_grant_race_revoke_{index}",
+                                session_id="session_grant_race",
+                                permission_type="filesystem.read",
+                                scope="workspace:/race", grant_id="grant_race",
+                                action="session.permission.revoke.v02", revision=2,
+                            ),
+                        )
+                        outcomes.append("success")
+                    except StorageError as exc:
+                        outcomes.append(exc.code)
+                finally:
+                    local.close()
+
+            workers = [
+                threading.Thread(target=revoke_from_independent_connection, args=(index,))
+                for index in (1, 2)
+            ]
+            for worker in workers:
+                worker.start()
+            for worker in workers:
+                worker.join(timeout=10)
+            self.assertTrue(all(not worker.is_alive() for worker in workers))
+            self.assertEqual(outcomes.count("success"), 1)
+            self.assertEqual(
+                sum(outcome in {"SESSION_GRANT_NOT_ACTIVE", "SESSION_GRANT_REVISION_CONFLICT"}
+                    for outcome in outcomes),
+                1,
+            )
+
+            verify = connect_database(str(database))
+            try:
+                final = verify.execute(
+                    "SELECT grant_revision,revoked_at FROM session_permission_grants WHERE grant_id='grant_race'"
+                ).fetchone()
+                self.assertEqual(final["grant_revision"], 2)
+                self.assertIsNotNone(final["revoked_at"])
+                self.assertEqual(
+                    verify.execute(
+                        "SELECT count(*) FROM audit_events WHERE action='session.permission.revoke.v02'"
+                    ).fetchone()[0],
+                    1,
+                )
+            finally:
+                verify.close()
+
+
+
 if __name__ == "__main__":
     unittest.main()
