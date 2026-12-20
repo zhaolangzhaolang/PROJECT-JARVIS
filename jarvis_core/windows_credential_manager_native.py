@@ -51,10 +51,10 @@ class WindowsCredentialManagerNativeApi:
     def _configure_functions(self) -> None:
         k, a = self._kernel32, self._advapi32
         k.GetCurrentProcess.restype = wintypes.HANDLE
-        k.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)]
-        k.OpenProcessToken.restype = wintypes.BOOL
-        k.GetTokenInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD)]
-        k.GetTokenInformation.restype = wintypes.BOOL
+        a.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)]
+        a.OpenProcessToken.restype = wintypes.BOOL
+        a.GetTokenInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD)]
+        a.GetTokenInformation.restype = wintypes.BOOL
         k.CloseHandle.argtypes = [wintypes.HANDLE]
         k.CloseHandle.restype = wintypes.BOOL
         a.ConvertSidToStringSidW.argtypes = [ctypes.c_void_p, ctypes.POINTER(wintypes.LPWSTR)]
@@ -72,12 +72,12 @@ class WindowsCredentialManagerNativeApi:
 
     def current_identity(self) -> CredentialStoreIdentity:
         token = wintypes.HANDLE()
-        if not self._kernel32.OpenProcessToken(self._kernel32.GetCurrentProcess(), _TOKEN_QUERY, ctypes.byref(token)):
+        if not self._advapi32.OpenProcessToken(self._kernel32.GetCurrentProcess(), _TOKEN_QUERY, ctypes.byref(token)):
             raise CredentialStoreError("CREDENTIAL_IDENTITY_UNAVAILABLE")
         sid_text = wintypes.LPWSTR()
         try:
             size = wintypes.DWORD()
-            self._kernel32.GetTokenInformation(token, _TOKEN_USER, None, 0, ctypes.byref(size))
+            self._advapi32.GetTokenInformation(token, _TOKEN_USER, None, 0, ctypes.byref(size))
             if not size.value:
                 raise CredentialStoreError("CREDENTIAL_IDENTITY_UNAVAILABLE")
             user_buffer = ctypes.create_string_buffer(size.value)
