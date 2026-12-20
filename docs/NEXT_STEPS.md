@@ -1256,3 +1256,14 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] Design exact source artifact acquisition/digest check; signature on structured evidence does not itself verify the referenced original document bytes.
 - [ ] Keep claim review separate from signature authenticity. Never automatically elevate signed claims to VERIFIED.
 - [ ] Integrate verified endpoint identity + reviewed evidence into diagnostic preview only after Core-owned trust state and durable transaction boundaries are implemented.
+
+
+## Publisher trust enrollment next gate
+
+- [x] Initial offline Ed25519 evidence-statement verifier passed Actions #1273; tests passed #1274; design/status docs passed #1275-#1277.
+- [x] Require exact evidence-to-publisher trust-root revision equality; add regression test for mismatch.
+- [x] Define owner-gated publisher trust enrollment with independent key provenance, trusted local confirmation, proposal digest binding, single-use confirmation, live owner validation inside transaction, CAS revision, immutable key scope and irreversible revocation.
+- [ ] Verify final hardening code and enrollment design documentation in GitHub Actions.
+- [ ] Do not implement trust-root mutation until trusted local UI and independently authenticated provider-key provenance channel exist.
+- [ ] Next implementation after those prerequisites: durable proposal staging and audit-only state machine, then owner-confirmed atomic activation/revocation. Until then, trust snapshots remain empty.
+- [ ] Keep source signature authenticity distinct from claim truth/applicability; no signed statement may automatically become VERIFIED.
