@@ -820,3 +820,12 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - Added `tests/test_provider_routing.py`; coverage includes local-only/private egress constraints, disabled providers, required capabilities, deterministic preference/priority ordering, duplicate IDs and credential-reference validation.
 - Latest code commit: `b72bb55b2474c32737945d2b86709bfedd21c6f0`. No push Actions run was discoverable at the time of writing; CI remains pending.
 - Next: inspect Actions for the latest commit; correct any genuine test failures. Then add a fake adapter/typed response validator with correlation, deadline and output-size checks. Keep real providers, credential loading, network calls, and tool execution disabled.
+
+
+## Fake Provider + response validation V0.1 (implementation added; CI pending)
+- `jarvis_core/provider_inference.py` now defines immutable inference request/response records, a narrow adapter Protocol, a deterministic fake fixture adapter, and Core-side response validation.
+- Validator enforces correlation IDs, timezone-aware timestamps, timestamp ordering, completion and delivery deadline, known finish reason, and UTF-8 output byte bound (per-request max capped at 1 MiB).
+- The fake adapter has no network, credentials, tool handles, or execution capability.
+- Provider routing tests now use `unittest.TestCase` because CI invokes `python -m unittest discover`; inference tests also use unittest discovery. Secret-like credential references are rejected.
+- Latest code/test commit: `e3388b156b0077b7bf898548afce6eb93efe6e9e`. Actions returned no run at inspection; CI remains pending.
+- Next: verify Actions actually discovers and runs both new test modules on Linux and Windows. Fix any failures without weakening security checks. Only after green CI, consider a Core-owned provider registry and an explicit request-building boundary. Do not enable network providers, secrets, or model-driven tools.
