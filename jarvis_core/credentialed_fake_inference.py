@@ -16,6 +16,7 @@ from .provider_inference import (
     ProviderResponseError,
     validate_response,
 )
+from .provider_registry import ProviderRegistry
 from .provider_routing import DataClassification, ModelProvider, ProviderEndpointClass
 
 
@@ -31,6 +32,7 @@ def invoke_credentialed_fake_inference(
     *,
     invoker: CoreCredentialInvoker,
     provider: ModelProvider,
+    registry: ProviderRegistry,
     permit: CredentialAccessPermit,
     envelope: CoreInferenceEnvelope,
     adapter: FakeProviderAdapter,
@@ -48,10 +50,22 @@ def invoke_credentialed_fake_inference(
         raise CredentialedFakeInferenceError("CREDENTIAL_INVOKER_INVALID")
     if not isinstance(provider, ModelProvider) or not provider.enabled:
         raise CredentialedFakeInferenceError("CREDENTIAL_PROVIDER_INVALID")
+    if not isinstance(registry, ProviderRegistry):
+        raise CredentialedFakeInferenceError("PROVIDER_REGISTRY_INVALID")
     if provider.credential_ref is None:
         raise CredentialedFakeInferenceError("CREDENTIAL_REFERENCE_UNAVAILABLE")
     if not isinstance(envelope, CoreInferenceEnvelope):
         raise CredentialedFakeInferenceError("INFERENCE_ENVELOPE_INVALID")
+    snapshot = registry.snapshot()
+    try:
+        current_provider = registry.get(provider.provider_id)
+    except KeyError:
+        raise CredentialedFakeInferenceError("PROVIDER_NOT_REGISTERED") from None
+    if (
+        envelope.registry_revision != snapshot.revision
+        or current_provider != provider
+    ):
+        raise CredentialedFakeInferenceError("PROVIDER_REGISTRY_STALE")
     request = envelope.request
     if not isinstance(request, InferenceRequest):
         raise CredentialedFakeInferenceError("INFERENCE_REQUEST_INVALID")
