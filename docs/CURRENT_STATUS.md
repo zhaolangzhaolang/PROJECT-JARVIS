@@ -1626,3 +1626,12 @@
 - Added device-neutral design document `docs/TRUSTED_TRANSACTION_DISPLAY_CONTRACT_V0.1.md`.
 - It defines the authenticated payload, minimum decision display, deliberate user action, response binding and device evaluation checklist.
 - No device is selected or assumed available; approval decisions remain fail-closed.
+
+
+## Production action preparation boundary review (2026-12-20)
+
+- Added `docs/PRODUCTION_ACTION_PREPARATION_DESIGN_V0.1.md` after source review of fixture resolver, approval review, Action Snapshot, Policy, registry/provenance, owner skill review and session/grant schema.
+- Production generalization is blocked on explicit session lifecycle, Core operation catalogue/input schema, typed resource scope handling, and complete Action Snapshot evidence bindings.
+- Current sessions schema has no active/revoked lifecycle; last_active_at is telemetry only and is not an authorization lease.
+- No production resolver, schema migration, approval decision, capability, Outbox, Worker, IPC, shell, network or execution was enabled.
+- Prior continuity/status/display documentation runs `50623657687`, `50623643718`, `50623650812` completed with five jobs successful each. The new production-design commit CI is not yet verified.
