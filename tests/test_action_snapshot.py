@@ -7,16 +7,25 @@ from jarvis_core.action_snapshot import (
     verify_approval_binding,
 )
 from jarvis_core.validation import CoreValidationError
+from jarvis_core.canonical_action_input import build_canonical_action_input
 
 
 class ActionSnapshotTests(unittest.TestCase):
     def setUp(self):
         self.manifest = {"skill_id": "jarvis.files.read", "skill_version": "0.1"}
+        self.canonical_input = build_canonical_action_input(
+            parameters={"limit": 1024},
+            permissions=[{"type": "filesystem.read", "scope": "workspace:/reports"}],
+            network_access=False,
+            sends_data_to_external_services=False,
+            external_services=[],
+            privacy="local_only",
+        )
         self.kwargs = dict(
             task_id="task_1", step_id="step_1", session_id="session_1",
             manifest=self.manifest, manifest_digest="sha256:" + "a" * 64,
             operation="read", target_ref="workspace:/reports/a.txt",
-            parameters={"limit": 1024}, data_scope=[{"type": "filesystem.read", "scope": "workspace:/reports"}],
+            canonical_input=self.canonical_input,
             privacy="local_only", risk_level="L1", reversibility="reversible",
             policy_decision="allowed", created_at="2026-12-19T12:00:00Z",
         )
@@ -56,6 +65,18 @@ class ActionSnapshotTests(unittest.TestCase):
             verify_approval_binding(snapshot, {**binding, "unexpected": "value"})
         with self.assertRaises(CoreValidationError):
             verify_approval_binding(snapshot, {})
+
+    def test_snapshot_requires_core_canonical_input(self):
+        altered = dict(self.kwargs)
+        altered["canonical_input"] = {"parameters_digest": "sha256:" + "0" * 64,
+                                      "data_scope_digest": "sha256:" + "0" * 64}
+        with self.assertRaisesRegex(CoreValidationError, "ACTION_SNAPSHOT_INVALID"):
+            create_action_snapshot(**altered)
+
+    def test_snapshot_digests_are_exact_canonical_input_digests(self):
+        snapshot = create_action_snapshot(**self.kwargs)
+        self.assertEqual(snapshot.parameters_digest, self.canonical_input.parameters_digest)
+        self.assertEqual(snapshot.data_scope_digest, self.canonical_input.data_scope_digest)
 
     def test_naive_timestamp_is_rejected(self):
         with self.assertRaises(CoreValidationError):
