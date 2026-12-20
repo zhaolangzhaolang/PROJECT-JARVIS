@@ -1,6 +1,7 @@
 """Tests for the local SQLite rotation journal pin store."""
 import tempfile
 import subprocess
+import sqlite3
 import sys
 import unittest
 from concurrent.futures import ThreadPoolExecutor
@@ -92,6 +93,39 @@ os._exit(74)
         reopened = SQLiteRotationJournalPinStore(self.path)
         self.assertEqual(
             reopened.read(), RotationJournalPin(1, "sha256:" + "a" * 64))
+
+    def test_enroll_and_advance_lock_timeouts_are_normalized(self):
+        short = SQLiteRotationJournalPinStore(self.path, busy_timeout_ms=50)
+        locker = sqlite3.connect(self.path, isolation_level=None)
+        try:
+            locker.execute("BEGIN IMMEDIATE")
+            with self.assertRaisesRegex(
+                    SQLiteRotationJournalPinStoreError,
+                    "SQLite pin enrollment failed"):
+                short.enroll(self.empty)
+            locker.rollback()
+        finally:
+            locker.close()
+
+        short.enroll(self.empty)
+        locker = sqlite3.connect(self.path, isolation_level=None)
+        try:
+            locker.execute("BEGIN IMMEDIATE")
+            with self.assertRaisesRegex(
+                    SQLiteRotationJournalPinStoreError,
+                    "SQLite pin advance failed"):
+                short.advance(expected=self.empty, new=self.first)
+            locker.rollback()
+        finally:
+            locker.close()
+        self.assertEqual(short.read(), self.empty)
+
+    def test_corrupt_database_file_fails_closed(self):
+        self.path.write_bytes(b"not a valid SQLite database")
+        with self.assertRaisesRegex(
+                SQLiteRotationJournalPinStoreError,
+                "SQLite pin initialization failed"):
+            SQLiteRotationJournalPinStore(self.path)
 
     def test_invalid_pin_cannot_be_enrolled(self):
         with self.assertRaises(JournalPinError):
