@@ -1612,3 +1612,11 @@
 - Durable cross-conversation record: `docs/PROJECT_CONTINUITY.md`.
 - Latest verified source-bound approval review CI: Actions run `50622988599`, five jobs successful.
 - Current safe next focus: review-bound decision challenge and independent authenticator/trusted-display threat model. Approval decisions remain fail-closed; no real execution boundary is opened.
+
+
+## Approval challenge protocol review (2026-12-20)
+- Added `docs/APPROVAL_DECISION_CHALLENGE_PROTOCOL_REVIEW_V0.1.md` (design review only).
+- Review identifies required state machine, exact challenge binding, atomic issue/redeem transaction boundaries, and adversarial cases.
+- Implementation is blocked on independent trusted-display authenticator selection and production-grade review schema. No device is assumed.
+- No approval decision API, migration, UI, IPC, capability, Outbox, worker, network or execution was enabled.
+- Documentation CI for the continuity/status commits was still in progress at last check; verify before claiming completion.
