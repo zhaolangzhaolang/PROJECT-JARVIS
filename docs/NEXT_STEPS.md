@@ -976,3 +976,11 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] Verify the full Actions matrix and fix any failures.
 - [ ] Only after green CI, implement the actual Windows CredWriteW/CredReadW/CredDeleteW binding with native allocation ownership and real Windows CI tests.
 - [ ] Then design the Core-only resolver that consumes the one-shot permit and checks provider configuration and binding revisions before reading a secret.
+
+
+## Next: finish native credential boundary validation
+1. Verify all five Actions jobs for native implementation commits; inspect Windows-native logs and fix any ABI/ctypes issues before proceeding.
+2. Add explicit native API size-boundary and cleanup checks where feasible, keeping CI fixtures non-secret and uniquely named.
+3. Implement a Core-owned credential resolver that consumes the one-shot CredentialAccessPermit and verifies provider/config revision before reading; never expose the native adapter to models or provider adapters.
+4. Bind provisioning confirmation, credential binding, native target, and provider configuration revision without persisting secret material.
+5. Keep real provider invocation disabled until resolver, permit consumption, audit, and revocation/rotation tests are complete and separately reviewed.
