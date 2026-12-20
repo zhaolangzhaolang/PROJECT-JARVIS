@@ -1328,3 +1328,20 @@
 - The implementation requires a `CanonicalActionInput` and verifies it before snapshot construction. Test fixtures build this canonical input before creating snapshots.
 - Scope limitation: this is a complete textual scan of the 172 Python files in the retrieved tree, not a proof about dynamically generated code, runtime monkey-patching, external consumers or non-Python callers. GitHub code search itself remained unindexed/inconclusive and was not used as evidence.
 - No code behavior changed in this inventory. The authenticator threat model remains documentation-only.
+
+
+## Approval decision API and public-surface inventory — source scan complete
+
+- Scanned all 172 Python files in the complete default-branch tree for `decide_approval(`, direct `UPDATE approvals` statements, approval-row creation and lifecycle operations.
+- The only decision method definition is `SQLiteRepository.decide_approval` in `jarvis_core/sqlite_store.py`; observed direct call sites are tests in `tests/test_sqlite_store.py`. No current in-repository Core, Runtime or CLI production caller was found.
+- Direct approval-row updates in `tests/test_approval_review.py` and `tests/test_database_schema.py` are adversarial fixture/tamper/schema tests, not production decision routes.
+- Separately inspected package exports, `__main__`, the `pyproject.toml` console entry point, `runtime.py` and `runtime_composition.py`. No approval-decision CLI/Runtime route or non-Python integration was found in the repository.
+- The legacy public repository method remains callable by external Python consumers and future code. It validates the live owner principal under `BEGIN IMMEDIATE` and atomically writes decision + audit, but does not bind a review digest, transaction-specific one-time challenge or independent user-presence proof. It is therefore still a bypass relative to the intended informed-review security boundary.
+- `consume_approval_and_prepare_invocation` is a separate post-approval lifecycle operation; it requires an already approved, unexpired approval bound to an immutable Action Snapshot. It is not a decision API and must remain downstream of the secured decision boundary.
+- No code behavior changed. Do not implement challenge migration or approval decision controls until the independent trusted-display/user-presence device question is resolved. If that security guarantee cannot be provided, high-impact approval decisions remain disabled.
+- Scope limitation: complete textual scan of the 172 Python files in the retrieved tree; external consumers, dynamically generated code and runtime monkey-patching cannot be ruled out.
+
+## Documentation CI checkpoint — 2026-12-20
+
+- Latest documentation commits `23517e89601971aa2bd1e4e737576515b9e3c827`, `aa04fb52c90864148b1a1a4f45669e4aedf534d1` and `06f662863fb2974c7ff8c38550bc467217551c6a` each have a completed successful GitHub Actions run: `50611651034`, `50611635382` and `50611560609`.
+- These are documentation/inventory commits; successful CI does not imply the legacy approval decision path has been closed or that an authenticator has been integrated.
