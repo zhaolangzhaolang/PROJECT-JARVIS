@@ -285,3 +285,14 @@ The five jobs are Linux tests, Windows native tests, package wheel, MSIX manifes
 - Snapshot path: one repository INSERT, read-only consumers; candidate DB immutability triggers remain subject to CI tests.
 - Trust-root ingestion must compare exact revision across pre-inspection read and in-transaction re-read in V0.2.
 - No SQL or production APIs added. V0.2 production preparation remains disabled.
+
+
+## Migration 014 implementation checkpoint (2026-12-20)
+- SQL authored in database/014_v02_evidence_foundations.sql and mirrored byte-for-byte under jarvis_core/migrations/.
+- CI run 50628888758 completed all five jobs successfully, including full test suites on Linux/Windows, wheel migration-resource verification, Windows package smoke, and MSIX manifest validation.
+- Session lifecycle side table preserves the original five-column sessions contract. Legacy sessions remain legacy_unknown/0; lifecycle transitions are one-way and revision-bound; lifecycle events are append-only and must match the current state.
+- Added revision-zero legacy-compatible fields for task proposals, grants, trust roots and registry; nullable grant expiry only preserves legacy rows; old trust-root event revision remains NULL.
+- Action snapshots are immutable at the database boundary.
+- Migration tests cover V0.1 compatibility, snapshot immutability, lifecycle transition constraints, migration idempotency/contiguous numbering and full Migration 014 rollback.
+- Important boundary: schema only. No V0.2 repository APIs, provider/model/network calls, or production action preparation enabled. V0.1 grant semantics unchanged.
+- Next phase: implement V0.2 Core-owned repository APIs and evidence loaders with CAS, atomic audit, rollback and concurrency tests; keep production preparation disabled until all live evidence and final rechecks are complete.
