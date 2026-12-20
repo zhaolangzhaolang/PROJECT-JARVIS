@@ -398,5 +398,93 @@ class ArtifactIngestionTests(unittest.TestCase):
             "SELECT count(*) FROM skill_trust_root_events").fetchone()[0],1)
 
 
+    def _revoke_v02_fixture_root(self, *, evidence=None):
+        self._convert_fixture_root_to_v02()
+        audit=self.audit(
+            "trust_root.revoke.v02",
+            f"trust-root:{self.trust_root['key_id']}:{self.fingerprint}#r2",
+            "audit_root_revoke_v02",
+        )
+        return self.repo.revoke_skill_trust_root_v02(
+            key_id=self.trust_root["key_id"], expected_revision=1,
+            revoked_by="owner", revoked_at="2026-12-19T13:00:00Z",
+            evidence={"reason":"owner_revoked"} if evidence is None else evidence,
+            audit={**audit,"timestamp":"2026-12-19T13:00:00Z"},
+        )
+
+    def test_v02_trust_root_revocation_commits_complete_revision_two_chain(self):
+        self.assertEqual(self._revoke_v02_fixture_root(),2)
+        evidence=self.repo.get_skill_trust_root_evidence_v02(
+            key_id=self.trust_root["key_id"])
+        self.assertEqual(evidence["root_revision"],2)
+        self.assertEqual(evidence["status"],"revoked")
+        self.assertEqual(evidence["revoked_by"],"owner")
+        self.assertEqual(evidence["revoked_at"],"2026-12-19T13:00:00Z")
+        self.assertEqual(
+            [event["event_type"] for event in evidence["events"]],
+            ["trust_root.added","trust_root.revoked"],
+        )
+        self.assertEqual(evidence["events"][1]["evidence"],{"reason":"owner_revoked"})
+
+    def test_v02_trust_root_revocation_rejects_stale_revision_and_replay(self):
+        self._revoke_v02_fixture_root()
+        audit=self.audit(
+            "trust_root.revoke.v02",
+            f"trust-root:{self.trust_root['key_id']}:{self.fingerprint}#r2",
+            "audit_root_revoke_replay",
+        )
+        with self.assertRaisesRegex(StorageError,"TRUST_ROOT_REVISION_INVALID"):
+            self.repo.revoke_skill_trust_root_v02(
+                key_id=self.trust_root["key_id"],expected_revision=1,
+                revoked_by="owner",revoked_at="2026-12-19T14:00:00Z",
+                evidence={"reason":"replay"},audit={**audit,"timestamp":"2026-12-19T14:00:00Z"},
+            )
+        self.assertEqual(
+            self.conn.execute("SELECT root_revision FROM skill_trust_roots WHERE key_id=?",
+                              (self.trust_root["key_id"],)).fetchone()[0],2,
+        )
+        self.assertEqual(
+            self.conn.execute("SELECT count(*) FROM skill_trust_root_events WHERE root_revision=2").fetchone()[0],1,
+        )
+
+    def test_v02_trust_root_revocation_audit_failure_rolls_back_state_and_event(self):
+        self._convert_fixture_root_to_v02()
+        self.conn.execute("""CREATE TRIGGER reject_root_revoke_audit
+            BEFORE INSERT ON audit_events
+            WHEN NEW.action='trust_root.revoke.v02'
+            BEGIN SELECT RAISE(ABORT,'audit unavailable'); END""")
+        audit=self.audit(
+            "trust_root.revoke.v02",
+            f"trust-root:{self.trust_root['key_id']}:{self.fingerprint}#r2",
+            "audit_root_revoke_failure",
+        )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.repo.revoke_skill_trust_root_v02(
+                key_id=self.trust_root["key_id"],expected_revision=1,
+                revoked_by="owner",revoked_at="2026-12-19T13:00:00Z",
+                evidence={"reason":"owner_revoked"},
+                audit={**audit,"timestamp":"2026-12-19T13:00:00Z"},
+            )
+        root=self.conn.execute(
+            "SELECT status,root_revision,revoked_by,revoked_at FROM skill_trust_roots WHERE key_id=?",
+            (self.trust_root["key_id"],),
+        ).fetchone()
+        self.assertEqual(tuple(root),("trusted",1,None,None))
+        self.assertEqual(
+            self.conn.execute("SELECT count(*) FROM skill_trust_root_events WHERE root_revision=2").fetchone()[0],0,
+        )
+        self.assertEqual(
+            self.conn.execute("SELECT count(*) FROM audit_events WHERE action='trust_root.revoke.v02'").fetchone()[0],0,
+        )
+
+    def test_v02_revoked_trust_root_cannot_ingest_artifact(self):
+        self._revoke_v02_fixture_root()
+        with self.assertRaisesRegex(StorageError,"TRUST_ROOT_NOT_ACTIVE"):
+            self.ingest()
+        self.assertEqual(
+            self.conn.execute("SELECT count(*) FROM skill_provenance_records").fetchone()[0],0,
+        )
+
+
 if __name__=="__main__":
     unittest.main()
