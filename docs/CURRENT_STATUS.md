@@ -1572,3 +1572,13 @@
 - 新增 adversarial tests 与 Runtime facade tests，覆盖重复键、非有限数、额外 authority 字段、错误状态/身份、输入限制、只读副作用及 Runtime gate。
 - 该实现仍是 provenance plumbing fixture：不创建 Action Snapshot/approval，不做 Policy 授权，不签发 capability，不写 Outbox，不 dispatch，不执行，不启动 Worker/IPC，不访问网络或模型。
 - 首轮 Actions 对早期测试 fixture 的转义错误如实失败；修正 newline/bidi 测试后，Actions run `50622109758` 的 Linux isolated test、package-wheel、MSIX manifest 已成功，Windows native 与 Windows package smoke 当时仍在运行。必须等待最后两个 jobs 全部完成后才能标记整体 CI verified。
+
+
+## Fixture-only Core Action Source Resolver V0.1 — 最终 CI 状态
+
+- Resolver、Runtime facade、adversarial tests 与公开的 fixture message validator 已提交。
+- 首轮 CI 失败只涉及测试字符串转义（换行和 bidi 控制字符未真正进入解析后的 message）；按 Windows/Linux 两个平台日志修正后重新运行。
+- Actions run `50622109758`（resolver + tests）五个 jobs 全部成功。
+- 随后的 validator API cleanup Actions run `50622230438` 五个 jobs 全部成功：Linux tests、Windows native、package-wheel、Windows package smoke、MSIX manifest。
+- 文档更新 Actions runs `50622184479`、`50622188492` 五个 jobs 全部成功。
+- 当前实现仅完成 fixture proposal 的只读 provenance 解析与 Core facade。尚未从 resolver 自动构造 Safe Preview / Action Snapshot；未创建审批、capability、Outbox 或任何执行路径。
