@@ -77,3 +77,15 @@ Append metadata-only events for preview creation, approval grant/rejection, expi
 - No model-controlled approval or user-interface automation.
 - No automatic retries/fallback, streaming, background workers or IPC.
 - No claim that an approval proves a provider's privacy statements; those statements require a separate provider trust/provenance process.
+
+
+## Existing owner-auth integration constraint
+
+The repository already has Ed25519 owner challenge authentication and a short-lived Core `AuthenticatedPrincipal`. However, the current principal carries owner ID/session/timestamps only; it does not bind the authenticated key fingerprint or an owner-identity revision. The current `require_active_owner` check validates the in-memory seal, owner ID and expiry, but does not itself re-read the owner identity's current database status.
+
+Therefore, before implementing egress approval:
+- Extend the authenticated principal to bind the exact enrolled owner key fingerprint and identity revision used during challenge redemption.
+- Add a Core repository check that confirms the owner identity is still active and the key/revision still matches at preview, approval and consumption.
+- Revocation must invalidate already-issued principals and pending approvals immediately, not merely after the five-minute principal TTL.
+- Keep the private key in the OS key vault; never expose it to the approval service, provider adapter, model or audit.
+- Tests must revoke the owner after principal issuance and prove the same principal cannot approve or consume an egress authorization.
