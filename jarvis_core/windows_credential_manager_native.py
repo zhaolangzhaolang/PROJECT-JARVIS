@@ -119,8 +119,10 @@ class WindowsCredentialManagerNativeApi:
         try:
             record = pointer.contents
             length = int(record.CredentialBlobSize)
-            if length > 2048 or length == 0 or not record.CredentialBlob:
-                return bytearray(b"x" * (2049 if length > 2048 else 0))
+            if length == 0 or not record.CredentialBlob:
+                return bytearray()
+            if length > 2560:
+                return bytearray(b"x" * 2561)
             return bytearray(ctypes.string_at(record.CredentialBlob, length))
         finally:
             self._advapi32.CredFree(pointer)
