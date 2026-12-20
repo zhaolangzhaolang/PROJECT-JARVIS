@@ -89,3 +89,13 @@ The five jobs are Linux tests, Windows native tests, package wheel, MSIX manifes
 - Added `docs/TRUSTED_TRANSACTION_DISPLAY_CONTRACT_V0.1.md` (commit `2caecf67f3e6f58aded788ab7fb5a175a8a140e2`).
 - Defines a device-neutral authenticated display payload, minimum review fields, user interaction rules, response binding, failure behavior, and a candidate-device evaluation checklist.
 - No device or authenticator is selected or assumed available. User confirmation of a concrete candidate and evidence against the checklist remain required before implementation.
+
+
+## Production action preparation boundary review (2026-12-20)
+
+- Reviewed the current fixture resolver, source-bound review, Action Snapshot, Policy, registry/provenance schema, owner skill-review schema, and session/grant schema.
+- Added `docs/PRODUCTION_ACTION_PREPARATION_DESIGN_V0.1.md` (commit `14000271fb0d05fdd692521a755f5936747bcca2`).
+- Key finding: the fixture resolver is correctly narrow; production generalization is blocked by missing explicit session lifecycle, a production operation catalogue/input-schema contract, and end-to-end snapshot bindings for artifact/provenance/owner review/trust-root/grant/policy revisions.
+- Existing `sessions` schema has no active/revoked lifecycle. `last_active_at` is not authorization and must not be treated as an expiry or active lease.
+- No production resolver, migration, approval decision, capability, Outbox, worker, IPC, shell, network or execution was added.
+- Documentation CI for prior continuity/status/display commits `2e7d7bc`, `2acae9b`, `98a410f` completed successfully (runs `50623657687`, `50623643718`, `50623650812`, five jobs each). The production-design commit had no push run visible at the first check; re-check before claiming CI.
