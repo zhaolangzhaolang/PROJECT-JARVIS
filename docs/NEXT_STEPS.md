@@ -1337,3 +1337,8 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] Design Core-owned acquisition coordinator with audit reservation, trust-snapshot pinning and hard streaming limits before any transport implementation.
 - [ ] Do not enroll provider origins or enable real network acquisition until independent origin provenance, trusted local owner confirmation, durable audit, adversarial tests and separate explicit owner approval exist.
 - [ ] Keep source signature authenticity, origin authentication, exact artifact-byte integrity and human claim review as independent gates. Current origin/publisher trust and claim-review snapshots remain empty; no claim is VERIFIED.
+
+- [x] Add offline immutable provider source locator validation bound to exact endpoint identity digest and revision; enforce HTTPS, exact origin, strict canonical path and segment-boundary path scope. No DNS/network.
+- [x] Add adversarial tests and docs/PROVIDER_SOURCE_LOCATOR_DESIGN.md; final-head Actions verification is pending.
+- [ ] Confirm all five Actions jobs pass for the source locator implementation and documentation before marking it verified.
+- [ ] Next: add offline IP-address classification (no DNS) and fake-only resolver/transport protocol contracts; no production resolver or HTTP client.
