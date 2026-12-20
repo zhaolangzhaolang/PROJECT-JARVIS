@@ -1,0 +1,69 @@
+"""Independent checkpoint anchor interfaces and an in-memory test adapter.
+
+The in-memory adapter is TEST ONLY. It is not durable and provides no protection
+across process restarts. Production adapters require a separately approved trust
+and retention boundary; SQLite must not implement this interface as its sole store.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from threading import RLock
+from typing import Protocol, runtime_checkable
+
+
+@dataclass(frozen=True)
+class CheckpointAnchor:
+    key_id: str
+    public_key_b64: str
+    checkpoint_digest: str | None
+
+
+class CheckpointAnchorError(ValueError):
+    """Raised when anchor enrollment or advancement violates trust/CAS rules."""
+
+
+@runtime_checkable
+class CheckpointAnchorStore(Protocol):
+    def read(self) -> CheckpointAnchor | None: ...
+
+    def enroll(self, *, key_id: str, public_key_b64: str) -> CheckpointAnchor: ...
+
+    def advance(self, *, expected_digest: str | None, new_digest: str) -> CheckpointAnchor: ...
+
+
+class InMemoryCheckpointAnchorStore:
+    """TEST ONLY volatile anchor with explicit enrollment and compare-and-swap."""
+
+    __test__ = False
+
+    def __init__(self) -> None:
+        self._anchor: CheckpointAnchor | None = None
+        self._lock = RLock()
+
+    def read(self) -> CheckpointAnchor | None:
+        with self._lock:
+            return self._anchor
+
+    def enroll(self, *, key_id: str, public_key_b64: str) -> CheckpointAnchor:
+        if not isinstance(key_id, str) or not key_id.strip():
+            raise CheckpointAnchorError("key_id must be non-empty")
+        if not isinstance(public_key_b64, str) or not public_key_b64:
+            raise CheckpointAnchorError("public_key_b64 must be non-empty")
+        with self._lock:
+            if self._anchor is not None:
+                raise CheckpointAnchorError("anchor is already enrolled")
+            self._anchor = CheckpointAnchor(key_id, public_key_b64, None)
+            return self._anchor
+
+    def advance(self, *, expected_digest: str | None, new_digest: str) -> CheckpointAnchor:
+        if not isinstance(new_digest, str) or not new_digest.startswith("sha256:"):
+            raise CheckpointAnchorError("new_digest must be a SHA-256 digest")
+        with self._lock:
+            if self._anchor is None:
+                raise CheckpointAnchorError("anchor is not enrolled")
+            if self._anchor.checkpoint_digest != expected_digest:
+                raise CheckpointAnchorError("anchor compare-and-swap conflict")
+            self._anchor = CheckpointAnchor(
+                self._anchor.key_id, self._anchor.public_key_b64, new_digest
+            )
+            return self._anchor
