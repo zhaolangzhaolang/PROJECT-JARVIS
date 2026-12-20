@@ -1142,3 +1142,14 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] Extend the short-lived authenticated principal to bind the enrolled owner key fingerprint and identity revision.
 - [ ] Revalidate current owner-key status/revision at preview, approval and one-shot consumption; revocation must invalidate existing principals immediately.
 - [ ] Add a regression test that revokes the owner after principal issuance and rejects both approval and consumption.
+
+
+## 2026-12-20 — Owner principal key-revision binding
+
+- [x] Bind successful owner principals to the enrolled key fingerprint (opaque identity revision).
+- [x] Return the fingerprint only after successful signature verification.
+- [x] Revalidate active status and exact key fingerprint inside the privileged owner-review write transaction.
+- [x] Add a regression test proving revocation invalidates an unexpired principal immediately.
+- [ ] Await GitHub Actions run #1225 (`50599986979`) and resolve any failures before proceeding.
+- [ ] Review every privileged owner operation to ensure live identity status/revision is checked inside the same transaction as the protected write.
+- [ ] Implement the private egress approval flow only after this owner-auth boundary is verified.
