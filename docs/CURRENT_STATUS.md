@@ -659,3 +659,11 @@
 - The broker issues/consumes authorization metadata only. It does not resolve, store, return or transmit secrets. New credential-boundary CI is pending.
 
 - Credential permit ledger hardening: removed unbounded replay-history storage; consumed permits are deleted, replay is rejected as unknown, and expired outstanding permits are reclaimed on next issuance. Regression coverage added; latest Actions verification pending.
+
+
+## 2026-12-20 — Credential provisioning reference gate V0.1 (CI pending)
+- Added `jarvis_core/credential_provisioning.py`: process-local binding registry for opaque provider credential handles, gated by an injected trusted confirmation verifier.
+- A verifier must return exactly `True`; denial or verifier failure fails closed. Rebinding requires a new confirmation; revoke advances revision; registry capacity is bounded.
+- The module accepts reference IDs only, not secret values. It has no UI, OS keychain, DPAPI, persistence, secret retrieval, network, or Runtime/orchestrator integration.
+- Added `tests/test_credential_provisioning.py` for confirmation, denial, verifier failure, secret-like input, disabled provider, rebind, revoke and capacity.
+- Credential provisioning CI is pending; prior credential-boundary code runs #1080–#1082 passed all five jobs. Documentation-only updates #1083/#1084 were still running at last check.
