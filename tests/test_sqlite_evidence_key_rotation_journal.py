@@ -1,4 +1,5 @@
 """Durability and integrity tests for the SQLite rotation journal adapter."""
+import multiprocessing
 import sqlite3
 import subprocess
 import sys
@@ -13,6 +14,28 @@ from jarvis_core.evidence_key_rotation_journal import (
 from jarvis_core.sqlite_evidence_key_rotation_journal import (
     SQLiteEvidenceKeyRotationJournal, SQLiteEvidenceKeyRotationJournalError,
 )
+
+
+def _multiprocess_prepare(path, transition_id, barrier, result_queue):
+    """Spawn-safe worker for cross-process SQLite writer contention."""
+    try:
+        record = PendingRotation(
+            transition_id=transition_id,
+            old_key_id="old-key",
+            old_key_fingerprint="sha256:" + "a" * 64,
+            new_key_id="new-key-" + transition_id,
+            new_key_fingerprint="sha256:" + ("b" if transition_id.endswith("1") else "e") * 64,
+            prior_anchor_generation=3,
+            prior_checkpoint_digest="sha256:" + "c" * 64,
+            transition_checkpoint_digest="sha256:" + ("d" if transition_id.endswith("1") else "f") * 64,
+        )
+        journal = SQLiteEvidenceKeyRotationJournal(path)
+        barrier.wait(timeout=20)
+        journal.prepare(record)
+        result_queue.put((transition_id, "ok"))
+    except BaseException as exc:
+        result_queue.put((transition_id, "error", repr(exc)))
+        raise
 
 
 class SQLiteEvidenceKeyRotationJournalTests(unittest.TestCase):
@@ -88,6 +111,37 @@ class SQLiteEvidenceKeyRotationJournalTests(unittest.TestCase):
         self.assertEqual(self.journal.head().sequence, 2)
         self.assertEqual(self.journal.read(self.record.transition_id), self.record)
         self.assertEqual(self.journal.read(second.transition_id), second)
+
+    def test_two_processes_prepare_distinct_transitions_without_lost_updates(self):
+        context = multiprocessing.get_context("spawn")
+        barrier = context.Barrier(2)
+        result_queue = context.Queue()
+        processes = [
+            context.Process(target=_multiprocess_prepare,
+                            args=(str(self.path), "process-transition-1", barrier, result_queue)),
+            context.Process(target=_multiprocess_prepare,
+                            args=(str(self.path), "process-transition-2", barrier, result_queue)),
+        ]
+        for process in processes:
+            process.start()
+        for process in processes:
+            process.join(timeout=40)
+        for process in processes:
+            if process.is_alive():
+                process.terminate()
+                process.join(timeout=5)
+                self.fail("SQLite writer process did not finish")
+            self.assertEqual(process.exitcode, 0)
+
+        results = [result_queue.get(timeout=5) for _ in processes]
+        self.assertEqual({item[0] for item in results},
+                         {"process-transition-1", "process-transition-2"})
+        self.assertTrue(all(item[1] == "ok" for item in results), results)
+        events = self.journal.events()
+        self.assertEqual([event.sequence for event in events], [1, 2])
+        self.assertEqual(self.journal.head().sequence, 2)
+        self.assertIsNotNone(self.journal.read("process-transition-1"))
+        self.assertIsNotNone(self.journal.read("process-transition-2"))
 
     def test_failed_append_rolls_back_event_projection_and_head(self):
         original_append = self.journal._append
