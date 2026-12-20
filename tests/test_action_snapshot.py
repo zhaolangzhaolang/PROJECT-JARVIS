@@ -73,6 +73,14 @@ class ActionSnapshotTests(unittest.TestCase):
         with self.assertRaisesRegex(CoreValidationError, "ACTION_SNAPSHOT_INVALID"):
             create_action_snapshot(**altered)
 
+    def test_snapshot_rejects_tampered_canonical_input(self):
+        altered = replace(
+            self.canonical_input,
+            parameters_digest="sha256:" + "0" * 64,
+        )
+        with self.assertRaisesRegex(CoreValidationError, "ACTION_SNAPSHOT_INVALID"):
+            create_action_snapshot(**{**self.kwargs, "canonical_input": altered})
+
     def test_snapshot_digests_are_exact_canonical_input_digests(self):
         snapshot = create_action_snapshot(**self.kwargs)
         self.assertEqual(snapshot.parameters_digest, self.canonical_input.parameters_digest)
