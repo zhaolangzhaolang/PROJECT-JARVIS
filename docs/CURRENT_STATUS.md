@@ -630,3 +630,11 @@
 - Added dedicated tests for round-trip, omission of credential references, stale revision conflict, duplicate IDs, invalid input and transaction rollback.
 - This is a storage primitive only: Runtime startup hydration, STOPPED-only registry synchronization and audit binding are not yet integrated. No secret resolution, network, provider invocation, automatic fallback or tool execution.
 - Provider configuration Actions validation is pending; inspect all runs and fix any genuine failures before claiming completion.
+
+
+## Provider Configuration Persistence — CI diagnosis and corrections
+- Initial runs #1050–#1060 were not green. The failures exposed a migration-test fixture that incorrectly expected migration 013 to be a gap after Migration 012 was added, plus migration-count expectations in the installed-wheel smoke check; those packaging expectations have been updated to 12.
+- Corrected the migration gap test to skip version 13 and reject version 14.
+- Fixed a real provider-store integrity-check defect: loaded provider IDs are now compared against each corresponding provider row (rather than the singleton revision row).
+- Added explicit tests proving provider ID and per-provider revision binding corruption fail closed.
+- Latest corrective commits: `2b034773b1ff246f29b8364359d95ebb5aa5b8ba`, `1d60f17b2e9671f41cce27d505132352d1c05b25`, `fc9bd986bc126acecee19079a14ab72bf0ec4e13`. Their Actions results must be inspected; no green CI claim yet.
