@@ -77,7 +77,12 @@ class ModuleLifecycleManagerTests(unittest.TestCase):
         }
         snapshot = ModuleLifecycleManager(plan, adapters).start()
         self.assertEqual(snapshot.state, ModuleRuntimeState.FAILED)
-        self.assertTrue(all(x.state is ModuleRuntimeState.FAILED for x in snapshot.modules))
+        self.assertTrue(all(
+            x.state in {ModuleRuntimeState.FAILED, ModuleRuntimeState.BLOCKED}
+            for x in snapshot.modules
+        ))
+        self.assertTrue(any(x.state is ModuleRuntimeState.FAILED for x in snapshot.modules))
+        self.assertTrue(any(x.state is ModuleRuntimeState.BLOCKED for x in snapshot.modules))
 
     def test_stop_failure_retains_degraded_state_for_retry(self):
         plan = default_core_module_registry().plan()
