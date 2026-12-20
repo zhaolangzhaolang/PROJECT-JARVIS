@@ -24,7 +24,7 @@ class UntrustedInferenceMessage:
     content: str
 
     def __post_init__(self) -> None:
-        if self.source not in _ALLOWED_SOURCES:
+        if not isinstance(self.source, str) or self.source not in _ALLOWED_SOURCES:
             raise ValueError("INVALID_MESSAGE_SOURCE")
         if not isinstance(self.content, str):
             raise ValueError("MESSAGE_CONTENT_MUST_BE_TEXT")
