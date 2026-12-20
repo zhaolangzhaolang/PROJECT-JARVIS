@@ -82,3 +82,10 @@ The five jobs are Linux tests, Windows native tests, package wheel, MSIX manifes
 - No schema/API/authenticator/UI/IPC/decision mutation was added. Approval decision remains fail-closed.
 - Documentation CI for continuity/status commits `814740f`, `50fb6c0`, and `d36ae64` was in progress at the time of this update. The protocol-review commit had no push run visible yet; check CI before claiming docs verified.
 - Next safe task: define a device-neutral authenticated transaction-display payload and authenticator evaluation checklist; do not select a device or implement until an acceptable trusted-display path is confirmed.
+
+
+## Trusted transaction display contract (2026-12-20)
+
+- Added `docs/TRUSTED_TRANSACTION_DISPLAY_CONTRACT_V0.1.md` (commit `2caecf67f3e6f58aded788ab7fb5a175a8a140e2`).
+- Defines a device-neutral authenticated display payload, minimum review fields, user interaction rules, response binding, failure behavior, and a candidate-device evaluation checklist.
+- No device or authenticator is selected or assumed available. User confirmation of a concrete candidate and evidence against the checklist remain required before implementation.
