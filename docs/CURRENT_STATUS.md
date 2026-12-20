@@ -749,3 +749,15 @@
 - **限制：**Resolver 的 audit 参数目前可选；没有注入 ledger 的调用仍然是未审计路径。后续任何 Core 生产调用必须强制提供 ledger，或由 Core-owned invocation facade 固定注入。当前未接入 Runtime。
 - **限制：**Resolver 仍返回短期 `CredentialLease`，尚未限制调用方把 lease 长期保留；读取后 binding recheck 不能保证 revoke 与 lease 使用完全原子。下一阶段必须设计 Core-owned invocation seam 和锁顺序。
 - **未启用：**真实 provider SDK/HTTP、外网、真实模型请求、API onboarding、Runtime activation、Worker/IPC、自动 fallback。
+
+
+## 2026-12-20 — Core-Owned Credential Invocation Seam V0.1 verified
+
+- Implemented `jarvis_core/credential_invocation.py` as a Core-owned synchronous facade. It requires the credential broker, binding registry, native store adapter and metadata-only audit ledger; audit is mandatory on this path.
+- The facade reserves audit capacity before secret-store access, holds the binding-registry guard across permit consumption, native read, binding revalidation, audit commit, trusted synchronous operation and lease cleanup. It never returns a lease or borrowed secret view.
+- Binding-registry guarded operations reject same-thread reentrant bind/revoke attempts, preserving the revoke/invoke linearization boundary.
+- Callback results are restricted to safe immutable primitive values and recursively nested tuple/frozenset values with a depth bound; awaitables and generators are rejected. This reduces accidental escape but is not a sandbox: a trusted callback could still encode/copy secret material, so only internal Core-owned callables are permitted.
+- Tests cover revoke-first, invoke-first, rebind during native read, callback exception cleanup, audit capacity/commit failures, permit scope, retained-view zeroization, async/generator rejection and repeated concurrent invoke/revoke deadlock checks.
+- Final head `da6c89c74738d144e03f38c4f07b05f45058f907` passed all five GitHub Actions jobs in run #1163 (`50597943485`): `test`, `windows-native`, `package-wheel`, `windows-package-smoke`, `msix-manifest`.
+- Limitations: binding guard uses a registry-wide process-local lock, so concurrent invocations across providers are serialized. Python buffer wiping remains best-effort, not guaranteed memory erasure. Legacy `CoreCredentialResolver.resolve()` still returns a lease for compatibility and must not be used by production invocation paths; production should use this mandatory-audit facade.
+- Not enabled: Runtime integration, provider SDK/HTTP/network, real model requests, onboarding UI, rotation workflow, automatic fallback, Worker/process/IPC. No real provider request was made.
