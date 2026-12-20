@@ -208,3 +208,13 @@ The five jobs are Linux tests, Windows native tests, package wheel, MSIX manifes
 - Added docs/MIGRATION_014_V02_EVIDENCE_FOUNDATIONS_DESIGN.md. It specifies legacy_unknown/0 for existing session lifecycle, step proposal revision, grant revision and trust-root revision; new Core-created records start at explicit version 1. It also designs immutable Core operation-catalogue and policy-revision records.
 - Migration 014 SQL is not created or applied. The design requires repository API/call-site updates, rollback/concurrency tests and preservation of all V0.1 rows before any production resolver.
 - Actions run 50626129516 completed all five jobs successfully, including the Approval Inbox V0.1 integrity-only wording correction. The design-doc commit triggered run 50626244490, whose result is pending.
+
+
+
+## 2026-12-20 — Migration 014 repository write-callsite audit
+- Migration 014 remains design-only; no SQL migration has been created or applied.
+- GitHub Actions run `50626244490` completed successfully: `test`, `windows-native`, `msix-manifest`, `package-wheel`, and `windows-package-smoke` all succeeded.
+- Static source audit identified the production write surface: session rows and task-step proposals currently have no Core repository creation API; task-step writes found in Core are dispatch/recovery status transitions only. Session/task-step INSERTs are currently test fixtures.
+- Grants have audited create/revoke APIs, but active-grant readers and dispatch revalidation currently filter revocation only; expiry/revision must be wired consistently.
+- Trust-root enrollment is implemented with an append-only added event; no Core-owned trust-root revocation method was found in the audited source. Registry staging has two insertion paths; provenance and owner reviews are append-only.
+- Updated `docs/MIGRATION_014_V02_EVIDENCE_FOUNDATIONS_DESIGN.md` with the detailed inventory and explicit audit boundary. Next gate: review repository public methods and callers, design missing session/task-step creation and trust-root revocation APIs, then finalize migration semantics before authoring SQL.
