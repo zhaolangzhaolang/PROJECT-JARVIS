@@ -1717,3 +1717,11 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] Inventory every production security-sensitive `now` call site before any API migration.
 - [ ] Decide whether the deployment threat model accepts accidental-rollback detection only, or requires a separately trusted hardware/external time authority. Do not assume network time or external device availability.
 - [ ] Only after the clock and authenticator gates are accepted, implement clock injection in Runtime composition and migrate security APIs in bounded, tested stages.
+
+
+## CoreClock primitive V0.1
+- [x] 新增隔离的 `jarvis_core/core_clock.py`，提供 UTC + monotonic 配对读数、进程内时钟异常锁存和 fail-closed 健康检查。
+- [x] 新增 `tests/test_core_clock.py`，覆盖正常读数、时区、回拨、前跳、容差、monotonic 不推进及异常锁存。
+- [ ] 检查本轮代码/测试提交对应的完整五项 GitHub Actions 结果；失败则修复并重跑。
+- [ ] 在独立审查后再决定是否接入 Runtime；接入前完成所有安全敏感 `now` 参数调用点盘点，并保留显式测试时钟注入边界。
+- [ ] 不将该原语宣称为跨重启可信时钟或抵御管理员/kernel 的安全时钟；持久化高水位与强可信时间源仍需单独设计。
