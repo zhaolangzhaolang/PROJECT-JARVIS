@@ -486,3 +486,11 @@
 - Runs `50526291745` and `50526302252` continue showing the same pre-step Actions failure pattern (jobs fail with null steps/log URLs); the second run was still partially queued at the latest poll. No tests are claimed to have executed.
 
 - Final poll of run `50526302252`: all five jobs completed as failure, each with `steps: null` and `logs_url: null`; no test step was exposed.
+
+
+## Public repository and CI recovery — 2026-12-20
+- Repository visibility was changed to Public. Standard GitHub-hosted runners are now provisioned for the Ubuntu and Windows jobs; this is directly confirmed by Actions run #968 reaching actual runner steps after the earlier billing-gated pre-step failures.
+- Run #968 is diagnostic, not green: the MSIX manifest job passed. The other jobs executed and exposed code/test maintenance issues, including missing pytest in the CI test dependency list and stale packaging/migration expectations (the project now ships 11 migrations). Additional failures remain under investigation; no full-suite pass is claimed.
+- CI corrections committed: install pytest in both OS test jobs; update the installed-wheel smoke check to expect 11 migrations; update SQLite migration tests to account for migration 011 and use a true version gap.
+- Run #971 is currently executing against these corrections. Its result must be checked before claiming CI recovery is complete.
+- Public-repository safety note: .gitignore now excludes common local secrets, keys, databases, logs, backups, and generated state for future commits. This does not remove already-tracked files or sanitize historical commits. The earlier keyword scan was limited and is not a complete history or Actions-log secret audit.
