@@ -2009,3 +2009,9 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - Grant validity window is checked against action.created_at; CoreClock wall_time_utc must equal the action creation timestamp. Tests cover expired/future-issued grants and clock mismatch.
 - Run #50625893142 was partially complete at last check: test + msix-manifest passed, three jobs still running. Newest clock consistency commit needs its own CI verification.
 - Next: confirm newest CI, then review all field contracts against design and begin a read-only live-evidence verifier interface with no persistence or approval side effects.
+
+
+### V0.1 inbox integrity semantics correction
+- Approval Inbox 已将原来的 `verified` 改为 `v01_integrity_verified`，并明确 warning `v01_integrity_only_not_provenance_verified`；这只表示 V0.1 checksum/binding 通过，不是 publisher/provenance 认证。
+- V0.2 temporal consistency run #50625933822 五 jobs success；文档 run #50625957114 五 jobs success。
+- 最新 inbox label/test commit 仍待独立 CI。之后继续做 live evidence read-only verifier contract 和消费者分阶段迁移设计。
