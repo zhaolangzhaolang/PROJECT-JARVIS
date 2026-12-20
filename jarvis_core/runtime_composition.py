@@ -34,6 +34,14 @@ from jarvis_core.supervisor import CoreSupervisor, SupervisorResult
 from jarvis_core.supervisor_session import CoreSessionSupervisor
 from jarvis_core.trusted_launch import LaunchState, TrustedLaunchCoordinator
 from jarvis_core.trusted_process_session import TrustedProcessSession
+from jarvis_core.provider_registry import ProviderRegistry
+from jarvis_core.provider_routing import ModelProvider, ModelRouteRequest
+from jarvis_core.inference_request_builder import UntrustedInferenceMessage
+from jarvis_core.provider_inference import ProviderAdapter
+from jarvis_core.structured_response_validator import StructuredResponseSchema
+from jarvis_core.inference_orchestrator import (
+    CoreInferenceResult, orchestrate_inference,
+)
 
 
 class RuntimeCompositionError(RuntimeError):
@@ -81,6 +89,7 @@ class CoreRuntimeComposition:
         self._task_coordinator: TaskCoordinator | None = None
         self._task_repository: SQLiteTaskRepository | None = None
         self._dispatcher: CoreDispatcher | None = None
+        self._provider_registry = ProviderRegistry()
 
     @classmethod
     def from_configuration(cls, configuration: CoreConfiguration) -> "CoreRuntimeComposition":
@@ -231,6 +240,68 @@ class CoreRuntimeComposition:
                 raise RuntimeCompositionError("RUNTIME_DISPATCHER_INVALID") from exc
             self._dispatcher = dispatcher
             return dispatcher
+
+    @property
+    def provider_registry_snapshot(self):
+        """Return immutable provider metadata; never expose mutable registry internals."""
+        return self._provider_registry.snapshot()
+
+    def register_model_provider(self, provider: ModelProvider) -> None:
+        """Register provider metadata before startup; no adapter or credential is loaded."""
+        with self._lock:
+            if self._readiness.snapshot.state is not CoreState.STOPPED:
+                raise RuntimeCompositionError("RUNTIME_PROVIDER_REGISTRATION_REQUIRES_STOPPED")
+            if not isinstance(provider, ModelProvider):
+                raise RuntimeCompositionError("RUNTIME_PROVIDER_METADATA_INVALID")
+            try:
+                self._provider_registry.register(provider)
+            except Exception as exc:
+                raise RuntimeCompositionError("RUNTIME_PROVIDER_REGISTRATION_FAILED") from exc
+
+    def run_inference(
+        self,
+        *,
+        adapters: Mapping[str, ProviderAdapter],
+        route_request: ModelRouteRequest,
+        request_id: str,
+        deadline: str,
+        max_output_bytes: int,
+        schema: StructuredResponseSchema,
+        messages: tuple[UntrustedInferenceMessage, ...],
+        now: str,
+        received_at: str,
+        max_input_bytes: int = 32_768,
+        max_messages: int = 64,
+    ) -> CoreInferenceResult:
+        """Run one bounded inference through the Core-owned provider registry.
+
+        This API is available only while Core is READY. Adapters are explicit
+        call-scoped dependencies; the default/test path uses FakeProviderAdapter.
+        No provider configuration or adapter is persisted by this method.
+        """
+        with self._lock:
+            if self._readiness.snapshot.state is not CoreState.READY:
+                raise RuntimeCompositionError("RUNTIME_CORE_NOT_READY")
+            try:
+                return orchestrate_inference(
+                    registry=self._provider_registry,
+                    adapters=adapters,
+                    route_request=route_request,
+                    request_id=request_id,
+                    deadline=deadline,
+                    max_output_bytes=max_output_bytes,
+                    schema=schema,
+                    messages=messages,
+                    now=now,
+                    received_at=received_at,
+                    max_input_bytes=max_input_bytes,
+                    max_messages=max_messages,
+                )
+            except RuntimeCompositionError:
+                raise
+            except Exception:
+                # Keep provider and model exception details outside runtime diagnostics.
+                raise RuntimeCompositionError("RUNTIME_INFERENCE_FAILED") from None
 
     @property
     def launch_coordinator(self) -> TrustedLaunchCoordinator:
