@@ -1369,3 +1369,11 @@
 - GitHub Actions run `50613144103`: Linux isolated tests, Windows native tests, Wheel/Package and MSIX manifest passed; Windows package smoke was still running at last inspection. Do not mark this change fully CI-verified until that fifth job succeeds.
 - Updated `docs/APPROVAL_REVIEW_ENVELOPE_V0.1.md` to state that `review_digest` is an unkeyed checksum only: it is not a signature, does not prove Core provenance or trusted display, and can be recomputed by an actor who replaces both envelope and digest.
 - No approval decision API, user-presence proof, trusted-display device, UI, IPC, capability, Outbox, Worker, shell, network, credentials or real model call was added.
+
+
+## Approval Review timestamp hardening — CI verified
+
+- Actions run `50613144103` completed successfully: all five jobs passed (Linux isolated tests, Windows native, Wheel/Package, MSIX manifest, Windows package smoke).
+- Timestamp validation code commit `d80cd916d8cf428f6a531e2a4045f8cec4223829`; regression test commit `f802c91286829a94dcff6633d990f5cafaa0fd51`.
+- The verifier normalizes malformed/missing/naive timestamp errors; generation cannot precede approval creation. The review digest remains an unkeyed checksum, not a signature or trusted-display proof.
+- The subsequent read-snapshot transaction change is separate and pending Actions run `50613458067`; do not include it in the completed CI claim.
