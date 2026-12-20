@@ -274,3 +274,14 @@ The five jobs are Linux tests, Windows native tests, package wheel, MSIX manifes
 - Action snapshots have one INSERT path in SQLiteTaskRepository and read-only consumers; no repository UPDATE/DELETE path was found. Candidate migration will add database immutability triggers after test/maintenance compatibility is checked.
 - No Migration 014 SQL/runtime changes yet. V0.2 production preparation remains disabled.
 - Last observed docs CI: #50627893186 and #50627923711 in progress; continuity updates #50627845605, #50627850597 and #50627854870 succeeded.
+
+
+## Migration 014 compatibility audit checkpoint (2026-12-20)
+- Added design Sections 14–16 covering exact V0.1/V0.2 boundaries, fixture compatibility, registry writers and V0.2 trust-root race requirements.
+- sessions remains five columns; lifecycle evidence will be a side table. Existing and later V0.1 sessions get legacy_unknown/0, preserving positional INSERT compatibility.
+- V0.1 permission methods and readers remain unchanged; new V0.2 evidence queries separately enforce revision and expiry. This avoids silently changing V0.1 dispatch semantics.
+- Historical trust-root events retain NULL revision; new revisioned events use a partial unique index. No historical revision backfill.
+- Registry writer inventory: stage insert and artifact-ingest insert/bind update. Owner review does not mutate registry. Preserve direct tamper test; no blanket registry update trigger.
+- Snapshot path: one repository INSERT, read-only consumers; candidate DB immutability triggers remain subject to CI tests.
+- Trust-root ingestion must compare exact revision across pre-inspection read and in-transaction re-read in V0.2.
+- No SQL or production APIs added. V0.2 production preparation remains disabled.
