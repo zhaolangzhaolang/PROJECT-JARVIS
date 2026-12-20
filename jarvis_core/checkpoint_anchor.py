@@ -21,6 +21,19 @@ class CheckpointAnchor:
     checkpoint_digest: str | None
     generation: int = 1
 
+    def __post_init__(self) -> None:
+        if not isinstance(self.key_id, str) or not self.key_id.strip():
+            raise CheckpointAnchorError("key_id must be non-empty")
+        if not isinstance(self.public_key_b64, str) or not self.public_key_b64:
+            raise CheckpointAnchorError("public_key_b64 must be non-empty")
+        if self.checkpoint_digest is not None and (
+            not isinstance(self.checkpoint_digest, str)
+            or not _DIGEST_RE.fullmatch(self.checkpoint_digest)
+        ):
+            raise CheckpointAnchorError("checkpoint_digest must be null or a SHA-256 digest")
+        if type(self.generation) is not int or self.generation < 1:
+            raise CheckpointAnchorError("generation must be a positive integer")
+
 
 _DIGEST_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
 
