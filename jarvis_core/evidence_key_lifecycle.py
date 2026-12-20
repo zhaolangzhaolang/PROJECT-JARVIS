@@ -134,3 +134,58 @@ def assess_historical_signature(
         return HistoricalSignatureStatus.ACCEPTED_HISTORICAL
     return HistoricalSignatureStatus.NOT_CURRENTLY_AUTHORIZED
 
+@dataclass(frozen=True)
+class EvidenceKeyRotation:
+    """Validated rotation proposal; persistence and anchor advancement are external."""
+
+    old_key_id: str
+    old_key_fingerprint: str
+    new_key_id: str
+    new_key_fingerprint: str
+    transition_checkpoint_digest: str
+
+
+def validate_evidence_key_rotation(
+    old_record: EvidenceKeyRecord,
+    new_record: EvidenceKeyRecord,
+    *,
+    old_key_authorization_verified: bool,
+    new_key_possession_verified: bool,
+    transition_checkpoint_digest: str,
+) -> EvidenceKeyRotation:
+    """Validate a bilateral rotation proposal without changing either key record.
+
+    Both proof-verification flags are trusted orchestration assertions, not
+    cryptographic proofs. Callers must verify signatures/possession independently.
+    This helper does not commit an anchor, persist a transition, or establish
+    which checkpoint is the first one signed by the successor.
+    """
+    if not isinstance(old_record, EvidenceKeyRecord) or not isinstance(new_record, EvidenceKeyRecord):
+        raise KeyLifecycleError("rotation key records are invalid")
+    for record in (old_record, new_record):
+        if not isinstance(record.key_id, str) or not record.key_id.strip():
+            raise KeyLifecycleError("rotation key ID is invalid")
+        if not isinstance(record.key_fingerprint, str) or not record.key_fingerprint.strip():
+            raise KeyLifecycleError("rotation key fingerprint is invalid")
+    if old_record.state is not KeyLifecycleState.TRUSTED:
+        raise KeyLifecycleError("old rotation key must be trusted")
+    if new_record.state is not KeyLifecycleState.PENDING_ENROLLMENT:
+        raise KeyLifecycleError("successor key must be pending enrollment")
+    if old_record.key_id == new_record.key_id:
+        raise KeyLifecycleError("rotation must use a distinct key ID")
+    if old_record.key_fingerprint == new_record.key_fingerprint:
+        raise KeyLifecycleError("rotation must use a distinct key fingerprint")
+    if old_key_authorization_verified is not True:
+        raise KeyLifecycleError("old key rotation authorization is not verified")
+    if new_key_possession_verified is not True:
+        raise KeyLifecycleError("successor key possession is not verified")
+    if not _valid_checkpoint_digest(transition_checkpoint_digest):
+        raise KeyLifecycleError("rotation requires a valid transition checkpoint digest")
+    return EvidenceKeyRotation(
+        old_key_id=old_record.key_id,
+        old_key_fingerprint=old_record.key_fingerprint,
+        new_key_id=new_record.key_id,
+        new_key_fingerprint=new_record.key_fingerprint,
+        transition_checkpoint_digest=transition_checkpoint_digest,
+    )
+
