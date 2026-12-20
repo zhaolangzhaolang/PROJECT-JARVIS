@@ -2576,6 +2576,20 @@ class SQLiteStoreTests(unittest.TestCase):
             ]
             apply_migrations(conn, migrations)
             conn.execute(
+                "INSERT INTO sessions VALUES(?,?,?,?,?)",
+                ("session_race", "desktop_text", "standard", NOW, NOW),
+            )
+            conn.execute(
+                """INSERT INTO requests(request_id,session_id,user_goal,constraints_json,created_at)
+                   VALUES(?,?,?,?,?)""",
+                ("request_race", "session_race", "proposal race test", "{}", NOW),
+            )
+            conn.execute(
+                """INSERT INTO tasks(task_id,request_id,status,created_at,updated_at,version)
+                   VALUES(?,?,?,?,?,?)""",
+                ("task_0001", "request_race", "queued", NOW, NOW, 1),
+            )
+            conn.execute(
                 """INSERT INTO task_steps
                    (step_id,task_id,ordinal,skill_id,skill_version,status,input_json,
                     idempotency_key,created_at,updated_at)
