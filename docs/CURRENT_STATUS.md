@@ -1200,3 +1200,12 @@
 - The fixture defines strict Unicode/control/bidi/size validation, fixed Core-owned labels, inert text rendering, exact envelope bindings and fail-closed conditions.
 - Important integration finding: `evaluate_action` currently derives `data_scope_digest` from declared permissions + network/external-service handling + privacy, while `create_action_snapshot` hashes the supplied `data_scope` object directly. These are not necessarily the same canonical value. Before production preview integration, define one Core-owned digest payload and prove policy/snapshot equality; do not trust a caller-supplied digest.
 - This is documentation only. No code, schema, migration, UI, approval mutation, worker or execution capability was added.
+
+
+## Canonical Action Input — 2026-12-20
+
+- Confirmed the two preceding tracking-document heads: Actions run `50608252364` (CURRENT_STATUS update) and `50608257599` (NEXT_STEPS update) each completed all five jobs successfully.
+- Added `docs/CANONICAL_ACTION_INPUT_DESIGN.md` documenting the exact digest mismatch: policy hashes a Core-derived data-scope object containing permissions, network/external-transfer flags, external service identifiers and privacy; Action Snapshot currently hashes its caller-supplied `data_scope` argument directly.
+- Defined a single immutable Core-owned canonical action-input contract and migration/acceptance gates for policy, snapshots and future safe preview.
+- Design only at this stage: no code, schema, migration, preview persistence, UI, approval mutation or execution path changed. Before signature migration, inventory production call sites and snapshot persistence/verification paths.
+- The new design-document commit is `042b3c75effdc793434d4de4a0d2e8de3c478af4`; its Actions verification is pending.
