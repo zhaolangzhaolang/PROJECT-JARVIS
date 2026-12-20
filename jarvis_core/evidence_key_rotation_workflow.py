@@ -5,7 +5,7 @@ semantics; it is not a production cross-store transaction coordinator.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from .checkpoint_anchor import CheckpointAnchorStore
 from .evidence_key_lifecycle import EvidenceKeyRecord, EvidenceKeyRotation
@@ -142,7 +142,10 @@ def recover_journaled_evidence_key_rotation(
         transition_id, proposal, old_record, new_record,
         expected_generation, expected_digest,
     )
-    if pending != expected_record:
+    # FINALIZED is a legitimate recovery input after the journal commit
+    # succeeded but the independent pin update was interrupted. Compare all
+    # immutable transition fields while preserving the persisted state.
+    if pending != replace(expected_record, state=pending.state):
         raise EvidenceKeyRotationWorkflowError("journal contents do not match supplied transition and anchor inputs")
     try:
         recovery = recover_evidence_key_rotation(
