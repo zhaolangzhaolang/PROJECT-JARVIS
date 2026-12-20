@@ -1654,3 +1654,12 @@
 - Production action preparation design: run `50624017870`, five jobs successful.
 - Core Session Lifecycle design: run `50624093572`, five jobs successful.
 - Core Operation Catalogue and latest continuity/status docs CI remain pending/in progress at last check.
+
+
+## 2026-12-20 — 最新进展
+
+- 新增 `docs/ACTION_SNAPSHOT_V0.2_EVIDENCE_BINDING_DESIGN.md`，定义 Action Snapshot V0.2 完整类型化证据绑定：任务/步骤/请求来源版本、Session 生命周期、Core Operation Catalogue、Manifest/Artifact/Provenance/Trust Root/Owner Review、Grant Set、Policy、CoreClock 与规范化动作摘要。
+- 明确 V0.1 记录保持原样，不伪造回填证据；V0.2 需统一更新 verifier、Approval Inbox、Review Envelope、Challenge、未来 Dispatch freshness checks。
+- 本次仅设计文档，无 migration/代码/真实执行授权。
+- 文档 CI：#50624165853、#50624179836、#50624187198、#50624195398 均五个 jobs 全部 success。
+- 下一步：检查迁移编号与全部 snapshot/approval 消费点，确定规范序列化和测试向量，再实现纯 V0.2 类型/verifier。
