@@ -393,6 +393,41 @@ class CoreRuntimeComposition:
                 raise RuntimeCompositionError("RUNTIME_CREDENTIAL_INVOKER_INVALID")
             self._credential_invoker = invoker
 
+    def issue_credential_permit(
+        self, provider_id: str, *, request_id: str, ttl_seconds: int = 60,
+    ) -> CredentialAccessPermit:
+        """Issue a short-lived permit from the live Core registry and binding."""
+        with self._lock:
+            if self._readiness.snapshot.state is not CoreState.READY:
+                raise RuntimeCompositionError("RUNTIME_CORE_NOT_READY")
+            if self._credential_invoker is None:
+                raise RuntimeCompositionError("RUNTIME_CREDENTIAL_INVOKER_NOT_CONFIGURED")
+            if type(ttl_seconds) is not int or not 1 <= ttl_seconds <= 120:
+                raise RuntimeCompositionError("RUNTIME_CREDENTIAL_PERMIT_TTL_INVALID")
+            try:
+                core_now = self._read_core_utc()
+                with self._provider_registry.guard() as snapshot:
+                    provider = next(
+                        (item for item in snapshot.providers if item.provider_id == provider_id),
+                        None,
+                    )
+                    if provider is None:
+                        raise RuntimeCompositionError("RUNTIME_PROVIDER_NOT_FOUND")
+                    return self._credential_invoker.issue_permit(
+                        provider, request_id=request_id, now=core_now,
+                        ttl_seconds=ttl_seconds,
+                    )
+            except RuntimeCompositionError:
+                raise
+            except CoreClockError:
+                raise RuntimeCompositionError("RUNTIME_CLOCK_UNAVAILABLE") from None
+            except CredentialInvocationError as exc:
+                raise RuntimeCompositionError(
+                    f"RUNTIME_CREDENTIAL_PERMIT_ISSUE_FAILED:{exc.code}"
+                ) from None
+            except Exception:
+                raise RuntimeCompositionError("RUNTIME_CREDENTIAL_PERMIT_ISSUE_FAILED") from None
+
     def invoke_credential_operation(
         self, provider: ModelProvider, permit: CredentialAccessPermit, *,
         request_id: str, operation,
@@ -429,7 +464,7 @@ class CoreRuntimeComposition:
         with self._lock:
             if self._credential_invoker is None:
                 return ()
-            return self._credential_invoker._audit.snapshot
+            return self._credential_invoker.audit_snapshot
 
     def create_dispatcher(self, repository: SQLiteTaskRepository) -> CoreDispatcher:
         """Create the single dispatcher only after its Core coordinator exists."""
