@@ -16,6 +16,7 @@ from .evidence_key_rotation import (
     coordinate_evidence_key_rotation,
     recover_evidence_key_rotation,
 )
+from .rotation_journal_pin import RotationJournalPinStore, reconcile_rotation_journal_pin
 from .evidence_key_rotation_journal import (
     EvidenceKeyRotationJournal,
     PendingRotation,
@@ -67,6 +68,8 @@ def execute_journaled_evidence_key_rotation(
     proposal: EvidenceKeyRotation,
     old_record: EvidenceKeyRecord,
     new_record: EvidenceKeyRecord,
+    *,
+    journal_pin_store: RotationJournalPinStore | None = None,
     **verification_and_anchor_inputs,
 ) -> PreparedEvidenceKeyRotation:
     """Persist PREPARED, perform anchor CAS, then mark FINALIZED.
@@ -84,11 +87,15 @@ def execute_journaled_evidence_key_rotation(
             expected_generation, expected_digest,
         )
         journal.prepare(pending)
+        if journal_pin_store is not None:
+            reconcile_rotation_journal_pin(journal, journal_pin_store)
         result = coordinate_evidence_key_rotation(
             anchor_store, proposal, old_record, new_record,
             **verification_and_anchor_inputs,
         )
         finalized = journal.finalize(transition_id)
+        if journal_pin_store is not None:
+            reconcile_rotation_journal_pin(journal, journal_pin_store)
     except (RotationJournalError, EvidenceKeyRotationCoordinatorError, TypeError, ValueError) as exc:
         raise EvidenceKeyRotationWorkflowError(
             "rotation workflow stopped; inspect PREPARED journal and reconcile anchor before retry"
@@ -105,11 +112,18 @@ def recover_journaled_evidence_key_rotation(
     proposal: EvidenceKeyRotation,
     old_record: EvidenceKeyRecord,
     new_record: EvidenceKeyRecord,
+    *,
+    journal_pin_store: RotationJournalPinStore | None = None,
     **verification_and_anchor_inputs,
 ) -> RecoveredEvidenceKeyRotation:
     """Reconcile a PREPARED journal against the exact independent anchor tuple."""
     if not isinstance(journal, EvidenceKeyRotationJournal):
         raise EvidenceKeyRotationWorkflowError("journal does not implement the required protocol")
+    if journal_pin_store is not None:
+        try:
+            reconcile_rotation_journal_pin(journal, journal_pin_store)
+        except Exception as exc:
+            raise EvidenceKeyRotationWorkflowError("journal head pin reconciliation failed closed") from exc
     pending = journal.read(transition_id)
     if pending is None or pending.state is not RotationJournalState.PREPARED:
         raise EvidenceKeyRotationWorkflowError("recover requires an existing PREPARED journal record")
@@ -128,6 +142,8 @@ def recover_journaled_evidence_key_rotation(
         )
         if recovery.status.value == "committed":
             finalized = journal.finalize(transition_id)
+            if journal_pin_store is not None:
+                reconcile_rotation_journal_pin(journal, journal_pin_store)
             return RecoveredEvidenceKeyRotation(finalized, recovery)
         return RecoveredEvidenceKeyRotation(pending, recovery)
     except (RotationJournalError, EvidenceKeyRotationCoordinatorError, TypeError, ValueError) as exc:
