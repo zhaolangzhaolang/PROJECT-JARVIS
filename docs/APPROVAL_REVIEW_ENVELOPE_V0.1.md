@@ -41,3 +41,12 @@ The builder rejects a connection that already has an active transaction; it owns
 ## Acceptance tests
 
 Tests cover valid immutable output and no-write behavior; missing, legacy, expired and non-pending approvals; snapshot corruption; approval-to-snapshot mismatch; persisted row identity mismatch; canonical input mismatch; tampered envelope/preview; and naive timestamps.
+
+
+## SQLite read snapshot and stale-envelope check
+
+The builder owns an explicit deferred SQLite read transaction spanning approval lookup, persisted snapshot verification, row/payload binding checks and safe-preview reconstruction. It rejects an already-active connection transaction rather than taking ownership of it, commits on success and rolls back on failure.
+
+A separate read-only helper, `verify_echo_approval_review_is_current(repository, envelope, canonical_input, now)`, rebuilds the exact fixture envelope from a fresh database snapshot and compares its full payload and digest. It returns `APPROVAL_REVIEW_STALE` when the approval is no longer reviewable or any bound content changed.
+
+This is only point-in-time freshness detection. A mutation can occur immediately after it returns. It is not a decision authorization and cannot replace a future `BEGIN IMMEDIATE` decision transaction that reloads the live approval and snapshot, validates the one-time review-bound challenge and owner identity, consumes the challenge, changes approval state and writes audit atomically.
