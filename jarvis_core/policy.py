@@ -6,13 +6,12 @@ permissions/privacy, and determines whether approval is required.
 """
 from __future__ import annotations
 
-import hashlib
-import json
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Mapping, Sequence
 
 from jarvis_core.resource_scope import canonicalize_resource_ref, resource_is_within_scope
+from jarvis_core.canonical_action_input import canonical_json, sha256_digest, build_canonical_action_input
 from jarvis_core.validation import (
     CoreValidationError, _parse_timestamp, validate_approval, validate_object,
 )
@@ -26,21 +25,6 @@ class PolicyDecision:
     action: Mapping[str, str]
     target_digest: str
     reversibility: str
-
-
-def canonical_json(value: Any) -> str:
-    """Serialize JSON data deterministically; reject non-JSON and non-finite values."""
-    try:
-        return json.dumps(
-            value, sort_keys=True, separators=(",", ":"),
-            ensure_ascii=False, allow_nan=False,
-        )
-    except (TypeError, ValueError) as exc:
-        raise CoreValidationError("POLICY_INPUT_INVALID", "Policy input must be finite JSON data.") from exc
-
-
-def sha256_digest(value: Any) -> str:
-    return "sha256:" + hashlib.sha256(canonical_json(value).encode("utf-8")).hexdigest()
 
 
 def _permission_granted(
@@ -175,14 +159,16 @@ def evaluate_action(
             raise CoreValidationError("POLICY_TARGET_AMBIGUOUS",
                                       "Conflicting canonical target identities.")
         canonical_target = next(iter(canonical_forms))
-    parameters_digest = sha256_digest(parameters)
-    data_scope_digest = sha256_digest({
-        "permissions": declared_scope,
-        "network_access": data_handling["network_access"],
-        "sends_data_to_external_services": external_transfer,
-        "external_services": sorted(data_handling.get("external_services", [])),
-        "privacy": privacy,
-    })
+    canonical_input = build_canonical_action_input(
+        parameters=parameters,
+        permissions=declared_scope,
+        network_access=data_handling["network_access"],
+        sends_data_to_external_services=external_transfer,
+        external_services=data_handling.get("external_services", []),
+        privacy=privacy,
+    )
+    parameters_digest = canonical_input.parameters_digest
+    data_scope_digest = canonical_input.data_scope_digest
     target_digest = sha256_digest({"target_ref": canonical_target})
     action = {
         "skill_id": manifest["skill_id"],
