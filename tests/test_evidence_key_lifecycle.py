@@ -232,6 +232,29 @@ class EvidenceKeyLifecycleTests(unittest.TestCase):
                 rotation_authorization_verified=True,
             )
 
+    def test_rotation_commit_rejects_forged_proposal_digest(self):
+        from dataclasses import replace
+        old, new, proposal = self._rotation_fixture()
+        forged = replace(proposal, transition_checkpoint_digest="sha256:" + "d" * 64)
+        with self.assertRaisesRegex(KeyLifecycleError, "does not match"):
+            commit_evidence_key_rotation(
+                forged, old, new, transition_checkpoint_verified=True,
+                rotation_authorization_verified=True,
+            )
+
+    def test_rotation_commit_requires_exact_boolean_assertions(self):
+        old, new, proposal = self._rotation_fixture()
+        with self.assertRaisesRegex(KeyLifecycleError, "checkpoint"):
+            commit_evidence_key_rotation(
+                proposal, old, new, transition_checkpoint_verified=1,
+                rotation_authorization_verified=True,
+            )
+        with self.assertRaisesRegex(KeyLifecycleError, "authorization"):
+            commit_evidence_key_rotation(
+                proposal, old, new, transition_checkpoint_verified=True,
+                rotation_authorization_verified="yes",
+            )
+
     def test_state_record_is_immutable(self):
         with self.assertRaises(Exception):
             self.pending.state = State.TRUSTED
