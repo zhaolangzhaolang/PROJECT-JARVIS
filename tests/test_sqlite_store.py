@@ -1089,8 +1089,8 @@ class SQLiteStoreTests(unittest.TestCase):
             expires_at="2099-01-01T00:00:00Z",now=NOW,audit=create_audit)
         principal = self.owner_principal("revoked")
         self.conn.execute(
-            "UPDATE core_owner_identities SET status='revoked' WHERE owner_id=?",
-            (principal.owner_id,),
+            "UPDATE core_owner_identities SET status='revoked',revoked_at=?,revoked_by=? WHERE owner_id=?",
+            (NOW, "owner-revocation-test", principal.owner_id),
         )
         audit = self.audit("audit_decide_revoked_owner")
         audit.update({"step_id":"step_snap_1","action":"approval.decide",
