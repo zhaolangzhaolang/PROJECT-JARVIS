@@ -1130,3 +1130,13 @@
 - CLI command `jarvis-core acquisition-recovery --database PATH [--limit 1..256]` validates schema history and reports unresolved acquisition intents without starting services.
 - Tests verify clear/unresolved exit codes, no sensitive metadata, no DB byte/mtime changes and invalid limit rejection.
 - Existing Runtime `diagnose` command and report schema remain unchanged; no reconciliation mutation, transport or network access.
+
+
+## Core approval authentication boundary V0.1 — implementation added, CI pending
+
+- [x] Harden `SQLiteTaskRepository.decide_approval`: a Core-authenticated `AuthenticatedPrincipal` is mandatory; caller-supplied actor IDs are no longer accepted as identity proof.
+- [x] Revalidate the active enrolled owner row, key fingerprint and principal expiry inside the same `BEGIN IMMEDIATE` transaction as the approval decision and audit.
+- [x] Preserve exact Action Snapshot verification, approved/rejected/expired one-way transitions and atomic metadata audit.
+- [x] Add cryptographic Ed25519 owner-auth test fixtures and coverage for missing principal and revoked owner.
+- [ ] Verify final-head five-job Actions matrix.
+- No graphical approval center, remote approval, delegation, automatic approval or production worker activation.
