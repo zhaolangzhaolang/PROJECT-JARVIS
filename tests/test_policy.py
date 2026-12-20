@@ -4,6 +4,7 @@ import unittest
 from datetime import datetime, timezone
 
 from jarvis_core.policy import canonical_json, evaluate_action, sha256_digest
+from jarvis_core.canonical_action_input import build_canonical_action_input
 from jarvis_core.validation import CoreValidationError
 
 
@@ -42,6 +43,56 @@ class PolicyTests(unittest.TestCase):
     def test_canonical_json_is_key_order_independent(self):
         self.assertEqual(canonical_json({"b":2,"a":1}), canonical_json({"a":1,"b":2}))
         self.assertEqual(sha256_digest({"b":2,"a":1}), sha256_digest({"a":1,"b":2}))
+
+    def test_canonical_action_input_is_order_independent_for_scope_sets(self):
+        first = build_canonical_action_input(
+            parameters={"b": 2, "a": "良"},
+            permissions=[
+                {"type": "filesystem.read", "scope": "workspace:/b"},
+                {"type": "filesystem.read", "scope": "workspace:/a"},
+            ],
+            network_access=False,
+            sends_data_to_external_services=False,
+            external_services=["z.example", "a.example"],
+            privacy="standard",
+        )
+        second = build_canonical_action_input(
+            parameters={"a": "良", "b": 2},
+            permissions=[
+                {"type": "filesystem.read", "scope": "workspace:/a"},
+                {"type": "filesystem.read", "scope": "workspace:/b"},
+            ],
+            network_access=False,
+            sends_data_to_external_services=False,
+            external_services=["a.example", "z.example"],
+            privacy="standard",
+        )
+        self.assertEqual(first, second)
+        self.assertEqual(first.parameters_digest, sha256_digest({"a": "良", "b": 2}))
+        self.assertEqual(first.data_scope_digest, "sha256:" + __import__("hashlib").sha256(
+            first.data_scope_json.encode("utf-8")
+        ).hexdigest())
+
+    def test_canonical_action_input_preserves_parameter_list_order(self):
+        common = dict(
+            permissions=[], network_access=False,
+            sends_data_to_external_services=False,
+            external_services=[], privacy="standard",
+        )
+        first = build_canonical_action_input(parameters={"items": [1, 2]}, **common)
+        second = build_canonical_action_input(parameters={"items": [2, 1]}, **common)
+        self.assertNotEqual(first.parameters_digest, second.parameters_digest)
+
+    def test_canonical_action_input_rejects_non_finite_and_bad_scope_flags(self):
+        common = dict(
+            permissions=[], network_access=False,
+            sends_data_to_external_services=False,
+            external_services=[], privacy="standard",
+        )
+        with self.assertRaisesRegex(CoreValidationError, "POLICY_INPUT_INVALID"):
+            build_canonical_action_input(parameters={"x": float("inf")}, **common)
+        with self.assertRaisesRegex(CoreValidationError, "POLICY_INPUT_INVALID"):
+            build_canonical_action_input(parameters={}, **{**common, "network_access": 1})
 
     def test_non_finite_parameters_are_rejected(self):
         with self.assertRaisesRegex(CoreValidationError,"POLICY_INPUT_INVALID"):
