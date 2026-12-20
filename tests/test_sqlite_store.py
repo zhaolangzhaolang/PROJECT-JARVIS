@@ -2153,7 +2153,7 @@ class SQLiteStoreTests(unittest.TestCase):
             self.repo.get_active_session_permissions(session_id="session_grants_v02"),
             [{"type": "filesystem.read", "scope": "workspace:/reports"}],
         )
-        with self.assertRaisesRegex(StorageError, "SESSION_GRANT_REVISION_CONFLICT"):
+        with self.assertRaisesRegex(StorageError, "SESSION_GRANT_REVISION_INVALID"):
             self.repo.revoke_session_permission_v02(
                 grant_id="grant_v02_read", expected_revision=0,
                 revoked_by="jarvis-core", revoked_at=NOW,
