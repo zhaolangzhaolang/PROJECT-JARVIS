@@ -1530,7 +1530,7 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [x] Inspect the current policy and Action Snapshot digest implementations; confirm the data-scope digest definitions differ.
 - [x] Add `docs/CANONICAL_ACTION_INPUT_DESIGN.md` specifying the shared immutable Core-owned canonical input, deterministic digest contract, security invariants and acceptance tests.
 - [ ] Inventory all production/test call sites of `evaluate_action` and `create_action_snapshot`, plus snapshot persistence, decoding and approval-binding paths.
-- [ ] Implement the pure canonical action-input DTO/builder; do not accept caller-supplied digests.
-- [ ] Integrate policy and Action Snapshot to consume the same canonical object; add byte-for-byte digest parity and tamper tests.
+- [x] Add the pure `CanonicalActionInput` DTO/builder in `jarvis_core/canonical_action_input.py`; no caller-supplied digest is accepted.
+- [x] Refactor policy digest generation to use the shared builder and add canonical ordering, Unicode, list-order and invalid-input tests. Action Snapshot integration and end-to-end digest parity remain pending.
 - [ ] Run the full five-job GitHub Actions matrix and inspect every job before marking complete.
 - [ ] Only after parity, add the fixture-only safe preview projection. No plaintext raw action persistence by default; no UI, decision mutation, worker, shell, IPC, network, provider SDK or real model egress.
