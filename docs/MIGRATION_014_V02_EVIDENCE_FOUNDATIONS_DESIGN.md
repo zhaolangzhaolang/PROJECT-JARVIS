@@ -504,3 +504,49 @@ ingest_verified_skill_artifact currently reads a trust root before bounded ZIP i
 6. Keep production V0.2 action preparation disabled until the live source/session/catalogue/grant/policy/trust-root loaders and final commit-time rechecks are implemented.
 
 No Migration 014 SQL or production runtime APIs have been added in this audit checkpoint.
+
+
+## 17. Migration 014 implementation checkpoint (2026-12-20)
+
+Migration 014 has now been authored in both canonical source and packaged runtime locations:
+
+- `database/014_v02_evidence_foundations.sql`
+- `jarvis_core/migrations/014_v02_evidence_foundations.sql`
+
+The two files are byte-identical. The migration is additive and preserves the V0.1 session table's five-column positional contract and existing V0.1 grant query/write semantics.
+
+### 17.1 Implemented schema safeguards
+
+- `session_lifecycle` side table; pre-existing sessions are backfilled as `legacy_unknown/0` with no invented observation time.
+- An AFTER INSERT trigger creates the same legacy/unknown state for sessions created by old V0.1 insert paths.
+- Lifecycle transitions are constrained to `legacy_unknown -> active -> closed|expired`, exactly one revision increment per transition; reactivation and revision skips are rejected. Lifecycle event inserts must match the current state/revision/time; event rows are append-only.
+- `task_steps.proposal_revision`, `session_permission_grants.grant_revision`, `skill_trust_roots.root_revision`, and `skill_registry.registry_revision` are added with legacy default 0.
+- `session_permission_grants.expires_at` is nullable solely for legacy compatibility; V0.2 grant creation/read APIs are not yet implemented.
+- Existing trust-root events retain NULL `root_revision`; new revision values must be positive and unique per key via a partial unique index.
+- Action snapshots now reject UPDATE and DELETE at the database boundary.
+- Added evidence lookup indexes for grants and registry revisions.
+
+### 17.2 Migration-level tests added
+
+The SQLite repository suite now exercises:
+- legacy five-column session inserts and side-table backfill/trigger behavior;
+- revision-zero defaults and unchanged V0.1 permission projection;
+- snapshot UPDATE/DELETE rejection;
+- lifecycle event uniqueness, append-only behavior, one-way transitions and revision increments;
+- migration 014 failure rollback, including DDL and schema_migrations metadata rollback;
+- contiguous migration numbering and idempotent application.
+
+### 17.3 CI verification
+
+GitHub Actions run `50628888758` completed all five jobs successfully:
+- `test`: success
+- `windows-native`: success
+- `package-wheel`: success
+- `windows-package-smoke`: success
+- `msix-manifest`: success
+
+This run validates the complete 001–014 migration chain on the configured Linux and Windows CI environments, and confirms the migration is included byte-for-byte in the built wheel.
+
+### 17.4 Explicit implementation boundary
+
+Migration 014 only establishes schema and database constraints. It does **not** yet implement V0.2 repository APIs for session creation/transition, step proposal CAS, expiring grant creation/revocation/read, trust-root revision enrollment/revocation, registry revision updates, catalogue or policy persistence, nor production live-evidence preparation. Existing V0.1 grant methods/readers remain unchanged. V0.2 production action preparation remains disabled until those APIs, audit transactions, race checks and live evidence loaders are implemented and tested.
