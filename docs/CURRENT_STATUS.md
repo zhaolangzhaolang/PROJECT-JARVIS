@@ -707,3 +707,14 @@
 - Run #1125 was an intermediate failure; it is superseded by the successful final-head run #1126 and is retained as history.
 - The native adapter uses current-user/logon-session scoped Windows Credential Manager generic credentials with session persistence and bounded values. This is CI verification on GitHub-hosted Windows, not a claim of testing on the user's PC.
 - Still absent: Core credential resolver, permit consumption integration, secret onboarding UI, rotation workflow, real provider API keys, external model/network calls, and Runtime integration. No real provider request has been made.
+
+
+## Core Credential Resolver V0.1 — implementation submitted; CI pending
+
+- Added `jarvis_core/credential_resolver.py`: Core-side resolver checks exact provider ID, opaque credential reference, provider configuration revision, request ID, current binding and binding revision before consuming the one-shot permit and reading from the Windows Credential Manager adapter.
+- Extended `CredentialAccessPermit` and its receipt with a binding revision. Existing broker callers remain source-compatible with revision 0; the resolver requires a real matching binding revision.
+- Added a short-lived `CredentialLease` with context-manager cleanup and best-effort zeroing of its mutable bytearray. The exposed view is read-only; Python cannot guarantee erasure or prevent retained views.
+- The resolver rechecks binding state after native read and wipes the result if a concurrent revoke/rebind is detected.
+- Added focused resolver tests and `docs/CORE_CREDENTIAL_RESOLVER_DESIGN.md`.
+- Implementation commits: `1e69cc5` (resolver), `f55d15c` (tests), `f18e221` (design), `1f32d26` (permit binding revision). Actions runs #1129–#1132 were queued/in progress at the time of this update; no CI pass is claimed yet.
+- No secret onboarding UI, persistent bindings, rotation workflow, Runtime activation, provider SDK/HTTP/network calls or real model requests have been added.
