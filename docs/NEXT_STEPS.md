@@ -775,3 +775,12 @@
 - 集成测试仅使用内存 SQLite 和 Fake Worker 协议记录；不启动真实 Worker、进程、线程、IPC 或调度执行。
 - 本次提交：`0662a31b1f058d08e5ed3ac2b6d8c320949829f0`。GitHub Actions 尚待检查；在 runner 实际执行测试步骤前，不宣称测试通过。
 - CI 检查：Run #965（`50532917308`）的 `package-wheel`、`windows-native`、`test`、`windows-package-smoke`、`msix-manifest` 五个 jobs 均以 failure 结束，但每个 job 的 `steps=null` 且 `logs_url=null`；没有 runner step 或测试日志。因此这是 job/runner 初始化阶段失败，不能据此认定测试断言失败，也不能宣称测试通过。
+
+## Public repository and CI recovery — 2026-12-20
+- Repository visibility was changed to Public. Standard GitHub-hosted runners are now provisioned for the Ubuntu and Windows jobs; this is directly confirmed by Actions run #968 reaching actual runner steps after the earlier billing-gated pre-step failures.
+- Run #968 is diagnostic, not green: the MSIX manifest job passed. The other jobs executed and exposed code/test maintenance issues, including missing pytest in the CI test dependency list and stale packaging/migration expectations (the project now ships 11 migrations). Additional failures remain under investigation; no full-suite pass is claimed.
+- CI corrections committed: install pytest in both OS test jobs; update the installed-wheel smoke check to expect 11 migrations; update SQLite migration tests to account for migration 011 and use a true version gap.
+- Run #971 is currently executing against these corrections. Its result must be checked before claiming CI recovery is complete.
+- Public-repository safety note: .gitignore now excludes common local secrets, keys, databases, logs, backups, and generated state for future commits. This does not remove already-tracked files or sanitize historical commits. The earlier keyword scan was limited and is not a complete history or Actions-log secret audit.
+
+- Next CI task: inspect Run #971. Fix remaining genuine test/runtime failures from logs, preserving the fail-closed execution and recovery boundaries. Do not weaken assertions merely to make CI green.
