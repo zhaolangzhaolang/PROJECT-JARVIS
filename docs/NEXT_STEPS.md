@@ -1485,3 +1485,16 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [x] Add tests for immutability, ordering, bounds, filters, legacy tickets, expiry and no writes.
 - [ ] Verify final-head five-job Actions matrix; inspect failures before claiming completion.
 - [ ] Next: add a read-only CLI diagnostic only if needed, then design trusted local inert preview UI. Owner-authenticated decision remains the only mutation route.
+
+
+## Approval Inbox CLI and trusted local Approval Center design
+
+- [x] Approval Inbox V0.1 projection, immutable DTOs, metadata minimization, expiry display-only behavior, legacy-ticket marking and no-write tests; run `50606578402` passed all five jobs.
+- [x] Add a separate explicit `approval-inbox` diagnostic CLI with read-only SQLite/query-only access, pending-only default, bounded limit and optional `--all` terminal-ticket view.
+- [x] Add CLI tests for explicit path, limit bounds, no service startup, no decisions and unchanged database bytes/mtime.
+- [ ] Verify CLI final-head Actions runs `50607721500` and `50607726146`; these were still in progress at the time of this update. Do not claim CLI CI success before all five jobs pass on the final code head.
+- [x] Add `docs/TRUSTED_LOCAL_APPROVAL_CENTER_DESIGN.md`; Actions run `50607766726` was queued at this update.
+- [ ] Next: complete a human-readable immutable review-envelope design bound to the exact pending Action Snapshot. Current inbox exposes digests, not full parameters/data scope, so it is not enough to approve consequential actions.
+- [ ] Separately threat-model an independent owner authenticator and authenticated local IPC. A UI click, same-origin callback, model/tool message or caller-supplied owner ID is never approval authority.
+- [ ] Implement read-only UI only after review-envelope and IPC designs. Keep decision controls absent until fresh challenge/signature binding, replay prevention, owner revocation checks and existing atomic decision/audit path are integrated.
+- [ ] Keep Worker, shell, network acquisition, provider SDK and real model egress disabled.
