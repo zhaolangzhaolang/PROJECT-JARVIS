@@ -1645,13 +1645,14 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [x] Inspect package exports, `__main__`, CLI entry point and Runtime composition; no in-repo approval-decision CLI/runtime route or non-Python integration found. External Python consumers remain possible.
 
 
-## Immediate approval fail-closed hardening — next implementation
+## Immediate approval fail-closed hardening — completed and CI verified
 
 - [x] Complete the 172-file decision API, direct SQL, package export, CLI, Runtime and non-Python surface inventory; see `docs/CURRENT_STATUS.md`.
 - [x] Confirm no in-repository production caller depends on the legacy owner-only `SQLiteRepository.decide_approval` method.
-- [ ] Before implementing any new authenticator flow, make the legacy owner-only decision API fail closed so an `AuthenticatedPrincipal` alone can no longer change approval state. Preserve the current pending state and do not silently mark expired/approved/rejected from this legacy route.
-- [ ] Replace tests that currently use the legacy API to manufacture approved fixtures with explicit test-only database fixtures; keep such SQL confined to tests and never expose it through packaged Core APIs.
-- [ ] Add regression tests proving direct legacy calls with valid, invalid and revoked principals all leave approval state and audit rows unchanged; test the public method remains non-decision-capable.
-- [ ] Keep post-approval consumption semantics unchanged: it must still require an already-approved, unexpired approval bound to a verified immutable Action Snapshot.
+- [x] Make the legacy owner-only decision API fail closed immediately with stable code `APPROVAL_REVIEW_AUTH_REQUIRED`; it does not read or mutate the database, start a transaction, or append audit.
+- [x] Replace tests that used the legacy API to manufacture approved fixtures with explicit test-only database fixtures; this SQL remains confined to tests.
+- [x] Add regression tests proving calls with valid, invalid and revoked principals, rejection attempts and expired approvals all leave approval state and audit rows unchanged.
+- [x] Keep post-approval consumption semantics unchanged: it still requires an already-approved, unexpired approval bound to the immutable Action Snapshot.
+- [x] GitHub Actions run `50612669673` passed all five jobs on 2026-12-20; code and tests are commits `a56302ff688c0a61522e84486bf34dc5c8f830bb` and `005e580bf15abc37294ecd063d8bbc95adce65d0`.
 - [ ] Do not add a replacement decision API until the independent trusted-display/user-presence device is selected and its threat model is accepted. The phone-as-separate-device question remains unanswered; do not infer consent from a generic “continue”.
 - [ ] Keep approval UI decision controls, challenge migration, IPC, capability, Outbox, Worker, shell, network, provider SDK and real model egress disabled until their respective gates are met.
