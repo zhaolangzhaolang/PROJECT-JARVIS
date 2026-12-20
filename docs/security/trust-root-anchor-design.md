@@ -795,6 +795,18 @@ unchanged empty journal. This is an injected SQLite error-path test, not a
 real filesystem-quota or physically exhausted-volume test; real disk-capacity
 exhaustion remains a platform acceptance item.
 
+Initialization-path tests also cover a parent-path component that is a
+regular file and a database path that is itself an existing directory; both
+must fail with the normalized initialization error without modifying the
+blocking path. A symlink-alias test verifies the current SQLite behavior:
+when the platform permits creating symlinks, opening the database through an
+alias resolves to the same journal as the target. This is compatibility
+coverage, not a symlink-hardening guarantee. The adapter does not defend
+against hostile path replacement or symlink/parent-directory TOCTOU races;
+production deployment must control the journal path and its parent directory.
+The symlink test skips when the host cannot create symlinks. These checks do
+not constitute real OS ACL/chmod permission-denial or filesystem-quota tests.
+
 This changes the status from design-only to **implemented local prototype**;
 it does not satisfy the production acceptance gates above. In particular:
 
