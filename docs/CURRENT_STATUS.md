@@ -792,3 +792,14 @@
 - The bridge must verify authenticity before audit reservation, permit consumption or native secret access, while pinning the registry snapshot for the entire call.
 - HMAC does not make caller-selected classification trustworthy; the design explicitly requires an independently Core-owned classification source. Python module privacy is not treated as an in-process sandbox.
 - Implementation and tests are not yet complete. Fake-only bridge remains disconnected from Runtime and all real provider/network execution remains disabled.
+
+
+## 2026-12-20 — Core inference envelope authenticity V0.1 verified
+
+- Added process-local `InferenceEnvelopeAuthority`: random 256-bit key, HMAC-SHA-256, canonical JSON, constant-time tag comparison. The tag binds request identity/provider/model/deadline/output bound, route/provider config revision, schema ID, data classification, exact message sources/content, input byte count and ProviderRegistry revision.
+- `build_inference_envelope` now requires the Core authority and signs only after constructing the bounded envelope. The authoritative classification is conservative: user input, assistant history and retrieved context are PRIVATE by default; a caller's PUBLIC/INTERNAL choice cannot lower that classification. Explicit LOCAL_ONLY is retained as a stricter classification.
+- The Core runtime owns the authority. The orchestrator verifies the issued envelope before adapter invocation; structured response validation and the credentialed fake bridge also require the same authority and reject altered or foreign-authority envelopes.
+- Tamper tests cover classification downgrade, message content, route/config revision, altered request fields, and a different authority. The credentialed bridge tests assert rejection before audit reservation, native secret read or adapter invocation.
+- Runtime inference audit records the classification derived by the Core envelope, not the caller's requested value.
+- Final head `e53c7dc57f4a604650f634982777e8c1b736844b` passed all five GitHub Actions jobs in run #1209 (`50599424297`): `test`, `windows-native`, `package-wheel`, `windows-package-smoke`, and `msix-manifest`.
+- Scope limits: the HMAC key is ephemeral and process-local; envelopes are not persisted. Python underscore methods/module boundaries are not a sandbox against arbitrary malicious code already executing inside Core. Classification currently defaults all accepted prompt sources to PRIVATE; no public-source provenance path exists yet. The bridge remains fake-only; no real provider transport, SDK, HTTP/network or external model request was enabled.
