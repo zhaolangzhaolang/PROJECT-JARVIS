@@ -667,3 +667,10 @@
 - The module accepts reference IDs only, not secret values. It has no UI, OS keychain, DPAPI, persistence, secret retrieval, network, or Runtime/orchestrator integration.
 - Added `tests/test_credential_provisioning.py` for confirmation, denial, verifier failure, secret-like input, disabled provider, rebind, revoke and capacity.
 - Credential provisioning CI is pending; prior credential-boundary code runs #1080–#1082 passed all five jobs. Documentation-only updates #1083/#1084 were still running at last check.
+
+
+## 2026-12-20 — One-time provisioning confirmation and Windows storage threat model
+- Hardened the trusted confirmation contract from reusable verify to atomic `consume_confirmation`; the external trusted authority must bind and consume the confirmation ID for the exact provider/reference pair. Model and adapter code are not valid authorities.
+- Added regression coverage for confirmation replay rejection.
+- Added `docs/WINDOWS_PROVIDER_SECRET_STORAGE_THREAT_MODEL.md`: compares Windows Credential Manager and DPAPI CurrentUser, documents same-user malware limits, profile/password-reset recovery risks, ACL/path concerns, memory/logging controls and required implementation gates.
+- No real secrets, Windows credential APIs, persistence or resolver integration have been implemented. CI for the new hardening commits is pending.
