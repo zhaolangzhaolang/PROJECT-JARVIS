@@ -146,3 +146,12 @@ The five jobs are Linux tests, Windows native tests, package wheel, MSIX manifes
 - Implemented `jarvis_core/action_snapshot_v02_canonical.py` (commit `bf500f0e4de477e784e3d685c07966f2fd81e37a`) and adversarial tests `tests/test_action_snapshot_v02_canonical.py` (commit `0336f825051bd20c1802b4ce9e54784969973f47`).
 - The pure helper provides V0.2 domain-separated SHA-256, deterministic UTF-8 JSON, NFC enforcement, duplicate-key rejection, non-finite/floating-point rejection, bounded depth/size/items, and exact canonical-byte parsing. It grants no authority and performs no persistence or execution.
 - This is only the canonical serialization foundation, not the complete V0.2 typed evidence schema/verifier. CI for these commits is pending verification.
+
+
+## 2026-12-20 — V0.2 typed evidence schema implementation
+
+- Verified GitHub Actions run `50624765197`: all five jobs completed successfully for the canonical serializer and its adversarial tests.
+- Added `jarvis_core/action_snapshot_v02.py` and `tests/test_action_snapshot_v02_schema.py`. The validator enforces exact envelope/section keys, bounded identifiers, positive revisions, lowercase SHA-256 syntax, UTC timestamps, sorted unique grant IDs, active session/healthy clock, and cross-section source/session/catalogue/provenance/policy consistency.
+- The returned immutable typed envelope and digest establish structural validity/integrity only. They do not authenticate evidence, verify signatures or trust roots, establish live freshness, or grant authority.
+- No migration, production resolver, approval decision, capability, Outbox, worker, IPC, shell, network, provider egress, or execution path was added.
+- Schema commit `abf5a0d` requires its own Actions verification; do not infer its status from the earlier canonical-only run.
