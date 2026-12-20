@@ -1001,3 +1001,11 @@
 - The immutable locator binds provider ID, endpoint ID/revision, exact endpoint identity digest, canonical HTTPS URL/path and locator SHA-256. It rejects userinfo, query/fragment, controls, backslashes, IP literals, origin/port mismatch, ambiguous paths and path-prefix lookalikes.
 - This is offline validation only. It does not establish provider ownership, consult or mutate trust, resolve DNS, classify actual destinations, open sockets, fetch bytes, follow redirects or use an HTTP client.
 - The source locator code, tests and design are committed; the new final-head Actions matrix is pending. Do not report this module as verified until all five jobs pass.
+
+
+## 2026-12-20 — Offline destination IP classification (CI pending)
+
+- Added jarvis_core/provider_destination_address.py, tests/test_provider_destination_address.py and docs/PROVIDER_DESTINATION_ADDRESS_DESIGN.md.
+- The pure offline classifier accepts strict IPv4/IPv6 literals or standard ipaddress objects and returns an immutable canonical record only for globally routable addresses. It rejects private, loopback, link-local, multicast, unspecified, reserved, IPv4-mapped IPv6, hostnames, zone identifiers and non-canonical input.
+- This is classification only, not DNS resolution, URL authorization, provider ownership, socket pinning or network access. No production resolver or HTTP client exists.
+- The module, tests and design are committed. The final-head Actions matrix is pending; do not report these additions as verified until all five jobs pass.
