@@ -36,6 +36,9 @@ from jarvis_core.supervisor_session import CoreSessionSupervisor
 from jarvis_core.trusted_launch import LaunchState, TrustedLaunchCoordinator
 from jarvis_core.trusted_process_session import TrustedProcessSession
 from jarvis_core.provider_registry import ProviderRegistry
+from jarvis_core.provider_config_store import (
+    PersistedProviderSnapshot, SQLiteProviderConfigStore,
+)
 from jarvis_core.provider_routing import ModelProvider, ModelRouteRequest
 from jarvis_core.inference_request_builder import UntrustedInferenceMessage
 from jarvis_core.provider_inference import ProviderAdapter
@@ -93,6 +96,10 @@ class CoreRuntimeComposition:
         self._dispatcher: CoreDispatcher | None = None
         self._provider_registry = ProviderRegistry()
         self._inference_audit = InferenceAuditLedger()
+        self._provider_config_store: SQLiteProviderConfigStore | None = None
+        self._provider_config_snapshot: PersistedProviderSnapshot | None = None
+        self._provider_config_error: str | None = None
+        self._provider_config_audit: list[tuple[int, str, int, tuple[str, ...]]] = []
 
     @classmethod
     def from_configuration(cls, configuration: CoreConfiguration) -> "CoreRuntimeComposition":
@@ -254,11 +261,83 @@ class CoreRuntimeComposition:
         """Return immutable metadata-only audit events; never expose the mutable ledger."""
         return self._inference_audit.snapshot
 
+    @property
+    def provider_config_snapshot(self) -> PersistedProviderSnapshot | None:
+        with self._lock:
+            return self._provider_config_snapshot
+
+    @property
+    def provider_config_error(self) -> str | None:
+        with self._lock:
+            return self._provider_config_error
+
+    @property
+    def provider_config_audit_snapshot(self) -> tuple[tuple[int, str, int, tuple[str, ...]], ...]:
+        with self._lock:
+            return tuple(self._provider_config_audit)
+
+    def configure_provider_config_store(self, store: SQLiteProviderConfigStore) -> None:
+        """Install durable provider metadata hydration before the first Core start."""
+        with self._lock:
+            if self._readiness.snapshot.state is not CoreState.STOPPED:
+                raise RuntimeCompositionError("RUNTIME_PROVIDER_CONFIG_MUST_BE_CONFIGURED_BEFORE_START")
+            if self._provider_config_store is not None:
+                raise RuntimeCompositionError("RUNTIME_PROVIDER_CONFIG_ALREADY_CONFIGURED")
+            if not isinstance(store, SQLiteProviderConfigStore):
+                raise RuntimeCompositionError("RUNTIME_PROVIDER_CONFIG_STORE_INVALID")
+            self._provider_config_store = store
+
+            def provider_config_check() -> bool:
+                try:
+                    snapshot = store.load()
+                    self._provider_registry.replace_all(snapshot.providers)
+                    self._provider_config_snapshot = snapshot
+                    self._provider_config_error = None
+                    return True
+                except Exception:
+                    self._provider_config_error = "PROVIDER_CONFIG_LOAD_FAILED"
+                    return False
+
+            self._readiness_checks["provider_config"] = provider_config_check
+            self._readiness = CoreSupervisor(self._readiness_checks)
+
+    def replace_persisted_provider_configuration(
+        self, providers: tuple[ModelProvider, ...], *, expected_revision: int
+    ) -> PersistedProviderSnapshot:
+        """Persist and publish a complete provider snapshot while Core is STOPPED."""
+        with self._lock:
+            if self._readiness.snapshot.state is not CoreState.STOPPED:
+                raise RuntimeCompositionError("RUNTIME_PROVIDER_CONFIG_REQUIRES_STOPPED")
+            if self._provider_config_store is None:
+                raise RuntimeCompositionError("RUNTIME_PROVIDER_CONFIG_STORE_NOT_CONFIGURED")
+            if not isinstance(providers, tuple) or any(not isinstance(p, ModelProvider) for p in providers):
+                raise RuntimeCompositionError("RUNTIME_PROVIDER_METADATA_INVALID")
+            if len({p.provider_id for p in providers}) != len(providers):
+                raise RuntimeCompositionError("RUNTIME_PROVIDER_METADATA_INVALID")
+            if len(self._provider_config_audit) >= 4096:
+                raise RuntimeCompositionError("RUNTIME_PROVIDER_CONFIG_AUDIT_FULL")
+            try:
+                snapshot = self._provider_config_store.replace_snapshot(
+                    providers, expected_revision=expected_revision
+                )
+                self._provider_registry.replace_all(snapshot.providers)
+                self._provider_config_snapshot = snapshot
+                self._provider_config_error = None
+                self._provider_config_audit.append((
+                    len(self._provider_config_audit) + 1, "SNAPSHOT_REPLACED",
+                    snapshot.revision, tuple(p.provider_id for p in snapshot.providers),
+                ))
+                return snapshot
+            except Exception:
+                raise RuntimeCompositionError("RUNTIME_PROVIDER_CONFIG_UPDATE_FAILED") from None
+
     def register_model_provider(self, provider: ModelProvider) -> None:
         """Register provider metadata before startup; no adapter or credential is loaded."""
         with self._lock:
             if self._readiness.snapshot.state is not CoreState.STOPPED:
                 raise RuntimeCompositionError("RUNTIME_PROVIDER_REGISTRATION_REQUIRES_STOPPED")
+            if self._provider_config_store is not None:
+                raise RuntimeCompositionError("RUNTIME_PROVIDER_CONFIG_REQUIRES_PERSISTED_UPDATE")
             if not isinstance(provider, ModelProvider):
                 raise RuntimeCompositionError("RUNTIME_PROVIDER_METADATA_INVALID")
             try:
