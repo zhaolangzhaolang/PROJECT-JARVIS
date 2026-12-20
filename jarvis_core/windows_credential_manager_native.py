@@ -40,8 +40,13 @@ class WindowsCredentialManagerNativeApi:
             self._advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
             self._configure_functions()
         except Exception as exc:
-            # Exception class is non-secret diagnostic metadata; never expose native text.
-            raise CredentialStoreError("CREDENTIAL_NATIVE_API_UNAVAILABLE_" + type(exc).__name__.upper()) from None
+            # Include only a validated missing attribute identifier, never exception text.
+            missing = getattr(exc, "name", None)
+            if isinstance(missing, str) and missing.isidentifier():
+                detail = "_" + missing.upper()
+            else:
+                detail = "_" + type(exc).__name__.upper()
+            raise CredentialStoreError("CREDENTIAL_NATIVE_API_UNAVAILABLE" + detail) from None
 
     def _configure_functions(self) -> None:
         k, a = self._kernel32, self._advapi32
