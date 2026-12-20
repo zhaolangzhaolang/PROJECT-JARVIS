@@ -51,6 +51,8 @@ from jarvis_core.inference_orchestrator import (
 from jarvis_core.inference_audit import InferenceAuditLedger
 from jarvis_core.core_clock import CoreClock, CoreClockError
 from jarvis_core.owner_auth import OwnerAuthenticationService
+from jarvis_core.credential_invocation import CoreCredentialInvoker, CredentialInvocationError
+from jarvis_core.credential_boundary import CredentialAccessPermit
 
 
 class RuntimeCompositionError(RuntimeError):
