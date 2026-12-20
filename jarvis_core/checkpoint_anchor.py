@@ -68,6 +68,10 @@ class InMemoryCheckpointAnchorStore:
             return self._anchor
 
     def advance(self, *, expected_digest: str | None, new_digest: str) -> CheckpointAnchor:
+        if expected_digest is not None and (
+            not isinstance(expected_digest, str) or not _DIGEST_RE.fullmatch(expected_digest)
+        ):
+            raise CheckpointAnchorError("expected_digest must be null or a SHA-256 digest")
         if not isinstance(new_digest, str) or not _DIGEST_RE.fullmatch(new_digest):
             raise CheckpointAnchorError("new_digest must be a SHA-256 digest")
         with self._lock:
