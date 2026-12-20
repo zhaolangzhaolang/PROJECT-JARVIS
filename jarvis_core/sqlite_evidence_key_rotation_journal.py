@@ -218,13 +218,15 @@ class SQLiteEvidenceKeyRotationJournal(EvidenceKeyRotationJournal):
             result = self._verified_history(conn)
             conn.commit()
             return result
+        except sqlite3.Error as exc:
+            if conn.in_transaction:
+                conn.rollback()
+            raise SQLiteEvidenceKeyRotationJournalError(
+                "SQLite journal read failed") from exc
         except Exception:
             if conn.in_transaction:
                 conn.rollback()
             raise
-        except sqlite3.Error as exc:
-            raise SQLiteEvidenceKeyRotationJournalError(
-                "SQLite journal read failed") from exc
         finally:
             conn.close()
 
@@ -257,13 +259,15 @@ class SQLiteEvidenceKeyRotationJournal(EvidenceKeyRotationJournal):
                 self._append(conn, updated)
                 conn.commit()
                 return updated
+            except sqlite3.Error as exc:
+                if conn.in_transaction:
+                    conn.rollback()
+                raise SQLiteEvidenceKeyRotationJournalError(
+                    "SQLite journal transition failed") from exc
             except Exception:
                 if conn.in_transaction:
                     conn.rollback()
                 raise
-        except sqlite3.Error as exc:
-            raise SQLiteEvidenceKeyRotationJournalError(
-                "SQLite journal transition failed") from exc
         finally:
             conn.close()
 
@@ -285,13 +289,15 @@ class SQLiteEvidenceKeyRotationJournal(EvidenceKeyRotationJournal):
                 self._append(conn, record)
                 conn.commit()
                 return record
+            except sqlite3.Error as exc:
+                if conn.in_transaction:
+                    conn.rollback()
+                raise SQLiteEvidenceKeyRotationJournalError(
+                    "SQLite journal prepare failed") from exc
             except Exception:
                 if conn.in_transaction:
                     conn.rollback()
                 raise
-        except sqlite3.Error as exc:
-            raise SQLiteEvidenceKeyRotationJournalError(
-                "SQLite journal prepare failed") from exc
         finally:
             conn.close()
 
