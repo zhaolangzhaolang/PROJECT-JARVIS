@@ -1058,3 +1058,14 @@
 - Request-target hardening commit 06f6eb863e86068db5290b743c3fe93acaac273c passed all five Actions jobs.
 - The first response-validator Actions run #1326 had one test error: the test created an intentionally invalid TLS evidence DTO before entering its expected-exception assertion. Production validation correctly rejected the TLSv1.1 DTO at construction. Corrected the test to assert invalid DTO construction directly and separately test hostname mismatch.
 - Corrected response test commit 08cf17c7a2ab3b20b1699157a09e44ce7e51fe55; final-head CI rerun pending.
+
+
+## 2026-12-20 — HTTP response validation verified; acquisition audit V0.1 added (CI pending)
+
+- Corrected HTTP response validator Actions run #1327 (`50603051280`) completed all five jobs successfully: test, Windows-native, MSIX manifest, Windows package smoke and package wheel.
+- Added `jarvis_core/provider_acquisition_audit.py`, `tests/test_provider_acquisition_audit.py` and `docs/PROVIDER_ACQUISITION_AUDIT_DESIGN.md`.
+- Authorization requires exact endpoint identity trust, exact evidence digest in VERIFIED trust snapshot and active validity, plus provider/endpoint/revision/digest binding across evidence, source locator and request plan. Trust snapshot revisions and expected source digest/media type are pinned.
+- Audit ledger atomically reserves bounded capacity before a future transport call, rejects idempotency replay, consumes reservations once, and commits only a response receipt matching the exact expected source digest/media type and endpoint/locator bindings.
+- Events contain metadata/digests only. They never store URLs, source text, response bodies, credentials, prompts, exception text or raw certificate bytes.
+- V0.1 ledger is process-local, not crash-durable and not integrated with Runtime or any transport. It cannot authorize real network activity. Production must first add a durable SQLite intent/outcome ledger and crash recovery semantics.
+- Endpoint and publisher trust snapshots in the actual project remain empty; no provider source is currently authorized and no claim is VERIFIED. Acquisition audit CI pending.
