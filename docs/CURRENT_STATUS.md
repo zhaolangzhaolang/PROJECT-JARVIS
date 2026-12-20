@@ -1517,3 +1517,14 @@
 - 新增 Runtime 只持有一个 OwnerAuthenticationService 的组装入口；challenge issue/redeem 都在 Runtime READY 后执行，CoreClock 时间替代外部时间，并覆盖 audit timestamp。尚未提供脱离事务的 owner-current 检查包装，也未将任何审批决定重新开放。
 
 - 后续轮询确认 Actions #1579（run `50618267783`）Windows package smoke 也已 success；因此 Owner Auth facade 代码与测试五个 jobs 全部通过。验证覆盖 Linux test、Windows native、MSIX manifest、package-wheel、Windows package smoke。
+
+
+## CoreClock Credential Invocation Runtime Facade (2026-12-20)
+- Added Runtime-owned binding for one trusted `CoreCredentialInvoker`, configured only while Core is STOPPED.
+- Added READY-gated `invoke_credential_operation`; Runtime reads exactly one healthy CoreClock UTC instant and supplies it to the invoker for permit consumption and metadata-only credential audit.
+- Caller-supplied `now` is not accepted. Runtime maps failures to sanitized stable composition errors.
+- The callback remains a trusted synchronous Core-only boundary; it must never be a model, plugin, CLI or provider-adapter callback. No credential is issued, provisioned or exposed by this facade.
+- Test commit `67aa28fc658c292b3b1ef9171179f3f714d5a9d2`; code commit `e3e80a2e220f83accf8fdc2f50c69b7530f8651d`.
+- CI status: awaiting GitHub Actions; do not call this verified until all five jobs pass.
+- Permit issuance still requires its own Runtime-owned time facade; this change only centralizes invocation/consumption time.
+- No real provider SDK, network, model request, worker, IPC, shell, approval decision or execution enabled.
