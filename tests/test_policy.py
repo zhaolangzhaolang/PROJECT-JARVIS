@@ -253,6 +253,21 @@ class PolicyTests(unittest.TestCase):
         self.assertEqual(decision.decision,"denied")
         self.assertIn("approval_risk_assessment_mismatch",decision.reasons)
 
+    def test_approval_validation_requires_explicit_trusted_time(self):
+        args=self.context(manifest=manifest(read_only=False,side_effects=True),operation="write")
+        initial=evaluate_action(**args)
+        approval={
+            "schema_version":"0.1","approval_id":"approval_0001","task_id":"task_0001",
+            "step_id":"step_0001","action":dict(initial.action),
+            "risk_assessment":{"level":"L2","reversibility":"reversible"},
+            "approved_at":"2026-12-19T11:00:00Z","expires_at":"2026-12-19T13:00:00Z",
+            "status":"approved",
+        }
+        args.update({"approval":approval,"task_id":"task_0001","step_id":"step_0001"})
+        args.pop("now")
+        with self.assertRaisesRegex(CoreValidationError,"POLICY_TRUSTED_TIME_REQUIRED"):
+            evaluate_action(**args)
+
     def test_approval_expires(self):
         args=self.context(manifest=manifest(read_only=False,side_effects=True),operation="write")
         initial=evaluate_action(**args)
