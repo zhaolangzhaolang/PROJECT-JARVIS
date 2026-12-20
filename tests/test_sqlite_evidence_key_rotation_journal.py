@@ -182,6 +182,29 @@ class SQLiteEvidenceKeyRotationJournalTests(unittest.TestCase):
         with self.assertRaisesRegex(RotationJournalError, "identity changed"):
             self.journal.events()
 
+    def test_rehashed_duplicate_prepared_event_is_rejected(self):
+        self.journal.prepare(self.record)
+        previous = self.journal.events()[0].event_digest
+        duplicate = PendingRotation(**self.record.__dict__)
+        duplicate_digest = _event_digest(
+            2, duplicate.transition_id, RotationJournalState.PREPARED,
+            duplicate, previous)
+        conn = sqlite3.connect(self.path)
+        try:
+            conn.execute("DROP TRIGGER rotation_journal_events_no_update")
+            conn.execute("""INSERT INTO rotation_journal_events
+                (sequence,transition_id,state,record_json,previous_digest,event_digest)
+                VALUES(?,?,?,?,?,?)""",
+                (2, duplicate.transition_id, "prepared",
+                 self.journal._record_json(duplicate), previous, duplicate_digest))
+            conn.execute("UPDATE rotation_journal_meta SET head_sequence=2,head_digest=? WHERE singleton=1",
+                         (duplicate_digest,))
+            conn.commit()
+        finally:
+            conn.close()
+        with self.assertRaisesRegex(RotationJournalError, "PREPARED may transition only"):
+            self.journal.events()
+
     def test_reads_validate_projection_from_a_consistent_snapshot(self):
         self.journal.prepare(self.record)
         self.assertEqual(self.journal.read(self.record.transition_id), self.record)
