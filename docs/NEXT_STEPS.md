@@ -1464,3 +1464,13 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [x] Final-head GitHub Actions run `50605537581` passed all five jobs.
 - [ ] Next: implement a bounded read-only approval inbox/projection exposing exact immutable Action Snapshot details and ticket status without permitting mutation; retain owner-authenticated decision API as the only decision path.
 - [ ] Then design trusted local approval UI and safe preview rendering. Do not add remote/model-driven approvals or enable real Worker/network execution.
+
+
+## Read-only Approval Inbox Projection
+
+- [x] Inspect existing approval ticket creation, immutable Action Snapshot storage, owner-authenticated decision transaction and migration/package conventions.
+- [x] Specify a bounded, deterministic, immutable read-only projection in `docs/APPROVAL_INBOX_PROJECTION_DESIGN.md`.
+- [x] Keep raw parameters, data-scope, prompts, credentials and capabilities out of the projection; exact snapshot digest/binding verification is mandatory.
+- [ ] Implement immutable projection DTOs and a read-only SQLite repository method; no expiry mutation or audit write.
+- [ ] Add corruption, immutability, ordering, bounds, legacy-ticket and no-side-effect tests; verify all five Actions jobs.
+- [ ] Only after this, design the trusted local preview surface. Keep owner-authenticated decision as the sole mutation path; no remote/model approval or execution activation.
