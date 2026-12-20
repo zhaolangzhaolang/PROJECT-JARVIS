@@ -1474,3 +1474,14 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] Implement immutable projection DTOs and a read-only SQLite repository method; no expiry mutation or audit write.
 - [ ] Add corruption, immutability, ordering, bounds, legacy-ticket and no-side-effect tests; verify all five Actions jobs.
 - [ ] Only after this, design the trusted local preview surface. Keep owner-authenticated decision as the sole mutation path; no remote/model approval or execution activation.
+
+
+## Read-only Approval Inbox Projection — implementation
+
+- [x] Add immutable approval inbox DTOs and bounded read-only projection over existing approval/snapshot rows.
+- [x] Reuse repository Action Snapshot binding verifier; validate manifest digest; fail closed for missing or corrupt bound snapshots.
+- [x] Keep raw parameters/data-scope/prompt/credential/capability fields out; mark legacy unbound tickets clearly.
+- [x] Derive expired display state without persisting status changes; no audit, capability or dispatch mutation.
+- [x] Add tests for immutability, ordering, bounds, filters, legacy tickets, expiry and no writes.
+- [ ] Verify final-head five-job Actions matrix; inspect failures before claiming completion.
+- [ ] Next: add a read-only CLI diagnostic only if needed, then design trusted local inert preview UI. Owner-authenticated decision remains the only mutation route.
