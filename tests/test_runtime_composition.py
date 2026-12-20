@@ -431,7 +431,7 @@ class RuntimeCompositionTests(unittest.TestCase):
                 verify.call_args.kwargs["now"], "2026-12-20T00:00:00.000000Z"
             )
             with self.assertRaises(TypeError):
-                runtime.build_approval_review(
+                runtime.build_echo_approval_review(
                     approval_id="approval_1", canonical_input=canonical_input,
                     now="1999-01-01T00:00:00Z",
                 )
