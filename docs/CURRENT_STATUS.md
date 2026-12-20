@@ -511,3 +511,12 @@
 - Architecture review confirms there is currently no model provider adapter/router or unified tool catalog in `jarvis_core/`. Added `docs/MODEL_PROVIDER_ROUTING_DESIGN.md` as the proposed V0.1 trust and routing contract.
 - Next work: implement pure metadata validation and deterministic provider selection, then a fake adapter/response validator. No credentials, network calls, real provider SDKs, or model-driven tool execution are part of this step.
 - Real Worker/process/IPC activation remains disabled. The provider layer must not own permissions, approvals, capability tokens, SQLite, or dispatch.
+
+
+## Model Provider Routing V0.1 — pure selection layer added (CI pending)
+- Added `jarvis_core/provider_routing.py`: immutable provider metadata, typed endpoint/data-classification enums, strict model/capability/modality validation, opaque credential-reference identifiers, and deterministic Core-owned provider selection.
+- Routing filters disabled providers, unsupported model/modality/capabilities, and egress-ineligible endpoint classes. Private data is limited to local/test endpoints; local-only data is limited to local endpoints. Preference order, numeric priority, and provider ID provide deterministic tie-breaking.
+- Added `tests/test_provider_routing.py` for preference/priority ordering, disabled providers, egress restrictions, capability filtering, duplicate identities, secret-like credential values, and immutability.
+- This is a pure selection primitive only: no provider SDK, HTTP/network I/O, secret retrieval, retry/fallback execution, streaming, or Runtime integration. It cannot call tools or grant permissions.
+- Commits: `19dfb7d007d253f5dc9c06a100e8bf432da145f5`, `c52e578b5c2d01d45f46314c12ea40a2989b53bc`, `b72bb55b2474c32737945d2b86709bfedd21c6f0`.
+- No Actions run was returned for the latest code commit at the time of this update; test status is pending and no pass is claimed.
