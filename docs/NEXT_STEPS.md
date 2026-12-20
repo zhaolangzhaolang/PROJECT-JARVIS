@@ -1709,3 +1709,11 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [x] 记录 caller-supplied `now` 不是可信时钟；生产方案仍需 Core-owned clock 与时钟回拨处理。
 - [ ] 继续进行可信显示认证器的可用平台与协议评估；在用户可用设备/部署条件未确认前不作设备假设、不做集成。
 - [ ] 只有认证器与可信时间边界确定后，才进入独立 migration/API 设计与实现。
+
+
+## Core-owned time-source design
+- [x] Inventory representative direct wall-clock reads and caller-supplied `now` inputs in Runtime, Approval Review and Owner Authentication.
+- [x] Define a paired UTC/monotonic Core clock contract, rollback latch, restart semantics, fail-closed policy and adversarial test matrix in `docs/CORE_OWNED_TIME_SOURCE_DESIGN_V0.1.md`.
+- [ ] Inventory every production security-sensitive `now` call site before any API migration.
+- [ ] Decide whether the deployment threat model accepts accidental-rollback detection only, or requires a separately trusted hardware/external time authority. Do not assume network time or external device availability.
+- [ ] Only after the clock and authenticator gates are accepted, implement clock injection in Runtime composition and migrate security APIs in bounded, tested stages.
