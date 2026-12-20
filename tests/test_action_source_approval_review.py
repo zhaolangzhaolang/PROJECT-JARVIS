@@ -142,6 +142,15 @@ class SourceBoundApprovalReviewTests(unittest.TestCase):
             self.repo, envelope=envelope, task_id="task_1",
             step_id="step_1", now=NOW,
         )
+        verify_echo_approval_review_from_step_is_current(
+            self.repo, envelope=envelope, task_id="task_1",
+            step_id="step_1", now="2026-12-20T12:01:00Z",
+        )
+        with self.assertRaisesRegex(CoreValidationError, "APPROVAL_REVIEW_STALE"):
+            verify_echo_approval_review_from_step_is_current(
+                self.repo, envelope=envelope, task_id="task_1",
+                step_id="step_1", now=EXPIRES,
+            )
         self.conn.execute(
             "UPDATE task_steps SET input_json=? WHERE step_id=?",
             ('{"message":"changed"}', "step_1"),
