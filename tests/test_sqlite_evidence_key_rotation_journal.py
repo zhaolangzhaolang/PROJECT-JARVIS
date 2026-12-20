@@ -342,6 +342,15 @@ journal.prepare(record)
         self.assertEqual(self.journal.head().sequence, 1)
         self.assertEqual(len(self.journal.events()), 1)
 
+    def test_corrupt_database_file_fails_closed_with_journal_error(self):
+        self.journal.prepare(self.record)
+        self.path.write_bytes(b"not a valid SQLite database")
+
+        with self.assertRaisesRegex(
+                SQLiteEvidenceKeyRotationJournalError,
+                "SQLite journal initialization failed"):
+            SQLiteEvidenceKeyRotationJournal(self.path)
+
     def test_schema_version_mismatch_fails_closed(self):
         conn = sqlite3.connect(self.path)
         try:
