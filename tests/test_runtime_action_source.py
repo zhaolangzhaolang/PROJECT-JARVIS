@@ -67,6 +67,18 @@ class RuntimeActionSourceTests(unittest.TestCase):
         self.assertEqual(resolved.canonical_input.parameters_json, '{"message":"runtime test"}')
         self.runtime.stop()
 
+    def test_runtime_builds_review_only_preview_without_database_writes(self):
+        before = self.conn.total_changes
+        self.runtime.start(correlation_id="action_source_preview_001")
+        self.runtime.create_task_coordinator(self.repo)
+        preview = self.runtime.build_echo_safe_preview_for_step(
+            task_id="task_1", step_id="step_1",
+        )
+        self.assertEqual(preview.message, "runtime test")
+        self.assertEqual(preview.policy_decision, "approval_required")
+        self.assertEqual(self.conn.total_changes, before)
+        self.runtime.stop()
+
     def test_facade_does_not_accept_caller_canonical_input_or_time(self):
         self.runtime.start(correlation_id="action_source_runtime_002")
         self.runtime.create_task_coordinator(self.repo)
