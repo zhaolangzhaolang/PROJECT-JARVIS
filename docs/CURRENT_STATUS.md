@@ -570,3 +570,12 @@
 - Returned JSON data is recursively frozen (read-only mappings and tuples), not merely top-level immutable.
 - No tools are executed and no capabilities/approvals are issued. The response remains untrusted data even after schema validation.
 - Validator implementation and test commits are in Actions runs #1010–#1015; some were queued/running at the time of this update. No CI pass is claimed yet.
+
+
+## 2026-12-20 — Structured validator CI diagnosis and fake pipeline
+- Runs #1015–#1018 exposed a Python SyntaxError in the strict JSON parser: escaped newline characters had been committed literally. This was a source syntax issue, not a failed validation assertion.
+- Corrected the parser call in commit `b34a74f8b838bba15a5d105ea97d46492a691bfc`; CI for that correction is pending.
+- Added an offline end-to-end test `tests/test_fake_inference_pipeline.py` and design note `docs/FAKE_INFERENCE_PIPELINE_DESIGN.md`: registry → bounded request builder → FakeProviderAdapter → structured response validator.
+- The pipeline test verifies valid fake output and rejection of model-supplied tool-call authority fields. The adapter receives only an InferenceRequest.
+- Hardened builder message-count parameter validation order and bounds.
+- Runs #1019–#1022 are pending/in progress at this update; do not claim the validator or full fake pipeline is CI-green until these runs complete successfully.
