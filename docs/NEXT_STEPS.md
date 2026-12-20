@@ -1115,3 +1115,12 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] Design a trusted public-source provenance registry before any input may be classified PUBLIC; no caller or model may assert public provenance directly.
 - [ ] Review whether authority creation/rotation belongs exclusively to the runtime composition lifecycle; keep process-local envelopes non-persistent and reject them after restart.
 - [ ] Keep real provider transport, SDK, HTTP/network, API onboarding, automatic fallback, Worker/process/IPC disabled until separately designed and explicitly approved.
+
+
+## 2026-12-20 — Envelope tamper matrix complete
+
+- [x] Expand tamper tests across request ID, deadline, output limit, route provider/model/config revision, schema ID, classification, message source/content, input byte count and registry revision.
+- [x] Assert the credentialed fake bridge rejects tampering before audit reservation, native credential read and adapter invocation.
+- [x] Prove caller-provided PUBLIC/INTERNAL labels cannot lower untrusted input below PRIVATE; preserve LOCAL_ONLY as a stricter classification.
+- [x] Final head `14e825c2d08839f82ce65706bd21f241e9790754` passed all five Actions jobs in run #1215 (`50599582591`).
+- [ ] Next design: one-shot, owner-approved private-data egress to a specific cloud provider without relabeling PRIVATE data as PUBLIC. Bind approval to exact payload digest, provider/model/config revision, registry revision, request bounds and deadline; no model approval or fallback.
