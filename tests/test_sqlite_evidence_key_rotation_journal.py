@@ -500,6 +500,21 @@ journal.prepare(record)
         self.assertTrue(directory_path.is_dir())
         self.assertEqual(list(directory_path.iterdir()), [])
 
+    def test_symlink_database_path_resolves_to_same_journal(self):
+        alias = Path(self.temp.name) / "rotation-journal-alias.sqlite3"
+        try:
+            alias.symlink_to(self.path)
+        except (NotImplementedError, OSError) as exc:
+            self.skipTest(f"filesystem symlink creation unavailable: {exc}")
+
+        aliased_journal = SQLiteEvidenceKeyRotationJournal(alias)
+        aliased_journal.prepare(self.record)
+
+        self.assertEqual(self.journal.read(self.record.transition_id), self.record)
+        self.assertEqual(self.journal.head(), aliased_journal.head())
+        self.assertTrue(alias.is_symlink())
+        self.assertTrue(self.path.is_file())
+
     def test_schema_version_mismatch_fails_closed(self):
         conn = sqlite3.connect(self.path)
         try:
