@@ -56,6 +56,41 @@ class EvidenceKeyRotationJournalTests(unittest.TestCase):
         with self.assertRaisesRegex(RotationJournalError, "does not exist"):
             self.journal.finalize("missing")
 
+
+    def test_event_chain_records_prepare_and_finalize(self):
+        self.journal.prepare(self.record)
+        self.journal.finalize("transition-001")
+        events = self.journal.events()
+        self.assertEqual([event.sequence for event in events], [1, 2])
+        self.assertIsNone(events[0].previous_digest)
+        self.assertEqual(events[1].previous_digest, events[0].event_digest)
+        self.assertEqual(events[1].state, RotationJournalState.FINALIZED)
+
+    def test_event_mutation_is_detected(self):
+        self.journal.prepare(self.record)
+        event = self.journal._events[0]
+        self.journal._events[0] = type(event)(
+            event.sequence, event.transition_id, event.state, event.record,
+            event.previous_digest, "sha256:" + "f" * 64,
+        )
+        with self.assertRaisesRegex(RotationJournalError, "digest mismatch"):
+            self.journal.read("transition-001")
+
+    def test_event_deletion_is_detected(self):
+        self.journal.prepare(self.record)
+        self.journal.finalize("transition-001")
+        self.journal._events.pop(0)
+        with self.assertRaisesRegex(RotationJournalError, "sequence"):
+            self.journal.events()
+
+    def test_materialized_record_tampering_is_detected(self):
+        self.journal.prepare(self.record)
+        self.journal._records["transition-001"] = PendingRotation(**{
+            **self.record.__dict__, "transition_checkpoint_digest": "sha256:" + "e" * 64
+        })
+        with self.assertRaisesRegex(RotationJournalError, "materialized state"):
+            self.journal.read("transition-001")
+
     def test_invalid_generation_and_digest_are_rejected(self):
         with self.assertRaisesRegex(RotationJournalError, "positive integer"):
             PendingRotation(**{**self.record.__dict__, "prior_anchor_generation": True})
