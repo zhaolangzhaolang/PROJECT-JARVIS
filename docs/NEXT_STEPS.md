@@ -2028,3 +2028,13 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - Legacy session/step/grant/trust-root 均标记 unknown/0，V0.2 不接受；不通过 migration 回填伪造 active/version。
 - Actions #50626129516 五 jobs success，覆盖 inbox V0.1 integrity wording 修正。新 Migration 014 设计文档 CI #50626244490 待核验。
 - 下一步先核验 CI，再逐个核对 session/task-step/grant/trust-root 所有写入调用点，制定 migration 与 repository API 的原子改造方案。
+
+
+
+## 2026-12-20 — Migration 014 repository write-callsite audit
+- Migration 014 remains design-only; no SQL migration has been created or applied.
+- GitHub Actions run `50626244490` completed successfully: `test`, `windows-native`, `msix-manifest`, `package-wheel`, and `windows-package-smoke` all succeeded.
+- Static source audit identified the production write surface: session rows and task-step proposals currently have no Core repository creation API; task-step writes found in Core are dispatch/recovery status transitions only. Session/task-step INSERTs are currently test fixtures.
+- Grants have audited create/revoke APIs, but active-grant readers and dispatch revalidation currently filter revocation only; expiry/revision must be wired consistently.
+- Trust-root enrollment is implemented with an append-only added event; no Core-owned trust-root revocation method was found in the audited source. Registry staging has two insertion paths; provenance and owner reviews are append-only.
+- Updated `docs/MIGRATION_014_V02_EVIDENCE_FOUNDATIONS_DESIGN.md` with the detailed inventory and explicit audit boundary. Next gate: review repository public methods and callers, design missing session/task-step creation and trust-root revocation APIs, then finalize migration semantics before authoring SQL.
