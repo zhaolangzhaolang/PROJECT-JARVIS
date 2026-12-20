@@ -550,3 +550,41 @@ This run validates the complete 001–014 migration chain on the configured Linu
 ### 17.4 Explicit implementation boundary
 
 Migration 014 only establishes schema and database constraints. It does **not** yet implement V0.2 repository APIs for session creation/transition, step proposal CAS, expiring grant creation/revocation/read, trust-root revision enrollment/revocation, registry revision updates, catalogue or policy persistence, nor production live-evidence preparation. Existing V0.1 grant methods/readers remain unchanged. V0.2 production action preparation remains disabled until those APIs, audit transactions, race checks and live evidence loaders are implemented and tested.
+
+
+## 17. First V0.2 versioned repository APIs
+
+Migration 014 is present as an additive schema migration. The first repository APIs are now implemented without changing V0.1 entry points:
+
+### 17.1 Session, step proposal and permission evidence
+
+- create_session_v02 creates a session and atomically activates lifecycle revision 1 with event and audit.
+- get_session_lifecycle_evidence_v02 requires a matching revision/event/audit record.
+- transition_session_lifecycle_v02 uses expected-revision CAS and one-way active-to-terminal transitions.
+- replace_step_proposal_v02 uses proposal-revision CAS and appends a proposal event plus audit; ordinary workflow status/attempt/result changes do not advance proposal revision.
+- grant_session_permission_v02 requires explicit expiry and an active V0.2 session; new grants start at revision 1.
+- revoke_session_permission_v02 increments the grant revision with CAS and writes audit atomically.
+- get_active_session_permissions_v02 excludes legacy revision-zero, revoked and expired grants. Existing V0.1 methods/readers remain unchanged.
+
+### 17.2 Trust-root evidence API (new in this checkpoint)
+
+- add_skill_trust_root_v02 enrolls only revision 1, with matching revisioned trust_root.added event and Core audit in one transaction.
+- get_skill_trust_root_evidence_v02 requires a contiguous revision 1 or 1→2 event chain, matching audit rows, exact enrollment identity binding, valid Ed25519 key/fingerprint, and state/revocation actor/time consistency. Legacy revision-zero roots fail closed.
+- revoke_skill_trust_root_v02 only accepts expected revision 1 and atomically advances to revision 2, appending the matching event and audit. Repeat/stale revocation is rejected.
+- These methods do not enroll publisher keys automatically, grant publisher trust, verify user ownership, or invoke artifact/network acquisition. They are persistence/evidence boundaries only; caller-side trusted owner confirmation and provenance signature verification remain required.
+
+### 17.3 Registry evidence API (new in this checkpoint)
+
+- stage_skill_manifest_v02 creates a staged/pending-review registry record at revision 1, with canonical manifest digest and a revision-bound Core audit.
+- get_skill_registry_evidence_v02 only returns a revision-1 staged record when the manifest JSON is canonical, digest matches, schema validates and the matching audit exists.
+- Legacy revision-zero records and unsupported future revisions fail closed.
+- No V0.2 provenance-binding, verification-state transition, owner approval or enablement API has been added. The new stage API cannot enable a skill. Existing V0.1 staging/ingestion paths remain unchanged.
+
+### 17.4 Tests and CI checkpoint
+
+- Added tests for trust-root revisioned enrollment/revocation, legacy fail-closed, audit rollback, and registry revision-1 staging/readback, legacy rejection and audit rollback.
+- An initial CI run exposed two test-fixture defects (binary fingerprint was passed through a JSON digest helper; a two-connection race fixture closed before committing parent rows). Both fixtures were corrected; do not treat the failed run as a code regression.
+- Corrected trust-root API/hardening CI run 50631893824 completed all five jobs successfully.
+- Registry API test run 50632006590 was queued/in progress at the time of this update; its final status must be checked before calling this checkpoint green.
+
+No V0.2 action preparation or dispatch path has been enabled. Real provider/network/model calls, workers, IPC and shell remain closed.
