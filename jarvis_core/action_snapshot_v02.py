@@ -112,7 +112,7 @@ def validate_action_snapshot_v02(payload: Mapping[str, Any]) -> ActionSnapshotV0
     if payload.get("schema_version") != "0.2":
         _fail("Unsupported Action Snapshot schema version.")
     action = _exact_object(payload["action"], {
-        "task_id", "step_id", "session_id", "skill_id", "skill_version",
+        "request_id", "task_id", "step_id", "session_id", "skill_id", "skill_version",
         "manifest_digest", "operation_id", "target_ref", "parameters_digest",
         "data_scope_digest", "privacy_mode", "risk_level", "reversibility",
         "policy_decision", "created_at",
@@ -132,7 +132,7 @@ def validate_action_snapshot_v02(payload: Mapping[str, Any]) -> ActionSnapshotV0
         if declared_section_digests[name] != computed:
             _fail(f"{name} evidence digest does not match its canonical record.")
 
-    for key in ("task_id", "step_id", "session_id", "skill_id", "skill_version",
+    for key in ("request_id", "task_id", "step_id", "session_id", "skill_id", "skill_version",
                 "operation_id", "target_ref"):
         _identifier(action[key], f"action.{key}")
     for key in ("manifest_digest", "parameters_digest", "data_scope_digest"):
@@ -153,8 +153,10 @@ def validate_action_snapshot_v02(payload: Mapping[str, Any]) -> ActionSnapshotV0
     for key in ("task_version", "step_version"):
         _revision(src[key], f"source.{key}")
     _digest(src["step_input_digest"], "source.step_input_digest")
-    if (src["task_id"], src["step_id"]) != (action["task_id"], action["step_id"]):
-        _fail("Source task/step identity differs from action.")
+    if (src["request_id"], src["task_id"], src["step_id"]) != (
+        action["request_id"], action["task_id"], action["step_id"]
+    ):
+        _fail("Source request/task/step identity differs from action.")
     _identifier(ses["session_id"], "session.session_id")
     _revision(ses["lifecycle_version"], "session.lifecycle_version")
     if ses["status"] != "active":
