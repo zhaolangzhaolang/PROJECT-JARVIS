@@ -122,6 +122,7 @@ class CredentialedFakeInferenceTests(unittest.TestCase):
         args = dict(
             invoker=self.invoker,
             provider=self.provider,
+            registry=self.registry,
             permit=self.permit,
             envelope=self.envelope,
             adapter=self.adapter,
