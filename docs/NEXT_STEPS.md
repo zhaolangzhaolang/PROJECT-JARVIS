@@ -1747,3 +1747,11 @@ Architecture review found no existing provider adapter/router or unified tool ca
 3. **P2 Runtime/Storage 时间**：Runtime 审计时间、Operational Log、SQLite Migration/Recovery 时间、Approval Inbox 展示时间统一由 CoreClock 提供；展示时间不得用于授权判断。
 4. 继续盘点 TaskCoordinator 构造器和 Runtime composition，确认注入的 `_clock` 是否有系统时间默认回退，及全部生产实例是否共用 Runtime-owned CoreClock。
 5. 不在本轮直接接线；先完成全仓生产构造器/调用路径盘点和迁移方案，再按阶段实现并 CI 验证。
+
+
+## CoreClock 下一步执行顺序（更新 2026-12-20）
+1. CoreClock Runtime Integration Plan V0.1 已提交：`docs/CORE_CLOCK_RUNTIME_INTEGRATION_PLAN_V0.1.md`。
+2. 第三轮确认 TaskCoordinator 的默认 clock 是 `sqlite_store.utc_now`，且 RuntimeComposition 未注入替代时钟；需要把这一真实组装路径纳入 P1/P2 接入设计。
+3. 继续完成剩余生产模块的直接系统时钟读取与构造器调用路径盘点，尤其 provenance、policy、task coordinator、runtime composition；再冻结接口方案。
+4. 实施时先接 Runtime-owned CoreClock 和 fail-closed readiness，再处理 Policy/Provenance 的隐式 fallback；后续安全模块逐个迁移，不能一次性大改。
+5. 每阶段跑全套五 job CI；当前只有 CoreClock 独立模块和本轮文档对应提交完成/等待各自 CI，尚未实现运行时接线。
