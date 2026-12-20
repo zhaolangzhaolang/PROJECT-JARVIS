@@ -151,7 +151,7 @@ class CoreCredentialInvocationTests(unittest.TestCase):
         permit = self.permit()
         invoked = []
         invoke_thread = threading.Thread(
-            target=lambda: invoked.append(self.invoke(permit, lambda view: bytes(view)))
+            target=lambda: invoked.append(self.invoke(permit, lambda view: (bytes(view) == b"secret-value")))
         )
         invoke_thread.start()
         self.assertTrue(self.native.read_started.wait(3))
@@ -175,7 +175,7 @@ class CoreCredentialInvocationTests(unittest.TestCase):
         self.assertFalse(invoke_thread.is_alive())
         self.assertFalse(rebind_thread.is_alive())
         self.assertTrue(rebound.is_set())
-        self.assertEqual(invoked, [b"secret-value"])
+        self.assertEqual(invoked, [True])
         self.assertEqual(self.bindings.get("provider_a").credential_ref, "vault_handle_b")
 
     def test_callback_failure_wipes_and_releases_binding_lock(self):
