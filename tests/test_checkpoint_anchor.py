@@ -10,6 +10,11 @@ from jarvis_core.checkpoint_anchor import (
 )
 
 
+class CheckpointAnchorTests(unittest.TestCase):
+    def setUp(self):
+        self.store = InMemoryCheckpointAnchorStore()
+        self.public_key_b64 = base64.b64encode(bytes(range(32))).decode("ascii")
+
     def test_anchor_record_rejects_invalid_generation_values(self):
         from jarvis_core.checkpoint_anchor import CheckpointAnchor
 
@@ -33,11 +38,6 @@ from jarvis_core.checkpoint_anchor import (
                 checkpoint_digest="not-a-digest",
             )
 
-
-class CheckpointAnchorTests(unittest.TestCase):
-    def setUp(self):
-        self.store = InMemoryCheckpointAnchorStore()
-        self.public_key_b64 = base64.b64encode(bytes(range(32))).decode("ascii")
 
     def test_test_adapter_implements_store_contract(self):
         self.assertIsInstance(self.store, CheckpointAnchorStore)
