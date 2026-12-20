@@ -788,6 +788,13 @@ succeeded. A read-only initialization test verifies fail-closed behavior and
 confirms that the previously committed journal head and record remain
 unchanged. The full Linux/Windows CI matrix passed with this check.
 
+A disk-full fault-injection test also raises SQLite's `database or disk is
+full` error after the append path has written the event, materialized record,
+and local head but before commit. It verifies transaction rollback and an
+unchanged empty journal. This is an injected SQLite error-path test, not a
+real filesystem-quota or physically exhausted-volume test; real disk-capacity
+exhaustion remains a platform acceptance item.
+
 This changes the status from design-only to **implemented local prototype**;
 it does not satisfy the production acceptance gates above. In particular:
 
