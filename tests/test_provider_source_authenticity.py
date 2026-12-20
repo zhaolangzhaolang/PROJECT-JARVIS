@@ -124,6 +124,17 @@ class ProviderSourceAuthenticityTests(unittest.TestCase):
         self.assertFalse(result.authenticated)
         self.assertEqual(result.status, "trust_snapshot_stale")
 
+    def test_evidence_must_bind_exact_publisher_trust_root_revision(self):
+        item, record, signature, _ = signed_fixture()
+        mismatched = replace(item, trust_root_revision=2)
+        result = verify_provider_evidence_statement(
+            mismatched, signature_b64=signature,
+            trust=ProviderPublisherTrustSnapshot(2, (record,)),
+            now="2026-06-01T00:00:00Z",
+        )
+        self.assertFalse(result.authenticated)
+        self.assertEqual(result.status, "trust_root_revision_mismatch")
+
     def test_malformed_signature_is_rejected(self):
         item, record, _, _ = signed_fixture()
         with self.assertRaises(ProviderSourceSignatureError):
