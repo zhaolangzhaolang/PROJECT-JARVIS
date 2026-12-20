@@ -1755,3 +1755,13 @@ Architecture review found no existing provider adapter/router or unified tool ca
 3. 继续完成剩余生产模块的直接系统时钟读取与构造器调用路径盘点，尤其 provenance、policy、task coordinator、runtime composition；再冻结接口方案。
 4. 实施时先接 Runtime-owned CoreClock 和 fail-closed readiness，再处理 Policy/Provenance 的隐式 fallback；后续安全模块逐个迁移，不能一次性大改。
 5. 每阶段跑全套五 job CI；当前只有 CoreClock 独立模块和本轮文档对应提交完成/等待各自 CI，尚未实现运行时接线。
+
+
+## CoreClock Runtime Integration Phase 1 (2026-12-20)
+- [x] Add one Runtime-owned CoreClock instance and a required startup readiness check; unhealthy/unavailable clock degrades readiness.
+- [x] Inject Runtime-owned UTC time into TaskCoordinator; remove its production Runtime path's implicit utc_now default.
+- [x] Add tests for stable clock ownership, readiness event and TaskCoordinator injection.
+- [ ] Poll CI for Runtime code commit a284eafb5f4baaa67b7fa5a843bab36bf8e902b4 and latest test commit df6aaecf7926da70df7d6739a298db416449f22e; fix failures before marking verified.
+- [ ] Continue the production call-site inventory and identify all other Runtime-owned consumers before migrating Policy/Provenance security-time APIs.
+- [ ] Keep all other security-sensitive now APIs unchanged until their full caller graph is inspected; do not add system-time fallback or caller-controlled authoritative time.
+- [ ] Do not enable real workers, IPC, shell, network, provider SDK/model egress, approval decisions or execution.
