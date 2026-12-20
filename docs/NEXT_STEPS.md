@@ -1946,3 +1946,11 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] Decide expiry semantics explicitly before migration; do not infer from last_active_at.
 - [ ] Then design coherent Action Snapshot evidence binding across manifest/artifact/provenance/owner review/trust root/grants/policy/source.
 - [ ] No production prepare API, schema migration, approval decision, capability, Outbox, Worker, IPC, shell, network or execution until gates are satisfied.
+
+
+## Core Operation Catalogue V0.1 design (2026-12-20)
+- [x] Added `docs/CORE_OPERATION_CATALOGUE_DESIGN_V0.1.md` defining trusted operation entries, schema binding, target resolvers, policy cross-checks, preview rules and version invalidation.
+- [ ] Next: define a coherent Action Snapshot V0.2 evidence-binding design covering catalogue revision, manifest/artifact/provenance/owner review/trust root, grant-set revision, policy digest and source versions.
+- [ ] Reconcile snapshot design with approval binding, review envelope, inbox projection, capability and dispatch revalidation before any migration.
+- [ ] Check CI for session lifecycle/docs and operation catalogue commits.
+- [ ] No production prepare API, migration, approval decision, capability, Outbox, Worker, IPC, shell, network or execution.
