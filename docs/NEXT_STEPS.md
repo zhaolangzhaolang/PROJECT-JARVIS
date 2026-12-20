@@ -1549,3 +1549,13 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] Poll strict-scope validation/adversarial-test heads `b4cbfa48` and `82012927`; require all five jobs to pass.
 - [x] Add canonical data-scope structure and strict value validation; reject malformed booleans, unsorted/duplicate permission entries and malformed service identifiers.
 - [ ] Only after full parity and call-site verification, design a minimal safe preview projection for fixture-only `jarvis.test.echo`. No raw action persistence by default.
+
+
+## Safe Preview Projection V0.1
+
+- [x] Canonical action-input/snapshot digest parity and strict scope validation; Actions run `50609351944` passed all five jobs.
+- [x] Add an ephemeral immutable preview projection for fixture-only `jarvis.test.echo`, bound to exact canonical input and Action Snapshot.
+- [x] Enforce fixed Core labels, fixed in-memory target, local-only/no-resource/no-network scope, exact one-field message schema, Unicode/control/bidi/byte-bound and conservative secret-like checks.
+- [x] Add deterministic, tamper, binding, scope, unknown-field and no-execution contract tests.
+- [ ] Verify safe-preview implementation on all five GitHub Actions jobs; inspect failures before claiming completion.
+- [ ] After verification, design a separate full Approval Review Envelope and safe persistence projection. Do not add approval mutation, owner review controls, UI, IPC, capability, Outbox, Worker, shell, network or real model egress.
