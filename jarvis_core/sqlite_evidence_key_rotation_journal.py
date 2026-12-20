@@ -40,17 +40,21 @@ class SQLiteEvidenceKeyRotationJournal(EvidenceKeyRotationJournal):
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.path, timeout=self.busy_timeout_ms / 1000,
                                isolation_level=None)
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA foreign_keys=ON")
-        if conn.execute("PRAGMA foreign_keys").fetchone()[0] != 1:
+        try:
+            conn.row_factory = sqlite3.Row
+            conn.execute("PRAGMA foreign_keys=ON")
+            if conn.execute("PRAGMA foreign_keys").fetchone()[0] != 1:
+                raise SQLiteEvidenceKeyRotationJournalError(
+                    "SQLite foreign keys unavailable")
+            conn.execute(f"PRAGMA busy_timeout={self.busy_timeout_ms}")
+            conn.execute("PRAGMA synchronous=FULL")
+            if conn.execute("PRAGMA synchronous").fetchone()[0] != 2:
+                raise SQLiteEvidenceKeyRotationJournalError(
+                    "SQLite FULL synchronous mode unavailable")
+            return conn
+        except Exception:
             conn.close()
-            raise SQLiteEvidenceKeyRotationJournalError("SQLite foreign keys unavailable")
-        conn.execute(f"PRAGMA busy_timeout={self.busy_timeout_ms}")
-        conn.execute("PRAGMA synchronous=FULL")
-        if conn.execute("PRAGMA synchronous").fetchone()[0] != 2:
-            conn.close()
-            raise SQLiteEvidenceKeyRotationJournalError("SQLite FULL synchronous mode unavailable")
-        return conn
+            raise
 
     def _initialize(self) -> None:
         Path(self.path).parent.mkdir(parents=True, exist_ok=True)
