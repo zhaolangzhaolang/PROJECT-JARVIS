@@ -155,3 +155,11 @@ The five jobs are Linux tests, Windows native tests, package wheel, MSIX manifes
 - The returned immutable typed envelope and digest establish structural validity/integrity only. They do not authenticate evidence, verify signatures or trust roots, establish live freshness, or grant authority.
 - No migration, production resolver, approval decision, capability, Outbox, worker, IPC, shell, network, provider egress, or execution path was added.
 - Schema commit `abf5a0d` requires its own Actions verification; do not infer its status from the earlier canonical-only run.
+
+
+## V0.2 typed evidence validator hardening
+
+- The initial typed-schema commit's Actions run 50624973391 completed all five jobs successfully.
+- Follow-up hardening recursively freezes the returned payload/evidence and recomputes the grant-set digest from canonical active grant records; mismatch is rejected and covered by a test.
+- Follow-up commits e511004, f34aeee, e518dbc, and be59ca4 require their own Actions verification; latest observed run 50625066457 was queued at the time of this record.
+- This remains structural validation/integrity only, not signature verification, live database freshness, authorization, or execution.
