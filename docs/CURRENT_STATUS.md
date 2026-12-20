@@ -1029,3 +1029,15 @@
 - Added only an injected connector Protocol and fake connector test. There is no production connector, DNS lookup, socket, TLS handshake, HTTP request or network access. A plan is not a capability and cannot alone prevent a future transport from ignoring it.
 - DNS policy and connection-pin final-head Actions are pending (#1320/#1321 at last check); do not mark these modules verified until the final matrix passes.
 - Provider origin/publisher trust snapshots remain empty; no origin/key is enrolled and no claim is VERIFIED.
+
+
+## 2026-12-20 — DNS and connection pin CI verified; TLS/HTTP request plan added (CI pending)
+
+- Offline DNS answer-set policy run #1320 (50602727013) completed all five jobs successfully.
+- Offline connection pin plan run #1321 (50602752292) completed all five jobs successfully.
+- Expanded endpoint method allowlist to GET, HEAD and POST. Methods remain explicit per endpoint identity; existing POST-only identities are unchanged. Added tests for GET/HEAD policy.
+- Added jarvis_core/provider_http_request_plan.py, tests/test_provider_http_request_plan.py and docs/PROVIDER_HTTP_REQUEST_PLAN_DESIGN.md.
+- Request plan binds exact endpoint identity, source locator and pinned destination; allows only explicitly authorized GET/HEAD; fixes exact path and headers; forbids body, cookies, credentials, proxy and redirects; requests identity encoding; caps response at 5 MiB and carries 5/10/20-second connect/read/total deadlines.
+- This is a plan only. No TLS handshake, socket, HTTP client, DNS lookup, redirects, credentials, source download, provider API or dispatch exists. Future transport must independently enforce every field and cannot be assumed safe merely because this plan is immutable.
+- New endpoint-method and HTTP-plan final-head Actions matrix is pending; do not report it verified until all five jobs pass.
+- Provider endpoint/publisher trust snapshots remain empty; no origin/key is enrolled and no claim is VERIFIED.
