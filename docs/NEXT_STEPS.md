@@ -1799,3 +1799,11 @@ Architecture review found no existing provider adapter/router or unified tool ca
 ## Artifact ingestion facade CI 修正（2026-12-20）
 - [x] 修正 #1572 中的测试期望格式：CoreClock UTC 字符串包含六位微秒，测试不应错误期待无微秒格式。
 - [ ] 等待 Actions #1575（run `50618181133`）五个 jobs 全部完成；如有失败读取日志并修复。
+
+
+## CoreClock Artifact Ingestion / Owner Auth（2026-12-20）
+- [x] Artifact ingestion facade CI #1575 五个 jobs 全部通过。
+- [x] 提交 Runtime-owned Owner Auth service binding、challenge issue/redeem 的 CoreClock 时间接线及审计时间覆盖。
+- [ ] 等待 Owner Auth facade 代码/测试 CI（代码 `72062aa2780d7c35dec9803493c59f333196aa1d`；测试 `bcf4e90242d9f99b6f21d13abca0c282b6fa6cb6`），失败时读取日志修复。
+- [ ] 接着为 Credential Permit/Invocation 建立 Runtime-owned facade，确保同一调用时间和审计时间来自 CoreClock。
+- [ ] 再接 Approval Review 的 build/stale-check 时间；审批决定仍保持 fail-closed，直到 review-bound challenge 与独立 user-presence 设计完成。
