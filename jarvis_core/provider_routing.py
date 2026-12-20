@@ -81,6 +81,7 @@ class ModelProvider:
         if self.credential_ref is not None and (
             not isinstance(self.credential_ref, str)
             or not _ID_RE.fullmatch(self.credential_ref)
+            or self.credential_ref.startswith(("sk-", "ghp_", "github_pat_", "AKIA"))
         ):
             raise ValueError("credential_ref must be an opaque reference identifier")
 
