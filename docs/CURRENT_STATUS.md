@@ -803,3 +803,11 @@
 - Runtime inference audit records the classification derived by the Core envelope, not the caller's requested value.
 - Final head `e53c7dc57f4a604650f634982777e8c1b736844b` passed all five GitHub Actions jobs in run #1209 (`50599424297`): `test`, `windows-native`, `package-wheel`, `windows-package-smoke`, and `msix-manifest`.
 - Scope limits: the HMAC key is ephemeral and process-local; envelopes are not persisted. Python underscore methods/module boundaries are not a sandbox against arbitrary malicious code already executing inside Core. Classification currently defaults all accepted prompt sources to PRIVATE; no public-source provenance path exists yet. The bridge remains fake-only; no real provider transport, SDK, HTTP/network or external model request was enabled.
+
+
+## 2026-12-20 — Full envelope tamper matrix verified
+
+- Expanded the authentication matrix to mutate request ID, deadline, output limit, route provider/model/config revision, schema ID, classification, message source/content, input byte count and registry revision. Each mutation fails HMAC verification.
+- The credentialed fake bridge additionally proves these altered envelopes are rejected before audit reservation, native credential read or adapter invocation.
+- Explicitly tested that caller labels PUBLIC and INTERNAL cannot downgrade user/history/retrieved inputs from PRIVATE; LOCAL_ONLY remains an allowed stricter elevation.
+- Final head `14e825c2d08839f82ce65706bd21f241e9790754` passed all five GitHub Actions jobs in run #1215 (`50599582591`): `test`, `windows-native`, `package-wheel`, `windows-package-smoke`, and `msix-manifest`.
