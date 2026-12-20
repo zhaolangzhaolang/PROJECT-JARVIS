@@ -24,6 +24,28 @@ class EvidenceKeyLifecycleTests(unittest.TestCase):
             authorization_verified=verified, effective_checkpoint_digest=boundary,
         )
 
+    def test_key_record_rejects_invalid_identity_state_and_boundaries(self):
+        invalid_records = (
+            ("", "sha256:" + "a" * 64, State.PENDING_ENROLLMENT, None),
+            ("key", "bad-fingerprint", State.PENDING_ENROLLMENT, None),
+            ("key", "sha256:" + "a" * 64, "trusted", None),
+            ("key", "sha256:" + "a" * 64, State.RETIRED, None),
+            ("key", "sha256:" + "a" * 64, State.REVOKED, "bad-boundary"),
+            ("key", "sha256:" + "a" * 64, State.COMPROMISED, None),
+        )
+        for values in invalid_records:
+            with self.subTest(values=values):
+                with self.assertRaises(KeyLifecycleError):
+                    EvidenceKeyRecord(*values)
+
+    def test_valid_terminal_key_records_require_and_keep_boundary(self):
+        for state in (State.RETIRED, State.REVOKED, State.COMPROMISED):
+            with self.subTest(state=state):
+                record = EvidenceKeyRecord(
+                    "key", "sha256:" + "a" * 64, state, self.boundary,
+                )
+                self.assertEqual(record.effective_checkpoint_digest, self.boundary)
+
     def test_pending_key_requires_verified_enrollment_authorization(self):
         with self.assertRaisesRegex(KeyLifecycleError, "authorization"):
             self.transition(self.pending, State.TRUSTED, "enrollment", verified=False)
