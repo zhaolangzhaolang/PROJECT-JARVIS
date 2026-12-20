@@ -96,3 +96,43 @@ def verify_rotation_journal_pin(journal, pin_store: RotationJournalPinStore) -> 
     if actual != expected:
         raise JournalPinError("journal head differs from independently retained pin")
     return actual
+
+
+
+def reconcile_rotation_journal_pin(journal, pin_store: RotationJournalPinStore) -> RotationJournalPin:
+    """Idempotently repair the journal-first append / pin-second protocol.
+
+    The journal append must be durable before this function is called in a
+    production adapter. Exactly one unpinned event may be adopted, and its
+    previous digest must equal the retained pin. A pin ahead of the journal,
+    multiple unpinned events, or any other divergence fails closed.
+    """
+    if not isinstance(pin_store, RotationJournalPinStore):
+        raise JournalPinError("pin store does not implement the required protocol")
+    try:
+        events = journal.events()
+        head = journal.head()
+    except Exception as exc:
+        raise JournalPinError("journal history verification failed") from exc
+    current = pin_store.read()
+    if current is None:
+        raise JournalPinError("journal pin is not enrolled")
+    actual = RotationJournalPin(head.sequence, head.digest)
+    if actual == current:
+        return current
+    if head.sequence < current.sequence:
+        raise JournalPinError("independent pin is ahead of journal; possible journal rollback")
+    if head.sequence != current.sequence + 1:
+        raise JournalPinError("more than one unpinned journal event; recovery is ambiguous")
+    event = events[-1]
+    if event.sequence != head.sequence or event.previous_digest != current.digest:
+        raise JournalPinError("new journal event does not extend independently pinned head")
+    try:
+        return pin_store.advance(expected=current, new=actual)
+    except JournalPinError:
+        # A concurrent recovery may have advanced the same pin. Re-read and
+        # accept only the exact target; all other races remain failures.
+        observed = pin_store.read()
+        if observed == actual:
+            return observed
+        raise
