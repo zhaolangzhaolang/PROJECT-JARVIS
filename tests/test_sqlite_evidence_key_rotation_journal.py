@@ -1,0 +1,113 @@
+"""Durability and integrity tests for the SQLite rotation journal adapter."""
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
+
+from jarvis_core.evidence_key_rotation_journal import (
+    PendingRotation, RotationJournalError, RotationJournalState,
+)
+from jarvis_core.sqlite_evidence_key_rotation_journal import (
+    SQLiteEvidenceKeyRotationJournal, SQLiteEvidenceKeyRotationJournalError,
+)
+
+
+class SQLiteEvidenceKeyRotationJournalTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.path = Path(self.temp.name) / "rotation-journal.sqlite3"
+        self.journal = SQLiteEvidenceKeyRotationJournal(self.path)
+        self.record = PendingRotation(
+            transition_id="transition-001", old_key_id="old-key",
+            old_key_fingerprint="sha256:" + "a" * 64,
+            new_key_id="new-key", new_key_fingerprint="sha256:" + "b" * 64,
+            prior_anchor_generation=3, prior_checkpoint_digest="sha256:" + "c" * 64,
+            transition_checkpoint_digest="sha256:" + "d" * 64,
+        )
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_prepare_finalize_survive_close_and_reopen(self):
+        self.journal.prepare(self.record)
+        self.journal.finalize(self.record.transition_id)
+        reopened = SQLiteEvidenceKeyRotationJournal(self.path)
+        result = reopened.read(self.record.transition_id)
+        self.assertEqual(result.state, RotationJournalState.FINALIZED)
+        self.assertEqual(reopened.head().sequence, 2)
+        self.assertEqual([e.state for e in reopened.events()], [
+            RotationJournalState.PREPARED, RotationJournalState.FINALIZED])
+
+    def test_prepare_is_idempotent_but_conflict_is_rejected(self):
+        self.journal.prepare(self.record)
+        self.assertEqual(self.journal.prepare(self.record), self.record)
+        conflict = PendingRotation(**{
+            **self.record.__dict__, "transition_checkpoint_digest": "sha256:" + "e" * 64})
+        with self.assertRaisesRegex(RotationJournalError, "conflicting"):
+            self.journal.prepare(conflict)
+        self.assertEqual(self.journal.head().sequence, 1)
+
+    def test_abort_is_durable_and_terminal(self):
+        self.journal.prepare(self.record)
+        aborted = self.journal.abort(self.record.transition_id)
+        self.assertEqual(aborted.state, RotationJournalState.ABORTED)
+        self.assertEqual(SQLiteEvidenceKeyRotationJournal(self.path).read(
+            self.record.transition_id).state, RotationJournalState.ABORTED)
+        with self.assertRaisesRegex(RotationJournalError, "only PREPARED"):
+            self.journal.finalize(self.record.transition_id)
+
+    def test_concurrent_prepare_same_transition_has_one_event(self):
+        def prepare():
+            return SQLiteEvidenceKeyRotationJournal(self.path).prepare(self.record)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(lambda _: prepare(), range(2)))
+        self.assertEqual(results, [self.record, self.record])
+        self.assertEqual(self.journal.head().sequence, 1)
+
+    def test_event_tampering_is_detected(self):
+        self.journal.prepare(self.record)
+        conn = sqlite3.connect(self.path)
+        try:
+            conn.execute("DROP TRIGGER rotation_journal_events_no_update")
+            conn.execute("UPDATE rotation_journal_events SET event_digest=? WHERE sequence=1",
+                         ("sha256:" + "f" * 64,))
+            conn.commit()
+        finally:
+            conn.close()
+        with self.assertRaisesRegex(RotationJournalError, "digest mismatch"):
+            self.journal.events()
+
+    def test_append_only_trigger_rejects_event_delete(self):
+        self.journal.prepare(self.record)
+        conn = sqlite3.connect(self.path)
+        try:
+            with self.assertRaises(sqlite3.IntegrityError):
+                conn.execute("DELETE FROM rotation_journal_events")
+        finally:
+            conn.close()
+
+    def test_local_head_or_projection_tampering_is_detected(self):
+        self.journal.prepare(self.record)
+        conn = sqlite3.connect(self.path)
+        try:
+            conn.execute("UPDATE rotation_journal_meta SET head_sequence=0")
+            conn.commit()
+        finally:
+            conn.close()
+        with self.assertRaisesRegex(RotationJournalError, "projection or head"):
+            self.journal.head()
+
+    def test_schema_version_mismatch_fails_closed(self):
+        conn = sqlite3.connect(self.path)
+        try:
+            conn.execute("UPDATE rotation_journal_meta SET schema_version=99")
+            conn.commit()
+        finally:
+            conn.close()
+        with self.assertRaisesRegex(RotationJournalError, "schema version"):
+            SQLiteEvidenceKeyRotationJournal(self.path)
+
+
+if __name__ == "__main__":
+    unittest.main()
