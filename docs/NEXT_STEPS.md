@@ -850,3 +850,12 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - It does not accept system/developer messages from the caller; all accepted message content remains untrusted.
 - Verify the builder tests on Linux and Windows Actions before considering any adapter bridge.
 - Next after green CI: define a separate Core-side structured response/schema validation contract. Only then consider a fake-only end-to-end provider pipeline. No real API, network, credentials, model-driven tools, or real Worker/process/IPC.
+
+
+## Structured Response Validator V0.1 — implementation submitted
+- Implemented `jarvis_core/structured_response_validator.py` with tests and a security contract.
+- Validation covers request/provider/model correlation, deadline and output bounds, exact Core-selected schema ID, complete response finish reason, JSON object root, duplicate keys, required fields, primitive field types, undeclared fields, nested authority-shaped fields, and maximum nesting depth.
+- JSON constants outside the standard are rejected; returned structures are recursively immutable.
+- The validator returns data only. It never executes tool proposals or issues permissions/capabilities.
+- Actions runs #1010–#1015 cover validator and hardening commits; check final results before claiming green CI.
+- After green CI, add an end-to-end fake-only pipeline test: registry → bounded request builder → fake adapter → Core response validation. No network, credentials or tool execution.
