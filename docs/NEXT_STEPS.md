@@ -2101,3 +2101,13 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - Registry writers mapped: stage_skill_manifest insert and ingest_verified_skill_artifact insert/bind update. New path requires explicit revisions and CAS; no blanket UPDATE trigger because tests intentionally tamper manifest_json to verify digest-drift rejection.
 - Action snapshot insert-only repository path confirmed; tests exercise insert/read and audit rollback only. New DB-level immutability triggers still require complete CI verification.
 - No Migration 014 SQL has been authored. Next: finalize exact DDL/test fixture adjustments, then implement migration and tests together, followed by new V0.2 APIs. Production V0.2 prep remains disabled.
+
+
+## 2026-12-20 — Migration 014 CI verified; next implementation phase
+- Migration 014 exists in both canonical database source and packaged migration resources; byte-identical.
+- Complete 001–014 chain passed GitHub Actions run #50628888758, all five jobs success on Linux/Windows and package validation.
+- Added lifecycle side table and one-way transition/event integrity triggers without changing V0.1 sessions table shape.
+- Added legacy revision-zero fields for task steps, grants, trust roots and skill registry; old trust-root event revisions remain NULL; grant expiry remains NULL for legacy rows.
+- Added action snapshot DB immutability triggers. V0.1 grant readers/writers are intentionally unchanged.
+- Added migration compatibility and rollback tests. No production V0.2 repository APIs yet.
+- Next: implement isolated V0.2 APIs for lifecycle, proposal CAS, grants, trust-root and registry revisions, with exact audit binding, atomic rollback and two-connection concurrency tests. Do not enable production V0.2 action preparation until live evidence loaders and final commit-time rechecks exist.
