@@ -1432,3 +1432,11 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [x] Document the only permitted manual recovery decision as explicit `mark_interrupted`, bound to exact intent digest and live owner identity in one transaction.
 - [ ] Do not implement the mutation API or migration 014 until a trusted local owner UI and independent confirmation channel exist.
 - [ ] Next safe development: specify read-only recovery diagnostics integration boundaries; keep Runtime startup unchanged and all network acquisition disabled.
+
+
+## Read-only acquisition recovery CLI
+
+- [x] Expose the bounded recovery projection through a separate explicit CLI command; leave Runtime readiness and existing diagnostic report schema unchanged.
+- [x] Verify output minimization and that database bytes/mtime remain unchanged in tests.
+- [ ] Verify final-head five-job Actions matrix.
+- [ ] After CI, continue designing owner-confirmation prerequisites; no reconciliation write API, real transport or provider activation.
