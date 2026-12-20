@@ -870,3 +870,14 @@
 - Defined exact-content preview, canonical payload digest, provider/model/endpoint/config/registry pinning, owner binding, ephemeral raw content, metadata-only durable audit, expiry/revocation and no-retry rules.
 - Identified a blocking gap: there is no verified provider data-handling declaration registry. Until retention/training/region/subprocessor evidence is verified, cloud approval must remain disabled even if a preview can be displayed.
 - Documentation only. No preview API, persistence, approval, credential read, adapter call or network transport has been implemented.
+
+
+## 2026-12-20 — Private egress candidate preview V0.1 verified (diagnostic only)
+
+- Added `jarvis_core/private_egress_preview.py` and tests.
+- Added `InferenceEnvelopeAuthority.canonical_bytes()`, which returns canonical bytes only after verifying the envelope HMAC.
+- Candidate construction pins the current ProviderRegistry snapshot, requires the signed source envelope to remain PRIVATE and locally routed, validates the exact current source provider/config revision, and resolves one enabled CLOUD target supporting the same model.
+- The candidate binds request/schema/deadline/output bounds, source and target provider IDs, target endpoint class/config revision, registry revision, exact messages, canonical envelope bytes, payload SHA-256 and preview binding SHA-256.
+- LOCAL_ONLY is hard-denied. Tampered/foreign envelopes, stale registry, missing/disabled provider, unsupported model, non-cloud target and expired deadline are rejected.
+- This is diagnostic-only: it does not persist, require owner approval, read credentials, call an adapter, create a dispatch intent or access the network. It deliberately marks approval ineligible because provider data-handling evidence and verified endpoint identity are not available, and owner-bound durable preview/audit is not implemented.
+- Final head `53d541080f0dcbddc3b5ae59b77d7c3a80ca1193` passed all five GitHub Actions jobs in run #1253 (`50600529128`): `test`, `windows-native`, `package-wheel`, `windows-package-smoke`, and `msix-manifest`.
