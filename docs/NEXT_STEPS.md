@@ -1846,9 +1846,9 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [x] Runtime READY-only echo-fixture review builder 与 stale-check wrappers，使用已绑定的 SQLiteTaskRepository 和单次 CoreClock reading。
 - [x] 保留 Approval Review 内部 SQLite read transaction 与 stale snapshot 重建；不增加审批决定或写操作。
 - [x] 从 Actions runs 50619775200、50619782376 日志定位重命名后一个测试仍调用旧方法名；已修正。
-- [ ] 检查修正提交 9697b065976562fa21955010ef6a595d852a1404 的五项 CI。
-- [ ] 盘点 Approval Review 所需 CanonicalActionInput 的真实 Core 生产来源；当前 wrapper 只接受可信 Core transient input，不能由 UI/模型/CLI 构造后直接传入。
-- [ ] 在审批预览输入来源明确后，再评估下一安全边界；审批 decision API 保持 fail-closed，独立可信显示/用户在场认证器尚未选定。
+- [x] 修正提交 `d65185f2ec0af9395821b82d7097a071cc15d220` 对应 Actions run `50620572030` 五项 CI 全部通过；旧方法名测试引用已修正。
+- [x] 完成 Action Snapshot/Approval Review 输入来源盘点：当前没有生产 `create_action_snapshot` / `persist_action_snapshot` caller；Runtime review wrapper 仍接收 transient CanonicalActionInput，不能当作来源证明。\n- [x] 新增 `docs/CORE_ACTION_SOURCE_PROVENANCE_DESIGN_V0.1.md`，定义 task step proposal → Core catalogue/schema → registry/grants → Policy/CoreClock → Action Snapshot 的可信来源链。\n- [ ] 实现 fixture-only read-only source resolver：仅 task_id/step_id 入参，从同一 SQLite read snapshot 解析 task/step/session；对 step input 严格拒绝重复 JSON key、NaN/Infinity、额外字段及无效 message；不写 DB、不创建 approval、不产生 capability。\n- [ ] 为 fixture resolver 增加 Runtime READY/CoreClock facade 和 adversarial tests；不得开放 CanonicalActionInput 由 UI/模型/CLI 注入。\n- [ ] 在 fixture provenance 通过后，再设计生产 operation catalogue 与原子 prepare transaction；必须在写事务中重验 task/step/version、manifest digest 和 grants。
+- [ ] Approval decision API 继续 fail-closed；review-bound challenge 与独立可信显示/用户在场认证器仍未实现。
 
 - [x] 修正 Review builder/stale-check 的 CoreClockError 归一化：builder 不再重复 except，stale-check 单独映射 RUNTIME_CLOCK_UNAVAILABLE。
 - [ ] 等待最新提交 967d6dbb24ee80a908617746da92e8927ba62cfb 的五项 Actions。
