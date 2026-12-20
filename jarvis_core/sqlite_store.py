@@ -3094,6 +3094,7 @@ class SQLiteTaskRepository:
                 or event.get("timestamp") != canonical_updated_at
                 or not isinstance(actor, Mapping) or actor.get("type") != "core"
                 or actor.get("id") != audit.get("actor_id")
+                or set(event.get("payload", {})) != {"proposal_revision", "proposal_digest"}
                 or event.get("payload", {}).get("proposal_revision") != next_revision
                 or event.get("payload", {}).get("proposal_digest") != proposal_digest
                 or audit.get("task_id") != task_id or audit.get("step_id") != step_id
