@@ -9,6 +9,7 @@ from jarvis_core.evidence_key_rotation_journal import RotationJournalState
 from jarvis_core.rotation_journal_pin import (
     InMemoryRotationJournalPinStore, JournalPinError, RotationJournalPin,
     verify_rotation_journal_pin,
+    reconcile_rotation_journal_pin,
 )
 
 
@@ -62,6 +63,36 @@ class RotationJournalPinTests(unittest.TestCase):
         self.pin_store.advance(expected=self.empty, new=updated)
         with self.assertRaisesRegex(JournalPinError, "monotonically"):
             self.pin_store.advance(expected=updated, new=self.empty)
+
+
+    def test_recovery_adopts_exactly_one_journal_first_append(self):
+        self.prepare()
+        adopted = reconcile_rotation_journal_pin(self.journal, self.pin_store)
+        self.assertEqual(adopted.sequence, 1)
+        self.assertEqual(adopted.digest, self.journal.head().digest)
+        self.assertEqual(reconcile_rotation_journal_pin(self.journal, self.pin_store), adopted)
+
+    def test_recovery_rejects_multiple_unpinned_events_as_ambiguous(self):
+        self.prepare()
+        self.journal.finalize("transition-1")
+        with self.assertRaisesRegex(JournalPinError, "ambiguous"):
+            reconcile_rotation_journal_pin(self.journal, self.pin_store)
+
+    def test_recovery_rejects_pin_ahead_of_journal(self):
+        ahead = RotationJournalPin(1, "sha256:" + "9" * 64)
+        self.pin_store.advance(expected=self.empty, new=ahead)
+        with self.assertRaisesRegex(JournalPinError, "ahead"):
+            reconcile_rotation_journal_pin(self.journal, self.pin_store)
+
+    def test_recovery_rejects_new_event_with_wrong_previous_digest(self):
+        self.prepare()
+        event = self.journal._events[-1]
+        self.journal._events[-1] = type(event)(
+            event.sequence, event.transition_id, event.state, event.record,
+            "sha256:" + "8" * 64, event.event_digest,
+        )
+        with self.assertRaises(JournalPinError):
+            reconcile_rotation_journal_pin(self.journal, self.pin_store)
 
     def test_invalid_pin_shapes_are_rejected(self):
         with self.assertRaises(JournalPinError):
