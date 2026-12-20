@@ -67,7 +67,6 @@ class SafePreviewTests(unittest.TestCase):
     def test_snapshot_must_be_exact_fixture(self):
         canonical, snapshot, _ = self.make_preview()
         other = replace(snapshot, target_ref="workspace:/secret")
-        from jarvis_core.action_snapshot import verify_action_snapshot
         # Re-signing is not available to callers; a modified snapshot fails integrity first.
         with self.assertRaises(CoreValidationError):
             build_echo_safe_preview(canonical_input=canonical, snapshot=other)
@@ -77,6 +76,25 @@ class SafePreviewTests(unittest.TestCase):
         other, _, _ = self.make_preview("different")
         with self.assertRaisesRegex(CoreValidationError, "SAFE_PREVIEW_BINDING_MISMATCH"):
             build_echo_safe_preview(canonical_input=other, snapshot=snapshot)
+
+    def test_unknown_parameter_fields_are_rejected(self):
+        canonical = build_canonical_action_input(
+            parameters={"message": "hello", "extra": "not allowed"},
+            permissions=[], network_access=False,
+            sends_data_to_external_services=False,
+            external_services=[], privacy="local_only",
+        )
+        manifest = {"skill_id": "jarvis.test.echo", "skill_version": "0.1"}
+        snapshot = create_action_snapshot(
+            task_id="task_preview", step_id="step_preview", session_id="session_preview",
+            manifest=manifest, manifest_digest="sha256:" + "a" * 64,
+            operation="jarvis.test.echo", target_ref="dry-run://echo",
+            canonical_input=canonical, privacy="local_only", risk_level="L1",
+            reversibility="reversible", policy_decision="allowed",
+            created_at="2026-12-20T12:00:00Z",
+        )
+        with self.assertRaisesRegex(CoreValidationError, "SAFE_PREVIEW_INPUT_INVALID"):
+            build_echo_safe_preview(canonical_input=canonical, snapshot=snapshot)
 
     def test_nonempty_resource_scope_is_rejected(self):
         canonical = build_canonical_action_input(
