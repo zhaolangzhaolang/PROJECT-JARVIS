@@ -1,5 +1,6 @@
 """Durability and integrity tests for the SQLite rotation journal adapter."""
 import multiprocessing
+import os
 import sqlite3
 import subprocess
 import sys
