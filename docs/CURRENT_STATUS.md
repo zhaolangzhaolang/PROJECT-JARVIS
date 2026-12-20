@@ -838,3 +838,15 @@
 - [x] Extend the regression test to issue a principal, validate it while active, revoke the owner row, and prove the same principal is rejected immediately.
 - [ ] Close the check/use race for each privileged mutation by repeating the live identity check inside the same `BEGIN IMMEDIATE` transaction that commits the approval/dispatch/audit effect. The service-level live check alone is not atomic.
 - [ ] Run the complete five-job GitHub Actions matrix on the final code head before treating this gate as verified.
+
+
+## Owner principal live revocation + transaction boundary — CI verified
+
+- [x] Bind `AuthenticatedPrincipal` to the exact enrolled public-key fingerprint returned by successful challenge redemption.
+- [x] Make live repository-backed owner status/fingerprint validation mandatory; callers cannot pass an asserted revision.
+- [x] The privileged owner-review repository operation performs `BEGIN IMMEDIATE` before live principal validation, then writes the immutable review and audit in the same transaction. A concurrent revocation writer cannot pass the SQLite write lock between validation and commit.
+- [x] Remove pre-transaction-only authorization as the decisive check; owner status is checked under the protected write transaction.
+- [x] Fix regression fixtures and direct authorization tests to use repository-backed validation.
+- [x] GitHub Actions run #1238 (`50600206839`), head `bae3fc92adfb34dde9ebdae63a6342ebeeb32d98`, passed all five jobs: `test`, `windows-native`, `package-wheel`, `windows-package-smoke`, `msix-manifest`.
+- [ ] Before private egress implementation, audit each new privileged operation so preview/approval/consumption each revalidate the owner inside the same transaction as their durable state change and audit.
+- Scope note: this verifies the existing privileged owner-review path; it does not yet implement private inference egress preview, approval, dispatch intent, or network access.
