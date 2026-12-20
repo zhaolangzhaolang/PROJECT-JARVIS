@@ -6,6 +6,7 @@ import unittest
 from jarvis_core.checkpoint_anchor import InMemoryCheckpointAnchorStore
 from jarvis_core.evidence_key_lifecycle import EvidenceKeyRecord, KeyLifecycleState, validate_evidence_key_rotation
 from jarvis_core.evidence_key_rotation_journal import InMemoryEvidenceKeyRotationJournal, RotationJournalState
+from jarvis_core.rotation_journal_pin import InMemoryRotationJournalPinStore, RotationJournalPin
 from jarvis_core.evidence_key_rotation_workflow import (
     EvidenceKeyRotationWorkflowError,
     execute_journaled_evidence_key_rotation,
@@ -36,6 +37,8 @@ class JournaledRotationWorkflowTests(unittest.TestCase):
         self.anchor.enroll(key_id="old", public_key_b64=self.old_pub)
         self.anchor.advance(expected_digest=None, new_digest=self.prior)
         self.journal = InMemoryEvidenceKeyRotationJournal()
+        self.journal_pin = InMemoryRotationJournalPinStore()
+        self.journal_pin.enroll(RotationJournalPin(0, None))
         self.inputs = dict(
             expected_generation=1, expected_anchor_digest=self.prior,
             old_public_key_b64=self.old_pub, new_public_key_b64=self.new_pub,
@@ -126,6 +129,51 @@ class JournaledRotationWorkflowTests(unittest.TestCase):
         self.anchor.advance(expected_digest=self.prior, new_digest="sha256:" + "c" * 64)
         with self.assertRaisesRegex(EvidenceKeyRotationWorkflowError, "inconsistent"):
             verify_rotation_consistency(self.journal, self.anchor, "rotation-1")
+
+
+    def test_complete_rotation_advances_independent_journal_pin_twice(self):
+        result = execute_journaled_evidence_key_rotation(
+            self.journal, self.anchor, "rotation-1", self.proposal,
+            self.old, self.new, journal_pin_store=self.journal_pin, **self.inputs,
+        )
+        self.assertEqual(result.pending.state, RotationJournalState.FINALIZED)
+        self.assertEqual(self.journal_pin.read().sequence, 2)
+        self.assertEqual(self.journal_pin.read().digest, self.journal.head().digest)
+
+    def test_recovery_after_anchor_handoff_finalizes_and_pins_head(self):
+        from jarvis_core.evidence_key_rotation_workflow import _pending_record
+        from jarvis_core.rotation_journal_pin import reconcile_rotation_journal_pin
+
+        self.journal.prepare(_pending_record(
+            "rotation-1", self.proposal, self.old, self.new, 1, self.prior,
+        ))
+        reconcile_rotation_journal_pin(self.journal, self.journal_pin)
+        self.anchor.rotate_key(
+            expected_generation=1, expected_key_id="old",
+            expected_public_key_b64=self.old_pub, expected_digest=self.prior,
+            new_key_id="new", new_public_key_b64=self.new_pub,
+            transition_checkpoint_digest=self.boundary,
+        )
+        recovered = recover_journaled_evidence_key_rotation(
+            self.journal, self.anchor, "rotation-1", self.proposal,
+            self.old, self.new, journal_pin_store=self.journal_pin, **self.inputs,
+        )
+        self.assertEqual(recovered.pending.state, RotationJournalState.FINALIZED)
+        self.assertEqual(self.journal_pin.read().sequence, 2)
+        self.assertEqual(self.journal_pin.read().digest, self.journal.head().digest)
+
+    def test_recovery_rejects_pin_ahead_without_mutating_rotation_state(self):
+        self.journal_pin.advance(
+            expected=RotationJournalPin(0, None),
+            new=RotationJournalPin(1, "sha256:" + "9" * 64),
+        )
+        with self.assertRaisesRegex(EvidenceKeyRotationWorkflowError, "pin reconciliation"):
+            recover_journaled_evidence_key_rotation(
+                self.journal, self.anchor, "rotation-1", self.proposal,
+                self.old, self.new, journal_pin_store=self.journal_pin, **self.inputs,
+            )
+        self.assertEqual(self.anchor.read().key_id, "old")
+        self.assertIsNone(self.journal.read("rotation-1"))
 
     def test_repeated_transition_id_with_different_inputs_is_rejected(self):
         self.execute()
