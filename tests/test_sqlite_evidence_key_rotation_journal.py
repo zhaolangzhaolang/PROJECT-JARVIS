@@ -6,7 +6,7 @@ from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 
 from jarvis_core.evidence_key_rotation_journal import (
-    PendingRotation, RotationJournalError, RotationJournalState,
+    PendingRotation, RotationJournalError, RotationJournalState, _event_digest,
 )
 from jarvis_core.sqlite_evidence_key_rotation_journal import (
     SQLiteEvidenceKeyRotationJournal, SQLiteEvidenceKeyRotationJournalError,
@@ -152,6 +152,34 @@ class SQLiteEvidenceKeyRotationJournalTests(unittest.TestCase):
         finally:
             conn.close()
         with self.assertRaisesRegex(RotationJournalError, "malformed"):
+            self.journal.events()
+
+    def test_rehashed_terminal_event_cannot_change_rotation_identity(self):
+        self.journal.prepare(self.record)
+        self.journal.finalize(self.record.transition_id)
+        forged = PendingRotation(**{
+            **self.record.__dict__,
+            "new_key_id": "substituted-key",
+            "new_key_fingerprint": "sha256:" + "e" * 64,
+            "state": RotationJournalState.FINALIZED,
+        })
+        previous = self.journal.events()[0].event_digest
+        forged_digest = _event_digest(
+            2, forged.transition_id, RotationJournalState.FINALIZED, forged, previous)
+        conn = sqlite3.connect(self.path)
+        try:
+            conn.execute("DROP TRIGGER rotation_journal_events_no_update")
+            conn.execute("""UPDATE rotation_journal_events
+                SET record_json=?,state=?,event_digest=? WHERE sequence=2""",
+                (self.journal._record_json(forged), "finalized", forged_digest))
+            conn.execute("UPDATE rotation_journal_records SET record_json=? WHERE transition_id=?",
+                         (self.journal._record_json(forged), forged.transition_id))
+            conn.execute("UPDATE rotation_journal_meta SET head_digest=? WHERE singleton=1",
+                         (forged_digest,))
+            conn.commit()
+        finally:
+            conn.close()
+        with self.assertRaisesRegex(RotationJournalError, "identity changed"):
             self.journal.events()
 
     def test_reads_validate_projection_from_a_consistent_snapshot(self):
