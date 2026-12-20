@@ -2003,3 +2003,9 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - Action payload 已纳入 request_id，并与 source evidence 的 request/task/step 三元组交叉核对；新增请求身份替换测试。
 - Actions #50625707177 五 jobs success（section digest + byte verifier 前一提交）；最新 request_id 绑定更改仍待 CI。
 - 下一步：核验最新 CI，再检查完整字段 contract 与设计文档一致性；之后才设计只读 live-evidence verifier，不切换数据库/审批消费者。
+
+
+### V0.2 preparation-time temporal consistency
+- Grant validity window is checked against action.created_at; CoreClock wall_time_utc must equal the action creation timestamp. Tests cover expired/future-issued grants and clock mismatch.
+- Run #50625893142 was partially complete at last check: test + msix-manifest passed, three jobs still running. Newest clock consistency commit needs its own CI verification.
+- Next: confirm newest CI, then review all field contracts against design and begin a read-only live-evidence verifier interface with no persistence or approval side effects.
