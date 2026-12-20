@@ -589,3 +589,13 @@
 - 新增 `tests/test_inference_orchestrator.py` 与 `docs/INFERENCE_ORCHESTRATOR_DESIGN.md`。
 - Orchestrator 不做重试/回退、不加载凭据、不联网、不持久化、不调用工具、不签发权限；Adapter 异常文本被替换为稳定错误码，避免敏感内容泄露。
 - Orchestrator 相关最新提交：`0c8d0b95e501e0602e26190c5d18b94722ff46d9`；该提交及之后的 Actions 验证尚待完成，不能视为 CI 已通过。
+
+
+## Core Runtime Inference Integration V0.1 — 2026-12-20
+
+- Orchestrator CI validation completed: run #1029, commit `0c8d0b95e501e0602e26190c5d18b94722ff46d9`, all five jobs successful. Runtime integration work therefore proceeds from a green orchestrator baseline.
+- `CoreRuntimeComposition` now owns an in-memory `ProviderRegistry`. Provider metadata registration is allowed only while Core is STOPPED; callers receive immutable registry snapshots rather than the mutable registry object.
+- Added `run_inference(...)`, gated on Core READY. It delegates to the Core orchestrator, using call-scoped adapter injection and returning only validated structured results.
+- Added runtime composition tests for READY gating, successful FakeProviderAdapter round trip, registration lifecycle, and unregistered-provider rejection without adapter invocation.
+- This remains offline/fake-only: no real SDK/HTTP, credential resolution, persistent provider config, retries/fallback, tool execution, or model-generated authority.
+- Runtime integration commit: `b5ff39a0632068e39fb555e11c7a0ae7e71f068f`; tests commit: `ade119d700cc4d43409c2cedca3b6d842b01f5dc`. CI for these commits and the documentation update is pending; do not treat as passed until the latest Actions matrix completes.
