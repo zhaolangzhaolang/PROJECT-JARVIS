@@ -56,15 +56,15 @@ class SQLiteEvidenceKeyRotationJournalTests(unittest.TestCase):
 
     def test_writer_lock_timeout_fails_with_stable_journal_error(self):
         blocker = sqlite3.connect(self.path, timeout=0, isolation_level=None)
+        self.journal.busy_timeout_ms = 50
         try:
             blocker.execute("BEGIN IMMEDIATE")
-            locked = SQLiteEvidenceKeyRotationJournal(
-                self.path, busy_timeout_ms=50)
             with self.assertRaisesRegex(
                     SQLiteEvidenceKeyRotationJournalError,
                     "SQLite journal prepare failed"):
-                locked.prepare(self.record)
+                self.journal.prepare(self.record)
             self.assertEqual(self.journal.head().sequence, 0)
+            self.assertEqual(self.journal.events(), ())
         finally:
             if blocker.in_transaction:
                 blocker.rollback()
