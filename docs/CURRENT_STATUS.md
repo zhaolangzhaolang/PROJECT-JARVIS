@@ -1561,3 +1561,14 @@
 - 设计先限定于无副作用的 echo fixture：未来 resolver 只接受 task_id/step_id，从同一 SQLite read snapshot 解析 task/step/session，并严格解析唯一 message 字段；拒绝重复 JSON key、NaN/Infinity、额外字段、错误状态和任何外部权限。Fixture 不进入生产 skill registry，不获得 dispatch 路由。
 - 生产 Action Snapshot 路径仍未实现。通用生产 resolver 必须绑定 Core registry manifest digest、实时 session grants、Core operation catalogue、Policy、CoreClock，并在写事务中重验任务/步骤/manifest/grants，原子持久化 snapshot 与 audit。
 - 本阶段只提交设计，不新增代码、migration、UI、approval decision、capability、Outbox、Worker、IPC、shell、network 或 model egress。
+
+
+## 2026-12-20：Fixture-only Core Action Source Resolver V0.1
+
+- 新增 `jarvis_core/action_source.py`：只接受 `task_id` / `step_id`，在独立 SQLite deferred read transaction 中一次性读取 task、request、session、step；要求 task 与 step 均为 ready、未取消、task version 有效，且 session/request 关联完整。
+- `task_steps.input_json` 明确按不可信 proposal 解析：限制 UTF-8 输入大小和 JSON 深度；拒绝重复 JSON key、NaN/Infinity、格式错误、额外字段、无效 Unicode、控制字符、双向文本控制、疑似秘密内容及超长 message。
+- Core 固定派生 `jarvis.test.echo@0.1`、`jarvis.test.echo` operation、`dry-run://echo` target；只生成一个 message 参数，data scope 固定为 local_only、无权限、无网络、无外部服务。Step JSON 不可提供或覆盖这些权威字段。
+- 新增 Runtime READY-only facade；必须先绑定 Core-owned SQLiteTaskRepository，并通过 Runtime CoreClock 健康检查。调用者不能传入 CanonicalActionInput 或授权时间。
+- 新增 adversarial tests 与 Runtime facade tests，覆盖重复键、非有限数、额外 authority 字段、错误状态/身份、输入限制、只读副作用及 Runtime gate。
+- 该实现仍是 provenance plumbing fixture：不创建 Action Snapshot/approval，不做 Policy 授权，不签发 capability，不写 Outbox，不 dispatch，不执行，不启动 Worker/IPC，不访问网络或模型。
+- 首轮 Actions 对早期测试 fixture 的转义错误如实失败；修正 newline/bidi 测试后，Actions run `50622109758` 的 Linux isolated test、package-wheel、MSIX manifest 已成功，Windows native 与 Windows package smoke 当时仍在运行。必须等待最后两个 jobs 全部完成后才能标记整体 CI verified。
