@@ -39,6 +39,34 @@ class CanonicalActionInput:
     data_scope_digest: str
 
 
+def verify_canonical_action_input(value: CanonicalActionInput) -> None:
+    """Verify canonical JSON and both digests before snapshot binding."""
+    if not isinstance(value, CanonicalActionInput):
+        raise CoreValidationError("CANONICAL_ACTION_INPUT_INVALID", "Expected Core canonical action input.")
+    try:
+        parameters = json.loads(value.parameters_json)
+        scope = json.loads(value.data_scope_json)
+    except (TypeError, ValueError) as exc:
+        raise CoreValidationError(
+            "CANONICAL_ACTION_INPUT_INVALID", "Canonical action input JSON is malformed."
+        ) from exc
+    if (canonical_json(parameters) != value.parameters_json
+            or canonical_json(scope) != value.data_scope_json
+            or sha256_digest(parameters) != value.parameters_digest
+            or sha256_digest(scope) != value.data_scope_digest):
+        raise CoreValidationError(
+            "CANONICAL_ACTION_INPUT_INVALID", "Canonical action input digest verification failed."
+        )
+    required_scope_fields = {
+        "permissions", "network_access", "sends_data_to_external_services",
+        "external_services", "privacy",
+    }
+    if not isinstance(scope, dict) or set(scope) != required_scope_fields:
+        raise CoreValidationError(
+            "CANONICAL_ACTION_INPUT_INVALID", "Canonical data-scope shape is invalid."
+        )
+
+
 def build_canonical_action_input(
     *,
     parameters: Any,
