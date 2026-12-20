@@ -520,3 +520,14 @@
 - This is a pure selection primitive only: no provider SDK, HTTP/network I/O, secret retrieval, retry/fallback execution, streaming, or Runtime integration. It cannot call tools or grant permissions.
 - Commits: `19dfb7d007d253f5dc9c06a100e8bf432da145f5`, `c52e578b5c2d01d45f46314c12ea40a2989b53bc`, `b72bb55b2474c32737945d2b86709bfedd21c6f0`.
 - No Actions run was returned for the latest code commit at the time of this update; test status is pending and no pass is claimed.
+
+
+## Fake Provider and Response Validation V0.1 — implementation added; CI pending
+- Added `jarvis_core/provider_inference.py`: immutable inference request/response records, a provider adapter Protocol, deterministic `FakeProviderAdapter`, and Core-side response validation.
+- Validation checks request/provider/model correlation, timezone-aware timestamps, start/completion ordering, completion and delivery deadlines, supported finish reasons, and UTF-8 output byte limits (maximum request limit 1 MiB).
+- Fake adapter returns only a supplied fixture; it performs no I/O, network access, credential lookup, tool invocation, or execution.
+- Converted `tests/test_provider_routing.py` from pytest-style functions to `unittest.TestCase`, because the repository Actions workflow runs `python -m unittest discover`; this ensures the routing tests are actually discovered by CI.
+- Added `tests/test_provider_inference.py` using unittest discovery. Added rejection of secret-like credential reference values in provider metadata.
+- Commits: `482d6751d5d79afc3331d730e3f31c70b034b578`, `a13a9ea9f9962869a85ce8749b651127c3b58cd0`, `11eb6a0cb13d35c5dc15dfd64fae778854838793`, `e3388b156b0077b7bf898548afce6eb93efe6e9e`.
+- No Actions run was returned for the latest test commit at inspection time; CI is pending. No test pass is claimed.
+- Important: this is a protocol/fixture milestone only. Real provider adapters, credentials, HTTP, Runtime integration, streaming, and model-proposed tool execution remain disabled.
