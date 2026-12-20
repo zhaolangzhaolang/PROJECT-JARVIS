@@ -1,0 +1,74 @@
+# PROJECT JARVIS — Continuity Record
+
+Last verified against the default branch: 2026-12-20 (Asia/Kuala_Lumpur).
+
+This file is the durable hand-off record for continuing development across ChatGPT conversations. The Git repository and its committed source/docs/CI evidence are authoritative; chat history is not.
+
+## Product direction
+
+Build a personal AI system with a Core-owned control plane:
+- JARVIS Core owns task state, memory boundaries, provider routing, policy, permissions, approvals, capabilities, dispatch, verification, audit, and recovery.
+- Models and external tools are replaceable, untrusted capability providers. They may propose; Core validates and decides.
+- Prefer tool orchestration, on-demand activation, replaceable adapters, and gradual migration from existing tools.
+- Local/cloud hybrid is acceptable, but private/local-only data must not silently egress to cloud.
+
+## Non-negotiable constraints
+
+- Do not install software, change settings, or run code on the user's Windows host without separate explicit authorization.
+- Do not expose secrets, credentials, private prompts, or authority-bearing Core internals to models/adapters.
+- Model output, tool output, retrieved content, and persisted task input are untrusted proposals.
+- No model/tool/UI/CLI may self-authorize, bypass policy, mint capabilities, approve actions, or directly access the Core database.
+- Approval decisions stay fail-closed until a review-digest-bound one-time challenge and an independently trusted display/user-presence design are implemented and explicitly reviewed.
+- Do not enable real workers, processes, IPC, arbitrary shell, real tool execution, external network acquisition, provider SDK/HTTP, OAuth, or real model API egress without a separate design and explicit user authorization.
+- Never claim tests passed unless the corresponding GitHub Actions jobs are completed successfully. Distinguish code committed, CI pending, CI failed, and CI passed.
+- Public repository status was explicitly approved by the user. Do not ask again or recommend paid billing/payment setup as a prerequisite for ordinary public-repository Actions.
+
+## Development workflow
+
+The user has approved autonomous continuous progress for safe, bounded development:
+1. Inspect the current default-branch source, project docs, and latest relevant Actions evidence before resuming.
+2. Continue through safe implementation, tests, docs, and CI checks without asking after every small step.
+3. Keep changes incremental; inspect failed CI logs and fix failures before marking a stage complete.
+4. Update `docs/CURRENT_STATUS.md`, `docs/NEXT_STEPS.md`, and this continuity record when meaningful milestones change.
+5. Pause only for a genuinely required user decision or separate authorization (especially external services, cost, host changes, privilege escalation, real execution, or network/model egress).
+
+Autonomous progress is not background execution: ChatGPT cannot keep working or send messages after a conversation turn ends. On a new turn/window, read this file and the two status/next-step files, then resume from the latest committed state.
+
+## Current verified milestone (2026-12-20)
+
+### Fixture-only action provenance and review
+
+- Core action-source provenance design: `docs/CORE_ACTION_SOURCE_PROVENANCE_DESIGN_V0.1.md`.
+- Fixture-only read-only resolver accepts task_id/step_id, reads task/step/session consistently, and treats `task_steps.input_json` as untrusted proposal data.
+- Strict parsing/validation rejects malformed or authority-shaped input, duplicate JSON keys, non-finite numbers, invalid message content, and forged operation/target fields.
+- Runtime facade is READY-gated and uses Runtime-owned CoreClock time; caller-supplied CanonicalActionInput/time is not accepted.
+- Fixture safe preview is Core-derived and preview-only; it does not create approval, capability, Outbox work, dispatch, or execution.
+- Source-bound approval review checks task/step/session proposal, approval row, persisted snapshot, and safe preview within one SQLite read transaction.
+- Legacy caller-supplied CanonicalActionInput review facade fails closed.
+- Approval decision API remains fail-closed.
+
+### Latest CI evidence checked
+
+The following runs were inspected through their five job summaries; all five jobs in each run completed successfully:
+- `50620843586`
+- `50620871596`
+- `50620878648`
+- `50622988599` — latest source-bound approval review milestone.
+
+The five jobs are Linux tests, Windows native tests, package wheel, MSIX manifest, and Windows package smoke. The latest relevant run is `50622988599`. Treat this as the latest verified milestone only; re-check Actions when resuming because newer commits/runs may exist.
+
+## Next development focus
+
+1. Review the existing `docs/APPROVAL_REVIEW_DECISION_CHALLENGE_DESIGN.md` and `docs/APPROVAL_AUTHENTICATOR_THREAT_MODEL_V0.1.md`.
+2. Produce a bounded protocol/state-machine review covering challenge issuance, exact review digest binding, intended decision, owner/key identity, nonce, short expiry, one-time consumption, revocation, replay, concurrency, crash recovery, audit atomicity, and trusted display/user presence.
+3. Compare candidate authenticator/display models without assuming the user owns a second device or has selected Windows Hello/FIDO2.
+4. Keep the work design/review-only until the concrete trusted display and authenticator are selected. Do not add a migration or decision API merely to make progress.
+5. After that review, continue the highest-value safe Core work that does not cross the approval/execution boundary; record blockers explicitly.
+
+## Resume checklist for a new conversation
+
+- Read `docs/PROJECT_CONTINUITY.md`.
+- Read the latest relevant sections of `docs/CURRENT_STATUS.md` and `docs/NEXT_STEPS.md`.
+- Inspect the latest commits/default branch and recent GitHub Actions runs; verify exact job conclusions rather than relying on old chat summaries.
+- Check whether the listed next step is still current; update this file if the repository has advanced.
+- Continue autonomously within the constraints above.
