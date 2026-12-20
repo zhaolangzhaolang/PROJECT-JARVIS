@@ -3,9 +3,11 @@ import json
 import sqlite3
 import tempfile
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 
 from jarvis_core.configuration import CoreConfiguration
+from jarvis_core.core_clock import CoreClock
 from jarvis_core.lifecycle import CoreState
 from jarvis_core.module_lifecycle import ModuleLifecycleAdapter, ModuleRuntimeState
 from jarvis_core.task_scheduler import TaskScheduleRequest
@@ -14,6 +16,15 @@ from jarvis_core.runtime_composition import (
     CoreRuntimeComposition, RuntimeCompositionError,
 )
 from jarvis_core.trusted_launch import LaunchEvent, LaunchState
+
+
+def _stable_core_clock():
+    wall = datetime(2026, 12, 20, tzinfo=timezone.utc)
+    ticks = iter(range(1, 1_000_000))
+    return CoreClock(
+        _wall_source=lambda: wall,
+        _monotonic_source=lambda: next(ticks) * 1_000_000,
+    )
 
 
 class RuntimeCompositionTests(unittest.TestCase):
@@ -108,7 +119,7 @@ class RuntimeCompositionTests(unittest.TestCase):
             runtime.stop()
 
     def test_stop_after_readiness_only_is_explicit_and_restartable(self):
-        runtime = CoreRuntimeComposition({"database": lambda: True})
+        runtime = CoreRuntimeComposition({"database": lambda: True}, _core_clock=_stable_core_clock())
         runtime.start(correlation_id="runtime_006")
         self.assertEqual(runtime.stop().state, CoreState.STOPPED)
         self.assertEqual(
@@ -164,7 +175,7 @@ class RuntimeCompositionTests(unittest.TestCase):
         self.assertEqual(runtime.stop().state, CoreState.STOPPED)
 
     def test_runtime_owns_one_core_clock_and_checks_it_during_readiness(self):
-        runtime = CoreRuntimeComposition({"database": lambda: True})
+        runtime = CoreRuntimeComposition({"database": lambda: True}, _core_clock=_stable_core_clock())
         clock = runtime.core_clock
         self.assertIs(runtime.core_clock, clock)
         result = runtime.start(correlation_id="runtime_clock_001")
@@ -177,7 +188,7 @@ class RuntimeCompositionTests(unittest.TestCase):
         runtime.stop()
 
     def test_task_coordinator_is_created_only_after_core_ready(self):
-        runtime = CoreRuntimeComposition({"database": lambda: True})
+        runtime = CoreRuntimeComposition({"database": lambda: True}, _core_clock=_stable_core_clock())
         connection = sqlite3.connect(":memory:", isolation_level=None)
         repository = SQLiteTaskRepository(connection)
         with self.assertRaisesRegex(RuntimeCompositionError, "RUNTIME_CORE_NOT_READY"):
