@@ -162,3 +162,61 @@ The current `CheckpointAnchorStore` Protocol and `InMemoryCheckpointAnchorStore`
 
 These are adapter acceptance requirements, not claims about the current in-memory implementation. No durable adapter, key rotation flow, backup recovery mechanism, or multi-device consensus is implemented by this document.
 
+## 10. Evidence-signing key lifecycle contract (design-only)
+
+This section defines lifecycle invariants for a future implementation. It does not authorize persistent key creation, key import, rotation, revocation, or recovery operations.
+
+### Lifecycle states
+
+A future evidence-signing key record should distinguish at least:
+- **Pending enrollment:** key material/provider exists only in a setup flow and is not trusted for checkpoint acceptance.
+- **Trusted:** explicitly enrolled and pinned to a specific anchor generation.
+- **Rotation pending:** a proposed successor exists, but the old key remains the active verifier until the transition is independently authorized and committed.
+- **Retired:** no longer eligible to sign new checkpoints after the documented transition boundary; historical signatures remain verifiable when policy and evidence permit.
+- **Revoked:** prohibited from authorizing new checkpoints from the effective revocation boundary. Revocation must not erase the public key, fingerprint, transition evidence, or historical checkpoints needed to verify earlier records.
+- **Compromised:** trust is disputed; verification must surface the compromise interval and must not silently treat the key as merely retired.
+
+A key identifier alone is never sufficient to move between these states. Every transition must be explicit, authenticated, versioned, and auditable.
+
+### Rotation transition
+
+A future rotation record should bind, at minimum:
+- transition schema/version and unique transition ID;
+- old and new key IDs, algorithms, and public-key fingerprints;
+- the last checkpoint accepted under the old key;
+- the first checkpoint eligible under the new key;
+- the canonical transition statement and signatures required by the chosen authorization policy;
+- authorization actor/context, occurrence time, and audit correlation;
+- a reference to the independently retained prior anchor and the resulting anchor generation.
+
+The transition must be verified before the anchor changes. A new key must not self-authorize its own trust. The policy must state whether the old key, an independent owner authorization key, or a separately protected recovery authority authorizes the transition. If the old key is suspected compromised, the normal old-key co-signing path is insufficient; a separately defined recovery ceremony is required.
+
+### Revocation and historical verification
+
+Revocation is prospective unless an independently established compromise interval requires stricter treatment. The record must preserve:
+- the revoked key identity and fingerprint;
+- effective checkpoint/revision boundary;
+- reason category and authorizing authority;
+- evidence and audit correlation for the revocation;
+- whether prior checkpoints remain historically verifiable or are marked disputed.
+
+A verifier must distinguish “signature was valid under a key trusted at that historical boundary” from “key is currently authorized to sign.” Current revocation must block new signing/acceptance after its effective boundary, but must not automatically delete or rewrite earlier evidence. If compromise timing is unknown, historical validity must be reported as uncertain rather than silently accepted or rejected.
+
+### Recovery and loss scenarios
+
+Recovery must not be implemented as delete-and-re-enroll. It requires an explicit ceremony that identifies the lost/compromised key, independently retained last checkpoint, recovery authority, replacement key fingerprint, and resulting anchor generation. The recovery process must preserve prior public-key records and signed transition evidence.
+
+If the independent anchor is unavailable, corrupt, or has only a stale backup, the system must stop advancement and report a typed recovery-required state. It must not initialize a new empty anchor, trust a replacement key automatically, or select the newest local SQLite checkpoint as authoritative.
+
+### Required lifecycle acceptance tests
+
+1. A proposed successor cannot sign an accepted checkpoint before the rotation boundary.
+2. A rotation with an invalid old-key/owner/recovery authorization is rejected without anchor mutation.
+3. A valid rotation preserves the old key and transition proof for historical verification.
+4. Revocation blocks new checkpoints at/after its effective boundary while preserving earlier evidence.
+5. A revoked or compromised key cannot be silently re-enrolled as trusted.
+6. Unknown compromise timing produces an explicit disputed/uncertain verification result.
+7. Recovery from a stale backup cannot move the anchor backward or create a new empty trust generation.
+8. Any failed lifecycle transition leaves the independently retained anchor unchanged.
+
+These are design contracts only. The repository does not yet implement this lifecycle state machine, transition record, revocation policy, or recovery ceremony.
