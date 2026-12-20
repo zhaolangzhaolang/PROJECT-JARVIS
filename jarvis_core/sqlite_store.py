@@ -1907,6 +1907,7 @@ class SQLiteTaskRepository:
             "key_fingerprint": fingerprint,
             "root_revision": 1,
             "correlation_id": audit["correlation_id"],
+            "details_digest": sha256_digest(canonical_json(dict(trust_root)).encode("utf-8")),
             "details": dict(trust_root),
         }
         evidence_json = canonical_json(bound_evidence)
@@ -1941,6 +1942,7 @@ class SQLiteTaskRepository:
 
     def get_skill_trust_root_evidence_v02(self, *, key_id: str) -> dict[str, Any]:
         """Return only a complete revisioned trust-root event/audit chain."""
+        from jarvis_core.provenance import canonical_json
         if not isinstance(key_id, str) or not key_id:
             raise StorageError("TRUST_ROOT_ID_INVALID", "A trust-root key ID is required.")
         root = self.conn.execute(
@@ -2017,8 +2019,11 @@ class SQLiteTaskRepository:
             not isinstance(enrollment_envelope, dict)
             or any(enrollment_envelope.get(field) != expected
                    for field, expected in expected_enrollment_evidence.items())
-            or set(enrollment_envelope) != set(expected_enrollment_evidence) | {"details"}
+            or set(enrollment_envelope) != set(expected_enrollment_evidence) | {"details", "details_digest"}
             or not isinstance(enrollment_envelope.get("details"), dict)
+            or enrollment_envelope.get("details_digest") != sha256_digest(
+                canonical_json(enrollment_envelope["details"]).encode("utf-8")
+            )
         ):
             raise StorageError(
                 "TRUST_ROOT_ENROLLMENT_EVIDENCE_MISMATCH",
@@ -2070,8 +2075,11 @@ class SQLiteTaskRepository:
                 not isinstance(revocation_evidence, dict)
                 or any(revocation_evidence.get(field) != expected
                        for field, expected in expected_revocation_evidence.items())
-                or set(revocation_evidence) != set(expected_revocation_evidence) | {"details"}
+                or set(revocation_evidence) != set(expected_revocation_evidence) | {"details", "details_digest"}
                 or not isinstance(revocation_evidence.get("details"), dict)
+                or revocation_evidence.get("details_digest") != sha256_digest(
+                    canonical_json(revocation_evidence["details"]).encode("utf-8")
+                )
             ):
                 raise StorageError(
                     "TRUST_ROOT_REVOCATION_EVIDENCE_MISMATCH",
@@ -2142,6 +2150,7 @@ class SQLiteTaskRepository:
                 "revoked_at": canonical_revoked,
                 "root_revision": next_revision,
                 "correlation_id": audit["correlation_id"],
+                "details_digest": sha256_digest(canonical_json(dict(evidence)).encode("utf-8")),
                 "details": dict(evidence),
             }
             self.conn.execute(
