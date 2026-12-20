@@ -418,7 +418,7 @@ class RuntimeCompositionTests(unittest.TestCase):
             result = runtime.ingest_verified_skill_artifact(repository, **arguments)
             self.assertEqual(result, {"status": "staged"})
             kwargs = ingest.call_args.kwargs
-            self.assertEqual(kwargs["now"], "2026-12-20T00:00:00Z")
+            self.assertEqual(kwargs["now"], "2026-12-20T00:00:00.000000Z")
             self.assertEqual(kwargs["audit"]["timestamp"], kwargs["now"])
             self.assertNotEqual(kwargs["audit"]["timestamp"], arguments["audit"]["timestamp"])
             self.assertNotIn("now", arguments)
