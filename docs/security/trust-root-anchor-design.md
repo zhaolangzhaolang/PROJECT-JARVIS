@@ -664,3 +664,88 @@ The current repository does not implement these production adapters or pass
 this process-restart acceptance matrix. This section is a normative design
 contract only. The in-memory implementations remain TEST ONLY and must not be
 selected as production providers.
+
+
+## 24. SQLite persistence decision for the rotation journal (design decision)
+
+### 24.1 Decision
+
+SQLite is an acceptable first production candidate for the **rotation journal
+only**, provided it is deployed as a dedicated journal database with the
+transaction and durability requirements below. It is not an acceptable
+implementation of the independent journal-head pin or checkpoint Anchor.
+Keeping journal, pin, and Anchor in separate tables of one SQLite database
+does not create independent trust or rollback boundaries.
+
+The existing `SQLiteTaskRepository` remains responsible for operational task
+state, events, and audit records. It must not be repurposed as the rotation
+journal merely because it already exposes a SQLite connection. Rotation
+journal lifecycle, retention, backup, and recovery have a distinct security
+boundary and operational policy.
+
+### 24.2 Required SQLite journal behavior
+
+A future `SQLiteEvidenceKeyRotationJournal` adapter may use the standard
+Python `sqlite3` module, with these constraints:
+
+- Use a dedicated database file and a Core-owned connection. Never expose the
+  connection or SQL execution to a model, Skill, plugin, or worker.
+- Enable and verify foreign keys and a bounded busy timeout. Configure
+  `PRAGMA synchronous=FULL`; select and document the journal mode explicitly.
+  WAL may be used only with a documented WAL-checkpoint and backup procedure.
+- Use `BEGIN IMMEDIATE` for every state-changing operation. In one transaction,
+  append the immutable event, update the materialized transition record, and
+  update the journal-local head. A unique constraint must enforce one
+  transition record per transition ID.
+- Serialize sequence allocation and previous-digest selection in that same
+  transaction. Verify the full hash chain and materialized state before
+  returning security-sensitive records.
+- Treat a successful commit as the adapter's durable-ack boundary. If commit
+  outcome is uncertain because the process or connection disappears, recovery
+  must reopen the database, verify the event chain, and compare with the
+  independent Pin. Never infer failure from a lost response.
+- Reject schema mismatch, checksum mismatch, malformed records, duplicate
+  event sequence, broken linkage, and inconsistent projections. Do not
+  silently repair, truncate, re-enroll, or recreate missing history.
+- Store identifiers, fingerprints, digests, timestamps, and signed public
+  evidence only. Never store private keys, exported secret bytes, or bearer
+  credentials.
+- Database file permissions, parent-directory ownership, symlink handling,
+  disk-full behavior, WAL/SHM handling, backup retention, and restore policy
+  must be tested on each supported operating system.
+
+### 24.3 Explicitly out of scope for SQLite
+
+SQLite cannot make a second table, a second file on the same volume, or a
+second backup job into a genuinely independent monotonic trust authority.
+Therefore:
+
+- The journal-head Pin must be held by a separately administered durable
+  monotonic provider, not in the journal database or its backup boundary.
+- The Checkpoint Anchor must be a separate trust provider with atomic
+  generation/key/public-key/digest CAS semantics.
+- A stale journal backup must be detected against the current independent Pin.
+  Restoring both journal and Pin from the same stale backup remains outside
+  the protection model and must be prevented by administration/retention
+  controls.
+- Multi-device writes are not solved by SQLite. A single-writer deployment
+  may be the first supported topology; multi-device operation requires a
+  separate authority/consensus design.
+
+### 24.4 Deployment limits and acceptance gates
+
+The first SQLite adapter target, if implemented, is a single Core process
+with a local filesystem on a supported OS. Network filesystems, cloud-sync
+folders, removable media, and concurrent multi-host access are excluded until
+their locking, flush, and crash semantics are independently validated.
+
+Before production use, acceptance must include real subprocess termination
+and restart at every journal/pin/Anchor boundary, forced process kill during
+commit, disk-full and permission failures, WAL recovery, stale-backup restore,
+concurrent process writers, and Windows/Linux filesystem behavior. The
+independent Pin and Anchor providers must pass their own durability and
+monotonicity tests; passing SQLite journal tests alone is insufficient.
+
+This is a technology decision and implementation contract, not an
+implementation. No production SQLite rotation journal, independent Pin
+provider, or production Anchor provider is currently enabled.
