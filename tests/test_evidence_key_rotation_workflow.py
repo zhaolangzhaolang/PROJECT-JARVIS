@@ -2,6 +2,7 @@
 import base64
 import hashlib
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 
 from jarvis_core.checkpoint_anchor import InMemoryCheckpointAnchorStore
 from jarvis_core.evidence_key_lifecycle import EvidenceKeyRecord, KeyLifecycleState, validate_evidence_key_rotation
@@ -174,6 +175,38 @@ class JournaledRotationWorkflowTests(unittest.TestCase):
             )
         self.assertEqual(self.anchor.read().key_id, "old")
         self.assertIsNone(self.journal.read("rotation-1"))
+
+
+    def test_concurrent_same_transition_id_has_exactly_one_success(self):
+        def attempt():
+            try:
+                execute_journaled_evidence_key_rotation(
+                    self.journal, self.anchor, "rotation-1", self.proposal,
+                    self.old, self.new, journal_pin_store=self.journal_pin, **self.inputs,
+                )
+                return "success"
+            except EvidenceKeyRotationWorkflowError:
+                return "rejected"
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            outcomes = list(pool.map(lambda _: attempt(), range(2)))
+
+        self.assertEqual(outcomes.count("success"), 1)
+        self.assertEqual(outcomes.count("rejected"), 1)
+        self.assertEqual(self.anchor.read().generation, 2)
+        self.assertEqual(self.anchor.read().key_id, "new")
+        self.assertEqual(self.journal.read("rotation-1").state, RotationJournalState.FINALIZED)
+        self.assertEqual(self.journal.head().sequence, 2)
+        self.assertEqual(self.journal_pin.read().sequence, 2)
+        self.assertEqual(self.journal_pin.read().digest, self.journal.head().digest)
+
+    def test_repeated_execution_after_finalization_is_idempotently_rejected(self):
+        self.execute(journal_pin_store=self.journal_pin)
+        with self.assertRaises(EvidenceKeyRotationWorkflowError):
+            self.execute(journal_pin_store=self.journal_pin)
+        self.assertEqual(self.anchor.read().generation, 2)
+        self.assertEqual(self.journal.head().sequence, 2)
+        self.assertEqual(self.journal_pin.read().sequence, 2)
 
     def test_repeated_transition_id_with_different_inputs_is_rejected(self):
         self.execute()
