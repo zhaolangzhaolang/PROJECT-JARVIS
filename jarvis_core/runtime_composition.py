@@ -11,6 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 import threading
+from datetime import datetime, timezone
 from typing import Mapping
 
 from jarvis_core.configuration import CoreConfiguration
@@ -40,8 +41,9 @@ from jarvis_core.inference_request_builder import UntrustedInferenceMessage
 from jarvis_core.provider_inference import ProviderAdapter
 from jarvis_core.structured_response_validator import StructuredResponseSchema
 from jarvis_core.inference_orchestrator import (
-    CoreInferenceResult, orchestrate_inference,
+    CoreInferenceResult, InferenceOrchestrationError, orchestrate_inference,
 )
+from jarvis_core.inference_audit import InferenceAuditLedger
 
 
 class RuntimeCompositionError(RuntimeError):
@@ -90,6 +92,7 @@ class CoreRuntimeComposition:
         self._task_repository: SQLiteTaskRepository | None = None
         self._dispatcher: CoreDispatcher | None = None
         self._provider_registry = ProviderRegistry()
+        self._inference_audit = InferenceAuditLedger()
 
     @classmethod
     def from_configuration(cls, configuration: CoreConfiguration) -> "CoreRuntimeComposition":
@@ -246,6 +249,11 @@ class CoreRuntimeComposition:
         """Return immutable provider metadata; never expose mutable registry internals."""
         return self._provider_registry.snapshot()
 
+    @property
+    def inference_audit_snapshot(self):
+        """Return immutable metadata-only audit events; never expose the mutable ledger."""
+        return self._inference_audit.snapshot
+
     def register_model_provider(self, provider: ModelProvider) -> None:
         """Register provider metadata before startup; no adapter or credential is loaded."""
         with self._lock:
@@ -273,17 +281,40 @@ class CoreRuntimeComposition:
         max_input_bytes: int = 32_768,
         max_messages: int = 64,
     ) -> CoreInferenceResult:
-        """Run one bounded inference through the Core-owned provider registry.
+        """Run one bounded inference and append a metadata-only audit event.
 
-        This API is available only while Core is READY. Adapters are explicit
-        call-scoped dependencies; the default/test path uses FakeProviderAdapter.
-        No provider configuration or adapter is persisted by this method.
+        Audit capacity is reserved before any adapter can be invoked. If the
+        ledger is full, inference is refused; previous audit evidence is never
+        silently evicted. Prompt and response content are never recorded.
         """
         with self._lock:
             if self._readiness.snapshot.state is not CoreState.READY:
                 raise RuntimeCompositionError("RUNTIME_CORE_NOT_READY")
+            self._inference_audit.ensure_capacity()
+
+            def safe_id(value):
+                import re
+                return value if (
+                    isinstance(value, str)
+                    and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}", value)
+                ) else None
+
+            event_fields = {
+                "request_id": safe_id(request_id),
+                "provider_id": None,
+                "model_id": safe_id(getattr(route_request, "model_id", None)),
+                "schema_id": safe_id(getattr(schema, "schema_id", None)),
+                "registry_revision": self._provider_registry.snapshot().revision,
+                "data_classification": getattr(
+                    getattr(route_request, "data_classification", None), "value", None
+                ),
+                "event_timestamp": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
+                "input_bytes": None,
+                "output_bytes": None,
+                "outcome_code": "RUNTIME_INFERENCE_FAILED",
+            }
             try:
-                return orchestrate_inference(
+                result = orchestrate_inference(
                     registry=self._provider_registry,
                     adapters=adapters,
                     route_request=route_request,
@@ -297,10 +328,22 @@ class CoreRuntimeComposition:
                     max_input_bytes=max_input_bytes,
                     max_messages=max_messages,
                 )
-            except RuntimeCompositionError:
-                raise
-            except Exception:
-                # Keep provider and model exception details outside runtime diagnostics.
+                event_fields.update({
+                    "provider_id": safe_id(result.envelope.route.provider_id),
+                    "model_id": safe_id(result.envelope.route.model_id),
+                    "schema_id": safe_id(result.envelope.schema_id),
+                    "input_bytes": result.envelope.input_bytes,
+                    "output_bytes": result.validated_response.output_bytes,
+                    "outcome_code": "SUCCESS",
+                })
+                self._inference_audit.append(**event_fields)
+                return result
+            except Exception as exc:
+                if isinstance(exc, InferenceOrchestrationError):
+                    event_fields["outcome_code"] = exc.code
+                self._inference_audit.append(**event_fields)
+                if isinstance(exc, RuntimeCompositionError):
+                    raise
                 raise RuntimeCompositionError("RUNTIME_INFERENCE_FAILED") from None
 
     @property
