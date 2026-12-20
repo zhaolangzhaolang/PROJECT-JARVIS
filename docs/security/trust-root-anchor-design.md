@@ -329,3 +329,18 @@ The generation-bound test contract additionally exercises concurrent writers:
 These are in-memory concurrency contract tests only. A production adapter must
 prove equivalent atomicity across processes and crashes using its own durable
 transaction/CAS mechanism; thread-level test success is not that proof.
+
+
+## 13. Rotation handoff crash recovery (design and test-only coordinator)
+
+A generation-bound anchor handoff is the rotation commit point. A process can stop after the anchor CAS succeeds but before its caller records or receives the paired lifecycle result. Recovery must therefore reconcile against the independent anchor rather than assume that a missing response means the CAS failed.
+
+The test-only recovery coordinator applies an exact-tuple rule:
+
+- **Prior tuple:** if generation, old key ID, old pinned public key, and prior checkpoint digest all exactly match the expected pre-handoff tuple, report `NOT_COMMITTED`. The caller may retry the normal CAS coordinator.
+- **Successor tuple:** if generation is exactly prior generation + 1, and successor key ID, successor public key, and transition checkpoint digest all exactly match, reconstruct the deterministic paired lifecycle result and report `COMMITTED`. Do not perform another handoff.
+- **Any other tuple:** fail closed. This includes unexpected generations, substituted pins, unrelated checkpoint digests, absent anchors, and ambiguous states. Do not choose a winner or silently re-enroll.
+
+Recovery must re-establish the same external verification assertions as the original operation: old-key authorization, successor proof of possession, transition checkpoint signature/linkage, and rotation authorization. The booleans accepted by the current pure/test coordinator are caller assertions only; they are not cryptographic proofs or a durable pending journal.
+
+The current implementation only tests this reconciliation rule with `InMemoryCheckpointAnchorStore`. It does not make lifecycle records durable, provide a crash-safe journal, or prove storage durability/acknowledgement semantics. A production design still needs an independently retained transition envelope, durable pending record, atomic anchor CAS, idempotent finalization, and adapter-level crash tests across actual process termination and restart.
