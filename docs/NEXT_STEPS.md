@@ -1153,3 +1153,12 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] Await GitHub Actions run #1225 (`50599986979`) and resolve any failures before proceeding.
 - [ ] Review every privileged owner operation to ensure live identity status/revision is checked inside the same transaction as the protected write.
 - [ ] Implement the private egress approval flow only after this owner-auth boundary is verified.
+
+
+## 2026-12-20 — Owner principal revocation hardening (initial)
+
+- [x] Explicitly bind the in-memory principal to `key_fingerprint` as well as the existing identity revision.
+- [x] Add live status/fingerprint revalidation through `OwnerAuthenticationService.require_current_owner()`; revoked or missing owner rows fail closed before principal expiry.
+- [x] Add regression coverage proving a principal that was valid before revocation is rejected after the owner row becomes revoked.
+- [ ] Do not treat the standalone service check as atomic authorization for writes. Each privileged mutation must revalidate owner status/fingerprint inside its own write transaction immediately before committing its effect and audit.
+- [ ] Verify final Actions matrix, then design the transaction-scoped owner guard/revalidation contract for private egress preview, approval, and consumption.
