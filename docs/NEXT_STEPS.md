@@ -1378,3 +1378,14 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [x] Confirm request-target hardening commit 06f6eb863e86068db5290b743c3fe93acaac273c passed all five Actions jobs. Response-validator run exposed a test-fixture error (invalid TLS DTO construction occurred outside the expected exception assertion); corrected the test to assert constructor rejection explicitly.
 - [ ] Confirm final-head Actions for the response validator, corrected tests and docs; CI rerun pending.
 - [ ] Next: design Core-owned acquisition audit reservation and receipt transaction, including idempotency, bounded metadata-only audit, no body logging, and no network side effect before successful reservation. Keep real network disabled.
+
+
+## Core-owned acquisition audit V0.1
+
+- [x] Confirm corrected HTTP response validator Actions run #1327 completed all five jobs successfully.
+- [x] Add exact acquisition authorization snapshot requiring trusted endpoint identity, VERIFIED evidence digest, active validity interval, exact locator and request-plan binding, and pinned trust revisions.
+- [x] Add bounded process-local append-only audit ledger with atomic pre-transport capacity reservation, single-use commit/release, idempotency replay rejection, and receipt-to-authorization digest binding.
+- [x] Keep events metadata-only: no URL, source text, body bytes, credentials, prompts, exception strings or raw certificates.
+- [x] Add adversarial tests and docs/PROVIDER_ACQUISITION_AUDIT_DESIGN.md. CI verification pending.
+- [ ] Confirm all five final-head Actions jobs pass.
+- [ ] Next: design durable SQLite acquisition intent/outcome ledger with unique request/idempotency constraints, atomic transaction and crash recovery; no transport integration until durable intent exists and owner approval/trust enrollment prerequisites are met.
