@@ -1423,3 +1423,14 @@
 - `jarvis_core/core_clock.py` 与 `tests/test_core_clock.py` 已提交；UTC wall clock + monotonic clock 配对检测，回拨/前跳/单调时钟不前进均触发进程内锁定的 unhealthy 状态。
 - GitHub Actions run `50614275555` 与 `50614278503` 的五个 jobs 均已完成且成功：Linux tests、Windows native、MSIX manifest、package-wheel、Windows package smoke。
 - 这只验证 CoreClock 独立模块；尚未接入 Runtime、Owner Auth、Credential、Approval Review 或数据库事务。时钟健康状态目前不跨重启持久化，也不防管理员/内核或数据库回滚攻击。
+
+
+## CoreClock 调用点首轮盘点（2026-12-20，未完成）
+- 已确认独立 CoreClock CI 完整通过（Actions `50614275555`、`50614278503` 均五个 jobs success）。
+- 首轮检查 `runtime.py`：只读 Approval Inbox CLI 在生成展示快照时直接调用 `datetime.now(timezone.utc)`；这是展示时间，但应统一由 CoreClock 提供。
+- `runtime_composition.py`：Inference audit `event_timestamp` 直接调用系统 wall clock；`run_inference` 同时接受调用方传入 `now` 和 `received_at`，后续需核实这些字段是否被信任、是否影响 deadline/安全决策。
+- `sqlite_store.py`：模块级 `utc_now()` 直接读取系统 wall clock，目前用于 Migration 创建时间，以及 `recover_interrupted_tasks(now=None)` 的默认恢复时间。安全操作大多显式接收 `now`，必须逐个追踪调用方，不能仅替换 helper 就视为完成。
+- `owner_auth.py`：principal 有效期、挑战签发/兑换和 live-owner 校验均接收调用方 `now`；`owner_identity.py` 解析传入时间并计算 challenge expiry。安全决策时间目前不是 CoreClock 强制注入。
+- `credential_boundary.py`、`credential_resolver.py`、`credential_invocation.py`：permit 签发/消费与凭证审计操作接收调用方 `now`；需要追踪真实 Core 调用路径，并确保时间来自 CoreClock，而非模型/适配器/任意调用者。
+- `approval_review.py`、`inference_request_builder.py`、`private_egress_preview.py`、`provider_acquisition_audit.py`、`provider_source_authenticity.py` 也接收 `now` 并用于 expiry/deadline/freshness 判断。
+- 当前只完成高风险模块首轮抽样，不是全仓 exhaustive inventory；尚未修改这些调用点。CoreClock 尚未成为权威时间源，不能宣称时钟统一或安全时间已解决。
