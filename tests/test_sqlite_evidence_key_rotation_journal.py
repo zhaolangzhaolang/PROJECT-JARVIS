@@ -500,6 +500,24 @@ journal.prepare(record)
         self.assertTrue(directory_path.is_dir())
         self.assertEqual(list(directory_path.iterdir()), [])
 
+    def test_relative_database_path_is_stable_after_working_directory_change(self):
+        original_cwd = Path.cwd()
+        with tempfile.TemporaryDirectory() as first_dir, tempfile.TemporaryDirectory() as second_dir:
+            try:
+                os.chdir(first_dir)
+                relative_path = Path("state") / "rotation-journal.sqlite3"
+                journal = SQLiteEvidenceKeyRotationJournal(relative_path)
+                pinned_path = Path(journal.path)
+                self.assertTrue(pinned_path.is_absolute())
+
+                os.chdir(second_dir)
+                journal.prepare(self.record)
+                self.assertEqual(journal.read(self.record.transition_id), self.record)
+                self.assertTrue(pinned_path.is_file())
+                self.assertFalse((Path(second_dir) / relative_path).exists())
+            finally:
+                os.chdir(original_cwd)
+
     def test_symlink_database_path_resolves_to_same_journal(self):
         alias = Path(self.temp.name) / "rotation-journal-alias.sqlite3"
         try:
