@@ -53,6 +53,11 @@ from jarvis_core.core_clock import CoreClock, CoreClockError
 from jarvis_core.owner_auth import OwnerAuthenticationService
 from jarvis_core.credential_invocation import CoreCredentialInvoker, CredentialInvocationError
 from jarvis_core.credential_boundary import CredentialAccessPermit
+from jarvis_core.canonical_action_input import CanonicalActionInput
+from jarvis_core.approval_review import (
+    ApprovalReviewEnvelope, build_echo_approval_review_envelope,
+    verify_echo_approval_review_is_current,
+)
 
 
 class RuntimeCompositionError(RuntimeError):
@@ -465,6 +470,61 @@ class CoreRuntimeComposition:
             if self._credential_invoker is None:
                 return ()
             return self._credential_invoker.audit_snapshot
+
+    def build_approval_review(
+        self, *, approval_id: str, canonical_input: CanonicalActionInput,
+    ) -> ApprovalReviewEnvelope:
+        """Build the supported read-only approval review using Runtime time."""
+        with self._lock:
+            repository = self._task_repository
+            if self._readiness.snapshot.state is not CoreState.READY:
+                raise RuntimeCompositionError("RUNTIME_CORE_NOT_READY")
+            if repository is None:
+                raise RuntimeCompositionError("RUNTIME_APPROVAL_REPOSITORY_NOT_BOUND")
+            if not isinstance(canonical_input, CanonicalActionInput):
+                raise RuntimeCompositionError("RUNTIME_APPROVAL_INPUT_INVALID")
+            try:
+                core_now = self._read_core_utc()
+                return build_echo_approval_review_envelope(
+                    repository, approval_id=approval_id,
+                    canonical_input=canonical_input, now=core_now,
+                )
+            except Exception as exc:
+                code = getattr(exc, "code", None)
+                if isinstance(code, str) and code:
+                    raise RuntimeCompositionError(
+                        f"RUNTIME_APPROVAL_REVIEW_FAILED:{code}"
+                    ) from None
+                raise RuntimeCompositionError("RUNTIME_APPROVAL_REVIEW_FAILED") from None
+
+    def verify_approval_review_current(
+        self, *, envelope: ApprovalReviewEnvelope,
+        canonical_input: CanonicalActionInput,
+    ) -> None:
+        """Recheck a review envelope against a fresh read snapshot and Core time."""
+        with self._lock:
+            repository = self._task_repository
+            if self._readiness.snapshot.state is not CoreState.READY:
+                raise RuntimeCompositionError("RUNTIME_CORE_NOT_READY")
+            if repository is None:
+                raise RuntimeCompositionError("RUNTIME_APPROVAL_REPOSITORY_NOT_BOUND")
+            if not isinstance(envelope, ApprovalReviewEnvelope) or not isinstance(
+                canonical_input, CanonicalActionInput
+            ):
+                raise RuntimeCompositionError("RUNTIME_APPROVAL_INPUT_INVALID")
+            try:
+                core_now = self._read_core_utc()
+                verify_echo_approval_review_is_current(
+                    repository, envelope=envelope,
+                    canonical_input=canonical_input, now=core_now,
+                )
+            except Exception as exc:
+                code = getattr(exc, "code", None)
+                if isinstance(code, str) and code:
+                    raise RuntimeCompositionError(
+                        f"RUNTIME_APPROVAL_REVIEW_FAILED:{code}"
+                    ) from None
+                raise RuntimeCompositionError("RUNTIME_APPROVAL_REVIEW_FAILED") from None
 
     def create_dispatcher(self, repository: SQLiteTaskRepository) -> CoreDispatcher:
         """Create the single dispatcher only after its Core coordinator exists."""
