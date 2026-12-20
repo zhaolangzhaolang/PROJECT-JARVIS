@@ -117,7 +117,7 @@ class SafePreviewTests(unittest.TestCase):
 
     def test_tampered_projection_is_rejected(self):
         _, _, preview = self.make_preview()
-        altered = replace(preview, message="tampered")
+        altered = replace(preview, message="1234567890123")
         with self.assertRaisesRegex(CoreValidationError, "SAFE_PREVIEW_MISMATCH"):
             verify_echo_safe_preview(altered)
 
