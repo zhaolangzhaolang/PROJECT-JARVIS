@@ -287,6 +287,62 @@ class JournaledRotationWorkflowTests(unittest.TestCase):
             self.assertEqual(final_pin.read().sequence, 2)
             self.assertEqual(final_pin.read().digest, final_journal.head().digest)
 
+    def test_sqlite_recovery_reconciles_single_unpinned_prepared_event(self):
+        from jarvis_core.rotation_journal_pin import JournalPinError
+
+        class FailFirstAdvance:
+            def __init__(self, store):
+                self.store = store
+                self.failed = False
+
+            def read(self):
+                return self.store.read()
+
+            def enroll(self, pin):
+                return self.store.enroll(pin)
+
+            def advance(self, *, expected, new):
+                if not self.failed:
+                    self.failed = True
+                    raise JournalPinError("simulated interruption before pin commit")
+                return self.store.advance(expected=expected, new=new)
+
+        with tempfile.TemporaryDirectory() as directory:
+            journal_path = Path(directory) / "journal.sqlite3"
+            pin_path = Path(directory) / "pin.sqlite3"
+            journal = SQLiteEvidenceKeyRotationJournal(journal_path)
+            pin = SQLiteRotationJournalPinStore(pin_path)
+            pin.enroll(RotationJournalPin(0, None))
+
+            # Model a process interruption after PREPARED is committed but
+            # before the independent Pin records that new journal head.
+            with self.assertRaises(EvidenceKeyRotationWorkflowError):
+                execute_journaled_evidence_key_rotation(
+                    journal, self.anchor, "unpinned-prepared",
+                    self.proposal, self.old, self.new,
+                    journal_pin_store=FailFirstAdvance(pin), **self.inputs,
+                )
+
+            reopened_journal = SQLiteEvidenceKeyRotationJournal(journal_path)
+            reopened_pin = SQLiteRotationJournalPinStore(pin_path)
+            self.assertEqual(reopened_journal.head().sequence, 1)
+            self.assertEqual(reopened_pin.read(), RotationJournalPin(0, None))
+            self.assertEqual(
+                reopened_journal.read("unpinned-prepared").state,
+                RotationJournalState.PREPARED,
+            )
+
+            recovered = recover_journaled_evidence_key_rotation(
+                reopened_journal, self.anchor, "unpinned-prepared",
+                self.proposal, self.old, self.new,
+                journal_pin_store=reopened_pin, **self.inputs,
+            )
+            self.assertEqual(recovered.recovery.status.value, "not_committed")
+            self.assertEqual(reopened_pin.read().sequence, 1)
+            self.assertEqual(reopened_pin.read().digest, reopened_journal.head().digest)
+            self.assertEqual(reopened_journal.events()[0].sequence, 1)
+            self.assertEqual(reopened_journal.head().sequence, 1)
+
     def test_repeated_transition_id_with_different_inputs_is_rejected(self):
         self.execute()
         with self.assertRaises(EvidenceKeyRotationWorkflowError):
