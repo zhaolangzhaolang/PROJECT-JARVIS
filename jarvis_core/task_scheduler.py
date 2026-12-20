@@ -231,6 +231,25 @@ class TaskScheduler:
                 return entry.claim
             raise TaskSchedulerError("TASK_SCHEDULER_CANCEL_STATE_INVALID")
 
+    def release_claim_for_retry(
+        self, *, task_id: str, claim: ScheduledTaskLease
+    ) -> None:
+        """Release a failed durable claim and restore its unchanged queue entry."""
+        with self._lock:
+            entry = self._entries.get(task_id)
+            if (entry is None or entry.claim is not claim or claim.task_id != task_id
+                    or entry.state not in {
+                        ScheduledTaskState.CLAIMED,
+                        ScheduledTaskState.CANCEL_REQUESTED,
+                    }):
+                raise TaskSchedulerError("TASK_SCHEDULER_CLAIM_MISMATCH")
+            try:
+                self._governor.release(claim.resource_lease)
+            except ResourceGovernorError as exc:
+                raise TaskSchedulerError("TASK_SCHEDULER_RESOURCE_RELEASE_FAILED") from exc
+            entry.claim = None
+            entry.state = ScheduledTaskState.QUEUED
+
     def acknowledge_stopped(
         self, *, task_id: str, claim: ScheduledTaskLease, stopped: bool
     ) -> None:
