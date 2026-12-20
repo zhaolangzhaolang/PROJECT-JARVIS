@@ -29,7 +29,7 @@ from jarvis_core.policy import sha256_digest
 from jarvis_core.sqlite_store import (
     Migration, SQLiteTaskRepository, StorageError, apply_migrations, connect_database,
 )
-from jarvis_core.trust_root_snapshot import build_trust_root_checkpoint_statement
+from jarvis_core.trust_root_snapshot import build_trust_root_checkpoint_statement, TrustRootSnapshotError
 from jarvis_core.evidence_signing import EphemeralEd25519TestSigner, EvidenceSigningService
 from jarvis_core.evidence_checkpoint import create_signed_checkpoint, verify_and_advance_checkpoint
 from jarvis_core.checkpoint_anchor import InMemoryCheckpointAnchorStore
@@ -2751,6 +2751,41 @@ class SQLiteStoreTests(unittest.TestCase):
         verified = verify_and_advance_checkpoint(imported, anchor)
         self.assertTrue(verified["checkpoint_digest"].startswith("sha256:"))
         self.assertEqual(anchor.read().checkpoint_digest, verified["checkpoint_digest"])
+
+    def test_migration_014_snapshot_rejects_tampered_audit_without_checkpoint(self):
+        root = self.trust_root_v02_fixture("publisher-key-tampered-snapshot")
+        self.repo.add_skill_trust_root_v02(
+            trust_root=root, actor_id="jarvis-core", now=NOW,
+            audit=self.trust_root_v02_audit(
+                action="trust_root.add.v02",
+                target=f"trust-root:{root['key_id']}:{root['key_fingerprint']}#r1",
+                audit_id="audit_trust_root_snapshot_tampered",
+            ),
+        )
+        self.conn.execute(
+            "UPDATE audit_events SET result='failed' WHERE audit_id=?",
+            ("audit_trust_root_snapshot_tampered",),
+        )
+        with self.assertRaisesRegex(TrustRootSnapshotError, "evidence rejected"):
+            build_trust_root_checkpoint_statement(
+                self.repo, checkpoint_id="must-not-exist",
+                created_at=NOW, repository_instance_id="sqlite-test-instance",
+                previous_checkpoint_digest=None,
+            )
+        self.assertFalse(self.conn.in_transaction)
+
+    def test_migration_014_snapshot_refuses_caller_owned_transaction(self):
+        self.conn.execute("BEGIN")
+        try:
+            with self.assertRaisesRegex(TrustRootSnapshotError, "active transaction"):
+                build_trust_root_checkpoint_statement(
+                    self.repo, checkpoint_id="must-not-exist",
+                    created_at=NOW, repository_instance_id="sqlite-test-instance",
+                    previous_checkpoint_digest=None,
+                )
+            self.assertTrue(self.conn.in_transaction)
+        finally:
+            self.conn.rollback()
 
     def test_v02_trust_root_enrollment_and_revocation_are_revisioned(self):
         root = self.trust_root_v02_fixture()
