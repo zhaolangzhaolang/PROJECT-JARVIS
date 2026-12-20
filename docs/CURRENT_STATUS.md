@@ -1687,3 +1687,11 @@
 - 新增 `jarvis_core/action_snapshot_v02.py` 与 `tests/test_action_snapshot_v02_schema.py`。实现 exact envelope/section keys、source/session/catalogue/provenance/grants/policy/CoreClock 字段类型约束、digest/ID/revision/timestamp 校验及跨 section identity/privacy/decision consistency。
 - 该层只做结构验证并返回 immutable typed envelope 与完整 canonical integrity digest；明确不是来源认证、信任链验证或执行授权。未新增 migration、生产 resolver、approval/dispatch/worker/IPC/network/execution。
 - 新增 schema 代码与测试提交后，仍需核验其 Actions 全部 jobs；不把前一轮 canonical-only CI 当成本轮 schema CI。
+
+
+## V0.2 typed evidence validator — follow-up
+
+- jarvis_core/action_snapshot_v02.py 已进一步递归冻结 payload/evidence（mapping proxy + tuple），避免验证后嵌套数组仍可被调用方修改。
+- 增加 grant-set digest 重算：按规范化 active grant records 重新计算域分离 digest，与声明 digest 不一致即拒绝；新增 mismatch 测试。
+- schema 初始提交对应 Actions run #50624973391 五个 jobs 全部 success；后续 deep-freeze 与 grant digest 更新分别触发新 run，当前待完成核验。
+- 当前仍是纯结构/完整性验证，不认证签名、publisher、trust root 或数据库实时状态。
