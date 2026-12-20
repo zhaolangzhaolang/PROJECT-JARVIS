@@ -169,6 +169,23 @@ class ActionSnapshotV02SchemaTests(unittest.TestCase):
         with self.assertRaises(CoreValidationError):
             validate_action_snapshot_v02(value)
 
+    def test_expired_or_future_grant_cannot_be_active_at_preparation(self):
+        for granted_at, expires_at in (
+            ("2026-12-21T12:00:00Z", None),
+            ("2026-12-19T12:00:00Z", "2026-12-20T12:00:00Z"),
+        ):
+            value = fixture()
+            grant = {"grant_id": "grant-a", "revision": 1, "permission_type": "read",
+                     "scope_digest": "sha256:" + "b" * 64,
+                     "granted_at": granted_at, "expires_at": expires_at}
+            value["evidence"]["grants"]["active_grants"] = [grant]
+            value["evidence"]["grants"]["digest"] = action_snapshot_v02_digest({
+                "schema_version": "0.2", "active_grants": [grant],
+            })
+            refresh_section_digests(value)
+            with self.assertRaises(CoreValidationError):
+                validate_action_snapshot_v02(value)
+
     def test_grant_set_digest_must_match_canonical_records(self):
         value = fixture()
         value["evidence"]["grants"]["digest"] = "sha256:" + "c" * 64
