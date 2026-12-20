@@ -66,5 +66,34 @@ class EvidenceSigningTests(unittest.TestCase):
             self.signer.sign("JARVIS_OWNER_AUTH_CHALLENGE", b"wrong domain")
 
 
+    def test_empty_message_round_trip(self):
+        envelope = self.signer.sign(DOMAIN, b"")
+        self.assertEqual(self.verify(envelope), b"")
+
+    def test_noncanonical_message_base64_is_rejected(self):
+        envelope = self.signer.sign(DOMAIN, b"abc")
+        envelope["message_b64"] = "YWJj===="
+        with self.assertRaisesRegex(EvidenceSigningError, "EVIDENCE_MESSAGE_INVALID"):
+            self.verify(envelope)
+
+    def test_unsupported_schema_is_rejected(self):
+        envelope = self.signer.sign(DOMAIN, b"checkpoint")
+        envelope["schema_version"] = "99"
+        with self.assertRaisesRegex(EvidenceSigningError, "EVIDENCE_SCHEMA_UNSUPPORTED"):
+            self.verify(envelope)
+
+    def test_unsupported_algorithm_is_rejected(self):
+        envelope = self.signer.sign(DOMAIN, b"checkpoint")
+        envelope["algorithm"] = "rsa"
+        with self.assertRaisesRegex(EvidenceSigningError, "EVIDENCE_ALGORITHM_UNSUPPORTED"):
+            self.verify(envelope)
+
+    def test_second_signing_key_cannot_impersonate_trusted_key(self):
+        other = EphemeralEd25519TestSigner(key_id="test-checkpoint-key")
+        envelope = other.sign(DOMAIN, b"checkpoint")
+        with self.assertRaisesRegex(EvidenceSigningError, "EVIDENCE_KEY_FINGERPRINT_MISMATCH"):
+            self.verify(envelope)
+
+
 if __name__ == "__main__":
     unittest.main()
