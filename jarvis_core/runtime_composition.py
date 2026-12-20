@@ -413,6 +413,7 @@ class CoreRuntimeComposition:
                     "provider_id": safe_id(result.envelope.route.provider_id),
                     "model_id": safe_id(result.envelope.route.model_id),
                     "schema_id": safe_id(result.envelope.schema_id),
+                    "data_classification": result.envelope.data_classification,
                     "input_bytes": result.envelope.input_bytes,
                     "output_bytes": result.validated_response.output_bytes,
                     "outcome_code": "SUCCESS",
