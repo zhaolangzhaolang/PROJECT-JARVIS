@@ -186,3 +186,10 @@ The five jobs are Linux tests, Windows native tests, package wheel, MSIX manifes
 - Active grant validity is checked at action.created_at: granted_at cannot be later than preparation, and expires_at (when present) must be strictly later. Tests reject future-issued and expired grants.
 - action.created_at must equal the CoreClock wall_time_utc observation; a mismatch is rejected and tested.
 - Run 50625893142 was partially complete at last inspection: test and msix-manifest passed; windows-native, package-wheel and windows-package-smoke remained in progress. The newest CoreClock timestamp commit requires a subsequent CI run; do not claim it passed yet.
+
+
+## Approval Inbox V0.1 integrity wording correction
+
+- The inbox previously emitted the ambiguous status `verified` after V0.1 checksum/binding checks. It now emits `v01_integrity_verified` and warning `v01_integrity_only_not_provenance_verified`, making clear this is not production provenance/publisher authentication.
+- Tests were updated to assert the explicit profile and warning. The inbox change's own Actions run is not yet confirmed.
+- Actions run `50625933822` passed all five jobs for grant time-window and CoreClock/action timestamp consistency. Documentation run `50625957114` also passed all five jobs.
