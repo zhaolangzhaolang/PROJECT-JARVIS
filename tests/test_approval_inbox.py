@@ -17,8 +17,9 @@ class FakeRepository:
         self.conn.row_factory = sqlite3.Row
         self.conn.executescript("""
             CREATE TABLE action_snapshots(
-                snapshot_id TEXT PRIMARY KEY, snapshot_json TEXT NOT NULL,
-                manifest_digest TEXT NOT NULL
+                 snapshot_id TEXT PRIMARY KEY, snapshot_json TEXT NOT NULL,
+                task_id TEXT NOT NULL, step_id TEXT NOT NULL, skill_id TEXT NOT NULL,
+                skill_version TEXT NOT NULL, manifest_digest TEXT NOT NULL
             );
             CREATE TABLE approvals(
                 approval_id TEXT PRIMARY KEY, task_id TEXT NOT NULL,
@@ -62,9 +63,10 @@ class ApprovalInboxTests(unittest.TestCase):
         digest = sha256_digest(payload)
         if snapshot_id:
             self.repo.conn.execute(
-                "INSERT INTO action_snapshots VALUES(?,?,?)",
+                "INSERT INTO action_snapshots VALUES(?,?,?,?,?,?,?)",
                 (snapshot_id, json.dumps({**payload, "snapshot_digest": digest}),
-                 payload["manifest_digest"]),
+                 payload["task_id"], payload["step_id"], payload["skill_id"],
+                 payload["skill_version"], payload["manifest_digest"]),
             )
         self.repo.conn.execute(
             """INSERT INTO approvals VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
