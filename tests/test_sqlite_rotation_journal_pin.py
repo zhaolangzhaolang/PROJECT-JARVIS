@@ -193,6 +193,27 @@ os._exit(74)
                 "SQLite pin connection failed"):
             SQLiteRotationJournalPinStore(self.path)
 
+    def test_read_only_database_initialization_fails_closed(self):
+        self.store.enroll(self.empty)
+        before = self.store.read()
+        original_connect = sqlite3.connect
+
+        def connect_read_only(_path, *, timeout, isolation_level):
+            uri = self.path.resolve().as_uri() + "?mode=ro"
+            return original_connect(uri, timeout=timeout,
+                                    isolation_level=isolation_level, uri=True)
+
+        from unittest.mock import patch
+        with patch(
+                "jarvis_core.sqlite_rotation_journal_pin.sqlite3.connect",
+                side_effect=connect_read_only):
+            with self.assertRaisesRegex(
+                    SQLiteRotationJournalPinStoreError,
+                    "SQLite pin initialization failed"):
+                SQLiteRotationJournalPinStore(self.path)
+
+        self.assertEqual(self.store.read(), before)
+
     def test_invalid_pin_cannot_be_enrolled(self):
         with self.assertRaises(JournalPinError):
             self.store.enroll("not-a-pin")
