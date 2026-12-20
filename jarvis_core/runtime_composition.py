@@ -59,7 +59,7 @@ from jarvis_core.approval_review import (
     verify_echo_approval_review_is_current,
 )
 from jarvis_core.action_source import (
-    ResolvedEchoActionSource, resolve_echo_action_source,
+    resolve_echo_action_source,
     build_echo_safe_preview_from_source,
 )
 from jarvis_core.safe_preview import SafePreviewProjection
@@ -503,31 +503,6 @@ class CoreRuntimeComposition:
                         f"RUNTIME_ACTION_PREVIEW_FAILED:{code}"
                     ) from None
                 raise RuntimeCompositionError("RUNTIME_ACTION_PREVIEW_FAILED") from None
-
-    def resolve_echo_action_source(
-        self, *, task_id: str, step_id: str,
-    ) -> ResolvedEchoActionSource:
-        """Resolve a fixture proposal from Core-owned storage; never accept caller input."""
-        with self._lock:
-            repository = self._task_repository
-            if self._readiness.snapshot.state is not CoreState.READY:
-                raise RuntimeCompositionError("RUNTIME_CORE_NOT_READY")
-            if repository is None:
-                raise RuntimeCompositionError("RUNTIME_ACTION_SOURCE_REPOSITORY_NOT_BOUND")
-            try:
-                self._read_core_utc()
-                return resolve_echo_action_source(
-                    repository, task_id=task_id, step_id=step_id,
-                )
-            except CoreClockError:
-                raise RuntimeCompositionError("RUNTIME_CLOCK_UNAVAILABLE") from None
-            except Exception as exc:
-                code = getattr(exc, "code", None)
-                if isinstance(code, str) and code:
-                    raise RuntimeCompositionError(
-                        f"RUNTIME_ACTION_SOURCE_FAILED:{code}"
-                    ) from None
-                raise RuntimeCompositionError("RUNTIME_ACTION_SOURCE_FAILED") from None
 
     def build_echo_approval_review(
         self, *, approval_id: str, canonical_input: CanonicalActionInput,
