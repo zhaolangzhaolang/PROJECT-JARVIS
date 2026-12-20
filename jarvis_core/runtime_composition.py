@@ -49,6 +49,7 @@ from jarvis_core.inference_orchestrator import (
     CoreInferenceResult, InferenceOrchestrationError, orchestrate_inference,
 )
 from jarvis_core.inference_audit import InferenceAuditLedger
+from jarvis_core.core_clock import CoreClock, CoreClockError
 
 
 class RuntimeCompositionError(RuntimeError):
@@ -80,7 +81,9 @@ class CoreRuntimeComposition:
         self._lock = threading.RLock()
         if configuration is not None and not isinstance(configuration, CoreConfiguration):
             raise RuntimeCompositionError("RUNTIME_CONFIGURATION_TYPE_INVALID")
+        self._core_clock = CoreClock()
         self._readiness_checks = dict(checks)
+        self._readiness_checks["core_clock"] = self._core_clock_readiness_check
         self._readiness = CoreSupervisor(self._readiness_checks)
         self._startup_recovery: CoreRecoveryCoordinator | None = None
         self._startup_recovery_limit = 256
@@ -125,6 +128,25 @@ class CoreRuntimeComposition:
     def configuration(self) -> CoreConfiguration | None:
         """Return the immutable configuration snapshot, if explicitly supplied."""
         return self._configuration
+
+    @property
+    def core_clock(self) -> CoreClock:
+        """Expose the single Runtime-owned clock for trusted Core components."""
+        return self._core_clock
+
+    def _core_clock_readiness_check(self) -> bool:
+        try:
+            self._core_clock.read()
+            self._core_clock.require_healthy()
+            return True
+        except CoreClockError:
+            return False
+
+    def _read_core_utc(self) -> str:
+        """Read one healthy Core-owned UTC instant for a trusted operation."""
+        reading = self._core_clock.read()
+        self._core_clock.require_healthy()
+        return reading.utc_now
 
     @classmethod
     def from_explicit_paths(
@@ -231,7 +253,9 @@ class CoreRuntimeComposition:
             if not isinstance(repository, SQLiteTaskRepository):
                 raise RuntimeCompositionError("RUNTIME_TASK_REPOSITORY_INVALID")
             try:
-                coordinator = TaskCoordinator(repository, self.task_scheduler)
+                coordinator = TaskCoordinator(
+                    repository, self.task_scheduler, clock=self._read_core_utc
+                )
             except Exception as exc:
                 raise RuntimeCompositionError("RUNTIME_TASK_COORDINATOR_INVALID") from exc
             self._task_coordinator = coordinator
