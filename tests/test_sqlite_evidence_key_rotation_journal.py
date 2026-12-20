@@ -196,6 +196,46 @@ journal.prepare(record)
         self.assertEqual(recovered.events(), ())
         self.assertIsNone(recovered.read("crash-transition"))
 
+    def test_process_crash_after_commit_preserves_committed_record(self):
+        script = r"""
+import os
+import sys
+from pathlib import Path
+from jarvis_core.evidence_key_rotation_journal import PendingRotation
+from jarvis_core.sqlite_evidence_key_rotation_journal import SQLiteEvidenceKeyRotationJournal
+
+path = Path(sys.argv[1])
+journal = SQLiteEvidenceKeyRotationJournal(path)
+record = PendingRotation(
+    transition_id="committed-crash-transition", old_key_id="old-key",
+    old_key_fingerprint="sha256:" + "a" * 64,
+    new_key_id="new-key", new_key_fingerprint="sha256:" + "b" * 64,
+    prior_anchor_generation=3, prior_checkpoint_digest="sha256:" + "c" * 64,
+    transition_checkpoint_digest="sha256:" + "d" * 64,
+)
+prepare = journal.prepare
+def prepare_then_crash(value):
+    prepare(value)
+    os._exit(74)
+journal.prepare = prepare_then_crash
+journal.prepare(record)
+"""
+        child = subprocess.run(
+            [sys.executable, "-c", script, str(self.path)],
+            capture_output=True, text=True, timeout=30,
+        )
+        self.assertEqual(child.returncode, 74, child.stderr)
+
+        recovered = SQLiteEvidenceKeyRotationJournal(self.path)
+        self.assertEqual(recovered.head().sequence, 1)
+        self.assertEqual(recovered.read("committed-crash-transition"), PendingRotation(
+            transition_id="committed-crash-transition", old_key_id="old-key",
+            old_key_fingerprint="sha256:" + "a" * 64,
+            new_key_id="new-key", new_key_fingerprint="sha256:" + "b" * 64,
+            prior_anchor_generation=3, prior_checkpoint_digest="sha256:" + "c" * 64,
+            transition_checkpoint_digest="sha256:" + "d" * 64,
+        ))
+
     def test_event_tampering_is_detected(self):
         self.journal.prepare(self.record)
         conn = sqlite3.connect(self.path)
