@@ -2402,5 +2402,156 @@ class SQLiteStoreTests(unittest.TestCase):
 
 
 
+    def proposal_event_and_audit(self, *, event_id, audit_id, step_id, revision,
+                                 proposal_digest, skill_id="demo.next", skill_version="2.0",
+                                 input_value=None, idempotency_key="idem_next"):
+        step = self.conn.execute(
+            "SELECT task_id FROM task_steps WHERE step_id=?", (step_id,)
+        ).fetchone()
+        task_id = step["task_id"]
+        correlation = "trace_proposal_v02"
+        event = {
+            "schema_version": "0.1",
+            "event_id": event_id,
+            "task_id": task_id,
+            "step_id": step_id,
+            "sequence": self.conn.execute(
+                "SELECT COALESCE(MAX(sequence),0)+1 FROM task_events WHERE task_id=?",
+                (task_id,),
+            ).fetchone()[0],
+            "event_type": "task.step.proposal_replaced",
+            "actor": {"type": "core", "id": "jarvis-core"},
+            "timestamp": NOW,
+            "payload": {"proposal_revision": revision, "proposal_digest": proposal_digest},
+            "correlation_id": correlation,
+        }
+        audit = self.audit(audit_id)
+        audit.update({
+            "task_id": task_id,
+            "step_id": step_id,
+            "actor_type": "core",
+            "actor_id": "jarvis-core",
+            "action": "task.step.proposal.replace.v02",
+            "target_ref": f"task-step:{step_id}#proposal:r{revision}",
+            "policy_decision": "allowed",
+            "result": "success",
+            "timestamp": NOW,
+            "correlation_id": correlation,
+        })
+        return event, audit
+
+    def test_v02_step_proposal_replacement_is_cas_bound_and_audited(self):
+        self.conn.execute(
+            """INSERT INTO task_steps
+               (step_id,task_id,ordinal,skill_id,skill_version,status,input_json,
+                idempotency_key,created_at,updated_at)
+               VALUES(?,?,?,?,?,?,?,?,?,?)""",
+            ("step_proposal_v02", "task_0001", 0, "demo.old", "1.0", "pending",
+             '{"old":true}', "idem_proposal_old", NOW, NOW),
+        )
+        before = self.repo.get_step_proposal_evidence(step_id="step_proposal_v02")
+        self.assertEqual(before["proposal_revision"], 0)
+        self.assertEqual(before["proposal_status"], "legacy_unversioned")
+        new_input = {"path": "workspace:/reports/summary.txt", "mode": "read"}
+        digest = sha256_digest({
+            "skill_id": "demo.next", "skill_version": "2.0",
+            "input": new_input, "idempotency_key": "idem_proposal_new",
+        })
+        event, audit = self.proposal_event_and_audit(
+            event_id="event_proposal_v02", audit_id="audit_proposal_v02",
+            step_id="step_proposal_v02", revision=1, proposal_digest=digest,
+        )
+        result = self.repo.replace_step_proposal_v02(
+            step_id="step_proposal_v02", expected_revision=0,
+            skill_id="demo.next", skill_version="2.0", input_value=new_input,
+            idempotency_key="idem_proposal_new", updated_at=NOW,
+            event=event, audit=audit,
+        )
+        self.assertEqual(result["proposal_revision"], 1)
+        current = self.repo.get_step_proposal_evidence(step_id="step_proposal_v02")
+        self.assertEqual(current["proposal_status"], "versioned")
+        self.assertEqual(current["skill_id"], "demo.next")
+        self.assertEqual(current["input"], new_input)
+        self.assertEqual(current["proposal_digest"], digest)
+        stale_event, stale_audit = self.proposal_event_and_audit(
+            event_id="event_proposal_stale", audit_id="audit_proposal_stale",
+            step_id="step_proposal_v02", revision=1, proposal_digest=digest,
+        )
+        with self.assertRaisesRegex(StorageError, "TASK_STEP_PROPOSAL_REVISION_CONFLICT"):
+            self.repo.replace_step_proposal_v02(
+                step_id="step_proposal_v02", expected_revision=0,
+                skill_id="demo.other", skill_version="1.0", input_value={},
+                idempotency_key="idem_proposal_stale", updated_at=NOW,
+                event=stale_event, audit=stale_audit,
+            )
+        self.conn.execute(
+            "UPDATE task_steps SET status='running' WHERE step_id='step_proposal_v02'"
+        )
+        next_input = {"path": "workspace:/reports/other.txt"}
+        next_digest = sha256_digest({
+            "skill_id": "demo.next", "skill_version": "2.0",
+            "input": next_input, "idempotency_key": "idem_proposal_locked",
+        })
+        locked_event, locked_audit = self.proposal_event_and_audit(
+            event_id="event_proposal_locked", audit_id="audit_proposal_locked",
+            step_id="step_proposal_v02", revision=2, proposal_digest=next_digest,
+        )
+        with self.assertRaisesRegex(StorageError, "TASK_STEP_PROPOSAL_LOCKED"):
+            self.repo.replace_step_proposal_v02(
+                step_id="step_proposal_v02", expected_revision=1,
+                skill_id="demo.next", skill_version="2.0", input_value=next_input,
+                idempotency_key="idem_proposal_locked", updated_at=NOW,
+                event=locked_event, audit=locked_audit,
+            )
+
+    def test_v02_step_proposal_event_failure_rolls_back_proposal_and_audit(self):
+        self.conn.execute(
+            """INSERT INTO task_steps
+               (step_id,task_id,ordinal,skill_id,skill_version,status,input_json,
+                idempotency_key,created_at,updated_at)
+               VALUES(?,?,?,?,?,?,?,?,?,?)""",
+            ("step_proposal_rollback", "task_0001", 0, "demo.old", "1.0", "pending",
+             "{}", "idem_proposal_rollback_old", NOW, NOW),
+        )
+        first_input = {"value": 1}
+        first_digest = sha256_digest({
+            "skill_id": "demo.next", "skill_version": "2.0",
+            "input": first_input, "idempotency_key": "idem_proposal_rollback_1",
+        })
+        event, audit = self.proposal_event_and_audit(
+            event_id="event_proposal_rollback_duplicate", audit_id="audit_proposal_rollback_1",
+            step_id="step_proposal_rollback", revision=1, proposal_digest=first_digest,
+        )
+        self.repo.replace_step_proposal_v02(
+            step_id="step_proposal_rollback", expected_revision=0,
+            skill_id="demo.next", skill_version="2.0", input_value=first_input,
+            idempotency_key="idem_proposal_rollback_1", updated_at=NOW,
+            event=event, audit=audit,
+        )
+        second_input = {"value": 2}
+        second_digest = sha256_digest({
+            "skill_id": "demo.next", "skill_version": "2.0",
+            "input": second_input, "idempotency_key": "idem_proposal_rollback_2",
+        })
+        duplicate_event, duplicate_audit = self.proposal_event_and_audit(
+            event_id="event_proposal_rollback_duplicate", audit_id="audit_proposal_rollback_2",
+            step_id="step_proposal_rollback", revision=2, proposal_digest=second_digest,
+        )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.repo.replace_step_proposal_v02(
+                step_id="step_proposal_rollback", expected_revision=1,
+                skill_id="demo.next", skill_version="2.0", input_value=second_input,
+                idempotency_key="idem_proposal_rollback_2", updated_at=NOW,
+                event=duplicate_event, audit=duplicate_audit,
+            )
+        current = self.repo.get_step_proposal_evidence(step_id="step_proposal_rollback")
+        self.assertEqual(current["proposal_revision"], 1)
+        self.assertEqual(current["input"], first_input)
+        self.assertIsNone(self.conn.execute(
+            "SELECT 1 FROM audit_events WHERE audit_id='audit_proposal_rollback_2'"
+        ).fetchone())
+
+
+
 if __name__ == "__main__":
     unittest.main()
