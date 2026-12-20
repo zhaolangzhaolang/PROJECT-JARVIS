@@ -9,7 +9,9 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Mapping
 
-from jarvis_core.canonical_action_input import CanonicalActionInput, sha256_digest
+from jarvis_core.canonical_action_input import (
+    CanonicalActionInput, sha256_digest, verify_canonical_action_input,
+)
 from jarvis_core.validation import CoreValidationError
 
 
@@ -98,11 +100,12 @@ def create_action_snapshot(
             "ACTION_SNAPSHOT_INVALID",
             "A Core-built canonical action input is required.",
         )
-    if (not canonical_input.parameters_digest.startswith("sha256:")
-            or len(canonical_input.parameters_digest) != 71
-            or not canonical_input.data_scope_digest.startswith("sha256:")
-            or len(canonical_input.data_scope_digest) != 71):
-        raise CoreValidationError("ACTION_SNAPSHOT_INVALID", "Canonical input digests are malformed.")
+    try:
+        verify_canonical_action_input(canonical_input)
+    except CoreValidationError as exc:
+        raise CoreValidationError(
+            "ACTION_SNAPSHOT_INVALID", "Canonical action input failed Core verification."
+        ) from exc
 
     payload = {
         "schema_version": "0.1",
