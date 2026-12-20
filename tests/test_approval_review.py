@@ -145,12 +145,13 @@ class ApprovalReviewTests(unittest.TestCase):
         with self.assertRaisesRegex(StorageError, "APPROVAL_REVIEW_NOT_REVIEWABLE"):
             self.build(canonical=other)
 
-    def test_snapshot_corruption_and_approval_binding_mismatch_fail_closed(self):
+    def test_snapshot_corruption_fails_closed(self):
         self.repo.conn.execute(
             "UPDATE action_snapshots SET snapshot_json='{}'")
         with self.assertRaises(StorageError):
             self.build()
-        self.setUp()
+
+    def test_approval_binding_mismatch_fails_closed(self):
         self.repo.conn.execute("UPDATE approvals SET target_ref='dry-run://other'")
         with self.assertRaises(StorageError):
             self.build()
