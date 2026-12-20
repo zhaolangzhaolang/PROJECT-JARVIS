@@ -2157,8 +2157,14 @@ class SQLiteTaskRepository:
                 raise StorageError("TRUST_ROOT_CHANGED",
                                    "Trust-root revision changed before artifact inspection.")
         try:
+            # root_revision is Core-owned concurrency metadata, not part of the
+            # publisher-facing TrustRoot provenance schema.
+            verification_root = {
+                key: value for key, value in initial_root.items()
+                if key != "root_revision"
+            }
             inspection = verify_and_inspect_skill_archive(
-                package, trust_root=initial_root, signed_statement=statement,
+                package, trust_root=verification_root, signed_statement=statement,
                 signature_b64=signature_b64, now=verified_at,
             )
         except (ProvenanceValidationError, ArtifactInspectionError, KeyError, TypeError) as exc:
