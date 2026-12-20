@@ -1,0 +1,174 @@
+"""Read-only provenance resolver for the inert echo fixture.
+
+The persisted step input is an untrusted proposal. This module derives every
+authority-bearing field from a fixed Core catalogue and never mutates storage.
+"""
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from typing import Any
+
+from jarvis_core.canonical_action_input import (
+    CanonicalActionInput,
+    build_canonical_action_input,
+)
+from jarvis_core.safe_preview import _validate_message
+from jarvis_core.sqlite_store import SQLiteTaskRepository, StorageError
+
+
+_FIXTURE_SKILL_ID = "jarvis.test.echo"
+_FIXTURE_SKILL_VERSION = "0.1"
+_FIXTURE_OPERATION = "jarvis.test.echo"
+_FIXTURE_TARGET = "dry-run://echo"
+_MAX_INPUT_BYTES = 4096
+_MAX_JSON_DEPTH = 8
+
+
+class ActionSourceError(RuntimeError):
+    """Stable fail-closed error for resolving an untrusted action proposal."""
+
+    def __init__(self, code: str):
+        self.code = code
+        super().__init__(code)
+
+
+@dataclass(frozen=True)
+class ResolvedEchoActionSource:
+    """Core-derived, read-only identity and canonical input for the echo fixture."""
+
+    task_id: str
+    step_id: str
+    session_id: str
+    skill_id: str
+    skill_version: str
+    operation: str
+    target_ref: str
+    canonical_input: CanonicalActionInput
+
+
+def _reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON key")
+        result[key] = value
+    return result
+
+
+def _reject_nonfinite(value: str) -> None:
+    raise ValueError("non-finite JSON number")
+
+
+def _check_depth(value: Any, depth: int = 0) -> None:
+    if depth > _MAX_JSON_DEPTH:
+        raise ValueError("JSON nesting too deep")
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if not isinstance(key, str):
+                raise ValueError("JSON object key invalid")
+            _check_depth(item, depth + 1)
+    elif isinstance(value, list):
+        for item in value:
+            _check_depth(item, depth + 1)
+
+
+def _parse_fixture_proposal(raw: Any) -> dict[str, str]:
+    if not isinstance(raw, str):
+        raise ActionSourceError("ACTION_SOURCE_INPUT_INVALID")
+    try:
+        encoded = raw.encode("utf-8", errors="strict")
+    except UnicodeEncodeError:
+        raise ActionSourceError("ACTION_SOURCE_INPUT_INVALID") from None
+    if not 1 <= len(encoded) <= _MAX_INPUT_BYTES:
+        raise ActionSourceError("ACTION_SOURCE_INPUT_INVALID")
+    try:
+        value = json.loads(
+            raw,
+            object_pairs_hook=_reject_duplicate_keys,
+            parse_constant=_reject_nonfinite,
+        )
+        _check_depth(value)
+    except (TypeError, ValueError, RecursionError):
+        raise ActionSourceError("ACTION_SOURCE_INPUT_INVALID") from None
+    if not isinstance(value, dict) or set(value) != {"message"}:
+        raise ActionSourceError("ACTION_SOURCE_INPUT_INVALID")
+    try:
+        _validate_message(value["message"])
+    except Exception:
+        raise ActionSourceError("ACTION_SOURCE_MESSAGE_INVALID") from None
+    return {"message": value["message"]}
+
+
+def resolve_echo_action_source(
+    repository: SQLiteTaskRepository, *, task_id: str, step_id: str,
+) -> ResolvedEchoActionSource:
+    """Resolve one ready task step in a single SQLite read snapshot.
+
+    No step-provided operation, target, permissions, privacy, risk, policy,
+    manifest, or digest fields are accepted. The fixture has no grants,
+    network, external services, snapshot, approval, capability, or dispatch.
+    """
+    if not isinstance(repository, SQLiteTaskRepository):
+        raise ActionSourceError("ACTION_SOURCE_REPOSITORY_INVALID")
+    if (not isinstance(task_id, str) or not task_id
+            or not isinstance(step_id, str) or not step_id):
+        raise ActionSourceError("ACTION_SOURCE_ID_INVALID")
+    conn = repository.conn
+    if conn.in_transaction:
+        raise ActionSourceError("ACTION_SOURCE_TRANSACTION_ACTIVE")
+
+    try:
+        conn.execute("BEGIN")
+        row = conn.execute(
+            """SELECT t.task_id, t.status AS task_status, t.version,
+                      t.cancel_requested, r.session_id, s.session_id AS live_session_id,
+                      s.privacy_mode, st.step_id, st.skill_id, st.skill_version,
+                      st.status AS step_status, st.input_json
+               FROM tasks t
+               JOIN requests r ON r.request_id=t.request_id
+               JOIN sessions s ON s.session_id=r.session_id
+               JOIN task_steps st ON st.task_id=t.task_id
+               WHERE t.task_id=? AND st.step_id=?""",
+            (task_id, step_id),
+        ).fetchone()
+        if row is None:
+            raise ActionSourceError("ACTION_SOURCE_NOT_FOUND")
+        if (row["task_status"] != "ready" or row["step_status"] != "ready"
+                or row["cancel_requested"] != 0
+                or type(row["version"]) is not int or row["version"] < 1
+                or row["session_id"] != row["live_session_id"]):
+            raise ActionSourceError("ACTION_SOURCE_STATE_INVALID")
+        if (row["skill_id"] != _FIXTURE_SKILL_ID
+                or row["skill_version"] != _FIXTURE_SKILL_VERSION):
+            raise ActionSourceError("ACTION_SOURCE_FIXTURE_MISMATCH")
+
+        parameters = _parse_fixture_proposal(row["input_json"])
+        canonical = build_canonical_action_input(
+            parameters=parameters,
+            permissions=(),
+            network_access=False,
+            sends_data_to_external_services=False,
+            external_services=(),
+            privacy="local_only",
+        )
+        result = ResolvedEchoActionSource(
+            task_id=row["task_id"],
+            step_id=row["step_id"],
+            session_id=row["live_session_id"],
+            skill_id=_FIXTURE_SKILL_ID,
+            skill_version=_FIXTURE_SKILL_VERSION,
+            operation=_FIXTURE_OPERATION,
+            target_ref=_FIXTURE_TARGET,
+            canonical_input=canonical,
+        )
+        conn.commit()
+        return result
+    except ActionSourceError:
+        if conn.in_transaction:
+            conn.rollback()
+        raise
+    except (StorageError, Exception):
+        if conn.in_transaction:
+            conn.rollback()
+        raise ActionSourceError("ACTION_SOURCE_STORAGE_UNAVAILABLE") from None
