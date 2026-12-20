@@ -1791,3 +1791,11 @@
 - Reviewed CI workflow: Linux and Windows test jobs both use Python 3.12 and execute the full unittest suite. Updated the workflow to print exact Python and SQLite runtime versions on both test runners before running tests.
 - The prior repository search endpoint did not return usable code-search results; therefore a complete repository-wide dynamic/direct-SQL absence claim is not made. The verified exact method map remains in Migration 014 design Section 11.
 - Migration 014 SQL remains uncreated. Next gate: verify new CI reports SQLite versions, then use those measured versions to finalize compatible additive DDL and transaction tests.
+
+
+## 2026-12-20 — Migration 014 additive schema candidate
+- Rechecked Actions #50627567684, #50627588057 and #50627595341: all five jobs in each run completed successfully.
+- Extracted actual Linux runtime from job logs: Python 3.12.16, SQLite 3.46.1.
+- Found the first instrumentation change had only added the version step to the Linux test job. Corrected .github/workflows/tests.yml in commit 4069da23b88a188b36c6257d9db0f839808415e0 to also report Windows-native Python/SQLite. Windows version remains pending a new run.
+- Added Section 13 to Migration 014 design: candidate additive columns, legacy revision-zero interpretation, immutable catalogue/policy revision tables, indexes, CAS/event/audit invariants and open decisions.
+- No SQL or runtime schema changes. Next: verify both platform runtime reports, settle proposal-history/lifecycle/non-expiring-grant/registry-revision choices, then write production-runner migration tests before SQL.
