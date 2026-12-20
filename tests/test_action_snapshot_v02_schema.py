@@ -3,6 +3,7 @@ import copy
 import unittest
 
 from jarvis_core.action_snapshot_v02 import validate_action_snapshot_v02
+from jarvis_core.action_snapshot_v02_canonical import action_snapshot_v02_digest
 from jarvis_core.validation import CoreValidationError
 
 
@@ -37,7 +38,9 @@ def fixture():
                            "trust_root_revision": 1, "trust_evidence_digest": digest,
                            "owner_review_id": "review-1", "owner_review_digest": digest,
                            "owner_review_decision": "approved"},
-            "grants": {"revision": 1, "digest": digest, "active_grants": []},
+            "grants": {"revision": 1, "digest": action_snapshot_v02_digest({
+                "schema_version": "0.2", "active_grants": []
+            }), "active_grants": []},
             "policy": {"schema_version": "1", "revision": 1, "config_digest": digest,
                        "engine_id": "core.policy", "engine_version": "1",
                        "decision": "allowed", "reason_codes": []},
@@ -103,6 +106,12 @@ class ActionSnapshotV02SchemaTests(unittest.TestCase):
                  "scope_digest": "sha256:" + "b" * 64,
                  "granted_at": "2026-12-20T12:00:00Z", "expires_at": None}
         value["evidence"]["grants"]["active_grants"] = [grant, dict(grant)]
+        with self.assertRaises(CoreValidationError):
+            validate_action_snapshot_v02(value)
+
+    def test_grant_set_digest_must_match_canonical_records(self):
+        value = fixture()
+        value["evidence"]["grants"]["digest"] = "sha256:" + "c" * 64
         with self.assertRaises(CoreValidationError):
             validate_action_snapshot_v02(value)
 
