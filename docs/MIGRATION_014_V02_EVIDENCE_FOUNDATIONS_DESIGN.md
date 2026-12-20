@@ -1,0 +1,89 @@
+# Migration 014 — V0.2 Evidence Foundations (Design Only)
+
+Date: 2026-12-20  
+Status: proposal; NOT implemented or applied. Migration number 014 is next only while migrations 001–013 remain the latest on the default branch. Recheck immediately before implementation.
+
+## 1. Goal
+
+Add the minimum Core-owned, revisioned records required for a future production Action Snapshot V0.2 resolver. Preserve every existing V0.1 snapshot and all existing audit records byte-for-byte. Legacy rows must not be upgraded by pretending their history is known.
+
+This migration alone must not enable production action preparation, approvals, capability issuance, Outbox claims, dispatch or execution.
+
+## 2. Legacy treatment: unknown is not active
+
+Existing rows lack sufficient lifecycle/revision history. Proposed explicit legacy values:
+
+- Existing sessions: lifecycle_status = legacy_unknown, lifecycle_version = 0.
+- Existing task steps: proposal_revision = 0.
+- Existing session grants: revision = 0.
+- Existing trust roots: revision = 0.
+
+V0.2 production preparation must reject these legacy values. New Core-created records start with the defined non-legacy baseline (normally revision/version 1). A future owner-controlled re-enrollment/re-issuance path may create new evidence; migration must not silently bless old rows.
+
+## 3. Proposed additive changes
+
+### 3.1 Session lifecycle
+
+Add sessions.lifecycle_status with a closed enum (active, closed, revoked, legacy_unknown) and lifecycle_version >= 0. Existing rows backfill to legacy_unknown/0. New session creation explicitly inserts active/1. Lifecycle transitions are Core-owned, atomic, audited and increment lifecycle_version exactly once. No API may reactivate a terminal session; create a new session instead.
+
+### 3.2 Task-step proposal revision
+
+Add task_steps.proposal_revision >= 0. Existing rows backfill to 0. New task-step proposals start at 1. Increment only when proposal identity/content changes (input_json, skill_id, skill_version, idempotency key); ordinary state/attempt/result transitions do not change the proposal revision. This separates the exact proposal version from the task workflow version. Update all mutation call sites and tests before enabling V0.2 resolution.
+
+### 3.3 Session permission grants
+
+Add revision >= 0 and nullable expires_at. Existing grants backfill to revision 0 and no invented expiry. New grants start at revision 1. Grant identity/scope/issued-at fields are immutable; revocation is one-way and audited. Expiry is fixed at grant creation and cannot be extended in place; replacement requires a new grant ID. Active-set digest is computed from sorted canonical active grant records, not SQL row order.
+
+### 3.4 Publisher trust-root revision
+
+Add revision >= 0. Existing roots backfill to 0. New enrollment starts at 1. Trust-root identity/public-key fields remain immutable. A one-way revocation increments revision once; revoked roots cannot be reactivated. The verifier still checks current status, validity interval and revocation events; revision is not a substitute for signature verification.
+
+### 3.5 Core operation catalogue
+
+Add immutable, versioned catalogue header and entry tables. Each catalogue revision binds schema version, ordered operation entry digests and a canonical root digest. Entries bind operation ID, input schema digest, target resolver ID/version, preview renderer ID/version, permissions, privacy/data classification, risk, reversibility, side-effect class and dispatch eligibility. Catalogue content is Core-authored; models and skill packages cannot register or mutate entries. Updates create a new revision; old revisions remain available for audit.
+
+No production entry is eligible until the manifest agreement and safe-preview renderer are independently validated. The inert echo fixture remains explicitly fixture-only.
+
+### 3.6 Policy configuration revision
+
+Add immutable Core policy revision records containing schema version, canonical policy configuration JSON/digest, engine ID/version and creation metadata. Updates create a new revision; no in-place edits. Policy decisions must be recomputed from the exact canonical action, catalogue entry, manifest, session and active grants. Model rationale is never policy evidence.
+
+### 3.7 CoreClock
+
+Do not persist monotonic counters as globally comparable values. Capture the live process epoch, wall time, health and observation sequence in the in-memory preparation context. Recheck CoreClock health/epoch before transaction commit. Persist only the exact snapshot observation as immutable evidence.
+
+## 4. Required code changes in the same implementation phase
+
+- Add an explicit session creation/lifecycle repository API; no direct session table writes.
+- Update task-step create/update methods so proposal_revision is controlled by Core and cannot be supplied by a model.
+- Update grant creation/revocation APIs and every query that defines active grants; expiry must be checked at prepare and every later decision/claim.
+- Update trust-root enrollment/revocation to maintain revision and append-only events.
+- Add Core-owned catalogue and policy snapshot loaders with canonical digest verification.
+- Add migration checksum, rollback, legacy backfill, trigger and concurrency tests.
+- Keep all writes within short BEGIN IMMEDIATE transactions; do not call a model/network/skill while a transaction is open.
+
+## 5. Compatibility and rollout
+
+1. Apply migration additively; never rewrite V0.1 snapshot JSON or digest columns.
+2. Existing sessions/steps/grants/trust roots remain explicitly legacy and V0.2-ineligible.
+3. Deploy repository APIs and tests before any V0.2 production resolver.
+4. Add read-only live evidence loader and independent provenance signature verification.
+5. Add production snapshot construction only after all evidence records and revision semantics are available.
+6. Update Approval Inbox to report separate schema profile, integrity, evidence-authentication and freshness states.
+7. Keep legacy approval decision API fail-closed and do not activate dispatch.
+
+## 6. Acceptance criteria
+
+- Migration rollback leaves schema and rows unchanged on every injected failure.
+- Legacy values are exactly unknown/0; no fabricated active status or revision.
+- New sessions/steps/grants/trust roots receive explicit baseline version 1.
+- Session terminal transitions and trust-root revocation are one-way.
+- Proposal revision changes only for proposal content/identity changes.
+- Grant replacement, expiry and revocation alter active-set digest and invalidate pending evidence.
+- Catalogue/policy revisions are immutable and independently digest-verified.
+- Concurrent update/revocation cannot race a V0.2 preparation snapshot.
+- V0.1 rows and legacy approvals remain unchanged and ineligible for new production authorization.
+
+## 7. Non-goals
+
+No Migration 014 SQL is created here. No session is reactivated, no grant is reissued, no trust root is enrolled, no production catalogue is enabled, and no approval/dispatch/execution path is opened.
