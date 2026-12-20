@@ -60,7 +60,7 @@ class ModuleLifecycleManagerTests(unittest.TestCase):
         states = {item.name: item.state for item in snapshot.modules}
         self.assertEqual(states["policy"], ModuleRuntimeState.FAILED)
         self.assertEqual(states["task_engine"], ModuleRuntimeState.DEGRADED)
-        self.assertEqual(snapshot.state, ModuleRuntimeState.DEGRADED)
+        self.assertEqual(snapshot.state, ModuleRuntimeState.FAILED)
 
     def test_rejects_missing_or_extra_adapters(self):
         plan = default_core_module_registry().plan()
@@ -76,7 +76,7 @@ class ModuleLifecycleManagerTests(unittest.TestCase):
             for spec in plan.ordered_modules
         }
         snapshot = ModuleLifecycleManager(plan, adapters).start()
-        self.assertEqual(snapshot.state, ModuleRuntimeState.DEGRADED)
+        self.assertEqual(snapshot.state, ModuleRuntimeState.FAILED)
         self.assertTrue(all(x.state is ModuleRuntimeState.FAILED for x in snapshot.modules))
 
     def test_stop_failure_retains_degraded_state_for_retry(self):
