@@ -950,3 +950,9 @@ Architecture review found no existing provider adapter/router or unified tool ca
 2. Review trusted confirmation authority design: the verifier must be implemented by a trusted UI/approval path, never by a model or provider.
 3. Produce a Windows secret-storage threat model covering DPAPI or Windows Credential Manager, user/session scope, ACLs, backup/restore, rotation and crash behavior. Do not implement secret storage before review.
 4. Keep binding registry process-local and disconnected from Runtime until confirmation authority and secret resolver boundaries are approved.
+
+
+## Credential security follow-up — design gate
+- Require an atomic, single-use trusted confirmation consumption operation bound to provider ID and opaque credential reference. Reject reusable verification tokens.
+- Review `docs/WINDOWS_PROVIDER_SECRET_STORAGE_THREAT_MODEL.md` before choosing Credential Manager or DPAPI CurrentUser. Do not implement either until the identity, recovery, ACL, memory and crash-handling decisions are settled.
+- After the design review, implement a Windows-only storage adapter contract and isolated native tests. Keep secrets out of Python model/adapters, audit, logs and provider configuration SQLite.
