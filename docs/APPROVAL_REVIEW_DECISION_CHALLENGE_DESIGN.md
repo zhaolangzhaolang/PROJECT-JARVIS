@@ -159,3 +159,29 @@ A focused source review of the current owner-auth implementation and approval re
 Current repository methods receive `now` from their caller. Timezone-aware parsing prevents ambiguous timestamps but does not establish a trusted clock. A future challenge/decision implementation must define a Core-owned clock source, monotonic/UTC handling, rollback behavior and test injection boundary. Expiry must fail closed when clock integrity is uncertain; caller-supplied timestamps alone are not sufficient evidence for a production security boundary.
 
 This is a source-review/design update only. No schema, repository behavior, authenticator integration, or approval mutation was changed.
+
+
+## 14. Source-bound review implementation update (2026-12-20)
+
+The repository now has a fixture-only source-bound review path:
+
+- `build_echo_approval_review_from_step(repository, approval_id, task_id, step_id, now)` starts one deferred SQLite read transaction.
+- Within that same snapshot it reads the current task/request/session/step, parses the current untrusted step proposal, reloads the pending approval, verifies the persisted Action Snapshot and rebuilds the exact Safe Preview.
+- It requires the current source identity and session to match the approval/snapshot, and requires the fixed Core fixture catalogue digest. It rejects changed input, changed approval state, changed task/step state, cancellation, corrupt snapshot and unsupported fixture identity.
+- `verify_echo_approval_review_from_step_is_current` repeats the same source/approval/snapshot read under one snapshot. It rebuilds at the envelope's original `generated_at` for stable digest comparison, while checking expiry against the current CoreClock time.
+- Runtime exposes READY-only `build_echo_approval_review_for_step` and `verify_echo_approval_review_for_step_current`; only approval/task/step IDs and the immutable envelope are accepted. Runtime supplies time from CoreClock.
+- The older Runtime facades accepting caller-supplied `CanonicalActionInput` now fail closed with `RUNTIME_APPROVAL_SOURCE_REQUIRED`.
+- CI run `50622988599` passed all five jobs.
+
+### Consequence for future challenge transactions
+
+The read-only builder is suitable for display and freshness checks, but its public wrapper starts and commits its own read transaction. A future challenge issue/redeem operation must **not** call that wrapper and then start a separate write transaction.
+
+Instead, the future repository transaction must:
+
+1. Enter `BEGIN IMMEDIATE` first.
+2. Reuse the internal in-snapshot source resolver and approval-review builder against that already-held transaction.
+3. Revalidate the live owner principal, challenge binding/signature and current approval/snapshot state inside that same transaction.
+4. Atomically write challenge consumption/decision/audit as specified above.
+
+This avoids a check-then-write gap between source review and decision. The internal in-snapshot helpers are not a public authorization API; they are only primitives for a future Core-owned repository transaction. No challenge or decision behavior is enabled by this update.
