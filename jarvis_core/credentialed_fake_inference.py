@@ -28,7 +28,7 @@ class CredentialedFakeInferenceError(RuntimeError):
         super().__init__(code)
 
 
-def invoke_credentialed_fake_inference(
+def _invoke_credentialed_fake_inference_locked(
     *,
     invoker: CoreCredentialInvoker,
     provider: ModelProvider,
@@ -38,6 +38,7 @@ def invoke_credentialed_fake_inference(
     adapter: FakeProviderAdapter,
     now: str,
     received_at: str,
+    registry_snapshot,
 ) -> InferenceResponse:
     """Consume a credential in Core, but never pass it to the fake adapter.
 
@@ -56,13 +57,14 @@ def invoke_credentialed_fake_inference(
         raise CredentialedFakeInferenceError("CREDENTIAL_REFERENCE_UNAVAILABLE")
     if not isinstance(envelope, CoreInferenceEnvelope):
         raise CredentialedFakeInferenceError("INFERENCE_ENVELOPE_INVALID")
-    snapshot = registry.snapshot()
-    try:
-        current_provider = registry.get(provider.provider_id)
-    except KeyError:
-        raise CredentialedFakeInferenceError("PROVIDER_NOT_REGISTERED") from None
+    current_provider = next(
+        (item for item in registry_snapshot.providers if item.provider_id == provider.provider_id),
+        None,
+    )
+    if current_provider is None:
+        raise CredentialedFakeInferenceError("PROVIDER_NOT_REGISTERED")
     if (
-        envelope.registry_revision != snapshot.revision
+        envelope.registry_revision != registry_snapshot.revision
         or current_provider != provider
     ):
         raise CredentialedFakeInferenceError("PROVIDER_REGISTRY_STALE")
@@ -131,3 +133,31 @@ def invoke_credentialed_fake_inference(
         return validate_response(request, response, received_at=received_at)
     except ProviderResponseError:
         raise CredentialedFakeInferenceError("FAKE_RESPONSE_VALIDATION_FAILED") from None
+
+
+def invoke_credentialed_fake_inference(
+    *,
+    invoker: CoreCredentialInvoker,
+    provider: ModelProvider,
+    registry: ProviderRegistry,
+    permit: CredentialAccessPermit,
+    envelope: CoreInferenceEnvelope,
+    adapter: FakeProviderAdapter,
+    now: str,
+    received_at: str,
+) -> InferenceResponse:
+    """Run fake inference against a registry revision pinned for the full call."""
+    if not isinstance(registry, ProviderRegistry):
+        raise CredentialedFakeInferenceError("PROVIDER_REGISTRY_INVALID")
+    with registry.guard() as snapshot:
+        return _invoke_credentialed_fake_inference_locked(
+            invoker=invoker,
+            provider=provider,
+            registry=registry,
+            permit=permit,
+            envelope=envelope,
+            adapter=adapter,
+            now=now,
+            received_at=received_at,
+            registry_snapshot=snapshot,
+        )
