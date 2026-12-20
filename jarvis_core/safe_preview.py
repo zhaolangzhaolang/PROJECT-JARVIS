@@ -104,6 +104,11 @@ def _validate_message(message: Any) -> int:
     return len(encoded)
 
 
+def validate_echo_message(message: Any) -> int:
+    """Validate fixture message text before it enters canonical action input."""
+    return _validate_message(message)
+
+
 def build_echo_safe_preview(
     *,
     canonical_input: CanonicalActionInput,
