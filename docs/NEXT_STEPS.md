@@ -881,3 +881,15 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] 为请求和响应增加明确的数据分类/脱敏审计摘要；不得记录 prompt、模型原始输出或 credential。
 - [ ] 设计持久化 Provider 配置与健康状态的只读快照；凭据存储另行威胁建模。
 - 暂不实现自动 fallback、真实 SDK/HTTP、API key/OAuth、流式输出、模型工具调用执行、真实 Worker 或桌面自动化。
+
+
+## 2026-12-20 — Inference Runtime integration
+
+- [x] Core Inference Orchestrator V0.1; CI run #1029 all five jobs passed.
+- [x] CoreRuntimeComposition owns an in-memory ProviderRegistry.
+- [x] Provider metadata can be registered only while Core is STOPPED; only immutable snapshots are exposed.
+- [x] Runtime inference API requires Core READY and delegates to the bounded orchestrator.
+- [x] Runtime tests cover fake adapter success, READY gate, stopped-only provider registration, and unknown provider fail-closed behavior.
+- [ ] Wait for full Actions matrix on runtime integration commits; fix any failures before proceeding.
+- [ ] Next: add an explicit inference audit event contract that stores only correlation/provider/model IDs, registry revision, schema ID, bounded timing/size metadata, and stable outcome codes—never prompts, raw model output, credentials, or capability tokens.
+- [ ] Then design a persisted provider configuration snapshot with secret references kept outside provider metadata; no secret store implementation or real providers until separately threat-modeled.
