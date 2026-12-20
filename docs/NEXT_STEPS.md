@@ -1367,3 +1367,13 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [x] Document that a plan is not a capability and a future connector must prove it cannot re-resolve DNS or bypass the pinned IP.
 - [ ] Confirm final-head Actions for DNS answer-set policy and connection pin plan; latest runs #1320/#1321 are pending at last check.
 - [ ] Next: design a fake-only TLS/HTTP request contract with strict hostname verification, no cookies/credentials, no redirects and exact method/path binding. No TLS handshake or HTTP client.
+
+
+## TLS/HTTP response validation
+
+- [x] Inspect first HTTP request-plan CI run #1324: one adversarial test exposed acceptance of a network-path request target beginning with `//`; fixed the constructor to reject it.
+- [x] Add offline immutable response validator for exact HTTP 200, unique safe headers, exact media type, identity content encoding, content-length consistency, hard 5 MiB bytes, and exact SHA-256.
+- [x] Add TLS peer metadata checks for TLS 1.2/1.3, exact server name, certificate fingerprint format, chain/hostname result flags; these remain transport-reported claims, not cryptographic proof.
+- [x] Add fake-only transport Protocol, adversarial tests and docs/PROVIDER_HTTP_RESPONSE_VALIDATION_DESIGN.md; no production TLS/HTTP transport.
+- [ ] Confirm final-head Actions for the request-target fix, response validator, tests and docs; CI rerun pending.
+- [ ] Next: design Core-owned acquisition audit reservation and receipt transaction, including idempotency, bounded metadata-only audit, no body logging, and no network side effect before successful reservation. Keep real network disabled.
