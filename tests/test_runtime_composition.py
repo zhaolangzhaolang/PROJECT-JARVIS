@@ -391,10 +391,8 @@ class RuntimeCompositionTests(unittest.TestCase):
         self.assertIsNone(audit[0].provider_id)
         runtime.stop()
 
-    def test_approval_review_facades_use_runtime_clock_and_bound_repository(self):
-        from unittest.mock import patch
+    def test_caller_supplied_canonical_approval_facades_fail_closed(self):
         from jarvis_core.approval_review import ApprovalReviewEnvelope
-        from jarvis_core.canonical_action_input import CanonicalActionInput
         from jarvis_core.sqlite_store import SQLiteTaskRepository
 
         runtime = CoreRuntimeComposition(
@@ -402,38 +400,67 @@ class RuntimeCompositionTests(unittest.TestCase):
         )
         repository = object.__new__(SQLiteTaskRepository)
         runtime._task_repository = repository
-        canonical_input = CanonicalActionInput("", "", "", "")
+        envelope = object.__new__(ApprovalReviewEnvelope)
+        with self.assertRaisesRegex(RuntimeCompositionError, "RUNTIME_CORE_NOT_READY"):
+            runtime.build_echo_approval_review(
+                approval_id="approval_1", canonical_input=object()
+            )
+        runtime.start(correlation_id="runtime_approval_review_clock_001")
+        with self.assertRaisesRegex(
+            RuntimeCompositionError, "RUNTIME_APPROVAL_SOURCE_REQUIRED"
+        ):
+            runtime.build_echo_approval_review(
+                approval_id="approval_1", canonical_input=object()
+            )
+        with self.assertRaisesRegex(
+            RuntimeCompositionError, "RUNTIME_APPROVAL_SOURCE_REQUIRED"
+        ):
+            runtime.verify_echo_approval_review_current(
+                envelope=envelope, canonical_input=object()
+            )
+        runtime.stop()
+
+    def test_source_bound_approval_review_facades_use_runtime_clock(self):
+        from unittest.mock import patch
+        from jarvis_core.approval_review import ApprovalReviewEnvelope
+        from jarvis_core.sqlite_store import SQLiteTaskRepository
+
+        runtime = CoreRuntimeComposition(
+            {"database": lambda: True}, _core_clock=_stable_core_clock()
+        )
+        repository = object.__new__(SQLiteTaskRepository)
+        runtime._task_repository = repository
         envelope = object.__new__(ApprovalReviewEnvelope)
         with patch(
-            "jarvis_core.runtime_composition.build_echo_approval_review_envelope",
+            "jarvis_core.runtime_composition.build_echo_approval_review_from_step",
             return_value=envelope,
         ) as build, patch(
-            "jarvis_core.runtime_composition.verify_echo_approval_review_is_current"
+            "jarvis_core.runtime_composition.verify_echo_approval_review_from_step_is_current"
         ) as verify:
             with self.assertRaisesRegex(RuntimeCompositionError, "RUNTIME_CORE_NOT_READY"):
-                runtime.build_echo_approval_review(
-                    approval_id="approval_1", canonical_input=canonical_input
+                runtime.build_echo_approval_review_for_step(
+                    approval_id="approval_1", task_id="task_1", step_id="step_1"
                 )
-            runtime.start(correlation_id="runtime_approval_review_clock_001")
+            runtime.start(correlation_id="runtime_approval_review_source_001")
             self.assertIs(
-                runtime.build_echo_approval_review(
-                    approval_id="approval_1", canonical_input=canonical_input
+                runtime.build_echo_approval_review_for_step(
+                    approval_id="approval_1", task_id="task_1", step_id="step_1"
                 ),
                 envelope,
             )
             self.assertEqual(
                 build.call_args.kwargs["now"], "2026-12-20T00:00:00.000000Z"
             )
-            runtime.verify_echo_approval_review_current(
-                envelope=envelope, canonical_input=canonical_input
+            runtime.verify_echo_approval_review_for_step_current(
+                envelope=envelope, task_id="task_1", step_id="step_1"
             )
             self.assertEqual(
                 verify.call_args.kwargs["now"], "2026-12-20T00:00:00.000000Z"
             )
             with self.assertRaises(TypeError):
-                runtime.build_echo_approval_review(
-                    approval_id="approval_1", canonical_input=canonical_input,
-                    now="1999-01-01T00:00:00Z",
+                runtime.build_echo_approval_review_for_step(
+                    approval_id="approval_1", task_id="task_1",
+                    step_id="step_1", now="1999-01-01T00:00:00Z",
                 )
             runtime.stop()
 
