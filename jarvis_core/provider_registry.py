@@ -32,6 +32,20 @@ class ProviderRegistry:
         with self._lock:
             return self._revision
 
+    def replace_all(self, providers: tuple[ModelProvider, ...]) -> ProviderRegistrySnapshot:
+        """Atomically replace the complete metadata snapshot after strict validation."""
+        if not isinstance(providers, tuple) or any(not isinstance(p, ModelProvider) for p in providers):
+            raise TypeError("providers must be a tuple of ModelProvider")
+        ids = [p.provider_id for p in providers]
+        if len(ids) != len(set(ids)):
+            raise ValueError("PROVIDER_DUPLICATE_ID")
+        ordered = {p.provider_id: p for p in sorted(providers, key=lambda p: p.provider_id)}
+        with self._lock:
+            if self._providers != ordered:
+                self._providers = ordered
+                self._revision += 1
+            return self._snapshot_locked()
+
     def register(self, provider: ModelProvider) -> ProviderRegistrySnapshot:
         if not isinstance(provider, ModelProvider):
             raise TypeError("provider must be a ModelProvider")
