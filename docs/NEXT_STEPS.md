@@ -1864,3 +1864,16 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] 对 resolver 完成独立代码审查，重点检查 SQLite read-snapshot、JSON parser、message validator 复用和异常边界；发现问题继续修复并重跑 CI。
 - [ ] 随后把 resolved source 接到 fixture-only Safe Preview / Review 的 Core 内部调用链；仍不创建 approval、不签发 capability、不 dispatch、不执行。
 - [ ] 生产 operation catalogue、manifest/grant/policy 原子 prepare transaction 继续单独设计；Approval decision API 保持 fail-closed。
+
+
+## Fixture action-source resolver — CI 完成与下一阶段
+
+- [x] Resolver + Runtime facade + adversarial tests：Actions run `50622109758` 五个 jobs 全部通过。
+- [x] 将 message 校验从私有 helper 改为公开 Core fixture validator；Actions run `50622230438` 五个 jobs 全部通过。
+- [x] 本轮 `CURRENT_STATUS.md` / `NEXT_STEPS.md` 文档提交的 Actions runs `50622184479`、`50622188492` 五个 jobs 全部通过。
+- [ ] 下一步新增 fixture-only source → ephemeral Action Snapshot → Safe Preview 的 Core-owned builder；manifest digest 必须来自固定、版本化的 Core fixture catalogue，而不是 step JSON 或外部注册数据。
+- [ ] Preview 仅用于展示/验证，固定 `approval_required`，不写数据库、不创建 approval、不签发 capability、不进入 Outbox。
+- [ ] Runtime facade 只接受 task_id/step_id，CoreClock 提供时间，且不接受外部 CanonicalActionInput。
+- [ ] 加入快照绑定、source tamper、过期/错误状态、无副作用和只读数据库验证；完整五 job CI 通过后再接入更高层 Review。
+- [ ] 后续若要把 Safe Preview 与现有 Approval Review 组合，必须设计同一 SQLite read snapshot 下的 source/snapshot/approval 一致性；禁止两个独立读事务之间产生 TOCTOU 误判。
+- [ ] Approval decision API 继续 fail-closed；真实执行、Worker、IPC、shell、外网、Provider SDK 和模型 API 继续关闭。
