@@ -123,3 +123,42 @@ The current V0.2 evidence reader provides local consistency and tamper detection
 
 This research narrows candidate interfaces; it does not establish that the current target machine has a TPM, that Linux Secret Service is installed, or that either platform can perform Ed25519 signing through a hardware-backed provider.
 
+## 9. Independent Anchor Store contract (design-only)
+
+The current `CheckpointAnchorStore` Protocol and `InMemoryCheckpointAnchorStore` are a minimal orchestration contract and TEST ONLY adapter. They are not a production persistence mechanism. A future durable adapter must satisfy the following contract before it can be selected:
+
+### Enrollment and public-key pinning
+- Enrollment is a one-time, explicit trust decision. An empty store may be enrolled only through a separately authorized setup flow.
+- The enrolled `key_id` and canonical public key are immutable within that anchor generation. Re-enrollment must not silently replace either value.
+- The public key must be validated against the declared algorithm and fingerprint before it is pinned. A key identifier is not proof of key ownership.
+- Rotation is a distinct, auditable transition that identifies the old and new key, the authorizing trust path, and the checkpoint boundary at which the new key becomes valid. The minimal V0.1 store API does not implement rotation.
+
+### Atomic compare-and-swap
+- Advancing a checkpoint is one atomic operation: compare the currently retained digest with `expected_digest`, then replace it with `new_digest`, or fail without mutation.
+- Two writers racing from the same expected digest must not both succeed.
+- A failed signature, wrong key, invalid chain link, stale expected digest, or storage error must leave the retained anchor unchanged.
+- The store must not accept a checkpoint digest as proof of validity; orchestration verifies the signed checkpoint and chain before requesting advancement.
+
+### Durability, recovery, and rollback resistance
+- A production adapter must define its durability boundary, acknowledged-write semantics, crash consistency, backup format, and restore procedure.
+- Restoring an older backup must not silently roll the trusted digest backward. Recovery must compare against an independent monotonic or separately retained record, or require an explicit, audited recovery ceremony.
+- Replicas and multi-device writers require a defined consistency model. Eventual last-write-wins is insufficient for a security anchor; conflicting heads must be surfaced as an integrity conflict.
+- Availability failures must fail closed for checkpoint advancement. A read-only or unavailable anchor must never be treated as an empty store.
+
+### Retention and operational separation
+- The retained checkpoint and pinned public-key record must remain outside the attacker-controlled SQLite boundary.
+- Backup copies must preserve the signed checkpoint bytes and key provenance, and must be independently protected from the same administrative compromise as the primary database.
+- Retention, deletion, device replacement, owner loss, key compromise, revocation, and recovery each need explicit policy and audit behavior.
+- The adapter must expose stable, typed failure semantics without leaking private key material or secrets into logs.
+
+### Acceptance tests for any future durable adapter
+1. Concurrent CAS race: exactly one writer succeeds.
+2. Crash before and after durable acknowledgement: recovery yields either the old or new committed state, never a torn state.
+3. Stale backup restore: rollback is detected or requires the defined recovery ceremony.
+4. Key substitution/re-enrollment: rejected absent explicit rotation authorization.
+5. Anchor unavailable/read-only/corrupt: advancement fails without changing trust state.
+6. Replica conflict: neither head is silently selected; conflict is surfaced.
+7. Retention audit: deletion or replacement of the independent record is detectable.
+
+These are adapter acceptance requirements, not claims about the current in-memory implementation. No durable adapter, key rotation flow, backup recovery mechanism, or multi-device consensus is implemented by this document.
+
