@@ -501,3 +501,13 @@
 - package-wheel passed, including sdist rebuild, packaged migration/schema verification, isolated wheel installation and installed-wheel smoke test. msix-manifest passed. windows-package-smoke completed its substantive build/rebuild/install/smoke steps successfully; cleanup was still finishing at the time of inspection.
 - Both test jobs executed 486 tests and reported 6 failures plus 2 errors. The remaining diagnostics are concentrated in TaskCoordinator rollback/priority event validation, module lifecycle degraded-vs-failed state, and process-session/handle teardown test behavior. These are being investigated as code/test issues, not hidden by weakening assertions.
 - No full CI pass is claimed. Keep real process/worker activation disabled until lifecycle and ownership failures are resolved and verified.
+
+
+## 2026-12-20 — CI baseline restored; next architecture boundary
+- Latest verified GitHub Actions run #984 (run ID `50572553078`), for commit `a4ea630126fbd08a6da1b50bddf3baf4b85ef384`, completed successfully: all five jobs passed.
+- Linux full suite: 486 passed. Windows full suite: 486 passed. Wheel packaging, Windows package rebuild/install smoke, and MSIX manifest validation also passed.
+- Follow-up fixes covered durable scheduler claim rollback/resource release, schema-valid priority audit identifiers, module dependency failure states, and supervisor wait-timeout test semantics.
+- This supersedes earlier CI notes describing Runs #971/#965 as the latest state; those are historical diagnostics only.
+- Architecture review confirms there is currently no model provider adapter/router or unified tool catalog in `jarvis_core/`. Added `docs/MODEL_PROVIDER_ROUTING_DESIGN.md` as the proposed V0.1 trust and routing contract.
+- Next work: implement pure metadata validation and deterministic provider selection, then a fake adapter/response validator. No credentials, network calls, real provider SDKs, or model-driven tool execution are part of this step.
+- Real Worker/process/IPC activation remains disabled. The provider layer must not own permissions, approvals, capability tokens, SQLite, or dispatch.
