@@ -120,6 +120,13 @@ class ActionSnapshotV02SchemaTests(unittest.TestCase):
         with self.assertRaises(CoreValidationError):
             validate_action_snapshot_v02(value)
 
+    def test_action_timestamp_must_match_clock_observation(self):
+        value = fixture()
+        value["evidence"]["clock"]["wall_time_utc"] = "2026-12-20T12:00:01Z"
+        refresh_section_digests(value)
+        with self.assertRaises(CoreValidationError):
+            validate_action_snapshot_v02(value)
+
     def test_terminal_session_and_unhealthy_clock_rejected(self):
         value = fixture()
         value["evidence"]["session"]["status"] = "closed"
