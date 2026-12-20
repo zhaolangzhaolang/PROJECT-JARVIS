@@ -17,7 +17,7 @@ from urllib.parse import urlsplit
 _ID_RE = re.compile(r"^[a-z][a-z0-9_.-]{0,63}$")
 _LABEL_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
 _PATH_SEGMENT_RE = re.compile(r"^[A-Za-z0-9._~-]+$")
-_ALLOWED_METHODS = frozenset({"POST"})
+_ALLOWED_METHODS = frozenset({"GET", "HEAD", "POST"})
 
 
 class EndpointIdentityError(ValueError):
