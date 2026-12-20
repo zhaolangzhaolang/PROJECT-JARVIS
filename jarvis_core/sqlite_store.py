@@ -1968,17 +1968,20 @@ class SQLiteTaskRepository:
                                    "Trust-root event revisions or transitions are invalid.")
             target = f"trust-root:{key_id}:{fingerprint}#r{expected_revision}"
             action = "trust_root.add.v02" if expected_revision == 1 else "trust_root.revoke.v02"
-            audit = self.conn.execute(
+            audits = self.conn.execute(
                 """SELECT correlation_id FROM audit_events
                    WHERE task_id IS NULL AND step_id IS NULL AND action=? AND target_ref=?
                      AND actor_type='core' AND actor_id=? AND policy_decision='allowed'
                      AND timestamp=? AND result='success' AND error_code IS NULL
-                     AND length(correlation_id)>0 LIMIT 1""",
+                     AND length(correlation_id)>0""",
                 (action, target, event["actor_id"], event["occurred_at"]),
-            ).fetchone()
-            if audit is None:
-                raise StorageError("TRUST_ROOT_AUDIT_CHAIN_INCOMPLETE",
-                                   "Trust-root revision lacks its matching Core audit.")
+            ).fetchall()
+            if len(audits) != 1:
+                raise StorageError(
+                    "TRUST_ROOT_AUDIT_CHAIN_AMBIGUOUS" if audits else "TRUST_ROOT_AUDIT_CHAIN_INCOMPLETE",
+                    "Trust-root revision must have exactly one matching Core audit.",
+                )
+            audit = audits[0]
             try:
                 evidence = json.loads(event["evidence_json"])
             except (TypeError, ValueError) as exc:
