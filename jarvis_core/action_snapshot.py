@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Mapping
 
-from jarvis_core.policy import canonical_json, sha256_digest
+from jarvis_core.canonical_action_input import CanonicalActionInput, sha256_digest
 from jarvis_core.validation import CoreValidationError
 
 
@@ -63,8 +63,7 @@ def create_action_snapshot(
     manifest_digest: str,
     operation: str,
     target_ref: str,
-    parameters: Any,
-    data_scope: Any,
+    canonical_input: CanonicalActionInput,
     privacy: str,
     risk_level: str,
     reversibility: str,
@@ -94,6 +93,16 @@ def create_action_snapshot(
         raise CoreValidationError("ACTION_SNAPSHOT_INVALID", "created_at must include a timezone.")
     if not isinstance(manifest, Mapping) or not manifest.get("skill_id") or not manifest.get("skill_version"):
         raise CoreValidationError("ACTION_SNAPSHOT_INVALID", "A resolved manifest identity is required.")
+    if not isinstance(canonical_input, CanonicalActionInput):
+        raise CoreValidationError(
+            "ACTION_SNAPSHOT_INVALID",
+            "A Core-built canonical action input is required.",
+        )
+    if (not canonical_input.parameters_digest.startswith("sha256:")
+            or len(canonical_input.parameters_digest) != 71
+            or not canonical_input.data_scope_digest.startswith("sha256:")
+            or len(canonical_input.data_scope_digest) != 71):
+        raise CoreValidationError("ACTION_SNAPSHOT_INVALID", "Canonical input digests are malformed.")
 
     payload = {
         "schema_version": "0.1",
@@ -105,8 +114,8 @@ def create_action_snapshot(
         "manifest_digest": manifest_digest,
         "operation": operation,
         "target_ref": target_ref,
-        "parameters_digest": sha256_digest(parameters),
-        "data_scope_digest": sha256_digest(data_scope),
+        "parameters_digest": canonical_input.parameters_digest,
+        "data_scope_digest": canonical_input.data_scope_digest,
         "privacy": privacy,
         "risk_level": risk_level,
         "reversibility": reversibility,
