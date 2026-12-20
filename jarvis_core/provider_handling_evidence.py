@@ -135,10 +135,13 @@ class ProviderHandlingEvidence:
             r"[a-z0-9.+-]+/[a-z0-9.+-]+", self.media_type.lower()
         ):
             raise ProviderEvidenceError("INVALID_EVIDENCE_MEDIA_TYPE")
-        if not _SHA256_RE.fullmatch(self.source_sha256 or ""):
+        if not isinstance(self.source_sha256, str) or not _SHA256_RE.fullmatch(
+            self.source_sha256
+        ):
             raise ProviderEvidenceError("INVALID_EVIDENCE_SOURCE_DIGEST")
-        if self.signer_fingerprint is not None and not _SHA256_RE.fullmatch(
-            self.signer_fingerprint
+        if self.signer_fingerprint is not None and (
+            not isinstance(self.signer_fingerprint, str)
+            or not _SHA256_RE.fullmatch(self.signer_fingerprint)
         ):
             raise ProviderEvidenceError("INVALID_EVIDENCE_SIGNER_FINGERPRINT")
         object.__setattr__(self, "source_uri", _validate_source_uri(self.source_uri))
@@ -258,6 +261,8 @@ def provider_claim_status(
     now: str,
 ) -> ProviderEvidenceStatus:
     """A dimension is UNKNOWN when no claim exists, even if other claims verify."""
+    if not isinstance(evidence, ProviderHandlingEvidence):
+        raise ProviderEvidenceError("EVIDENCE_RECORD_REQUIRED")
     if not isinstance(dimension, ProviderHandlingDimension):
         raise ProviderEvidenceError("INVALID_EVIDENCE_DIMENSION")
     if not any(claim.dimension is dimension for claim in evidence.claims):
