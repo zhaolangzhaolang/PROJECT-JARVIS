@@ -62,6 +62,7 @@ class FakeInferencePipelineTests(unittest.TestCase):
         raw = adapter.invoke(envelope.request)
         validated = validate_structured_response(
             envelope, raw, self.schema,
+            authority=self.authority,
             received_at="2026-12-20T11:59:03Z",
         )
 
@@ -81,6 +82,7 @@ class FakeInferencePipelineTests(unittest.TestCase):
         with self.assertRaisesRegex(StructuredResponseError, "AUTHORITY_FIELD"):
             validate_structured_response(
                 envelope, adapter.invoke(envelope.request), self.schema,
+                authority=self.authority,
                 received_at="2026-12-20T11:59:03Z",
             )
         self.assertEqual(adapter.calls, 1)
