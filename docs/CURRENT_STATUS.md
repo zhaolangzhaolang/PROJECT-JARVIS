@@ -619,3 +619,14 @@
 - Added `tests/test_provider_health.py` and `docs/PROVIDER_HEALTH_DESIGN.md`.
 - Provider Health V0.1 is an in-memory metadata primitive only. No active probes, provider calls, persistence, background task, routing side effects or automatic fallback are implemented.
 - Provider Health Actions verification is pending at this documentation update; do not claim it green until the full matrix completes.
+
+
+## Provider Configuration Persistence V0.1 — implementation submitted; CI pending
+- GitHub Actions runs #1045–#1049 all completed successfully; Provider Health V0.1 is now verified across the full five-job matrix.
+- Added Migration 012 for a global provider snapshot revision and normalized provider metadata rows.
+- Added `SQLiteProviderConfigStore`: atomic whole-snapshot replacement, expected-revision compare-and-swap, strict JSON field validation, reconstruction through `ModelProvider`, and fail-closed corruption checks.
+- Persisted fields are provider ID, endpoint class, model IDs, capabilities, modalities, enabled state, priority and per-provider config revision.
+- Deliberately excluded credential references as well as all credential values; loaded providers have `credential_ref=None`.
+- Added dedicated tests for round-trip, omission of credential references, stale revision conflict, duplicate IDs, invalid input and transaction rollback.
+- This is a storage primitive only: Runtime startup hydration, STOPPED-only registry synchronization and audit binding are not yet integrated. No secret resolution, network, provider invocation, automatic fallback or tool execution.
+- Provider configuration Actions validation is pending; inspect all runs and fix any genuine failures before claiming completion.
