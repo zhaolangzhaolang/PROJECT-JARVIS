@@ -12,7 +12,9 @@ from jarvis_core.owner_identity import (
     verify_owner_signature,
 )
 from jarvis_core.sqlite_store import Migration, SQLiteTaskRepository, StorageError, apply_migrations
-from jarvis_core.owner_auth import OwnerAuthenticationService, OwnerAuthorizationError
+from jarvis_core.owner_auth import (
+    OwnerAuthenticationService, OwnerAuthorizationError, require_active_owner,
+)
 
 
 class OwnerIdentityTests(unittest.TestCase):
@@ -310,8 +312,57 @@ class OwnerIdentitySchemaTests(unittest.TestCase):
             ),
         )
         self.assertEqual(principal.owner_id, "owner-1")
+        self.assertEqual(principal.identity_revision, owner_key_fingerprint(self.public_b64))
+        require_active_owner(
+            principal, owner_id="owner-1", now="2026-12-20T12:00:03Z",
+            current_identity_revision=owner_key_fingerprint(self.public_b64),
+        )
         self.assertTrue(principal.is_active(now="2026-12-20T12:04:59Z"))
         self.assertFalse(principal.is_active(now="2026-12-20T12:05:02Z"))
+
+
+    def test_revocation_invalidates_already_issued_principal_immediately(self):
+        self.add_owner("owner-1", self.public_b64)
+        service = OwnerAuthenticationService(self.repo)
+        challenge = service.issue_challenge(
+            owner_id="owner-1", now="2026-12-20T12:00:00Z",
+            audit=self.audit("owner.auth.challenge.issue"),
+        )
+        signature = base64.b64encode(self.private.sign(
+            base64.b64decode(challenge["payload_b64"], validate=True)
+        )).decode("ascii")
+        principal = service.authenticate(
+            challenge_id=challenge["challenge_id"], signature_b64=signature,
+            now="2026-12-20T12:00:02Z",
+            audit=self.audit(
+                "owner.auth.challenge.redeem",
+                target=f"owner:owner-1#challenge:{challenge['challenge_id']}",
+                result="authenticated",
+            ),
+        )
+        current = self.conn.execute(
+            "SELECT key_fingerprint FROM core_owner_identities WHERE owner_id=? AND status='active'",
+            ("owner-1",),
+        ).fetchone()
+        require_active_owner(
+            principal, owner_id="owner-1", now="2026-12-20T12:00:03Z",
+            current_identity_revision=current["key_fingerprint"],
+        )
+        self.conn.execute(
+            """UPDATE core_owner_identities SET status='revoked',
+               revoked_at='2026-12-20T12:00:04Z',revoked_by='local-recovery'
+               WHERE owner_id='owner-1'"""
+        )
+        current = self.conn.execute(
+            "SELECT key_fingerprint FROM core_owner_identities WHERE owner_id=? AND status='active'",
+            ("owner-1",),
+        ).fetchone()
+        self.assertIsNone(current)
+        with self.assertRaisesRegex(OwnerAuthorizationError, "OWNER_IDENTITY_REVISION_MISMATCH"):
+            require_active_owner(
+                principal, owner_id="owner-1", now="2026-12-20T12:00:05Z",
+                current_identity_revision=None,
+            )
 
     def test_authentication_service_never_returns_principal_on_bad_signature(self):
         self.add_owner("owner-1", self.public_b64)
