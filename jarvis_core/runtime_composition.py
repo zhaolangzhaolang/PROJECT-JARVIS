@@ -385,8 +385,6 @@ class CoreRuntimeComposition:
         max_output_bytes: int,
         schema: StructuredResponseSchema,
         messages: tuple[UntrustedInferenceMessage, ...],
-        now: str,
-        received_at: str,
         max_input_bytes: int = 32_768,
         max_messages: int = 64,
     ) -> CoreInferenceResult:
@@ -400,6 +398,10 @@ class CoreRuntimeComposition:
             if self._readiness.snapshot.state is not CoreState.READY:
                 raise RuntimeCompositionError("RUNTIME_CORE_NOT_READY")
             self._inference_audit.ensure_capacity()
+            try:
+                core_now = self._read_core_utc()
+            except CoreClockError:
+                raise RuntimeCompositionError("RUNTIME_CLOCK_UNAVAILABLE") from None
 
             def safe_id(value):
                 import re
@@ -415,7 +417,7 @@ class CoreRuntimeComposition:
                 "schema_id": safe_id(getattr(schema, "schema_id", None)),
                 "registry_revision": self._provider_registry.snapshot().revision,
                 "data_classification": "private",
-                "event_timestamp": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
+                "event_timestamp": core_now,
                 "input_bytes": None,
                 "output_bytes": None,
                 "outcome_code": "RUNTIME_INFERENCE_FAILED",
@@ -431,8 +433,8 @@ class CoreRuntimeComposition:
                     max_output_bytes=max_output_bytes,
                     schema=schema,
                     messages=messages,
-                    now=now,
-                    received_at=received_at,
+                    now=core_now,
+                    received_at=core_now,
                     max_input_bytes=max_input_bytes,
                     max_messages=max_messages,
                 )
