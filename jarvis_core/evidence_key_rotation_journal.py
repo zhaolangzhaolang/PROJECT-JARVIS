@@ -183,6 +183,7 @@ class InMemoryEvidenceKeyRotationJournal:
 
     def abort(self, transition_id: str) -> PendingRotation:
         with self._lock:
+            self._verify_integrity()
             current = self._records.get(transition_id)
             if current is None:
                 raise RotationJournalError("pending transition does not exist")
@@ -192,4 +193,5 @@ class InMemoryEvidenceKeyRotationJournal:
                 raise RotationJournalError("only PREPARED transition can be aborted")
             updated = PendingRotation(**{**current.__dict__, "state": RotationJournalState.ABORTED})
             self._records[transition_id] = updated
+            self._append_event(updated)
             return updated
