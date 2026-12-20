@@ -160,7 +160,9 @@ class ArtifactIngestionTests(unittest.TestCase):
             (self.trust_root["key_id"],NOW,canonical_json({
                 "schema_version":"0.2","key_id":self.trust_root["key_id"],
                 "key_fingerprint":self.fingerprint,"root_revision":1,
-                "correlation_id":"trace_provenance","details":self.trust_root,
+                "correlation_id":"trace_provenance",
+                "details_digest":sha256_digest(canonical_json(self.trust_root).encode("utf-8")),
+                "details":self.trust_root,
             })),
         )
         audit=self.audit("trust_root.add.v02",target,"audit_root_v02")
@@ -216,6 +218,24 @@ class ArtifactIngestionTests(unittest.TestCase):
             """UPDATE skill_trust_root_events SET evidence_json=?
                WHERE key_id=? AND root_revision=1""",
             (canonical_json(evidence), self.trust_root["key_id"]),
+        )
+        with self.assertRaisesRegex(StorageError, "TRUST_ROOT_ENROLLMENT_EVIDENCE_MISMATCH"):
+            self.repo.get_skill_trust_root_evidence_v02(key_id=self.trust_root["key_id"])
+
+    def test_v02_trust_root_reader_rejects_tampered_enrollment_details(self):
+        self._convert_fixture_root_to_v02()
+        row = self.conn.execute(
+            """SELECT evidence_json FROM skill_trust_root_events
+               WHERE key_id=? AND root_revision=1""",
+            (self.trust_root["key_id"],),
+        ).fetchone()
+        envelope = json.loads(row["evidence_json"])
+        envelope["details"]["publisher_id"] = "attacker.example"
+        self.conn.execute("DROP TRIGGER trg_skill_trust_root_events_no_update")
+        self.conn.execute(
+            """UPDATE skill_trust_root_events SET evidence_json=?
+               WHERE key_id=? AND root_revision=1""",
+            (canonical_json(envelope), self.trust_root["key_id"]),
         )
         with self.assertRaisesRegex(StorageError, "TRUST_ROOT_ENROLLMENT_EVIDENCE_MISMATCH"):
             self.repo.get_skill_trust_root_evidence_v02(key_id=self.trust_root["key_id"])
