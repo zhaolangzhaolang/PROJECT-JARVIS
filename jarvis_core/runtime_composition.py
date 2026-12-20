@@ -50,6 +50,7 @@ from jarvis_core.inference_orchestrator import (
 )
 from jarvis_core.inference_audit import InferenceAuditLedger
 from jarvis_core.core_clock import CoreClock, CoreClockError
+from jarvis_core.owner_auth import OwnerAuthenticationService
 
 
 class RuntimeCompositionError(RuntimeError):
@@ -109,6 +110,7 @@ class CoreRuntimeComposition:
         self._provider_config_snapshot: PersistedProviderSnapshot | None = None
         self._provider_config_error: str | None = None
         self._provider_config_audit: list[tuple[int, str, int, tuple[str, ...]]] = []
+        self._owner_authentication_service: OwnerAuthenticationService | None = None
 
     @classmethod
     def from_configuration(cls, configuration: CoreConfiguration) -> "CoreRuntimeComposition":
@@ -264,6 +266,71 @@ class CoreRuntimeComposition:
             self._task_coordinator = coordinator
             self._task_repository = repository
             return coordinator
+
+    def create_owner_authentication_service(
+        self, repository: SQLiteTaskRepository,
+    ) -> None:
+        """Bind the one owner-authentication service to a trusted repository."""
+        with self._lock:
+            if self._readiness.snapshot.state is not CoreState.READY:
+                raise RuntimeCompositionError("RUNTIME_CORE_NOT_READY")
+            if not isinstance(repository, SQLiteTaskRepository):
+                raise RuntimeCompositionError("RUNTIME_OWNER_AUTH_REPOSITORY_INVALID")
+            if self._owner_authentication_service is not None:
+                raise RuntimeCompositionError("RUNTIME_OWNER_AUTH_ALREADY_CREATED")
+            try:
+                self._owner_authentication_service = OwnerAuthenticationService(repository)
+            except Exception:
+                raise RuntimeCompositionError("RUNTIME_OWNER_AUTH_UNAVAILABLE") from None
+
+    def issue_owner_auth_challenge(
+        self, *, owner_id: str, audit: Mapping[str, object], ttl_seconds: int = 90,
+    ) -> dict[str, str]:
+        """Issue a one-time owner challenge with Core-owned time and audit time."""
+        with self._lock:
+            service = self._owner_authentication_service
+            if self._readiness.snapshot.state is not CoreState.READY or service is None:
+                raise RuntimeCompositionError("RUNTIME_OWNER_AUTH_NOT_READY")
+            if not isinstance(audit, Mapping):
+                raise RuntimeCompositionError("RUNTIME_OWNER_AUTH_AUDIT_INVALID")
+            try:
+                core_now = self._read_core_utc()
+                core_audit = dict(audit)
+                core_audit["timestamp"] = core_now
+                return service.issue_challenge(
+                    owner_id=owner_id, now=core_now, audit=core_audit,
+                    ttl_seconds=ttl_seconds,
+                )
+            except Exception as exc:
+                code = getattr(exc, "code", None)
+                if isinstance(code, str) and code:
+                    raise RuntimeCompositionError(f"RUNTIME_OWNER_AUTH_FAILED:{code}") from None
+                raise RuntimeCompositionError("RUNTIME_OWNER_AUTH_FAILED") from None
+
+    def authenticate_owner(
+        self, *, challenge_id: str, signature_b64: str,
+        audit: Mapping[str, object],
+    ):
+        """Redeem one owner challenge using a single CoreClock instant."""
+        with self._lock:
+            service = self._owner_authentication_service
+            if self._readiness.snapshot.state is not CoreState.READY or service is None:
+                raise RuntimeCompositionError("RUNTIME_OWNER_AUTH_NOT_READY")
+            if not isinstance(audit, Mapping):
+                raise RuntimeCompositionError("RUNTIME_OWNER_AUTH_AUDIT_INVALID")
+            try:
+                core_now = self._read_core_utc()
+                core_audit = dict(audit)
+                core_audit["timestamp"] = core_now
+                return service.authenticate(
+                    challenge_id=challenge_id, signature_b64=signature_b64,
+                    now=core_now, audit=core_audit,
+                )
+            except Exception as exc:
+                code = getattr(exc, "code", None)
+                if isinstance(code, str) and code:
+                    raise RuntimeCompositionError(f"RUNTIME_OWNER_AUTH_FAILED:{code}") from None
+                raise RuntimeCompositionError("RUNTIME_OWNER_AUTH_FAILED") from None
 
     def ingest_verified_skill_artifact(
         self, repository: SQLiteTaskRepository, *, package: bytes,
