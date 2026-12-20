@@ -1,7 +1,7 @@
 import unittest
 
 from jarvis_core.inference_request_builder import (
-    UntrustedInferenceMessage, build_inference_envelope,
+    InferenceEnvelopeAuthority, UntrustedInferenceMessage, build_inference_envelope,
 )
 from jarvis_core.provider_registry import ProviderRegistry
 from jarvis_core.provider_routing import (
@@ -21,8 +21,10 @@ class StructuredResponseValidatorTests(unittest.TestCase):
             frozenset({"structured_output"}), frozenset({"text"}),
         )
         self.registry = ProviderRegistry((provider,))
+        self.authority = InferenceEnvelopeAuthority()
         self.envelope = build_inference_envelope(
             registry=self.registry,
+            authority=self.authority,
             route_request=ModelRouteRequest(
                 "test-model", "text", frozenset({"structured_output"}),
                 DataClassification.PUBLIC,
