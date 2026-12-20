@@ -2083,3 +2083,11 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - Migration 014 Section 13 now documents candidate additive columns, legacy rows at revision 0, new Core-created rows at revision 1, immutable policy/catalogue revision tables, lookup indexes and transaction/CAS invariants.
 - Open decisions remain on proposal history, session lifecycle vocabulary, non-expiring grant allowlist and registry revision semantics. No migration SQL has been authored.
 - Next: inspect new Windows CI logs, finalize these decisions and design migration/rollback/concurrency tests through apply_migrations.
+
+
+## 2026-12-20 — Runtime matrix and snapshot mutation audit
+- Confirmed corrected CI #50627758974: all five jobs passed. Linux test runner is Python 3.12.16 / SQLite 3.46.1; Windows-native is Python 3.12.10 / SQLite 3.49.1.
+- Migration 014 Section 13.6 now records both versions. They are CI compatibility targets, not a declared minimum SQLite version.
+- Reviewed action_snapshots SQL in sqlite_store.py: one repository INSERT path, remaining references are SELECTs, and no UPDATE/DELETE repository path. Section 13.8 records the finding and proposed database immutability triggers; still check test/manual maintenance compatibility before SQL.
+- Recommended design decisions are recorded in Section 13.7: proposal CAS plus durable snapshots, active/closed/expired lifecycle, mandatory expiry for new grants, explicit registry revision, trust-root revision events.
+- No migration SQL has been created. Next: review exact DDL and tests, including old-row preservation, immutability triggers, rollback and two-connection CAS races.
