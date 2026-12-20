@@ -6,6 +6,7 @@ asynchronous work. No provider/model adapter is an eligible callback.
 """
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 import inspect
 from typing import Callable, TypeVar
 
@@ -13,7 +14,7 @@ from .credential_audit import (
     CredentialAuditError, CredentialAuditLedger, CredentialAuditOperation,
 )
 from .credential_boundary import (
-    CredentialAccessBroker, CredentialAccessPermit, CredentialBoundaryError,
+    CredentialAccessBroker, CredentialAccessPermit, CredentialBoundaryError, CredentialPurpose,
 )
 from .credential_provisioning import CredentialBinding, CredentialBindingRegistry
 from .credential_resolver import CredentialLease, _wipe
@@ -55,6 +56,46 @@ class CoreCredentialInvoker:
         self._bindings = bindings
         self._store = store
         self._audit = audit
+
+    @property
+    def audit_snapshot(self):
+        """Immutable metadata-only audit view."""
+        return self._audit.snapshot
+
+    def issue_permit(
+        self, provider: ModelProvider, *, request_id: str, now: str,
+        ttl_seconds: int = 60,
+    ) -> CredentialAccessPermit:
+        """Issue a one-shot permit only for the currently pinned confirmed binding."""
+        if not isinstance(provider, ModelProvider) or not provider.enabled:
+            raise CredentialInvocationError("CREDENTIAL_PROVIDER_NOT_ELIGIBLE")
+        if type(ttl_seconds) is not int or not 1 <= ttl_seconds <= 120:
+            raise CredentialInvocationError("CREDENTIAL_PERMIT_TTL_INVALID")
+        try:
+            current = datetime.fromisoformat(now.replace("Z", "+00:00"))
+            if current.tzinfo is None or current.utcoffset() is None:
+                raise ValueError("timezone required")
+            current = current.astimezone(timezone.utc)
+            expiry = current + timedelta(seconds=ttl_seconds)
+            with self._bindings.guard(provider.provider_id) as binding:
+                if (
+                    binding is None
+                    or binding.credential_ref != provider.credential_ref
+                    or provider.credential_ref is None
+                ):
+                    raise CredentialInvocationError("CREDENTIAL_BINDING_SCOPE_MISMATCH")
+                return self._broker.issue(
+                    provider, request_id=request_id,
+                    purpose=CredentialPurpose.PROVIDER_INFERENCE,
+                    now=current.isoformat(), expires_at=expiry.isoformat(),
+                    binding_revision=binding.binding_revision,
+                )
+        except CredentialInvocationError:
+            raise
+        except CredentialBoundaryError as exc:
+            raise CredentialInvocationError(exc.code) from None
+        except Exception:
+            raise CredentialInvocationError("CREDENTIAL_PERMIT_ISSUE_FAILED") from None
 
     def _audit_event(
         self, reservation, *, provider: ModelProvider, request_id: str,
