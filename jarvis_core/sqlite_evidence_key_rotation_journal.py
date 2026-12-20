@@ -1,0 +1,256 @@
+"""Durable SQLite adapter for the evidence-key rotation journal.
+
+The adapter is a durable local journal only. It is NOT an independent rollback
+pin or checkpoint Anchor. Keep those in separately administered trust stores.
+"""
+from __future__ import annotations
+
+import json
+import sqlite3
+from pathlib import Path
+from typing import Any
+
+from jarvis_core.evidence_key_rotation_journal import (
+    EvidenceKeyRotationJournal, PendingRotation, RotationJournalError,
+    RotationJournalEvent, RotationJournalHead, RotationJournalState,
+    _event_digest,
+)
+
+
+class SQLiteEvidenceKeyRotationJournalError(RotationJournalError):
+    """SQLite journal persistence, integrity, or concurrency failure."""
+
+
+class SQLiteEvidenceKeyRotationJournal(EvidenceKeyRotationJournal):
+    """Single-host SQLite journal with atomic event/projection/head commits."""
+
+    SCHEMA_VERSION = 1
+
+    def __init__(self, path: str | Path, *, busy_timeout_ms: int = 5000):
+        if type(busy_timeout_ms) is not int or not 1 <= busy_timeout_ms <= 60000:
+            raise SQLiteEvidenceKeyRotationJournalError("busy timeout must be 1..60000 ms")
+        self.path = str(path)
+        self.busy_timeout_ms = busy_timeout_ms
+        self._initialize()
+
+    def _connect(self) -> sqlite3.Connection:
+        conn = sqlite3.connect(self.path, timeout=self.busy_timeout_ms / 1000,
+                               isolation_level=None)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys=ON")
+        if conn.execute("PRAGMA foreign_keys").fetchone()[0] != 1:
+            conn.close()
+            raise SQLiteEvidenceKeyRotationJournalError("SQLite foreign keys unavailable")
+        conn.execute(f"PRAGMA busy_timeout={self.busy_timeout_ms}")
+        conn.execute("PRAGMA synchronous=FULL")
+        if conn.execute("PRAGMA synchronous").fetchone()[0] != 2:
+            conn.close()
+            raise SQLiteEvidenceKeyRotationJournalError("SQLite FULL synchronous mode unavailable")
+        return conn
+
+    def _initialize(self) -> None:
+        Path(self.path).parent.mkdir(parents=True, exist_ok=True)
+        conn = self._connect()
+        try:
+            # DELETE mode avoids a second WAL/SHM artifact in this first adapter.
+            mode = conn.execute("PRAGMA journal_mode=DELETE").fetchone()[0]
+            if str(mode).lower() != "delete":
+                raise SQLiteEvidenceKeyRotationJournalError("SQLite DELETE journal mode unavailable")
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                conn.execute("""CREATE TABLE IF NOT EXISTS rotation_journal_meta(
+                    singleton INTEGER PRIMARY KEY CHECK(singleton=1),
+                    schema_version INTEGER NOT NULL,
+                    head_sequence INTEGER NOT NULL CHECK(head_sequence>=0),
+                    head_digest TEXT
+                )""")
+                conn.execute("""CREATE TABLE IF NOT EXISTS rotation_journal_records(
+                    transition_id TEXT PRIMARY KEY,
+                    record_json TEXT NOT NULL
+                )""")
+                conn.execute("""CREATE TABLE IF NOT EXISTS rotation_journal_events(
+                    sequence INTEGER PRIMARY KEY CHECK(sequence>0),
+                    transition_id TEXT NOT NULL,
+                    state TEXT NOT NULL CHECK(state IN ('prepared','finalized','aborted')),
+                    record_json TEXT NOT NULL,
+                    previous_digest TEXT,
+                    event_digest TEXT NOT NULL UNIQUE
+                )""")
+                conn.execute("""CREATE TRIGGER IF NOT EXISTS rotation_journal_events_no_update
+                    BEFORE UPDATE ON rotation_journal_events BEGIN
+                    SELECT RAISE(ABORT,'rotation journal events are append-only'); END""")
+                conn.execute("""CREATE TRIGGER IF NOT EXISTS rotation_journal_events_no_delete
+                    BEFORE DELETE ON rotation_journal_events BEGIN
+                    SELECT RAISE(ABORT,'rotation journal events are append-only'); END""")
+                row = conn.execute("SELECT schema_version FROM rotation_journal_meta WHERE singleton=1").fetchone()
+                if row is None:
+                    conn.execute("INSERT INTO rotation_journal_meta VALUES(1,?,?,?)",
+                                 (self.SCHEMA_VERSION, 0, None))
+                elif row["schema_version"] != self.SCHEMA_VERSION:
+                    raise SQLiteEvidenceKeyRotationJournalError("unsupported SQLite journal schema version")
+                conn.commit()
+            except Exception:
+                if conn.in_transaction:
+                    conn.rollback()
+                raise
+        finally:
+            conn.close()
+
+    @staticmethod
+    def _record_json(record: PendingRotation) -> str:
+        return json.dumps({
+            "transition_id": record.transition_id,
+            "old_key_id": record.old_key_id,
+            "old_key_fingerprint": record.old_key_fingerprint,
+            "new_key_id": record.new_key_id,
+            "new_key_fingerprint": record.new_key_fingerprint,
+            "prior_anchor_generation": record.prior_anchor_generation,
+            "prior_checkpoint_digest": record.prior_checkpoint_digest,
+            "transition_checkpoint_digest": record.transition_checkpoint_digest,
+            "state": record.state.value,
+        }, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
+
+    @staticmethod
+    def _decode_record(raw: str) -> PendingRotation:
+        try:
+            value = json.loads(raw)
+            if not isinstance(value, dict) or set(value) != {
+                "transition_id", "old_key_id", "old_key_fingerprint", "new_key_id",
+                "new_key_fingerprint", "prior_anchor_generation", "prior_checkpoint_digest",
+                "transition_checkpoint_digest", "state",
+            }:
+                raise ValueError("record fields mismatch")
+            value["state"] = RotationJournalState(value["state"])
+            return PendingRotation(**value)
+        except (TypeError, ValueError, KeyError, json.JSONDecodeError) as exc:
+            raise SQLiteEvidenceKeyRotationJournalError("stored rotation record is malformed") from exc
+
+    def _append(self, conn: sqlite3.Connection, record: PendingRotation) -> RotationJournalEvent:
+        meta = conn.execute("SELECT head_sequence,head_digest FROM rotation_journal_meta WHERE singleton=1").fetchone()
+        if meta is None:
+            raise SQLiteEvidenceKeyRotationJournalError("journal metadata is missing")
+        sequence = meta["head_sequence"] + 1
+        previous = meta["head_digest"]
+        digest = _event_digest(sequence, record.transition_id, record.state, record, previous)
+        raw = self._record_json(record)
+        conn.execute("""INSERT INTO rotation_journal_events
+            (sequence,transition_id,state,record_json,previous_digest,event_digest)
+            VALUES(?,?,?,?,?,?)""",
+            (sequence, record.transition_id, record.state.value, raw, previous, digest))
+        conn.execute("""INSERT INTO rotation_journal_records(transition_id,record_json)
+            VALUES(?,?) ON CONFLICT(transition_id) DO UPDATE SET record_json=excluded.record_json""",
+            (record.transition_id, raw))
+        conn.execute("UPDATE rotation_journal_meta SET head_sequence=?,head_digest=? WHERE singleton=1",
+                     (sequence, digest))
+        return RotationJournalEvent(sequence, record.transition_id, record.state,
+                                    record, previous, digest)
+
+    def _verified_history(self, conn: sqlite3.Connection) -> tuple[list[RotationJournalEvent], dict[str, PendingRotation]]:
+        events: list[RotationJournalEvent] = []
+        latest: dict[str, PendingRotation] = {}
+        previous = None
+        rows = conn.execute("SELECT * FROM rotation_journal_events ORDER BY sequence").fetchall()
+        for expected_sequence, row in enumerate(rows, start=1):
+            record = self._decode_record(row["record_json"])
+            try:
+                state = RotationJournalState(row["state"])
+            except ValueError as exc:
+                raise SQLiteEvidenceKeyRotationJournalError("journal event state is invalid") from exc
+            if (row["sequence"] != expected_sequence or row["previous_digest"] != previous
+                    or row["transition_id"] != record.transition_id or state is not record.state):
+                raise SQLiteEvidenceKeyRotationJournalError("journal event sequence or payload linkage is invalid")
+            digest = _event_digest(expected_sequence, record.transition_id, state, record, previous)
+            if row["event_digest"] != digest:
+                raise SQLiteEvidenceKeyRotationJournalError("journal event digest mismatch")
+            event = RotationJournalEvent(expected_sequence, record.transition_id, state,
+                                         record, previous, digest)
+            events.append(event)
+            latest[record.transition_id] = record
+            previous = digest
+        stored = {row["transition_id"]: self._decode_record(row["record_json"])
+                  for row in conn.execute("SELECT * FROM rotation_journal_records")}
+        meta = conn.execute("SELECT * FROM rotation_journal_meta WHERE singleton=1").fetchone()
+        if (stored != latest or meta is None or meta["schema_version"] != self.SCHEMA_VERSION
+                or meta["head_sequence"] != len(events)
+                or meta["head_digest"] != previous):
+            raise SQLiteEvidenceKeyRotationJournalError("journal projection or head differs from verified event history")
+        return events, latest
+
+    def events(self) -> tuple[RotationJournalEvent, ...]:
+        conn = self._connect()
+        try:
+            return tuple(self._verified_history(conn)[0])
+        finally:
+            conn.close()
+
+    def head(self) -> RotationJournalHead:
+        conn = self._connect()
+        try:
+            events, _ = self._verified_history(conn)
+            return RotationJournalHead(len(events), events[-1].event_digest if events else None)
+        finally:
+            conn.close()
+
+    def read(self, transition_id: str) -> PendingRotation | None:
+        conn = self._connect()
+        try:
+            _, records = self._verified_history(conn)
+            return records.get(transition_id)
+        finally:
+            conn.close()
+
+    def _transition(self, transition_id: str, target: RotationJournalState) -> PendingRotation:
+        conn = self._connect()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                _, records = self._verified_history(conn)
+                current = records.get(transition_id)
+                if current is None:
+                    raise SQLiteEvidenceKeyRotationJournalError("pending transition does not exist")
+                if current.state is target:
+                    conn.commit()
+                    return current
+                if current.state is not RotationJournalState.PREPARED:
+                    raise SQLiteEvidenceKeyRotationJournalError("only PREPARED transition can change state")
+                updated = PendingRotation(**{**current.__dict__, "state": target})
+                self._append(conn, updated)
+                conn.commit()
+                return updated
+            except Exception:
+                if conn.in_transaction:
+                    conn.rollback()
+                raise
+        finally:
+            conn.close()
+
+    def prepare(self, record: PendingRotation) -> PendingRotation:
+        if not isinstance(record, PendingRotation) or record.state is not RotationJournalState.PREPARED:
+            raise SQLiteEvidenceKeyRotationJournalError("prepare requires a PREPARED rotation record")
+        conn = self._connect()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                _, records = self._verified_history(conn)
+                current = records.get(record.transition_id)
+                if current is not None:
+                    if current == record:
+                        conn.commit()
+                        return current
+                    raise SQLiteEvidenceKeyRotationJournalError(
+                        "transition ID already exists with conflicting journal state")
+                self._append(conn, record)
+                conn.commit()
+                return record
+            except Exception:
+                if conn.in_transaction:
+                    conn.rollback()
+                raise
+        finally:
+            conn.close()
+
+    def finalize(self, transition_id: str) -> PendingRotation:
+        return self._transition(transition_id, RotationJournalState.FINALIZED)
+
+    def abort(self, transition_id: str) -> PendingRotation:
+        return self._transition(transition_id, RotationJournalState.ABORTED)
