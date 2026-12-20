@@ -10,6 +10,7 @@ from jarvis_core.evidence_key_rotation_workflow import (
     EvidenceKeyRotationWorkflowError,
     execute_journaled_evidence_key_rotation,
     recover_journaled_evidence_key_rotation,
+    verify_rotation_consistency,
 )
 
 
@@ -97,6 +98,34 @@ class JournaledRotationWorkflowTests(unittest.TestCase):
         with self.assertRaises(EvidenceKeyRotationWorkflowError):
             self.recover()
         self.assertEqual(self.journal.read("rotation-1").state, RotationJournalState.PREPARED)
+
+
+    def test_prepared_journal_matches_prior_anchor_tuple(self):
+        self.journal.prepare(__import__(
+            "jarvis_core.evidence_key_rotation_workflow", fromlist=["_pending_record"]
+        )._pending_record("rotation-1", self.proposal, self.old, self.new, 1, self.prior))
+        evidence = verify_rotation_consistency(self.journal, self.anchor, "rotation-1")
+        self.assertEqual(evidence.journal_state, RotationJournalState.PREPARED)
+        self.assertEqual(evidence.anchor_generation, 1)
+        self.assertEqual(evidence.anchor_key_id, "old")
+        self.assertEqual(evidence.journal_sequence, 1)
+
+    def test_finalized_journal_matches_successor_anchor_tuple(self):
+        self.execute()
+        evidence = verify_rotation_consistency(self.journal, self.anchor, "rotation-1")
+        self.assertEqual(evidence.journal_state, RotationJournalState.FINALIZED)
+        self.assertEqual(evidence.anchor_generation, 2)
+        self.assertEqual(evidence.anchor_key_id, "new")
+        self.assertEqual(evidence.anchor_checkpoint_digest, self.boundary)
+        self.assertEqual(evidence.journal_sequence, 2)
+
+    def test_prepared_journal_with_advanced_anchor_fails_consistency_check(self):
+        self.journal.prepare(__import__(
+            "jarvis_core.evidence_key_rotation_workflow", fromlist=["_pending_record"]
+        )._pending_record("rotation-1", self.proposal, self.old, self.new, 1, self.prior))
+        self.anchor.advance(expected_digest=self.prior, new_digest="sha256:" + "c" * 64)
+        with self.assertRaisesRegex(EvidenceKeyRotationWorkflowError, "inconsistent"):
+            verify_rotation_consistency(self.journal, self.anchor, "rotation-1")
 
     def test_repeated_transition_id_with_different_inputs_is_rejected(self):
         self.execute()
