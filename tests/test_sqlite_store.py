@@ -1045,7 +1045,7 @@ class SQLiteStoreTests(unittest.TestCase):
         decision_audit = self.audit("audit_decide_expired")
         decision_audit.update({"step_id":"step_snap_1","action":"approval.decide",
             "approval_ref":"approval_expired","target_ref":"action-snapshot:snapshot_expired",
-            "actor_type":"user","actor_id":"user","policy_decision":"approval_required","result":"approved",
+            "actor_type":"user","actor_id":principal.owner_id,"policy_decision":"approval_required","result":"approved",
             "timestamp":"2026-12-19T14:00:00Z"})
         self.assertEqual(self.repo.decide_approval(approval_id="approval_expired",decision="approved",
             principal=principal,now="2026-12-19T14:00:00Z",audit=decision_audit),"expired")
