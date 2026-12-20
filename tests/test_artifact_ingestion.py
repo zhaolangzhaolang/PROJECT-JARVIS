@@ -26,6 +26,7 @@ MIGRATIONS=[
         (1,"initial_schema"),(2,"execution_outbox"),(3,"core_registry"),
         (4,"action_snapshots"),(5,"execution_capabilities"),
         (6,"skill_provenance"),(7,"trust_root_revocation"),(8,"skill_owner_reviews"),(9,"owner_identity"),
+        (14,"v02_evidence_foundations"),
     ]
 ]
 NOW="2026-12-19T12:00:00Z"
