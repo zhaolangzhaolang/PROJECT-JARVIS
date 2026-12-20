@@ -106,6 +106,7 @@ def orchestrate_inference(
         envelope,
         response,
         schema,
+        authority=authority,
         received_at=received_at,
     )
     return CoreInferenceResult(
