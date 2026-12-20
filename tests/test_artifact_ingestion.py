@@ -157,11 +157,46 @@ class ArtifactIngestionTests(unittest.TestCase):
             """INSERT INTO skill_trust_root_events
                (event_id,key_id,event_type,actor_id,occurred_at,evidence_json,root_revision)
                VALUES('v02_enrollment_event',?,'trust_root.added','owner',?,?,1)""",
-            (self.trust_root["key_id"],NOW,canonical_json(self.trust_root)),
+            (self.trust_root["key_id"],NOW,canonical_json({
+                "schema_version":"0.2","key_id":self.trust_root["key_id"],
+                "key_fingerprint":self.fingerprint,"root_revision":1,
+                "correlation_id":"trace_provenance","details":self.trust_root,
+            })),
         )
         audit=self.audit("trust_root.add.v02",target,"audit_root_v02")
         audit["result"]=audit_result
         self.repo._insert_audit(audit)
+
+    def test_v02_trust_root_reader_rejects_mismatched_enrollment_audit_correlation(self):
+        self._convert_fixture_root_to_v02()
+        row = self.conn.execute(
+            """SELECT evidence_json FROM skill_trust_root_events
+               WHERE key_id=? AND root_revision=1""",
+            (self.trust_root["key_id"],),
+        ).fetchone()
+        evidence = json.loads(row["evidence_json"])
+        evidence["correlation_id"] = "tampered-enrollment-correlation"
+        self.conn.execute("DROP TRIGGER trg_skill_trust_root_events_no_update")
+        self.conn.execute(
+            """UPDATE skill_trust_root_events SET evidence_json=?
+               WHERE key_id=? AND root_revision=1""",
+            (canonical_json(evidence), self.trust_root["key_id"]),
+        )
+        with self.assertRaisesRegex(StorageError, "TRUST_ROOT_ENROLLMENT_EVIDENCE_MISMATCH"):
+            self.repo.get_skill_trust_root_evidence_v02(key_id=self.trust_root["key_id"])
+
+    def test_v02_trust_root_reader_rejects_ambiguous_enrollment_audit(self):
+        self._convert_fixture_root_to_v02()
+        self.conn.execute(
+            """INSERT INTO audit_events
+               (audit_id,task_id,step_id,actor_type,actor_id,action,target_ref,
+                policy_decision,approval_ref,result,error_code,timestamp,correlation_id)
+               SELECT 'duplicate-enrollment-audit',task_id,step_id,actor_type,actor_id,action,target_ref,
+                      policy_decision,approval_ref,result,error_code,timestamp,correlation_id
+               FROM audit_events WHERE action='trust_root.add.v02'"""
+        )
+        with self.assertRaisesRegex(StorageError, "TRUST_ROOT_AUDIT_CHAIN_AMBIGUOUS"):
+            self.repo.get_skill_trust_root_evidence_v02(key_id=self.trust_root["key_id"])
 
     def test_artifact_ingestion_accepts_complete_v02_trust_root_evidence(self):
         self._convert_fixture_root_to_v02()
