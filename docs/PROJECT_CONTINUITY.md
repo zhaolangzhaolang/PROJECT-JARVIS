@@ -123,3 +123,11 @@ The five jobs are Linux tests, Windows native tests, package wheel, MSIX manifes
 - Session lifecycle design commit `7fc5848e`: run `50624093572`, all five jobs successful.
 - Core Operation Catalogue commit `604b4176`: run `50624165853`, still in progress at last check.
 - Continuity/status updates and the latest catalogue-related doc updates have runs `50624179836`, `50624187198`, and `50624195398`; these were not all complete at last check. Recheck before claiming green.
+
+
+## 2026-12-20 continuation — Action Snapshot V0.2 evidence binding
+
+- Added `docs/ACTION_SNAPSHOT_V0.2_EVIDENCE_BINDING_DESIGN.md` (commit `0f716818ea28d3a05eecbad8d7d23b44eef21fb8`). It defines typed source/session/catalogue/manifest-provenance/trust-root/owner-review/grant/policy/CoreClock evidence, canonical serialization, V0.1 legacy preservation, coordinated verifier/approval/inbox/review/challenge/dispatch updates, freshness invalidation, and transaction/race requirements.
+- This is design-only. No migration, code, production resolver, approval decision, capability, Outbox, worker, IPC, shell, network, provider egress or execution was enabled.
+- The four previously pending documentation CI runs are now verified: #50624165853, #50624179836, #50624187198 and #50624195398 each completed all five jobs successfully.
+- Next: inspect the actual migration sequence and every snapshot/approval/inbox/review consumer; finalize canonical evidence serialization and test vectors before implementing V0.2 types/verifier. Do not assume Migration 014 is free until checked.
