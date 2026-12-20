@@ -177,6 +177,15 @@ def build_parser() -> argparse.ArgumentParser:
                           help="explicit path to an existing JARVIS SQLite database")
     recovery.add_argument("--limit", type=int, default=256,
                           help="maximum unresolved metadata items to display (1..256)")
+    inbox = commands.add_parser(
+        "approval-inbox", help="read-only metadata view of approval tickets; makes no decisions"
+    )
+    inbox.add_argument("--database", required=True, metavar="PATH",
+                       help="explicit path to an existing JARVIS SQLite database")
+    inbox.add_argument("--limit", type=int, default=50,
+                       help="maximum approval items to display (1..256)")
+    inbox.add_argument("--all", action="store_true",
+                       help="include terminal tickets as well as pending approvals")
     return parser
 
 
@@ -190,6 +199,61 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(json.dumps({"status": "not_initialized", "error": str(exc)}, ensure_ascii=False), file=sys.stderr)
             return 3
         print(json.dumps(result, ensure_ascii=False))
+        return 0
+    if args.command == "approval-inbox":
+        from dataclasses import asdict
+        from datetime import datetime, timezone
+        from jarvis_core.approval_inbox import (
+            build_approval_inbox_snapshot,
+        )
+        from jarvis_core.sqlite_store import SQLiteTaskRepository
+        if type(args.limit) is not int or not 1 <= args.limit <= 256:
+            print(json.dumps({
+                "status": "diagnostic_error",
+                "error": "approval inbox limit must be between 1 and 256",
+            }, ensure_ascii=False), file=sys.stderr)
+            return 3
+        conn = None
+        try:
+            check_database(args.database)
+            db_path = Path(args.database).expanduser()
+            if db_path.is_symlink() or not db_path.is_file():
+                raise HealthError("database path must refer to an existing regular file")
+            uri = db_path.resolve().as_uri() + "?mode=ro"
+            conn = sqlite3.connect(uri, uri=True, timeout=2.0)
+            conn.row_factory = sqlite3.Row
+            conn.execute("PRAGMA query_only = ON")
+            if conn.execute("PRAGMA query_only").fetchone()[0] != 1:
+                raise HealthError("SQLite read-only mode could not be enforced")
+            repository = SQLiteTaskRepository(conn)
+            statuses = None if args.all else ("pending",)
+            snapshot = build_approval_inbox_snapshot(
+                repository,
+                now=datetime.now(timezone.utc).isoformat(),
+                limit=args.limit,
+                statuses=statuses,
+            )
+            result = {
+                "status": "items_available" if snapshot.items else "clear",
+                "generated_at": snapshot.generated_at,
+                "count": len(snapshot.items),
+                "has_more": snapshot.has_more,
+                "items": [asdict(item) for item in snapshot.items],
+                "read_only": True,
+                "decisions_made": False,
+                "services_started": False,
+            }
+            encoded = json.dumps(result, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        except (HealthError, OSError, sqlite3.Error, ValueError):
+            print(json.dumps({
+                "status": "diagnostic_error",
+                "error": "database or approval inbox diagnostics are invalid or unavailable",
+            }, ensure_ascii=False), file=sys.stderr)
+            return 3
+        finally:
+            if conn is not None:
+                conn.close()
+        print(encoded)
         return 0
     if args.command == "acquisition-recovery":
         from jarvis_core.provider_acquisition_recovery import (
