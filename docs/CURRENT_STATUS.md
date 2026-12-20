@@ -718,3 +718,12 @@
 - Added focused resolver tests and `docs/CORE_CREDENTIAL_RESOLVER_DESIGN.md`.
 - Implementation commits: `1e69cc5` (resolver), `f55d15c` (tests), `f18e221` (design), `1f32d26` (permit binding revision). Actions runs #1129–#1132 were queued/in progress at the time of this update; no CI pass is claimed yet.
 - No secret onboarding UI, persistent bindings, rotation workflow, Runtime activation, provider SDK/HTTP/network calls or real model requests have been added.
+
+
+## Core Credential Resolver V0.1 — CI verified
+
+- Final documentation/head commit `b5d1a2670d3f8c72c792dcb22ea74e0a216523d0` passed GitHub Actions run #1134 (`50596800758`): all five jobs successful — `windows-native`, `windows-package-smoke`, `package-wheel`, `test`, and `msix-manifest`.
+- The final-head test suite passed, including the new resolver tests. Intermediate runs #1130/#1131 failed because they checked out earlier commits before the broker's `binding_revision` extension landed; the later final-head run #1134 includes the complete change set and passed.
+- Resolver checks exact current binding/reference/revision, provider configuration revision and request ID; consumes the one-shot permit before native read; rechecks binding after read and wipes the secret buffer if a concurrent binding change is detected.
+- `CredentialLease` provides context-manager cleanup and best-effort zeroing. This reduces secret lifetime but is not a memory-isolation guarantee; Python cannot prevent retained views or guarantee erasure of every copy.
+- No actual provider API secret onboarding, external model request, network transport, Runtime activation or model-adapter credential exposure has been enabled.
