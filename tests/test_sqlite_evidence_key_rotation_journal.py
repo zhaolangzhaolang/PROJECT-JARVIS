@@ -105,6 +105,7 @@ class SQLiteEvidenceKeyRotationJournalTests(unittest.TestCase):
                                       '"transition_id":"transition-001","transition_id":"transition-001"')
         conn = sqlite3.connect(self.path)
         try:
+            conn.execute("DROP TRIGGER rotation_journal_events_no_update")
             conn.execute("UPDATE rotation_journal_events SET record_json=? WHERE sequence=1",
                          (duplicate,))
             conn.commit()
