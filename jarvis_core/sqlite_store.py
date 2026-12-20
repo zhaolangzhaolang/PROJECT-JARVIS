@@ -2103,6 +2103,7 @@ class SQLiteTaskRepository:
         revoked_at: str, evidence: Mapping[str, Any], audit: Mapping[str, Any],
     ) -> int:
         """CAS-revoke a revisioned trust root, event and audit in one transaction."""
+        from jarvis_core.provenance import canonical_json
         if not isinstance(key_id, str) or not key_id or not isinstance(revoked_by, str) or not revoked_by:
             raise StorageError("TRUST_ROOT_INVALID", "Trust-root ID and revoking actor are required.")
         if isinstance(expected_revision, bool) or not isinstance(expected_revision, int) or expected_revision != 1:
