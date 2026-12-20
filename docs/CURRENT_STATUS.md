@@ -1502,3 +1502,10 @@
 ## Artifact ingestion facade CI 修正记录（2026-12-20）
 - 首次五 job CI run `50618089101`（#1572）中，Linux test 与 Windows native 均因测试期望时间字符串格式不一致失败；实际 CoreClock 输出含固定六位微秒（`2026-12-20T00:00:00.000000Z`），不是生产逻辑失败。
 - 已修正测试断言以匹配 CoreClock 的标准输出格式，测试提交 `c70f0d0c8a19767a9eb8e487a0ebfa1e72eb3925`。对应 Actions run `50618181133`（#1575）正在运行，尚未完成五项验证。
+
+
+## CoreClock Artifact Ingestion CI — verified; Owner Auth facade submitted（2026-12-20）
+- Artifact ingestion facade 的修正提交 `c70f0d0c8a19767a9eb8e487a0ebfa1e72eb3925` 对应 Actions #1575（run `50618181133`）五个 jobs 全部 success：Linux test、Windows native、MSIX manifest、package-wheel、Windows package smoke。
+- #1572 的唯一失败是测试断言没有包含 CoreClock 的六位微秒格式；已修正，#1575 完整通过。
+- 新增 Runtime-owned Owner Authentication seam：READY 后绑定单一 `OwnerAuthenticationService` 与 Core-owned `SQLiteTaskRepository`；challenge issue 与 challenge redeem 不接受调用方时间，均使用一次 Runtime CoreClock reading；审计 timestamp 同样由 Core 覆盖。代码 commit `72062aa2780d7c35dec9803493c59f333196aa1d`，测试 commit `bcf4e90242d9f99b6f21d13abca0c282b6fa6cb6`，CI 尚待确认。
+- 此阶段只覆盖 Owner challenge issue/redeem 的时间来源。`require_current_owner` 仍必须在未来的特定受保护数据库事务内重验，不提供脱离事务的通用授权捷径；Owner Auth 仍不等同于对具体动作 review digest 的独立用户确认。
