@@ -8,6 +8,7 @@ from jarvis_core.evidence_key_lifecycle import (
     HistoricalSignatureStatus as SignatureStatus,
     assess_historical_signature,
     validate_evidence_key_rotation,
+    commit_evidence_key_rotation,
     transition_evidence_key,
 )
 
@@ -176,6 +177,59 @@ class EvidenceKeyLifecycleTests(unittest.TestCase):
             validate_evidence_key_rotation(
                 compromised, new, old_key_authorization_verified=True,
                 new_key_possession_verified=True, transition_checkpoint_digest=self.boundary,
+            )
+
+    def _rotation_fixture(self):
+        old = self.transition(self.pending, State.TRUSTED, "enrollment")
+        new = EvidenceKeyRecord("evidence-key-2", "sha256:" + "c" * 64, State.PENDING_ENROLLMENT)
+        proposal = validate_evidence_key_rotation(
+            old, new, old_key_authorization_verified=True,
+            new_key_possession_verified=True, transition_checkpoint_digest=self.boundary,
+        )
+        return old, new, proposal
+
+    def test_rotation_commit_returns_both_states_at_one_boundary(self):
+        old, new, proposal = self._rotation_fixture()
+        result = commit_evidence_key_rotation(
+            proposal, old, new, transition_checkpoint_verified=True,
+            rotation_authorization_verified=True,
+        )
+        self.assertEqual(result.retired_key.state, State.RETIRED)
+        self.assertEqual(result.trusted_key.state, State.TRUSTED)
+        self.assertEqual(result.retired_key.effective_checkpoint_digest, self.boundary)
+        self.assertEqual(result.trusted_key.effective_checkpoint_digest, self.boundary)
+        self.assertEqual(result.transition_checkpoint_digest, self.boundary)
+        self.assertEqual(old.state, State.TRUSTED)
+        self.assertEqual(new.state, State.PENDING_ENROLLMENT)
+
+    def test_rotation_commit_fails_closed_without_verified_checkpoint_or_authorization(self):
+        old, new, proposal = self._rotation_fixture()
+        with self.assertRaisesRegex(KeyLifecycleError, "checkpoint"):
+            commit_evidence_key_rotation(
+                proposal, old, new, transition_checkpoint_verified=False,
+                rotation_authorization_verified=True,
+            )
+        with self.assertRaisesRegex(KeyLifecycleError, "authorization"):
+            commit_evidence_key_rotation(
+                proposal, old, new, transition_checkpoint_verified=True,
+                rotation_authorization_verified=False,
+            )
+        self.assertEqual(old.state, State.TRUSTED)
+        self.assertEqual(new.state, State.PENDING_ENROLLMENT)
+
+    def test_rotation_commit_rejects_stale_or_mismatched_records(self):
+        old, new, proposal = self._rotation_fixture()
+        stale_old = EvidenceKeyRecord(old.key_id, old.key_fingerprint, State.REVOKED, self.boundary)
+        with self.assertRaisesRegex(KeyLifecycleError, "still be trusted"):
+            commit_evidence_key_rotation(
+                proposal, stale_old, new, transition_checkpoint_verified=True,
+                rotation_authorization_verified=True,
+            )
+        substituted = EvidenceKeyRecord("different-key", new.key_fingerprint, State.PENDING_ENROLLMENT)
+        with self.assertRaisesRegex(KeyLifecycleError, "does not match"):
+            commit_evidence_key_rotation(
+                proposal, old, substituted, transition_checkpoint_verified=True,
+                rotation_authorization_verified=True,
             )
 
     def test_state_record_is_immutable(self):
