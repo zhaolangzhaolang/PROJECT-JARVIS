@@ -315,3 +315,17 @@ checkpoint itself; those remain mandatory orchestration checks before invoking
 the handoff. It is volatile and provides no crash durability, independent
 retention, recovery, or production security guarantee. The generation field
 and CAS behavior are a contract prototype, not an approved production adapter.
+
+The generation-bound test contract additionally exercises concurrent writers:
+- Two rotations using the same prior generation and anchor tuple must produce
+  exactly one successful handoff; the losing writer observes a conflict.
+- A rotation and an ordinary checkpoint advance racing from the same prior
+  digest must not both succeed. The resulting anchor must be wholly one state:
+  either the old key at the old generation with the advanced digest, or the
+  successor key at the next generation with the transition digest.
+- Failed or losing operations must not leave a mixed key/digest/generation
+  tuple.
+
+These are in-memory concurrency contract tests only. A production adapter must
+prove equivalent atomicity across processes and crashes using its own durable
+transaction/CAS mechanism; thread-level test success is not that proof.
