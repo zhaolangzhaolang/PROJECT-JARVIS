@@ -1322,3 +1322,7 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] Verify the new text-view module, tests, integration and updated status in the final-head five-job Actions matrix.
 - [ ] Next: design source-origin acquisition separately (origin authentication, redirect/DNS/IP protections, response size/time limits and exact-byte capture) before any network retrieval. Do not enable network acquisition until this design and owner approval exist.
 - [ ] No trusted publisher keys or durable owner claim decisions are enrolled; no claim is verified.
+
+
+- [x] Inspect CI failures #1304/#1305: found viewer wiring regression; fixed by moving text_view from projection call to bundle construction (`1eee7d4d`).
+- [ ] Re-run final-head five-job Actions matrix and confirm test, Windows-native, MSIX, package smoke and wheel jobs all pass before marking this stage complete.
