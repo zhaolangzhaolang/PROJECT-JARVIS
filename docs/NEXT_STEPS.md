@@ -1042,3 +1042,13 @@ Architecture review found no existing provider adapter/router or unified tool ca
 - [ ] Resolve revocation semantics: document lock ordering and choose a linearization point for binding revoke versus active credential use; test revoke racing with read and with lease use.
 - [ ] Add tests for native read failure audit outcomes and audit-commit failure wiping; preserve fail-closed behavior.
 - [ ] Only after the invocation seam and race tests pass, consider Runtime integration. Keep actual provider SDK/HTTP/network, API onboarding, real model requests, automatic fallback and Worker/IPC disabled.
+
+
+## Credential invocation seam design — ready for implementation review
+
+- [x] Write `docs/CORE_CREDENTIAL_INVOCATION_SEAM_DESIGN.md` defining synchronous lease scope, binding-lock linearization, lock ordering, fail-closed behavior and concurrency acceptance tests.
+- [ ] Implement a binding-registry guard that holds the current binding stable through one synchronous Core-owned operation.
+- [ ] Refactor resolver lock ordering so no resolver lock is acquired before the binding lock; avoid lock inversion with revoke/rebind.
+- [ ] Add a mandatory-audit Core invocation facade. It must not return a lease or borrowed secret view.
+- [ ] Add deterministic barrier-based tests for revoke-first, invoke-first, native-read race, callback failure, audit failure and repeated concurrent revoke/rebind.
+- [ ] Keep the facade disconnected from Runtime and real provider transport until the entire matrix passes.
