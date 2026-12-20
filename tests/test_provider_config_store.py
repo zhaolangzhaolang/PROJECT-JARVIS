@@ -55,6 +55,25 @@ class ProviderConfigStoreTests(unittest.TestCase):
         self.assertNotIn("vault_ref_1", raw)
         self.assertNotIn("credential", raw)
 
+
+    def test_corrupt_provider_id_binding_fails_closed(self):
+        self.store.replace_snapshot((self.provider(),), expected_revision=0)
+        self.conn.execute(
+            "UPDATE model_provider_configs SET provider_id='different_id'"
+        )
+        with self.assertRaises(ProviderConfigStoreError) as caught:
+            self.store.load()
+        self.assertEqual(caught.exception.code, "PROVIDER_CONFIG_ID_MISMATCH")
+
+    def test_corrupt_provider_revision_binding_fails_closed(self):
+        self.store.replace_snapshot((self.provider(),), expected_revision=0)
+        self.conn.execute(
+            "UPDATE model_provider_configs SET config_revision=99"
+        )
+        with self.assertRaises(ProviderConfigStoreError) as caught:
+            self.store.load()
+        self.assertEqual(caught.exception.code, "PROVIDER_CONFIG_REVISION_MISMATCH")
+
     def test_compare_and_swap_rejects_stale_revision_without_mutation(self):
         self.store.replace_snapshot((self.provider(),), expected_revision=0)
         with self.assertRaises(ProviderConfigStoreError) as caught:
