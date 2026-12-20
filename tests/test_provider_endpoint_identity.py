@@ -83,13 +83,22 @@ class ProviderEndpointIdentityTests(unittest.TestCase):
         with self.assertRaisesRegex(EndpointIdentityError, "ENDPOINT_METHOD_NOT_ALLOWED"):
             ProviderEndpointIdentity(
                 "endpoint-main", "provider-main", 1, "api.example.com", 443, "/",
-                "tls-default", "chat-json-v1", frozenset({"GET"}),
+                "tls-default", "chat-json-v1", frozenset({"DELETE"}),
             )
         with self.assertRaisesRegex(EndpointIdentityError, "INVALID_ENDPOINT_REVISION"):
             ProviderEndpointIdentity(
                 "endpoint-main", "provider-main", 0, "api.example.com", 443, "/",
                 "tls-default", "chat-json-v1",
             )
+
+    def test_get_and_head_are_explicitly_supported_methods(self):
+        get_identity = ProviderEndpointIdentity(
+            "endpoint-main", "provider-main", 1, "api.example.com", 443, "/",
+            "tls-default", "evidence-source-v1", frozenset({"GET"}),
+        )
+        head_identity = replace(get_identity, allowed_methods=frozenset({"HEAD"}))
+        self.assertEqual(get_identity.allowed_methods, frozenset({"GET"}))
+        self.assertEqual(head_identity.allowed_methods, frozenset({"HEAD"}))
 
     def test_verification_requires_exact_digest_in_core_snapshot(self):
         item = identity()
