@@ -30,6 +30,7 @@ class AuthenticatedPrincipal:
     authenticated_at: str
     expires_at: str
     identity_revision: str
+    key_fingerprint: str
     _seal: object = field(repr=False, compare=False)
 
     def is_active(self, *, now: str) -> bool:
@@ -90,7 +91,42 @@ class OwnerAuthenticationService:
             authenticated_at=authenticated_at.isoformat().replace("+00:00", "Z"),
             expires_at=expires_at.isoformat().replace("+00:00", "Z"),
             identity_revision=result["key_fingerprint"],
+            key_fingerprint=result["key_fingerprint"],
             _seal=_PRINCIPAL_SEAL,
+        )
+
+
+    def require_current_owner(self, principal: AuthenticatedPrincipal, *, now: str) -> None:
+        """Revalidate owner status and key fingerprint against the live repository.
+
+        Transactional mutations must repeat this check inside their own
+        BEGIN IMMEDIATE transaction to close check/use races.
+        """
+        owner_id = getattr(principal, "owner_id", None)
+        try:
+            row = self._repository.conn.execute(
+                "SELECT key_fingerprint,status FROM core_owner_identities WHERE owner_id=?",
+                (owner_id,),
+            ).fetchone()
+        except Exception as exc:
+            raise OwnerAuthorizationError(
+                "OWNER_IDENTITY_STATUS_UNAVAILABLE",
+                "Current owner identity status could not be verified.",
+            ) from exc
+        if row is None or row["status"] != "active":
+            raise OwnerAuthorizationError(
+                "OWNER_IDENTITY_NOT_ACTIVE",
+                "The enrolled owner identity is not active.",
+            )
+        if (row["key_fingerprint"] != getattr(principal, "key_fingerprint", None)
+                or row["key_fingerprint"] != getattr(principal, "identity_revision", None)):
+            raise OwnerAuthorizationError(
+                "OWNER_IDENTITY_REVISION_MISMATCH",
+                "Authenticated owner key is no longer current.",
+            )
+        require_active_owner(
+            principal, owner_id=owner_id, now=now,
+            current_identity_revision=row["key_fingerprint"],
         )
 
 
