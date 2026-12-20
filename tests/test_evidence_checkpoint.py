@@ -2,6 +2,7 @@
 import unittest
 
 from jarvis_core.evidence_signing import EphemeralEd25519TestSigner, EvidenceSigningService
+from jarvis_core.checkpoint_anchor import InMemoryCheckpointAnchorStore
 
 from jarvis_core.evidence_checkpoint import (
     CANONICALIZATION,
@@ -11,6 +12,7 @@ from jarvis_core.evidence_checkpoint import (
     checkpoint_statement_digest,
     create_signed_checkpoint,
     verify_signed_checkpoint,
+    verify_and_advance_checkpoint,
 )
 
 
@@ -58,6 +60,37 @@ class EvidenceCheckpointTests(unittest.TestCase):
                 checkpoint, trusted_public_key_b64=signer.public_key_b64,
                 expected_key_id="checkpoint-test-key", expected_previous_checkpoint_digest=None,
             )
+
+    def test_anchor_advances_only_after_successful_verification(self):
+        signer = EphemeralEd25519TestSigner(key_id="checkpoint-test-key")
+        anchor = InMemoryCheckpointAnchorStore()
+        anchor.enroll(key_id=signer.key_id, public_key_b64=signer.public_key_b64)
+        statement = build_checkpoint_statement(**self.valid_kwargs())
+        checkpoint = create_signed_checkpoint(statement, EvidenceSigningService(signer))
+        result = verify_and_advance_checkpoint(checkpoint, anchor)
+        self.assertEqual(anchor.read().checkpoint_digest, result["checkpoint_digest"])
+        self.assertEqual(anchor.read().checkpoint_digest, result["checkpoint_digest"])
+
+    def test_invalid_signature_does_not_advance_anchor(self):
+        signer = EphemeralEd25519TestSigner(key_id="checkpoint-test-key")
+        attacker = EphemeralEd25519TestSigner(key_id="checkpoint-test-key")
+        anchor = InMemoryCheckpointAnchorStore()
+        anchor.enroll(key_id=signer.key_id, public_key_b64=signer.public_key_b64)
+        statement = build_checkpoint_statement(**self.valid_kwargs())
+        checkpoint = create_signed_checkpoint(statement, EvidenceSigningService(attacker))
+        with self.assertRaises(Exception):
+            verify_and_advance_checkpoint(checkpoint, anchor)
+        self.assertIsNone(anchor.read().checkpoint_digest)
+
+    def test_strict_schema_rejects_unknown_fields_and_version(self):
+        statement = build_checkpoint_statement(**self.valid_kwargs())
+        statement["unexpected"] = True
+        with self.assertRaisesRegex(CheckpointValidationError, "missing or unexpected"):
+            checkpoint_statement_bytes(statement)
+        statement = build_checkpoint_statement(**self.valid_kwargs())
+        statement["schema_version"] = "99"
+        with self.assertRaisesRegex(CheckpointValidationError, "schema version"):
+            checkpoint_statement_bytes(statement)
 
     def test_heads_are_sorted_and_statement_is_deterministic(self):
         first = build_checkpoint_statement(**self.valid_kwargs())
