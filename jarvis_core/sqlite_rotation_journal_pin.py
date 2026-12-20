@@ -46,8 +46,11 @@ class SQLiteRotationJournalPinStore(RotationJournalPinStore):
                 raise SQLiteRotationJournalPinStoreError(
                     "SQLite FULL synchronous mode unavailable")
             return conn
-        except Exception:
+        except Exception as exc:
             conn.close()
+            if isinstance(exc, sqlite3.Error):
+                raise SQLiteRotationJournalPinStoreError(
+                    "SQLite pin connection failed") from exc
             raise
 
     def _initialize(self) -> None:
@@ -116,8 +119,8 @@ class SQLiteRotationJournalPinStore(RotationJournalPinStore):
             raise SQLiteRotationJournalPinStoreError("pin must be a RotationJournalPin")
         conn = self._connect()
         try:
-            conn.execute("BEGIN IMMEDIATE")
             try:
+                conn.execute("BEGIN IMMEDIATE")
                 if conn.execute(
                     "SELECT 1 FROM rotation_journal_pin WHERE singleton=1"
                 ).fetchone() is not None:
@@ -151,8 +154,8 @@ class SQLiteRotationJournalPinStore(RotationJournalPinStore):
                 "journal pin sequence must advance monotonically")
         conn = self._connect()
         try:
-            conn.execute("BEGIN IMMEDIATE")
             try:
+                conn.execute("BEGIN IMMEDIATE")
                 current = self._decode(conn.execute(
                     "SELECT sequence,digest FROM rotation_journal_pin WHERE singleton=1"
                 ).fetchone())
