@@ -429,3 +429,24 @@ detect restoration of an older complete in-memory snapshot after process
 restart. Production rollback detection requires independently retained
 checkpoints or monotonic state outside the journal's storage/backup boundary,
 plus authenticated event signatures and durable append/flush semantics.
+
+
+## 17. Rotation journal head pinning contract (test-only)
+
+The in-memory rotation journal exposes a verified local head consisting of
+the event sequence and final event digest. A caller may compare that pair with
+an independently retained expected head. The comparison fails closed when
+the sequence or digest differs, and validates the expected pin's shape.
+
+This is only a boundary for future integration. The journal does not retain
+its own trusted copy of the expected head, and the current
+`InMemoryCheckpointAnchorStore` pins a checkpoint/key tuple rather than a
+journal head. Passing the journal's own freshly reported head back to
+`verify_head` proves only internal consistency, not freshness or anti-rollback.
+
+A production design must define an independently authenticated binding between
+the journal head and the checkpoint anchor (or another separately retained
+monotonic store), including atomicity/ordering across both stores, crash
+recovery, retention, and multi-device conflict handling. Until that exists,
+journal head comparison must not be described as cross-store consistency,
+rollback resistance, or durable audit anchoring.
