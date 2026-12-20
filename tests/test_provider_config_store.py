@@ -79,6 +79,6 @@ class ProviderConfigStoreTests(unittest.TestCase):
             BEGIN SELECT RAISE(ABORT, 'blocked'); END
         """)
         with self.assertRaises(ProviderConfigStoreError):
-            self.store.replace_snapshot((), expected_revision=1)
+            self.store.replace_snapshot((self.provider(provider_id="second_local"),), expected_revision=1)
         self.assertEqual(self.store.load().revision, 1)
         self.assertEqual(len(self.store.load().providers), 1)
