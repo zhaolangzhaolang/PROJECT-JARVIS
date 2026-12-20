@@ -72,6 +72,28 @@ class SQLiteRotationJournalPinStoreTests(unittest.TestCase):
         self.assertEqual(outcomes.count("lost"), 1)
         self.assertIn(self.store.read(), targets)
 
+    def test_process_crash_during_uncommitted_advance_preserves_old_pin(self):
+        self.store.enroll(self.empty)
+        script = r"""
+import os
+import sqlite3
+import sys
+conn = sqlite3.connect(sys.argv[1], isolation_level=None)
+conn.execute("BEGIN IMMEDIATE")
+conn.execute(
+    "UPDATE rotation_journal_pin SET sequence=1,digest=? WHERE singleton=1",
+    ("sha256:" + "a" * 64,),
+)
+os._exit(73)
+"""
+        result = subprocess.run(
+            [sys.executable, "-c", script, str(self.path)],
+            capture_output=True, text=True, timeout=30,
+        )
+        self.assertEqual(result.returncode, 73, result.stderr)
+        reopened = SQLiteRotationJournalPinStore(self.path)
+        self.assertEqual(reopened.read(), self.empty)
+
     def test_process_crash_after_committed_advance_preserves_pin(self):
         script = r"""
 import os
