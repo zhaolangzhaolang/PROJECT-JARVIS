@@ -340,6 +340,8 @@ class OwnerIdentitySchemaTests(unittest.TestCase):
                 result="authenticated",
             ),
         )
+        self.assertEqual(principal.key_fingerprint, owner_key_fingerprint(self.public_b64))
+        service.require_current_owner(principal, now="2026-12-20T12:00:03Z")
         current = self.conn.execute(
             "SELECT key_fingerprint FROM core_owner_identities WHERE owner_id=? AND status='active'",
             ("owner-1",),
@@ -358,6 +360,8 @@ class OwnerIdentitySchemaTests(unittest.TestCase):
             ("owner-1",),
         ).fetchone()
         self.assertIsNone(current)
+        with self.assertRaisesRegex(OwnerAuthorizationError, "OWNER_IDENTITY_NOT_ACTIVE"):
+            service.require_current_owner(principal, now="2026-12-20T12:00:05Z")
         with self.assertRaisesRegex(OwnerAuthorizationError, "OWNER_IDENTITY_REVISION_MISMATCH"):
             require_active_owner(
                 principal, owner_id="owner-1", now="2026-12-20T12:00:05Z",
