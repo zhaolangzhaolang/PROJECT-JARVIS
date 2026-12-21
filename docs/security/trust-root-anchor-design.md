@@ -1218,3 +1218,11 @@ Tests verify the error inheritance and representative authentication,
 freshness, and malformed-statement classifications. These are local contract
 tests only and do not establish remote authentication, authorization, or
 provider availability.
+
+
+The signed-read verifier also enforces strict JSON field types: repository and
+nonce are strings, status is an explicit string, present generations are
+integers (not booleans), digests are strings, and timestamps are timezone-
+bearing strings. A returned record must itself belong to the requested
+repository scope; a valid provider signature cannot make a cross-repository
+record acceptable.
