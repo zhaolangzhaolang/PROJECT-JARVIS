@@ -2048,3 +2048,39 @@ identity, nonce single-use, freshness, or authority. Even the
 true. The verifier performs no Provider call, database write, nonce
 consumption, lifecycle transition, or recovery execution. A valid report is
 not execution authorization and does not provide SQLite rollback resistance.
+
+
+### Repeatable recovery lifecycle verification reports
+
+Added `jarvis_core/recovery_lifecycle_verification_report.py` to turn a
+lifecycle evidence snapshot into a deterministic, portable audit report. The
+report embeds the exact source snapshot, its raw-input SHA-256 digest, the
+typed verification disposition, plan/lifecycle identifiers and version,
+pin-consistency classification, a fixed per-check result list, explicit
+limitations, and an outer canonical report digest. No wall-clock timestamp or
+random identifier is inserted, so identical evidence produces identical
+report bytes.
+
+The report distinguishes checks that passed from checks that were not
+performed. Snapshot structure/digest, embedded recovery-plan bundle,
+lifecycle/state binding, event-history integrity, and internal pin
+classification are marked passed only when the unified verifier accepts the
+snapshot. External pin authentication and execution authorization are always
+`not_performed`; they are not silently treated as successful checks.
+Malformed source evidence can still produce a deterministic failure report,
+with downstream checks marked `not_performed`.
+
+`verify_recovery_lifecycle_verification_report()` strictly parses canonical
+JSON, rejects duplicate keys and unknown fields, verifies the report digest
+and embedded evidence digest, reruns the unified verifier over the embedded
+snapshot, and compares the complete verification projection and check list.
+Thus changing a check result and merely recomputing the unkeyed outer digest
+does not produce a valid report.
+
+The report digest is unkeyed SHA-256, not a signature, trusted timestamp, or
+proof of who generated the report. The embedded evidence remains subject to
+the snapshot's stated limitations: provider identity, transport
+authentication, freshness, nonce single-use, independent pin authority, and
+SQLite anti-rollback are not established here. A valid report is not an
+execution authorization. The module is read-only and does not call providers,
+write stores, consume nonces, or execute recovery.
