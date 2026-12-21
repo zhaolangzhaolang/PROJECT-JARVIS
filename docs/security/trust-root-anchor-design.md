@@ -1964,3 +1964,27 @@ hash chain remain vulnerable to coordinated rewrite, deletion, and old-backup
 restoration. Anti-rollback assurance exists only to the extent that a genuinely
 independent provider durably retains and authenticates the pinned head; no
 such production provider is implemented or enabled here.
+
+
+### Read-only recovery-plan lifecycle pin reconciliation
+
+A read-only audit layer now compares a locally exported lifecycle event chain
+with a caller-supplied independent monotonic reference. It distinguishes:
+authenticated absence (enrollment may be planned), an unauthenticated/missing
+reference (not evidence of absence), a matching head, local history extending
+the pin (CAS candidate), local history behind the pin (possible truncation or
+rollback), a forked/mismatched prefix, a scope mismatch, and an invalid local
+export. It validates the full event sequence, native event-digest linkage,
+allowed lifecycle transitions, timezone-aware timestamps, and agreement with
+the state snapshot before comparing the external head.
+
+The audit is read-only and returns classification data only. It does not
+authenticate the provider reference, prove freshness, contact a remote
+service, consume a nonce, write either local database, or execute/authorize a
+CAS. The caller must independently authenticate the reference or signed
+absence response and enforce nonce single-use. A local-history-ahead result
+is only a candidate for a separately authorized CAS; a local-history-behind
+or fork result must stop automatic progression and be reviewed. This layer
+does not make SQLite rollback-resistant: its assurance depends on a genuinely
+independent, durable, authenticated external pin, and no production provider
+is implemented or enabled.
