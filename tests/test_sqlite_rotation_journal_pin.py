@@ -104,8 +104,7 @@ class SQLiteRotationJournalPinStoreTests(unittest.TestCase):
         self.assertIn("BEGIN", normalized)
         self.assertIn("ROLLBACK", normalized)
         self.assertNotIn("COMMIT", normalized)
-        self.assertFalse(connection.in_transaction)
-        connection.close()
+        # read() owns and closes the injected connection after rollback.
 
     def test_unenrolled_store_cannot_advance(self):
         with self.assertRaisesRegex(JournalPinError, "not enrolled"):
