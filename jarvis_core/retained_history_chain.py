@@ -13,6 +13,9 @@ from typing import Any
 from jarvis_core.provenance import canonical_json
 
 
+_UNPINNED_HEAD = object()
+
+
 class RetainedHistoryChainError(ValueError):
     """A retained-history chain is malformed or internally inconsistent."""
 
@@ -61,9 +64,13 @@ def retained_history_chain_head(chain: list[dict[str, Any]]) -> str | None:
 
 
 def verify_retained_history_chain(
-    chain: list[dict[str, Any]], *, expected_head_digest: str | None = None
+    chain: list[dict[str, Any]], *, expected_head_digest: str | None | object = _UNPINNED_HEAD
 ) -> bool:
-    """Verify chain structure and, optionally, an independently pinned head."""
+    """Verify structure and, when supplied, an independently pinned head.
+
+    Passing ``expected_head_digest=None`` explicitly pins an empty chain;
+    omitting the argument performs structural verification without a pin.
+    """
     if not isinstance(chain, list):
         raise RetainedHistoryChainError("chain must be a list")
     previous_digest = None
@@ -92,6 +99,14 @@ def verify_retained_history_chain(
         if _digest(body) != digest:
             raise RetainedHistoryChainError("entry digest mismatch")
         previous_digest = digest
-    if expected_head_digest is not None and expected_head_digest != previous_digest:
-        raise RetainedHistoryChainError("chain head does not match pinned head")
+    if expected_head_digest is not _UNPINNED_HEAD:
+        if expected_head_digest is not None and (
+            not isinstance(expected_head_digest, str)
+            or len(expected_head_digest) != 71
+            or not expected_head_digest.startswith("sha256:")
+            or any(char not in "0123456789abcdef" for char in expected_head_digest[7:])
+        ):
+            raise RetainedHistoryChainError("invalid pinned head digest")
+        if expected_head_digest != previous_digest:
+            raise RetainedHistoryChainError("chain head does not match pinned head")
     return True
