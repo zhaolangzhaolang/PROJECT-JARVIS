@@ -870,14 +870,33 @@ advancement, and a corrupt database file is rejected during initialization.
 An end-to-end workflow test uses two separate SQLite files for Journal and
 Pin, reopens both after a pre-handoff failure, recovers the PREPARED state,
 retries the rotation, and verifies the FINALIZED Journal head and Pin agree
-after another reopen. These checks demonstrate local restart persistence and
-the tested recovery path only. They do not protect against coordinated
-restoration or privileged rewriting of both files, and they do not turn the
-Pin into an independently administered monotonic trust authority.
+after another reopen. Additional recovery tests cover the Journal-committed /
+Pin-not-yet-advanced interruption, including both PREPARED and FINALIZED
+journal states. Recovery must reconcile exactly one unpinned event, preserve
+the transition identity, and leave the Journal head and Pin equal after
+reopen. Repeated recovery is idempotent; a FINALIZED Journal paired with the
+prior Anchor fails closed rather than being silently repaired.
 
-Remaining acceptance work includes cross-process Pin CAS contention,
-read-only and filesystem permission failures, disk-full/commit fault
-injection, stale-backup restoration exercises, real OS ACL and filesystem
-durability validation, and an independently administered monotonic Pin
-provider. The local SQLite Pin is not wired into production runtime and must
-not be represented as production rollback resistance.
+The workflow is also exercised with two independent SQLite Journal
+connections and two independent SQLite Pin connections concurrently
+recovering the same already-anchored transition. The expected result is one
+PREPARED and one FINALIZED event, both callers observing COMMITTED, and the
+reopened Pin matching the final Journal head. The underlying Pin adapter
+tests separately cover cross-process CAS contention, pre-commit and
+post-commit process termination, read-only initialization, injected
+disk-full failure, invalid filesystem paths, and malformed persisted pin
+records. The disk-full case is an injected SQLite error path, not a real
+filesystem-quota test; the read-only test is not a substitute for real OS
+ACL or chmod permission-denial validation.
+
+These checks demonstrate local restart persistence and the tested recovery
+paths only. They do not protect against coordinated restoration or privileged
+rewriting of both files, and they do not turn the Pin into an independently
+administered monotonic trust authority.
+
+Remaining acceptance work includes stale-backup restoration exercises,
+real OS ACL and filesystem durability validation, real filesystem-quota
+testing, supported-platform crash/flush validation, and an independently
+administered monotonic Pin provider. The local SQLite Pin is not wired into
+production runtime and must not be represented as production rollback
+resistance.
