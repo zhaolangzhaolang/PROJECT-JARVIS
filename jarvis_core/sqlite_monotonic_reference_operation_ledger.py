@@ -131,6 +131,21 @@ class SQLiteMonotonicReferenceOperationLedger:
             actual = [(r["name"], r["type"].upper(), r["notnull"], r["pk"]) for r in columns]
             if actual != expected:
                 raise SQLiteMonotonicReferenceOperationLedgerError("ledger schema mismatch")
+            triggers = conn.execute(
+                "SELECT name FROM sqlite_master "
+                "WHERE type='trigger' AND tbl_name='operation_ledger'"
+            ).fetchall()
+            if triggers:
+                raise SQLiteMonotonicReferenceOperationLedgerError(
+                    "unexpected ledger trigger"
+                )
+            indexes = conn.execute(
+                "PRAGMA index_list(operation_ledger)"
+            ).fetchall()
+            if any(row["origin"] != "pk" for row in indexes):
+                raise SQLiteMonotonicReferenceOperationLedgerError(
+                    "unexpected ledger index"
+                )
 
     def put(self, request: ReferenceOperationRequest,
             response: ReferenceOperationStatusResponse) -> ReferenceOperationStatusResponse:
