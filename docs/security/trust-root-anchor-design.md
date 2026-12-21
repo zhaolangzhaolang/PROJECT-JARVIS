@@ -1404,3 +1404,14 @@ re-verification still requires the caller to supply the original nonce,
 verification time/window, and independently trusted provider key. This
 history is mutable local SQLite data, not append-only tamper evidence and not
 a substitute for an independently retained audit anchor.
+
+
+History integrity checks reject duplicate JSON keys, non-canonical encodings,
+malformed envelopes, invalid request/response bindings, and disagreement
+between the current signed projection and the final retained history entry.
+These checks detect inconsistent local records; they do not make the SQLite
+file append-only or protect against a privileged rewrite of the complete file.
+The added history column changes the prototype schema. Existing prototype
+databases with the prior schema are rejected as schema mismatches; no
+automatic migration is performed. Preserve/export any needed local evidence
+before recreating a development ledger.
