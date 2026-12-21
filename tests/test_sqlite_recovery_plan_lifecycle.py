@@ -182,3 +182,21 @@ def test_event_history_rejects_noncanonical_or_modified_event_payload(tmp_path):
     assert not SQLiteRecoveryPlanLifecycleStore(path).verify_event_history(
         registered.plan_digest,
     )
+
+
+
+def test_event_history_binds_initial_registration_timestamp(tmp_path):
+    bundle = _bundle(tmp_path)
+    path = tmp_path / "lifecycle.sqlite"
+    store = SQLiteRecoveryPlanLifecycleStore(path)
+    registered = store.register(
+        bundle, registered_at="2026-12-21T12:01:00+00:00",
+    )
+    with sqlite3.connect(path) as conn:
+        conn.execute(
+            "UPDATE recovery_plan_lifecycle SET registered_at=? WHERE plan_digest=?",
+            ("2026-12-21T12:02:00+00:00", registered.plan_digest),
+        )
+    assert not SQLiteRecoveryPlanLifecycleStore(path).verify_event_history(
+        registered.plan_digest,
+    )
