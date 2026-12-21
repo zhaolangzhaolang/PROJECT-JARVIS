@@ -93,14 +93,14 @@ class UnittestShardPlannerTests(unittest.TestCase):
             package = repository / "jarvis_core"
             root.mkdir(parents=True)
             package.mkdir()
-            (package / "__init__.py").write_text("VALUE = 7\\n", encoding="utf-8")
+            (package / "__init__.py").write_text("VALUE = 7\n", encoding="utf-8")
             self._write(
                 root,
                 "test_import_repo.py",
-                "import unittest\\n"
-                "import jarvis_core\\n"
-                "class ImportRepo(unittest.TestCase):\\n"
-                " def test_value(self): self.assertEqual(jarvis_core.VALUE, 7)\\n",
+                "import unittest\n"
+                "import jarvis_core\n"
+                "class ImportRepo(unittest.TestCase):\n"
+                " def test_value(self): self.assertEqual(jarvis_core.VALUE, 7)\n",
             )
             outside_checkout = repository.parent / "outside-working-directory"
             result = self._run(
