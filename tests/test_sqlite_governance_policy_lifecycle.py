@@ -9,7 +9,11 @@ from jarvis_core.governance_checkpoint import build_governance_checkpoint_statem
 from jarvis_core.governance_history_bundle import build_governance_history_bundle
 from jarvis_core.governance_trust_policy import build_governance_trust_policy_decision
 from jarvis_core.governance_trust_report import build_governance_trust_report
-from jarvis_core.governance_policy_lifecycle_bundle import (\n    GovernancePolicyLifecycleBundleError, build_governance_policy_lifecycle_bundle,\n    verify_governance_policy_lifecycle_bundle,\n)\nfrom jarvis_core.sqlite_governance_policy_lifecycle import (
+from jarvis_core.governance_policy_lifecycle_bundle import (
+    GovernancePolicyLifecycleBundleError, build_governance_policy_lifecycle_bundle,
+    verify_governance_policy_lifecycle_bundle,
+)
+from jarvis_core.sqlite_governance_policy_lifecycle import (
     GovernancePolicyLifecycleError, SQLiteGovernancePolicyLifecycleStore,
 )
 from jarvis_core.provenance import canonical_json, sha256_digest
