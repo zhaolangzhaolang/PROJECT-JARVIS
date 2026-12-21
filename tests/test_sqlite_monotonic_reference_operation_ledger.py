@@ -354,6 +354,7 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
                     self.request.operation_id,
                 ),
             )
+            conn.commit()
         finally:
             conn.close()
         from jarvis_core.sqlite_monotonic_reference_operation_ledger import (
@@ -361,6 +362,10 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
         )
         with self.assertRaises(SQLiteMonotonicReferenceOperationLedgerError):
             self.ledger.get_verification_history(self.request)
+        with self.assertRaises(SQLiteMonotonicReferenceOperationLedgerError):
+            self.ledger.get(self.request)
+        with self.assertRaises(SQLiteMonotonicReferenceOperationLedgerError):
+            self.ledger.get_verification_envelope(self.request)
 
     def test_unverified_status_update_does_not_erase_prior_signed_history(self):
         signer = EphemeralEd25519TestSigner(key_id="provider-test")
