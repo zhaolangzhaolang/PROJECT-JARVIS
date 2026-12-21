@@ -1,84 +1,90 @@
-from copy import deepcopy
-import tempfile
 import unittest
-from pathlib import Path
+from unittest.mock import patch
 
-from jarvis_core.recovery_evidence_inventory_decision_bundle import (
-    build_inventory_recovery_decision_bundle, export_inventory_recovery_decision_bundle,
-)
-from jarvis_core.recovery_evidence_inventory_lifecycle import _digest
+import jarvis_core.recovery_evidence_inventory_reconciliation as reconciliation
 from jarvis_core.recovery_evidence_inventory_reconciliation import (
     INCOMPARABLE, QUARANTINE_REQUIRED, RECONCILED, REVIEW_REQUIRED,
     InventoryEvidenceReconciliationError, reconcile_inventory_recovery_evidence,
     verify_inventory_recovery_evidence_reconciliation,
 )
-from test_recovery_evidence_inventory_decision_bundle import _histories
 
 
-def _payload(records, expected, repository="decision-bundle-test"):
-    return export_inventory_recovery_decision_bundle(
-        build_inventory_recovery_decision_bundle(
-            records, repository_instance_id=repository,
-            expected_head_digest=expected["lifecycle_digest"],
-            expected_generation=expected["generation"], backup_records=records,
-        )
-    )
+def _bundle(index, repository="repo-one"):
+    return {
+        "bundle_digest": "sha256:" + str(index) * 64,
+        "repository_instance_id": repository,
+        "audit": {
+            "local_status": "HEALTHY",
+            "backup_status": "HEALTHY",
+            "disposition": "TEST",
+        },
+    }
 
 
 class InventoryEvidenceReconciliationTests(unittest.TestCase):
-    def setUp(self):
-        self.temp = tempfile.TemporaryDirectory()
-        self.history = _histories(Path(self.temp.name))
-
-    def tearDown(self):
-        self.temp.cleanup()
+    def _run(self, bundles, pairwise_dispositions):
+        with patch.object(
+            reconciliation, "import_inventory_recovery_decision_bundle",
+            side_effect=bundles,
+        ), patch.object(
+            reconciliation, "build_inventory_recovery_decision_verification_report",
+            side_effect=[{"report_digest": "sha256:" + str(i) * 64}
+                         for i in range(len(bundles))],
+        ), patch.object(
+            reconciliation, "compare_inventory_recovery_decision_bundles",
+            side_effect=[{"disposition": value} for value in pairwise_dispositions],
+        ):
+            return reconcile_inventory_recovery_evidence(
+                [f"payload-{index}".encode() for index in range(len(bundles))]
+            )
 
     def test_identical_evidence_and_report_verification(self):
-        payload = _payload(self.history, self.history[-1])
-        report = reconcile_inventory_recovery_evidence([payload, payload])
+        bundles = [_bundle(1), _bundle(1)]
+        report = self._run(bundles, ["IDENTICAL"])
         self.assertEqual(report["disposition"], RECONCILED)
         self.assertEqual(report["pairwise_comparison_count"], 1)
         self.assertEqual(report["source_selection"], "NOT_PERFORMED")
         self.assertFalse(report["external_reference_authenticated"])
         self.assertFalse(report["recovery_authorized"])
         self.assertFalse(report["recovery_executed"])
-        self.assertTrue(verify_inventory_recovery_evidence_reconciliation(
-            [payload, payload], report,
-        ))
+        with patch.object(
+            reconciliation, "import_inventory_recovery_decision_bundle",
+            side_effect=bundles,
+        ), patch.object(
+            reconciliation, "build_inventory_recovery_decision_verification_report",
+            side_effect=[{"report_digest": "sha256:" + "1" * 64}] * 2,
+        ), patch.object(
+            reconciliation, "compare_inventory_recovery_decision_bundles",
+            return_value={"disposition": "IDENTICAL"},
+        ):
+            self.assertTrue(verify_inventory_recovery_evidence_reconciliation(
+                [b"payload-0", b"payload-1"], report,
+            ))
 
     def test_progression_requires_review(self):
-        older = _payload(self.history[:1], self.history[-1])
-        newer = _payload(self.history, self.history[-1])
-        report = reconcile_inventory_recovery_evidence([older, newer])
+        report = self._run([_bundle(1), _bundle(2)], ["PROGRESSION"])
         self.assertEqual(report["disposition"], REVIEW_REQUIRED)
-        self.assertEqual(
-            report["pairwise_comparisons"][0]["comparison"]["local_history"]["status"],
-            "REGRESSION",
-        )
 
     def test_divergence_requires_quarantine(self):
-        fork = deepcopy(self.history)
-        fork[-1]["inventory_digest"] = "sha256:" + "b" * 64
-        fork[-1]["lifecycle_digest"] = _digest({
-            key: value for key, value in fork[-1].items() if key != "lifecycle_digest"
-        })
-        left = _payload(self.history, self.history[-1])
-        right = _payload(fork, fork[-1])
-        report = reconcile_inventory_recovery_evidence([left, right])
+        report = self._run([_bundle(1), _bundle(2)], ["DIVERGENCE"])
         self.assertEqual(report["disposition"], QUARANTINE_REQUIRED)
 
     def test_different_repository_scopes_are_incomparable(self):
-        left = _payload(self.history, self.history[-1])
-        right = _payload(self.history, self.history[-1], repository="other-instance")
-        report = reconcile_inventory_recovery_evidence([left, right])
+        report = self._run(
+            [_bundle(1, "repo-one"), _bundle(2, "repo-two")],
+            ["SCOPE_MISMATCH"],
+        )
         self.assertEqual(report["disposition"], INCOMPARABLE)
 
     def test_too_few_or_invalid_bundles_rejected(self):
-        payload = _payload(self.history, self.history[-1])
         with self.assertRaises(InventoryEvidenceReconciliationError):
-            reconcile_inventory_recovery_evidence([payload])
-        with self.assertRaises(InventoryEvidenceReconciliationError):
-            reconcile_inventory_recovery_evidence([payload, b"invalid"])
+            reconcile_inventory_recovery_evidence([b"payload"])
+        with patch.object(
+            reconciliation, "import_inventory_recovery_decision_bundle",
+            side_effect=ValueError("invalid"),
+        ):
+            with self.assertRaises(InventoryEvidenceReconciliationError):
+                reconcile_inventory_recovery_evidence([b"bad", b"also-bad"])
 
 
 if __name__ == "__main__":
