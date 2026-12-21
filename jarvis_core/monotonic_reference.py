@@ -802,3 +802,111 @@ def verify_retained_reference_operation_status_observation(
     if any(statement.get(key) != value for key, value in expected.items()):
         raise ReferenceConflict("retained signed observation does not bind the supplied response")
     return validate_operation_status_response(response, request)
+
+
+@dataclass(frozen=True)
+class RetainedOperationStatusAuditItem:
+    """Result for one retained signed operation-status observation."""
+    index: int
+    operation_id: str | None
+    status: str | None
+    key_id: str | None
+    verified: bool
+    error: str | None = None
+
+
+@dataclass(frozen=True)
+class RetainedOperationStatusAuditReport:
+    """Deterministic summary of a caller-supplied retained history."""
+    total: int
+    verified: int
+    rejected: int
+    items: tuple[RetainedOperationStatusAuditItem, ...]
+
+
+def audit_retained_reference_operation_status_history(
+    request: ReferenceOperationRequest,
+    history: list[dict],
+    *,
+    trusted_provider_keys: dict[str, str],
+    max_validity_seconds: int = 300,
+) -> RetainedOperationStatusAuditReport:
+    """Verify every signed entry in a retained ledger history.
+
+    trusted_provider_keys must come from an independently administered trust
+    source and maps key IDs to canonical Ed25519 public-key Base64. The report
+    audits the supplied snapshot; it does not prove completeness, freshness,
+    nonce uniqueness, or rollback resistance.
+    """
+    from jarvis_core.evidence_signing import EvidenceSigningError
+
+    if not isinstance(request, ReferenceOperationRequest):
+        raise ReferenceRejected("operation request has an unsupported shape")
+    if not isinstance(history, list):
+        raise ReferenceRejected("retained history must be a list")
+    if not isinstance(trusted_provider_keys, dict) or any(
+        not isinstance(key_id, str) or not key_id
+        or not isinstance(public_key, str) or not public_key
+        for key_id, public_key in trusted_provider_keys.items()
+    ):
+        raise ReferenceRejected("trusted provider key map has an invalid shape")
+
+    items = []
+    for index, entry in enumerate(history):
+        operation_id = None
+        status = None
+        key_id = None
+        try:
+            if not isinstance(entry, dict) or set(entry) != {"response", "signature_envelope"}:
+                raise ReferenceMalformedResponse("history entry fields are invalid")
+            raw_response = entry["response"]
+            envelope = entry["signature_envelope"]
+            if not isinstance(raw_response, dict) or set(raw_response) != {
+                "operation_id", "request_digest", "status", "receipt", "resulting_record"
+            }:
+                raise ReferenceMalformedResponse("history response fields are invalid")
+            if not isinstance(envelope, dict) or set(envelope) != {
+                "schema_version", "domain", "algorithm", "key_id",
+                "key_fingerprint", "message_b64", "signature_b64",
+            }:
+                raise ReferenceMalformedResponse("history signature envelope fields are invalid")
+            operation_id = raw_response["operation_id"]
+            status = raw_response["status"]
+            key_id = envelope["key_id"]
+            if any(not isinstance(value, str) for value in envelope.values()):
+                raise ReferenceMalformedResponse("history signature envelope values must be strings")
+            if not isinstance(key_id, str) or key_id not in trusted_provider_keys:
+                raise ReferenceAuthenticationRejected("historical provider key is not independently trusted")
+            receipt_data = raw_response["receipt"]
+            record_data = raw_response["resulting_record"]
+            if receipt_data is not None and not isinstance(receipt_data, dict):
+                raise ReferenceMalformedResponse("history receipt has an invalid shape")
+            if record_data is not None and not isinstance(record_data, dict):
+                raise ReferenceMalformedResponse("history resulting record has an invalid shape")
+            receipt = ReferenceReceipt(**receipt_data) if receipt_data is not None else None
+            record = MonotonicReference(**record_data) if record_data is not None else None
+            response = ReferenceOperationStatusResponse(
+                raw_response["operation_id"],
+                raw_response["request_digest"],
+                ReferenceOperationStatus(raw_response["status"]),
+                receipt,
+                record,
+            )
+            verify_retained_reference_operation_status_observation(
+                response, request, envelope,
+                trusted_provider_public_key_b64=trusted_provider_keys[key_id],
+                expected_provider_key_id=key_id,
+                max_validity_seconds=max_validity_seconds,
+            )
+            items.append(RetainedOperationStatusAuditItem(
+                index, operation_id, status, key_id, True, None
+            ))
+        except (ReferenceRejected, EvidenceSigningError, KeyError, TypeError, ValueError) as exc:
+            items.append(RetainedOperationStatusAuditItem(
+                index, operation_id, status, key_id, False, type(exc).__name__
+            ))
+    verified = sum(1 for item in items if item.verified)
+    return RetainedOperationStatusAuditReport(
+        total=len(items), verified=verified, rejected=len(items) - verified,
+        items=tuple(items),
+    )
