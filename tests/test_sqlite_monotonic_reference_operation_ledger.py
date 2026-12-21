@@ -1191,7 +1191,21 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
         signer = EphemeralEd25519TestSigner(key_id="provider-concurrency")
         now = datetime(2026, 12, 21, 12, 0, 0, tzinfo=timezone.utc)
         response = self.response(ReferenceOperationStatus.UNKNOWN)
-        nonce_counter = iter(f"nonce-{index:04d}-" + "x" * 40 for index in range(20))
+        nonce_counter = iter(f"nonce-{index:04d}-" + "x" * 40 for index in range(1, 20))
+        first_nonce = "nonce-0000-" + "x" * 40
+        first_statement = build_reference_operation_status_statement(
+            self.request, response, nonce=first_nonce,
+            issued_at=(now - timedelta(seconds=5)).isoformat(),
+            expires_at=(now + timedelta(seconds=20)).isoformat(),
+        )
+        first_envelope = signer.sign(REFERENCE_OPERATION_STATUS_DOMAIN, first_statement)
+        self.ledger.put_verified_response(
+            self.request, response, first_envelope,
+            expected_nonce=first_nonce,
+            trusted_provider_public_key_b64=signer.public_key_b64,
+            expected_provider_key_id=signer.key_id,
+            now=now,
+        )
         barrier = Barrier(4)
 
         def signed_write():
@@ -1243,7 +1257,6 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
                 observed.append(len(history))
             return observed
 
-        self.ledger.put(self.request, response)
         with ThreadPoolExecutor(max_workers=4) as pool:
             futures = [
                 pool.submit(signed_write),
