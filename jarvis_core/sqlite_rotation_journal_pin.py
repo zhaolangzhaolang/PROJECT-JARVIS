@@ -134,11 +134,22 @@ class SQLiteRotationJournalPinStore(RotationJournalPinStore):
     def read(self) -> RotationJournalPin | None:
         conn = self._connect()
         try:
-            self._verify_schema(conn)
-            row = conn.execute(
-                "SELECT sequence,digest FROM rotation_journal_pin WHERE singleton=1"
-            ).fetchone()
-            return self._decode(row)
+            # Schema metadata and the pin row must be observed from one
+            # SQLite read snapshot; otherwise concurrent DDL or tampering
+            # could make validation and decoding refer to different states.
+            conn.execute("BEGIN")
+            try:
+                self._verify_schema(conn)
+                row = conn.execute(
+                    "SELECT sequence,digest FROM rotation_journal_pin WHERE singleton=1"
+                ).fetchone()
+                pin = self._decode(row)
+                conn.commit()
+                return pin
+            except Exception:
+                if conn.in_transaction:
+                    conn.rollback()
+                raise
         except sqlite3.Error as exc:
             raise SQLiteRotationJournalPinStoreError("SQLite pin read failed") from exc
         finally:
