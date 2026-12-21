@@ -378,3 +378,16 @@
 - 最大 96 MiB；导出前对 Base64 扩展和元数据开销进行大小预检。
 
 边界：无密钥 SHA-256 不认证作者、reviewer 身份、决定权限、可信时间、外部 custody、完整性或 anti-rollback。Import 成功仅代表传输封装通过验证；必须调用完整 Bundle Verifier 才能确认嵌套证据。该 Bundle 不选择权威 Inventory、不合并、不授权或执行恢复。
+
+
+## 第 95 阶段：Governance Decision Record Portable Bundle Inventory V0.1
+
+新增 `jarvis_core/governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_record_bundle_inventory.py`，为第 94 阶段便携 Decision Record Bundle 建立离线 Inventory。
+
+- 每份 Bundle 均通过第 94 阶段完整 Verifier，递归验证 Decision Record、跨设备比较、双方 Inventory 和所有嵌套 Bundle 证据。
+- 每个清单条目绑定精确 Bundle 字节摘要、内部/外层记录摘要、decision、reviewer label、caller-supplied 时间、比较 disposition、双方 Inventory 摘要和人工审查标志。
+- Inventory 最多 32 份、整体最大 96 MiB；按精确 Bundle 字节 SHA-256 稳定排序，拒绝重复 Bundle。
+- Inventory 同时保存规范化条目和原始 Bundle 字节 Base64；Verifier 预检数量、编码/解码总体积，重放所有 Bundle 并精确重建清单。
+- 拒绝重复 JSON 键、非有限数、错误字段、非法/非规范 Base64、数量/体积超限和篡改。
+
+边界：Inventory 仅覆盖调用方提交的精确 Bundle 集合。SHA-256 无密钥，不认证作者、reviewer 身份、决定权限、可信时间、外部 custody、完整性或 anti-rollback；reviewer label 和时间仍是调用方声明。成员关系不产生权威性。本模块不合并 Bundle、不选择权威 Inventory、不授权或执行恢复。
