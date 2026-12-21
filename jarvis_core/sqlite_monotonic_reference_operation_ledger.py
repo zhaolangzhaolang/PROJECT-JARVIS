@@ -73,7 +73,17 @@ def _decode_json(raw: str) -> dict:
 
 
 def _decode_json_list(raw: str) -> list:
-    value = json.loads(raw, parse_constant=lambda item: (_ for _ in ()).throw(ValueError(item)))
+    def pairs(items):
+        result = {}
+        for key, value in items:
+            if key in result:
+                raise ValueError("duplicate JSON key")
+            result[key] = value
+        return result
+    value = json.loads(
+        raw, object_pairs_hook=pairs,
+        parse_constant=lambda item: (_ for _ in ()).throw(ValueError(item)),
+    )
     if not isinstance(value, list) or canonical_json(value) != raw:
         raise ValueError("non-canonical JSON list")
     for entry in value:
@@ -333,7 +343,8 @@ class SQLiteMonotonicReferenceOperationLedger:
         try:
             with closing(self._connect()) as conn:
                 row = conn.execute(
-                    "SELECT request_digest, request_json, verification_history_json "
+                    "SELECT request_digest, request_json, response_json, "
+                    "verification_json, verification_history_json "
                     "FROM operation_ledger WHERE operation_id=?",
                     (request.operation_id,),
                 ).fetchone()
@@ -345,6 +356,18 @@ class SQLiteMonotonicReferenceOperationLedger:
                 for entry in history:
                     historical_response = _decode_response(canonical_json(entry["response"]))
                     validate_operation_status_response(historical_response, request)
+                current_envelope = (
+                    _decode_json(row["verification_json"])
+                    if row["verification_json"] is not None else None
+                )
+                if current_envelope is not None:
+                    if not history or history[-1]["signature_envelope"] != current_envelope:
+                        raise ValueError("current verification envelope is absent from history")
+                    current_response = _decode_response(row["response_json"])
+                    if canonical_json(_response_payload(current_response)) != canonical_json(
+                        canonical_json(history[-1]["response"])
+                    ):
+                        raise ValueError("current signed response does not match history tail")
                 return history
         except ReferenceConflict:
             raise
