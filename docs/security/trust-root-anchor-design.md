@@ -1226,3 +1226,34 @@ integers (not booleans), digests are strings, and timestamps are timezone-
 bearing strings. A returned record must itself belong to the requested
 repository scope; a valid provider signature cannot make a cross-repository
 record acceptable.
+
+
+24.16 Canonical operation binding and retry semantics (local contract)
+
+The application contract now includes ReferenceOperationRequest,
+build_enrollment_request(), build_compare_and_swap_request(), and
+validate_reference_receipt_for_request(). Enrollment requests bind a single
+generation-one record and have no prior record identity. CAS requests bind
+the complete expected record digest, prior generation, repository scope,
+and exact replacement record digest; replacements must advance generation
+exactly once. Each request exposes a deterministic canonical request digest
+including the operation ID.
+
+The provider contract makes retry behavior explicit: the same operation ID
+and identical canonical request digest must return the same durable result;
+reusing an operation ID with different content must conflict. A timeout
+means commit status is unknown, not failed. Recovery must query or retry the
+same operation ID with the exact same request and must not mint a new
+operation ID for the same intent. Enrollment must remain one-time and
+atomic; CAS must be atomic against the complete expected record, not merely
+a generation number.
+
+Tests cover generation-one enrollment, exact CAS binding, repository and
+generation mismatch, deterministic idempotency digests, changed-payload
+detection at the request-digest layer, and receipt binding to the exact
+requested result. These are local contract tests. The repository does not
+yet implement a durable operation ledger, timeout-status query, remote
+provider, transport authentication, or server-side idempotency enforcement.
+A locally computed request digest does not prove that a provider persisted
+it, and a receipt remains unauthenticated unless independently verified by
+the future provider response protocol.
