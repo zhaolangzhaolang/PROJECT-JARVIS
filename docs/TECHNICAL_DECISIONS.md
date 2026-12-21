@@ -395,7 +395,7 @@
 
 ## 第 96 阶段：Governance Decision Record Bundle Inventory Cross-Device Comparison V0.1
 
-新增 `jarvis_core/governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison.py`，对两份第 95 阶段 Decision Record Bundle Inventory 执行只读、离线、确定性比较。
+新增 `jarvis_core/governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_record_bundle_inventory.py`，对两份第 95 阶段 Decision Record Bundle Inventory 执行只读、离线、确定性比较。
 
 - 比较前分别完整验证两份 Inventory，递归重放其全部便携 Bundle、Decision Record 及嵌套证据。
 - 绑定双方 Inventory 原始字节 SHA-256、Bundle 数量，以及 shared、left-only、right-only 精确 Bundle 摘要和计数。
