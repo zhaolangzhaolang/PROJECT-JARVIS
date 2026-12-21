@@ -53,7 +53,7 @@ def test_sqlite_inventory_lifecycle_register_advance_and_reopen(tmp_path):
     )
     assert report["complete"] is True
     assert report["verified_count"] == 2
-    assert reopened.export_history("sqlite-inventory-store-test")
+    exported = reopened.export_history("sqlite-inventory-store-test")\n    assert import_inventory_lifecycle_history(exported) == history\n    with pytest.raises(RecoveryEvidenceInventoryStoreError):\n        import_inventory_lifecycle_history(b" " + exported)
 
 
 def test_sqlite_inventory_lifecycle_rejects_stale_generation(tmp_path):
