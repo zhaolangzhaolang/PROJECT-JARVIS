@@ -2754,3 +2754,12 @@ data, calls a provider, or executes an action. Caller-supplied Anchor
 provenance/freshness and independent retention remain outside this module.
 The unkeyed digest cannot authenticate authorship or prevent complete
 replacement of the decision bundle.
+
+
+## 45. Governance Trust Policy Lifecycle V0.1
+
+Added `jarvis_core/sqlite_governance_policy_lifecycle.py`, a local SQLite ledger for verified governance policy decisions. Registration first replays the complete portable policy decision; the ledger stores its exact bytes and decision digest. Re-registering the same exact decision is idempotent.
+
+The lifecycle starts in `pending_review`, or `quarantined` when the policy disposition explicitly requires quarantine. A human may record one terminal transition: `reviewed`, `quarantined`, or `dismissed`. Every transition requires an expected state version, timezone-aware caller timestamp, actor label, and non-empty review note. State changes and append-only hash-chain events are committed in one SQLite transaction.
+
+The read-only audit verifies each event's canonical encoding, sequence, previous digest, event digest, state version, and final snapshot binding. The store does not infer approval from `reviewed`; it does not authorize or execute recovery, choose a source, mutate evidence, or advance an Anchor. Actor labels and timestamps are caller-supplied and unauthenticated. SQLite triggers and unkeyed hashes do not prevent whole-file replacement, deletion, or backup rollback; this is a local prototype, not an independent trust anchor or production retention service.
