@@ -73,8 +73,10 @@ class GovernancePolicyLifecycleTests(unittest.TestCase):
 
     def test_event_history_tampering_detected(self):
         record=self.store.register(self.payload,created_at="2026-12-21T21:00:00+00:00")
-        with self.assertRaises(Exception):
-            import sqlite3
-            conn=sqlite3.connect(self.store.path)
-            conn.execute("UPDATE governance_policy_lifecycle_events SET event_json='{}'")
-            conn.commit(); conn.close()
+        import sqlite3
+        conn=sqlite3.connect(self.store.path)
+        try:
+            with self.assertRaises(sqlite3.IntegrityError):
+                conn.execute("UPDATE governance_policy_lifecycle_events SET event_json='{}'")
+        finally:
+            conn.close()
