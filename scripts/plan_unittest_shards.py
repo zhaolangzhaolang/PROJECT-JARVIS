@@ -28,6 +28,14 @@ def discover_module_test_counts(tests_dir: Path) -> dict[str, int]:
     if not tests_dir.is_dir():
         raise ValueError(f"test directory does not exist: {tests_dir}")
 
+    # Running this file sets sys.path[0] to scripts/, not the repository
+    # root. Add the test tree parent so tests can import jarvis_core just as
+    # they do under `python -m unittest discover -s tests`.
+    repository_root = tests_dir.resolve().parent
+    root_text = str(repository_root)
+    if root_text not in sys.path:
+        sys.path.insert(0, root_text)
+
     loader = unittest.TestLoader()
     suite = loader.discover(start_dir=str(tests_dir), pattern="test*.py")
     if loader.errors:

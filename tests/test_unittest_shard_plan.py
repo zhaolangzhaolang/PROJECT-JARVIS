@@ -21,6 +21,7 @@ class UnittestShardPlannerTests(unittest.TestCase):
             check=False,
             capture_output=True,
             text=True,
+            cwd=root.parent,
         )
 
     def test_plan_is_deterministic_and_covers_discovered_tests_once(self):
