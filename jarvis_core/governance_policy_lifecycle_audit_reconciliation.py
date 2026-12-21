@@ -68,10 +68,6 @@ def _build_projection(left_payload: bytes, right_payload: bytes) -> dict:
     right_doc = json.loads(right_payload.decode("utf-8"))
     left_entries = left_doc["entries"]
     right_entries = right_doc["entries"]
-    same_scope = (
-        left_entries[0]["audit_digest"] is not None
-        and bool(set(left["entries"][0:1][0]["disposition"]) if False else True)
-    )
     # Histories are comparable only when their generations share at least one
     # common decision scope. Scope is derived from replayed embedded reports.
     left_semantics = []
