@@ -1,5 +1,8 @@
+import sqlite3
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 from pathlib import Path
 
 from jarvis_core.monotonic_reference import (
@@ -84,6 +87,70 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
         with self.assertRaises(ReferenceConflict):
             self.ledger.get(other_request)
 
+    def test_two_instances_concurrently_put_same_request_are_idempotent(self):
+        second = SQLiteMonotonicReferenceOperationLedger(self.path)
+        response = self.response(ReferenceOperationStatus.UNKNOWN)
+        barrier = Barrier(2)
+
+        def write(ledger):
+            barrier.wait()
+            return ledger.put(self.request, response)
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(write, (self.ledger, second)))
+        self.assertEqual(results, [response, response])
+        self.assertEqual(second.get(self.request), response)
+
+    def test_two_instances_concurrently_bind_operation_id_to_only_one_request(self):
+        second = SQLiteMonotonicReferenceOperationLedger(self.path)
+        changed = MonotonicReference(
+            repository_instance_id="repo-instance", generation=1,
+            head_sequence=0, head_digest=None, key_id="key-2",
+            key_fingerprint="fingerprint-2",
+        )
+        changed_request = build_enrollment_request(changed, operation_id="op-1")
+        barrier = Barrier(2)
+
+        def write(ledger, request):
+            barrier.wait()
+            response = ReferenceOperationStatusResponse(
+                request.operation_id, request.request_digest,
+                ReferenceOperationStatus.UNKNOWN)
+            try:
+                ledger.put(request, response)
+                return "committed"
+            except ReferenceConflict:
+                return "conflict"
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(
+                lambda args: write(*args),
+                ((self.ledger, self.request), (second, changed_request)),
+            ))
+        self.assertCountEqual(results, ["committed", "conflict"])
+        self.assertTrue(
+            self.ledger.get(self.request) is not None
+            or second.get(changed_request) is not None
+        )
+
+    def test_insert_failure_rolls_back_without_partial_record(self):
+        with sqlite3.connect(self.path) as conn:
+            conn.execute(
+                "CREATE TRIGGER reject_operation_insert "
+                "BEFORE INSERT ON operation_ledger "
+                "BEGIN SELECT RAISE(ABORT, 'injected insert failure'); END"
+            )
+        response = self.response(ReferenceOperationStatus.UNKNOWN)
+        with self.assertRaises(Exception):
+            self.ledger.put(self.request, response)
+        with sqlite3.connect(self.path) as conn:
+            count = conn.execute(
+                "SELECT COUNT(*) FROM operation_ledger WHERE operation_id=?",
+                (self.request.operation_id,),
+            ).fetchone()[0]
+        self.assertEqual(count, 0)
+        reopened = SQLiteMonotonicReferenceOperationLedger(self.path)
+        self.assertIsNone(reopened.get(self.request))
     def test_unknown_is_not_converted_to_not_submitted(self):
         unknown = self.response(ReferenceOperationStatus.UNKNOWN)
         self.ledger.put(self.request, unknown)
