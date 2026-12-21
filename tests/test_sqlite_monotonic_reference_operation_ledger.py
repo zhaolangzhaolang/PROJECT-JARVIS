@@ -287,6 +287,10 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
             blocker.execute("ROLLBACK")
             blocker.close()
         self.assertIsNone(self.ledger.get(self.request))
+        # Retrying the exact request after the transient lock clears is safe.
+        recovered = self.response(ReferenceOperationStatus.UNKNOWN)
+        self.assertEqual(self.ledger.put(self.request, recovered), recovered)
+        self.assertEqual(self.ledger.get(self.request), recovered)
 
     def test_update_failure_preserves_previous_observed_status(self):
         self.ledger.put(
