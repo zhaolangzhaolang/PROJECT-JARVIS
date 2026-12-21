@@ -17,6 +17,8 @@ from jarvis_core.monotonic_reference import (
     validate_reference_receipt_for_request,
     ReferenceOperationStatus, ReferenceOperationStatusResponse,
     validate_operation_status_response,
+    REFERENCE_OPERATION_STATUS_DOMAIN, build_reference_operation_status_statement,
+    verify_reference_operation_status_response,
 )
 
 DIGEST = "sha256:" + "a" * 64
