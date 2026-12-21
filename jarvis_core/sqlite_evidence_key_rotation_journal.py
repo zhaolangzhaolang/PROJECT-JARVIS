@@ -231,7 +231,7 @@ class SQLiteEvidenceKeyRotationJournal(EvidenceKeyRotationJournal):
             if row is None:
                 raise SQLiteEvidenceKeyRotationJournalError(
                     "SQLite journal append-only trigger missing")
-            normalize_sql = lambda value: re.sub(r"\\s+", " ", value).strip().lower()
+            normalize_sql = lambda value: re.sub(r"\s+", " ", value).strip().lower()
             if normalize_sql(row["sql"] or "") != normalize_sql(expected_sql):
                 raise SQLiteEvidenceKeyRotationJournalError(
                     "SQLite journal append-only trigger definition mismatch")
