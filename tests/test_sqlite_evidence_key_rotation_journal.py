@@ -564,6 +564,17 @@ journal.prepare(record)
         with self.assertRaisesRegex(RotationJournalError, "schema shape mismatch"):
             SQLiteEvidenceKeyRotationJournal(self.path)
 
+    def test_existing_instance_rejects_missing_append_only_trigger(self):
+        conn = sqlite3.connect(self.path)
+        try:
+            conn.execute("DROP TRIGGER rotation_journal_events_no_delete")
+            conn.commit()
+        finally:
+            conn.close()
+
+        with self.assertRaisesRegex(RotationJournalError, "append-only trigger missing"):
+            self.journal.events()
+
     def test_schema_version_mismatch_fails_closed(self):
         conn = sqlite3.connect(self.path)
         try:
