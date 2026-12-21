@@ -66,6 +66,12 @@ from jarvis_core.governance_audit_resolution_lifecycle_audit import (
     build_governance_audit_resolution_lifecycle_audit,
     verify_governance_audit_resolution_lifecycle_audit,
 )
+from jarvis_core.governance_audit_resolution_decision import (
+    GovernanceAuditResolutionDecisionError,
+    build_governance_audit_resolution_decision,
+    verify_governance_audit_resolution_decision,
+)
+
 
 
 
@@ -742,3 +748,70 @@ class GovernanceAuditResolutionLifecycleAuditTests(
             verify_governance_audit_resolution_lifecycle_audit(
                 build_governance_audit_resolution_lifecycle_audit([a_bundle]) + b" "
             )
+
+
+
+class GovernanceAuditResolutionDecisionTests(GovernanceAuditResolutionLifecycleAuditTests):
+    def test_portable_decision_record_replays_exact_audit_and_human_decision(self):
+        workflow = self._workflow()
+        left_store = SQLiteGovernanceAuditResolutionLifecycleStore(
+            Path(self.tmp.name) / "decision-left.db"
+        )
+        right_store = SQLiteGovernanceAuditResolutionLifecycleStore(
+            Path(self.tmp.name) / "decision-right.db"
+        )
+        left = left_store.register(workflow, created_at="2026-12-21T23:20:00+00:00")
+        right = right_store.register(workflow, created_at="2026-12-21T23:20:00+00:00")
+        left_store.record_review(
+            left["workflow_digest"], expected_version=1, decision="KEEP_SEPARATE",
+            reviewer_label="reviewer", reviewed_at="2026-12-21T23:21:00+00:00",
+            note="Retain both pending independent evidence.",
+        )
+        left_bundle = build_governance_audit_resolution_lifecycle_bundle(
+            left_store, left["workflow_digest"]
+        )
+        right_bundle = build_governance_audit_resolution_lifecycle_bundle(
+            right_store, right["workflow_digest"]
+        )
+        comparison = build_governance_audit_resolution_lifecycle_comparison(
+            left_bundle, right_bundle
+        )
+        audit = build_governance_audit_resolution_lifecycle_audit(
+            [left_bundle, right_bundle], [comparison]
+        )
+        record = build_governance_audit_resolution_decision(
+            audit, decision="RETAIN_BOTH_AND_ESCALATE",
+            reviewer_label="decision reviewer",
+            decided_at="2026-12-21T23:22:00+00:00",
+            rationale="The histories are not independently anchored; preserve both and request external review.",
+        )
+        result = verify_governance_audit_resolution_decision(record)
+        self.assertTrue(result["verified"])
+        self.assertEqual(result["decision"], "RETAIN_BOTH_AND_ESCALATE")
+        self.assertEqual(result["audit_disposition"], "PROGRESSION_REQUIRES_HUMAN_REVIEW")
+        self.assertFalse(result["decision_authority_authenticated"])
+        self.assertFalse(result["recovery_authorized"])
+
+    def test_portable_decision_record_rejects_invalid_time_decision_and_tampering(self):
+        audit = build_governance_audit_resolution_lifecycle_audit(
+            [build_governance_audit_resolution_lifecycle_bundle(
+                (store := SQLiteGovernanceAuditResolutionLifecycleStore(
+                    Path(self.tmp.name) / "decision-invalid.db"
+                )),
+                (record := store.register(
+                    self._workflow(), created_at="2026-12-21T23:30:00+00:00"
+                ))["workflow_digest"],
+            )]
+        )
+        args = dict(
+            audit_payload=audit, decision="ACKNOWLEDGE_FINDINGS",
+            reviewer_label="reviewer", decided_at="2026-12-21T23:31:00+00:00",
+            rationale="Reviewed the supplied evidence.",
+        )
+        with self.assertRaises(GovernanceAuditResolutionDecisionError):
+            build_governance_audit_resolution_decision(**{**args, "decided_at":"2026-12-21T23:31:00"})
+        with self.assertRaises(GovernanceAuditResolutionDecisionError):
+            build_governance_audit_resolution_decision(**{**args, "decision":"AUTHORIZE_RECOVERY"})
+        payload = build_governance_audit_resolution_decision(**args)
+        with self.assertRaises(GovernanceAuditResolutionDecisionError):
+            verify_governance_audit_resolution_decision(payload + b" ")
