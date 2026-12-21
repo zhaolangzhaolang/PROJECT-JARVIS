@@ -938,3 +938,31 @@ prototype, not an independent anti-rollback trust boundary.
 
 
 The trigger guard also compares the normalized SQL definition of each required trigger, rather than checking names alone. This rejects a trigger that still exists under the expected name but has been weakened to a no-op or a different operation. Tests cover both a weakened UPDATE trigger encountered by an existing adapter and a weakened DELETE trigger encountered during initialization. The cross-platform CI matrix passed after correcting whitespace normalization in the SQL-definition comparison. This remains a detection control at the adapter boundary, not protection against a privileged editor that can alter schema objects and replace the database outside the adapter.
+
+
+24.8 Coordinated Journal and Pin backup restoration boundary
+
+The local SQLite Journal and SQLite Pin are separate files, but separation
+into two files on the same host does not create an independent monotonic
+trust domain. A coordinated restoration of an older, mutually consistent
+copy of both files restores both the Journal head and the Pin to the same
+older state. The local verifier then observes a consistent pair and has no
+remaining local fact with which to prove that later committed state once
+existed.
+
+A regression test now demonstrates this limitation explicitly: it snapshots
+the Journal and Pin after enrollment, advances and pins a finalized event,
+then restores both older database copies. Reopening both adapters and running
+the local Pin verifier succeeds against the restored old pair. This is an
+expected limitation test, not a claim that coordinated rollback is detected.
+
+Consequently, the SQLite Pin detects a rewritten or rolled-back Journal only
+while the independently retained Pin state itself remains current and
+trustworthy. It cannot detect rollback of the Pin database, or coordinated
+rollback of both files. Production anti-rollback requires a monotonic
+reference outside the shared backup/restore and administrative boundary,
+such as a separately administered remote or hardware-backed trust service,
+with an authenticated freshness and recovery policy. No such provider is
+currently implemented or enabled. Until then, the local adapters provide
+restart persistence and consistency checks only, not production rollback
+resistance.
