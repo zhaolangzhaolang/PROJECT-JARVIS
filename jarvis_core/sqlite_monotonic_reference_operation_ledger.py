@@ -214,8 +214,7 @@ class SQLiteMonotonicReferenceOperationLedger:
                     (request.operation_id,),
                 ).fetchone()
                 if row is None:
-                    conn.execute(
-                        history = []
+                    history = []
                     if verification_json is not None:
                         history.append({"response": json.loads(response_json),
                                         "signature_envelope": _decode_json(verification_json)})
