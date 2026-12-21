@@ -3050,3 +3050,27 @@ identity, authority, or trusted time. The unkeyed digest is not a signature
 or external retention guarantee. The decision record does not merge
 histories, modify evidence, advance an Anchor, authorize recovery, or execute
 actions. It records a review decision only.
+
+
+## 59. Portable Governance Audit Resolution Decision History V0.1
+
+Added `jarvis_core/governance_audit_resolution_decision_history.py`. The
+portable history format stores an ordered sequence of exact, independently
+verified decision-record payloads. Each generation binds the decision-record
+digest, caller-supplied creation timestamp, previous event digest, and its own
+canonical event digest. The history head and complete bundle digest are
+verified offline by replaying every embedded decision record and its
+underlying aggregate audit evidence.
+
+The verifier enforces exact schemas, canonical JSON, duplicate-key rejection,
+non-finite-number rejection, generation continuity, hash-chain linkage,
+decision payload binding, bounded entry count, and bounded total size. The
+format is portable and read-only; it does not depend on SQLite or external
+services.
+
+Stream identifiers and timestamps remain caller supplied. Unkeyed hashes do
+not authenticate authorship, reviewer identity, authority, external custody,
+trusted time, or anti-rollback. The history proves only the exact ordered
+entries supplied; a longer history is not necessarily authoritative or
+complete. No source is selected, histories are not merged, and no recovery is
+authorized or executed.
