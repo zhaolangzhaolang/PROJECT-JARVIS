@@ -534,6 +534,36 @@ journal.prepare(record)
         self.assertTrue(alias.is_symlink())
         self.assertTrue(self.path.is_file())
 
+    def test_existing_instance_rejects_runtime_schema_shape_drift(self):
+        conn = sqlite3.connect(self.path)
+        try:
+            conn.execute("DROP TABLE rotation_journal_records")
+            conn.execute("""CREATE TABLE rotation_journal_records(
+                transition_id TEXT PRIMARY KEY,
+                record_json BLOB NOT NULL
+            )""")
+            conn.commit()
+        finally:
+            conn.close()
+
+        with self.assertRaisesRegex(RotationJournalError, "schema shape mismatch"):
+            self.journal.read(self.record.transition_id)
+
+    def test_initialization_rejects_existing_schema_shape_drift(self):
+        conn = sqlite3.connect(self.path)
+        try:
+            conn.execute("DROP TABLE rotation_journal_records")
+            conn.execute("""CREATE TABLE rotation_journal_records(
+                transition_id TEXT PRIMARY KEY,
+                record_json BLOB NOT NULL
+            )""")
+            conn.commit()
+        finally:
+            conn.close()
+
+        with self.assertRaisesRegex(RotationJournalError, "schema shape mismatch"):
+            SQLiteEvidenceKeyRotationJournal(self.path)
+
     def test_schema_version_mismatch_fails_closed(self):
         conn = sqlite3.connect(self.path)
         try:
