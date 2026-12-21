@@ -167,6 +167,9 @@ def verify_governance_history_bundle(payload: bytes) -> dict:
             "event_digest": event["event_digest"],
             "governance_digest": report["governance_digest"],
             "source_count": len(source_payloads),
+            "source_payload_digests": [
+                "sha256:" + sha256_digest(source_payload) for source_payload in source_payloads
+            ],
         })
     return {
         "format": "jarvis-inventory-evidence-governance-history-verification",
