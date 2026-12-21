@@ -1,10 +1,10 @@
-"""Contract-shape tests for the monotonic reference provider boundary."""
+"""Contract-shape and response-binding tests for monotonic references."""
 import unittest
 
 from jarvis_core.monotonic_reference import (
     MonotonicReference, MonotonicReferenceProvider, ReferenceReceipt,
+    ReferenceRejected, reference_record_digest, validate_reference_receipt,
 )
-
 
 DIGEST = "sha256:" + "a" * 64
 
@@ -14,11 +14,13 @@ class FakeProvider:
         return None
 
     def enroll(self, *, repository_instance_id, initial_record, operation_id):
-        return ReferenceReceipt(operation_id, repository_instance_id, None, 1, DIGEST)
+        return ReferenceReceipt(operation_id, repository_instance_id, None, 1,
+                                reference_record_digest(initial_record))
 
     def compare_and_swap(self, *, expected, replacement, operation_id):
         return ReferenceReceipt(operation_id, expected.repository_instance_id,
-                                expected.generation, replacement.generation, DIGEST)
+                                expected.generation, replacement.generation,
+                                reference_record_digest(replacement))
 
 
 class MonotonicReferenceContractTests(unittest.TestCase):
@@ -65,6 +67,59 @@ class MonotonicReferenceContractTests(unittest.TestCase):
     def test_cas_receipt_advances_exactly_one_generation(self):
         receipt = ReferenceReceipt("op-2", "repo-instance", 7, 8, DIGEST)
         self.assertEqual(receipt.prior_generation, 7)
+
+    def test_valid_receipt_binds_exact_record_and_request(self):
+        record = self.make_record()
+        receipt = ReferenceReceipt("op-1", "repo-instance", None, 1,
+                                   reference_record_digest(record))
+        self.assertIs(validate_reference_receipt(
+            receipt, operation_id="op-1",
+            expected_repository_instance_id="repo-instance",
+            prior_generation=None, resulting_record=record), receipt)
+
+    def test_rejects_wrong_operation_id(self):
+        record = self.make_record()
+        receipt = ReferenceReceipt("wrong-op", "repo-instance", None, 1,
+                                   reference_record_digest(record))
+        with self.assertRaisesRegex(ReferenceRejected, "operation ID"):
+            validate_reference_receipt(receipt, operation_id="op-1",
+                expected_repository_instance_id="repo-instance",
+                prior_generation=None, resulting_record=record)
+
+    def test_rejects_cross_repository_receipt_and_record(self):
+        record = self.make_record()
+        receipt = ReferenceReceipt("op-1", "other-repo", None, 1,
+                                   reference_record_digest(record))
+        with self.assertRaisesRegex(ReferenceRejected, "repository scope"):
+            validate_reference_receipt(receipt, operation_id="op-1",
+                expected_repository_instance_id="repo-instance",
+                prior_generation=None, resulting_record=record)
+
+    def test_rejects_wrong_prior_generation(self):
+        record = self.make_record()
+        receipt = ReferenceReceipt("op-1", "repo-instance", 4, 5,
+                                   reference_record_digest(record))
+        with self.assertRaisesRegex(ReferenceRejected, "prior generation"):
+            validate_reference_receipt(receipt, operation_id="op-1",
+                expected_repository_instance_id="repo-instance",
+                prior_generation=None, resulting_record=record)
+
+    def test_rejects_receipt_for_different_record(self):
+        record = self.make_record()
+        receipt = ReferenceReceipt("op-1", "repo-instance", None, 1, DIGEST)
+        with self.assertRaisesRegex(ReferenceRejected, "does not bind"):
+            validate_reference_receipt(receipt, operation_id="op-1",
+                expected_repository_instance_id="repo-instance",
+                prior_generation=None, resulting_record=record)
+
+    def test_rejects_cross_repository_result_record(self):
+        record = self.make_record(repository_instance_id="other-repo")
+        receipt = ReferenceReceipt("op-1", "repo-instance", None, 1,
+                                   reference_record_digest(record))
+        with self.assertRaisesRegex(ReferenceRejected, "resulting record repository"):
+            validate_reference_receipt(receipt, operation_id="op-1",
+                expected_repository_instance_id="repo-instance",
+                prior_generation=None, resulting_record=record)
 
 
 if __name__ == "__main__":
