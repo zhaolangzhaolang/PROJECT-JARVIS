@@ -22,6 +22,19 @@ def _digest(value):
     return "sha256:" + sha256_digest(canonical_json(value).encode("utf-8"))
 
 
+def _reject_duplicate_keys(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON key")
+        result[key] = value
+    return result
+
+
+def _reject_constant(value):
+    raise ValueError(f"non-finite JSON constant is not permitted: {value}")
+
+
 def _semantic_entries(history):
     result = []
     for entry in history["entries"]:
@@ -108,6 +121,16 @@ def build_governance_decision_reconciliation_lifecycle_audit_history_decision_go
         raise GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAuditDecisionComparisonError(
             "aggregate history inputs exceed comparison size limit"
         )
+    # The report embeds both inputs as Base64. Reject when that mandatory
+    # portion alone cannot fit, before invoking either nested history verifier.
+    encoded_source_size = (
+        4 * ((len(left_history_payload) + 2) // 3)
+        + 4 * ((len(right_history_payload) + 2) // 3)
+    )
+    if encoded_source_size > MAX_COMPARISON_BYTES:
+        raise GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAuditDecisionComparisonError(
+            "encoded history inputs exceed comparison size limit"
+        )
     try:
         payload = canonical_json(_build(left_history_payload, right_history_payload)).encode("utf-8")
     except ValueError as exc:
@@ -132,7 +155,11 @@ def verify_governance_decision_reconciliation_lifecycle_audit_history_decision_g
             "comparison payload size/type invalid"
         )
     try:
-        value = json.loads(payload.decode("utf-8", errors="strict"))
+        value = json.loads(
+            payload.decode("utf-8", errors="strict"),
+            object_pairs_hook=_reject_duplicate_keys,
+            parse_constant=_reject_constant,
+        )
         required = {
             "format", "schema_version", "left_history_b64", "right_history_b64",
             "left_history_digest", "right_history_digest", "left_stream_id",
