@@ -101,10 +101,11 @@ def build_governance_decision_reconciliation_lifecycle_audit_history_decision_go
             "audit payload exceeds size limit"
         )
     try:
+        # Reject malformed caller metadata before replaying the embedded audit.
+        fields = _validate_fields(decision, reviewer_label, decided_at, rationale)
         audit = verify_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit(
             audit_payload
         )
-        fields = _validate_fields(decision, reviewer_label, decided_at, rationale)
     except ValueError as exc:
         if isinstance(exc, GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAuditDecisionError):
             raise
