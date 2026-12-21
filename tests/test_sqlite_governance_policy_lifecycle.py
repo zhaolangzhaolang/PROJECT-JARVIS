@@ -1357,3 +1357,123 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryTests(
             verify_governance_decision_reconciliation_lifecycle_audit_history(
                 history.replace(b'"generation":2', b'"generation":3')
             )
+
+
+from jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_comparison import (
+    GovernanceDecisionReconciliationLifecycleAuditHistoryComparisonError,
+    build_governance_decision_reconciliation_lifecycle_audit_history_comparison,
+    verify_governance_decision_reconciliation_lifecycle_audit_history_comparison,
+)
+
+
+class GovernanceDecisionReconciliationLifecycleAuditHistoryComparisonTests(
+    GovernanceDecisionReconciliationLifecycleAuditHistoryTests
+):
+    def _audit_for_shared_reconciliation(self, reconciliation, suffix, *, left_review=False):
+        left = self._reconciliation_bundle(
+            f"audit-history-compare-left-{suffix}.db", reconciliation,
+            review=left_review,
+        )
+        right = self._reconciliation_bundle(
+            f"audit-history-compare-right-{suffix}.db", reconciliation,
+        )
+        comparison = build_governance_decision_reconciliation_lifecycle_comparison(
+            left, right
+        )
+        return build_governance_decision_reconciliation_lifecycle_audit(
+            [left, right], [comparison]
+        )
+
+    def test_cross_device_audit_history_identical_and_progression(self):
+        source_left = self._decision_history(
+            "audit-history-shared-left.db", "audit-history-shared-left", "Same."
+        )
+        source_right = self._decision_history(
+            "audit-history-shared-right.db", "audit-history-shared-right", "Same."
+        )
+        reconciliation = build_governance_audit_resolution_decision_reconciliation(
+            [source_left, source_right]
+        )
+        audit_one = self._audit_for_shared_reconciliation(
+            reconciliation, "generation-one"
+        )
+        audit_two = self._audit_for_shared_reconciliation(
+            reconciliation, "generation-two", left_review=True
+        )
+        left_history = build_governance_decision_reconciliation_lifecycle_audit_history(
+            [audit_one, audit_two], stream_id="device-left",
+            created_at=[
+                "2026-12-22T02:00:00+00:00",
+                "2026-12-22T02:05:00+00:00",
+            ],
+        )
+        right_history = build_governance_decision_reconciliation_lifecycle_audit_history(
+            [audit_one, audit_two], stream_id="device-right",
+            created_at=[
+                "2026-12-22T03:00:00+00:00",
+                "2026-12-22T03:05:00+00:00",
+            ],
+        )
+        identical = verify_governance_decision_reconciliation_lifecycle_audit_history_comparison(
+            build_governance_decision_reconciliation_lifecycle_audit_history_comparison(
+                left_history, right_history
+            )
+        )
+        self.assertEqual(identical["disposition"], "IDENTICAL")
+        self.assertEqual(identical["common_prefix_generations"], 2)
+        shorter = build_governance_decision_reconciliation_lifecycle_audit_history(
+            [audit_one], stream_id="device-short",
+            created_at=["2026-12-22T04:00:00+00:00"],
+        )
+        progression = verify_governance_decision_reconciliation_lifecycle_audit_history_comparison(
+            build_governance_decision_reconciliation_lifecycle_audit_history_comparison(
+                shorter, left_history
+            )
+        )
+        self.assertEqual(progression["disposition"], "RIGHT_AHEAD")
+        self.assertEqual(progression["common_prefix_generations"], 1)
+
+    def test_cross_device_audit_history_scope_and_tampering(self):
+        first_left = self._decision_history(
+            "audit-history-scope-left-a.db", "audit-history-scope-left-a", "Same."
+        )
+        first_right = self._decision_history(
+            "audit-history-scope-left-b.db", "audit-history-scope-left-b", "Same."
+        )
+        second_left = self._decision_history(
+            "audit-history-scope-right-a.db", "audit-history-scope-right-a", "Other."
+        )
+        second_right = self._decision_history(
+            "audit-history-scope-right-b.db", "audit-history-scope-right-b", "Other."
+        )
+        first_rec = build_governance_audit_resolution_decision_reconciliation(
+            [first_left, first_right]
+        )
+        second_rec = build_governance_audit_resolution_decision_reconciliation(
+            [second_left, second_right]
+        )
+        first_audit = self._audit_for_shared_reconciliation(first_rec, "scope-first")
+        second_audit = self._audit_for_shared_reconciliation(second_rec, "scope-second")
+        left = build_governance_decision_reconciliation_lifecycle_audit_history(
+            [first_audit], stream_id="scope-left",
+            created_at=["2026-12-22T05:00:00+00:00"],
+        )
+        right = build_governance_decision_reconciliation_lifecycle_audit_history(
+            [second_audit], stream_id="scope-right",
+            created_at=["2026-12-22T05:01:00+00:00"],
+        )
+        report = build_governance_decision_reconciliation_lifecycle_audit_history_comparison(
+            left, right
+        )
+        self.assertEqual(
+            verify_governance_decision_reconciliation_lifecycle_audit_history_comparison(
+                report
+            )["disposition"],
+            "INCOMPARABLE_SCOPE",
+        )
+        with self.assertRaises(
+            GovernanceDecisionReconciliationLifecycleAuditHistoryComparisonError
+        ):
+            verify_governance_decision_reconciliation_lifecycle_audit_history_comparison(
+                report + b" "
+            )
