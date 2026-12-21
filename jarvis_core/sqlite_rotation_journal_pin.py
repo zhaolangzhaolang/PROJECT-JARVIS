@@ -121,6 +121,28 @@ class SQLiteRotationJournalPinStore(RotationJournalPinStore):
                 raise SQLiteRotationJournalPinStoreError(
                     "SQLite pin schema shape is invalid")
 
+        # The singleton CHECK constraints are part of the logical schema.
+        # Validate row cardinality as well, so a rebuilt table with the same
+        # columns but weakened CHECK constraints cannot hide extra records.
+        meta_count = conn.execute(
+            "SELECT COUNT(*) FROM rotation_journal_pin_meta").fetchone()[0]
+        pin_count = conn.execute(
+            "SELECT COUNT(*) FROM rotation_journal_pin").fetchone()[0]
+        if meta_count != 1 or pin_count > 1:
+            raise SQLiteRotationJournalPinStoreError(
+                "SQLite pin singleton cardinality is invalid")
+        meta_singleton = conn.execute(
+            "SELECT singleton FROM rotation_journal_pin_meta").fetchone()[0]
+        if meta_singleton != 1:
+            raise SQLiteRotationJournalPinStoreError(
+                "SQLite pin metadata singleton is invalid")
+        if pin_count:
+            pin_singleton = conn.execute(
+                "SELECT singleton FROM rotation_journal_pin").fetchone()[0]
+            if pin_singleton != 1:
+                raise SQLiteRotationJournalPinStoreError(
+                    "SQLite pin singleton row is invalid")
+
     @staticmethod
     def _decode(row) -> RotationJournalPin | None:
         if row is None:
