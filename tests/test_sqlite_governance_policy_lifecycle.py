@@ -42,6 +42,12 @@ from jarvis_core.governance_policy_lifecycle_audit_conflict_plan import (
     build_governance_policy_lifecycle_audit_conflict_plan,
     verify_governance_policy_lifecycle_audit_conflict_plan,
 )
+from jarvis_core.governance_audit_history_resolution_workflow import (
+    GovernanceAuditHistoryResolutionWorkflowError,
+    build_governance_audit_history_resolution_workflow,
+    verify_governance_audit_history_resolution_workflow,
+)
+
 
 
 
@@ -409,3 +415,50 @@ class GovernancePolicyLifecycleAuditConflictPlanTests(
         plan = build_governance_policy_lifecycle_audit_conflict_plan(reconciliation)
         with self.assertRaises(GovernancePolicyLifecycleAuditConflictPlanError):
             verify_governance_policy_lifecycle_audit_conflict_plan(plan + b" ")
+
+
+
+class GovernanceAuditHistoryResolutionWorkflowTests(
+    GovernancePolicyLifecycleAuditConflictPlanTests
+):
+    def test_resolution_workflow_pending_review_and_replay(self):
+        left = self._history("workflow-left", 2)
+        right = self._history("workflow-right", 2, state="reviewed")
+        workflow = build_governance_audit_history_resolution_workflow(left, right)
+        result = verify_governance_audit_history_resolution_workflow(workflow)
+        self.assertEqual(result["workflow_state"], "PENDING_HUMAN_REVIEW")
+        self.assertTrue(result["verified"])
+        self.assertFalse(result["recovery_authorized"])
+        self.assertFalse(result["automatic_merge"])
+
+    def test_resolution_workflow_records_but_does_not_authenticate_human_review(self):
+        left = self._history("workflow-left", 1)
+        right = self._history("workflow-right", 1)
+        review = {
+            "decision": "KEEP_SEPARATE",
+            "reviewer_label": "operator-review",
+            "reviewed_at": "2026-12-21T22:00:00+00:00",
+            "note": "Retain both copies pending independent custody verification.",
+        }
+        workflow = build_governance_audit_history_resolution_workflow(
+            left, right, human_review=review
+        )
+        result = verify_governance_audit_history_resolution_workflow(workflow)
+        self.assertEqual(result["workflow_state"], "HUMAN_REVIEW_RECORDED")
+        self.assertTrue(result["human_review_recorded"])
+        self.assertFalse(result["reviewer_identity_authenticated"])
+        self.assertFalse(result["recovery_authorized"])
+
+    def test_resolution_workflow_rejects_naive_review_timestamp_and_tampering(self):
+        left = self._history("workflow-left", 1)
+        right = self._history("workflow-right", 1)
+        review = {
+            "decision": "ACKNOWLEDGE", "reviewer_label": "reviewer",
+            "reviewed_at": "2026-12-21T22:00:00",
+            "note": "Timestamp without timezone must be rejected.",
+        }
+        with self.assertRaises(GovernanceAuditHistoryResolutionWorkflowError):
+            build_governance_audit_history_resolution_workflow(left, right, human_review=review)
+        workflow = build_governance_audit_history_resolution_workflow(left, right)
+        with self.assertRaises(GovernanceAuditHistoryResolutionWorkflowError):
+            verify_governance_audit_history_resolution_workflow(workflow + b" ")
