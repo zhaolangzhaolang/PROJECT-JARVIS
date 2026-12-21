@@ -146,6 +146,12 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
         with self.assertRaises(ReferenceConflict):
             self.ledger.put(changed_request, ReferenceOperationStatusResponse(
                 "op-1", changed_request.request_digest, ReferenceOperationStatus.UNKNOWN))
+        # The rejected request must not alter the original operation binding.
+        self.assertEqual(
+            self.ledger.get(self.request).status, ReferenceOperationStatus.UNKNOWN
+        )
+        with self.assertRaises(ReferenceConflict):
+            self.ledger.get(changed_request)
 
     def test_unknown_can_be_resolved_to_committed_and_is_terminal(self):
         unknown = self.response(ReferenceOperationStatus.UNKNOWN)
