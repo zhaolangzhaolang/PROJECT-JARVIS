@@ -1804,3 +1804,33 @@ still crash between independently committed databases; recovery must re-query
 the provider using the same operation ID and a fresh single-use nonce, then
 reconcile the newly verified response. The local databases remain subject to
 coordinated rollback/deletion and are not independent anti-rollback anchors.
+
+
+### Read-only startup recovery scan across local stores
+
+Added `scan_startup_operation_recovery(journal, ledger)` to enumerate durable
+pending intents and correlate each exact request with its retained local
+observation history. The scan is read-only: it does not update either SQLite
+database, consume nonces, query a provider, submit or retry an operation, or
+treat a cached observation as current remote state.
+
+An intent with no retained observation is classified conservatively:
+`prepared` requires the durable submission-attempt marker before any send;
+`submission_attempted` requires status lookup using the same operation ID.
+An intent with retained observations is classified for review rather than
+automatic acceptance. The scan exposes the latest locally observed status
+and history count, but those are local observations only.
+
+When the caller supplies an independently sourced provider-key map, the scan
+also runs the existing historical signature and request-binding audit over
+the retained history. The result reports verified/rejected counts. Historical
+verification does not establish freshness, global nonce single-use, history
+completeness, trusted ordering, or current provider state. Without independent
+key material, signature counts remain unavailable rather than being inferred
+from a prior write call or a locally stored envelope.
+
+The scan is an inventory and planning aid, not an executor or a complete
+recovery coordinator. The caller must separately obtain a fresh authenticated
+provider status with a new single-use nonce before taking a live recovery
+decision. No provider transport, credential handling, automatic network
+request, or real external operation is introduced.
