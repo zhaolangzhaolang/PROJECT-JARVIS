@@ -3,7 +3,7 @@ from contextlib import closing
 
 import pytest
 
-from jarvis_core.monotonic_reference import ReferenceConflict
+from jarvis_core.monotonic_reference import ReferenceRejected
 from jarvis_core.recovery_evidence_pipeline import run_recovery_evidence_verification_pipeline
 from jarvis_core.sqlite_recovery_evidence_archive import (
     RecoveryEvidenceArchiveError,
@@ -47,9 +47,9 @@ def test_archive_is_idempotent_for_same_evidence(tmp_path):
 def test_archive_rejects_pipeline_result_not_matching_inputs(tmp_path):
     bundle, snapshot = _inputs(tmp_path)
     result = run_recovery_evidence_verification_pipeline(bundle, snapshot)
-    other_bundle, _ = _inputs(tmp_path / "other")
+    other_dir = tmp_path / "other"\n    other_dir.mkdir()\n    other_bundle, _ = _inputs(other_dir)
     archive = SQLiteRecoveryEvidenceArchive(tmp_path / "archive.sqlite")
-    with pytest.raises(Exception):
+    with pytest.raises(ReferenceRejected):
         archive.archive(
             other_bundle, snapshot, result,
             archived_at="2026-12-21T12:30:00+00:00",
