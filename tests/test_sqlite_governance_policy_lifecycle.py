@@ -2510,21 +2510,18 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAud
 
 
     def test_cross_device_decision_history_rejects_aggregate_input_over_limit(self):
-        left = self._governance_audit_decision_history(
-            "aggregate-limit-compare-left", ["ACKNOWLEDGE_FINDINGS"]
-        )
-        right = self._governance_audit_decision_history(
-            "aggregate-limit-compare-right", ["ACKNOWLEDGE_FINDINGS"]
-        )
         with patch(
             "jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision_comparison.MAX_COMPARISON_BYTES",
             1,
+        ), patch(
+            "jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision_comparison.verify_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision_history",
+            side_effect=AssertionError("nested history replay must not start"),
         ):
             with self.assertRaises(
                 GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAuditDecisionComparisonError
             ):
                 build_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision_comparison(
-                    left, right
+                    b"x", b"y"
                 )
 
 
@@ -2545,30 +2542,21 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAud
 
 
     def test_cross_device_decision_history_rejects_duplicate_json_keys_and_nonfinite_values(self):
-        left = self._governance_audit_decision_history(
-            "strict-json-compare-left", ["ACKNOWLEDGE_FINDINGS"]
+        malformed_payloads = (
+            b'{"format":"shadow","format":"duplicate"}',
+            b'{"format":NaN}',
         )
-        right = self._governance_audit_decision_history(
-            "strict-json-compare-right", ["ACKNOWLEDGE_FINDINGS"]
-        )
-        report = build_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision_comparison(
-            left, right
-        )
-        duplicate_key = report.replace(
-            b'"format":', b'"format":"shadow", "format":', 1
-        )
-        nonfinite = report.replace(
-            b'"common_semantic_prefix":1',
-            b'"common_semantic_prefix":NaN',
-            1,
-        )
-        for malformed in (duplicate_key, nonfinite):
-            with self.assertRaises(
-                GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAuditDecisionComparisonError
-            ):
-                verify_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision_comparison(
-                    malformed
-                )
+        with patch(
+            "jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision_comparison._build",
+            side_effect=AssertionError("nested history replay must not start"),
+        ):
+            for malformed in malformed_payloads:
+                with self.assertRaises(
+                    GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAuditDecisionComparisonError
+                ):
+                    verify_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision_comparison(
+                        malformed
+                    )
 
 
 
