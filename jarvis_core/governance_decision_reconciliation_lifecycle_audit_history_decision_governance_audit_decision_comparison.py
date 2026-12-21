@@ -103,6 +103,11 @@ def build_governance_decision_reconciliation_lifecycle_audit_history_decision_go
         raise GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAuditDecisionComparisonError(
             "history inputs must be non-empty bytes"
         )
+    # Bound the combined source payloads before replaying either nested history.
+    if len(left_history_payload) + len(right_history_payload) > MAX_COMPARISON_BYTES:
+        raise GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAuditDecisionComparisonError(
+            "aggregate history inputs exceed comparison size limit"
+        )
     try:
         payload = canonical_json(_build(left_history_payload, right_history_payload)).encode("utf-8")
     except ValueError as exc:
