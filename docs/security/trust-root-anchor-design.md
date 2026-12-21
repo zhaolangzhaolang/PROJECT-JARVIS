@@ -1639,3 +1639,13 @@ can still verify as a valid standalone chain. Completeness and rollback
 detection require the expected sequence/head to be retained independently
 and authenticated. The helper is not a signature, trusted timestamp, external
 monotonic authority, or production anti-rollback mechanism.
+
+
+The local chain helper also exposes `retained_history_chain_head()` and an
+optional `expected_head_digest` verification argument. If a caller retains
+the expected final digest outside the mutable history store, verification
+rejects a truncated prefix or a different chain head. This only provides the
+guarantee of that external pin: the helper itself does not create, authenticate,
+persist, or refresh the pin. A caller must obtain the expected head from an
+independent trusted store and define its update/recovery protocol. Omitting
+the expected head performs structural chain verification only.
