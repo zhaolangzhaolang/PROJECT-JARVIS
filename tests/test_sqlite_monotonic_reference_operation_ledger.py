@@ -229,8 +229,11 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
 
     def test_unknown_is_not_converted_to_not_submitted(self):
         unknown = self.response(ReferenceOperationStatus.UNKNOWN)
+        not_submitted = self.response(ReferenceOperationStatus.NOT_SUBMITTED)
         self.ledger.put(self.request, unknown)
-        self.assertEqual(self.ledger.get(self.request).status, ReferenceOperationStatus.UNKNOWN)
+        with self.assertRaises(ReferenceConflict):
+            self.ledger.put(self.request, not_submitted)
+        self.assertEqual(self.ledger.get(self.request), unknown)
 
 
 if __name__ == "__main__":
