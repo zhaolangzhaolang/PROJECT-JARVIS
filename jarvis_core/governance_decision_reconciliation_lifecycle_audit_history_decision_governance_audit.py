@@ -71,7 +71,7 @@ def _build(history_payloads, comparison_payloads):
             "history_digest": digest,
             "stream_id": verified["stream_id"],
             "generation_count": verified["entry_count"],
-            "history_head": verified["history_head"],
+            "history_head": verified["head_digest"],
         })
     expected_pairs = {
         tuple(sorted((left, right))) for left, right in combinations(inventory, 2)
