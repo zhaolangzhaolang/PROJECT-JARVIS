@@ -102,18 +102,19 @@ class SQLiteRotationJournalPinStore(RotationJournalPinStore):
 
         expected = {
             "rotation_journal_pin_meta": {
-                ("singleton", "INTEGER", 1),
-                ("schema_version", "INTEGER", 0),
+                ("singleton", "INTEGER", 0, 1),
+                ("schema_version", "INTEGER", 1, 0),
             },
             "rotation_journal_pin": {
-                ("singleton", "INTEGER", 1),
-                ("sequence", "INTEGER", 0),
-                ("digest", "TEXT", 0),
+                ("singleton", "INTEGER", 0, 1),
+                ("sequence", "INTEGER", 1, 0),
+                ("digest", "TEXT", 0, 0),
             },
         }
         for table, columns in expected.items():
             actual = {
-                (item["name"], str(item["type"]).upper(), item["pk"])
+                (item["name"], str(item["type"]).upper(),
+                 item["notnull"], item["pk"])
                 for item in conn.execute(f"PRAGMA table_info({table})")
             }
             if actual != columns:
