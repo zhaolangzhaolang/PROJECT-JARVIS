@@ -449,6 +449,52 @@ class JournaledRotationWorkflowTests(unittest.TestCase):
             self.assertEqual(reopened.head().sequence, 2)
             self.assertEqual(len(reopened.events()), 2)
 
+    def test_concurrent_sqlite_recovery_advances_independent_pin_once(self):
+        from jarvis_core.evidence_key_rotation_workflow import _pending_record
+        from jarvis_core.rotation_journal_pin import reconcile_rotation_journal_pin
+
+        with tempfile.TemporaryDirectory() as directory:
+            journal_path = Path(directory) / "journal.sqlite3"
+            pin_path = Path(directory) / "pin.sqlite3"
+            journals = (
+                SQLiteEvidenceKeyRotationJournal(journal_path),
+                SQLiteEvidenceKeyRotationJournal(journal_path),
+            )
+            pins = (
+                SQLiteRotationJournalPinStore(pin_path),
+                SQLiteRotationJournalPinStore(pin_path),
+            )
+            pins[0].enroll(RotationJournalPin(0, None))
+            journals[0].prepare(_pending_record(
+                "rotation-1", self.proposal, self.old, self.new, 1, self.prior,
+            ))
+            reconcile_rotation_journal_pin(journals[0], pins[0])
+            self.anchor.rotate_key(
+                expected_generation=1, expected_key_id="old",
+                expected_public_key_b64=self.old_pub, expected_digest=self.prior,
+                new_key_id="new", new_public_key_b64=self.new_pub,
+                transition_checkpoint_digest=self.boundary,
+            )
+
+            def recover_with(pair):
+                journal, pin = pair
+                return recover_journaled_evidence_key_rotation(
+                    journal, self.anchor, "rotation-1", self.proposal,
+                    self.old, self.new, journal_pin_store=pin, **self.inputs,
+                )
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                results = list(pool.map(recover_with, zip(journals, pins)))
+            self.assertTrue(all(item.recovery.status.value == "committed"
+                                for item in results))
+            reopened_journal = SQLiteEvidenceKeyRotationJournal(journal_path)
+            reopened_pin = SQLiteRotationJournalPinStore(pin_path)
+            self.assertEqual(reopened_journal.head().sequence, 2)
+            self.assertEqual(reopened_journal.read("rotation-1").state,
+                             RotationJournalState.FINALIZED)
+            self.assertEqual(reopened_pin.read().sequence, 2)
+            self.assertEqual(reopened_pin.read().digest, reopened_journal.head().digest)
+
     def test_finalized_journal_with_prior_anchor_fails_closed(self):
         from jarvis_core.evidence_key_rotation_workflow import _pending_record
 
