@@ -145,6 +145,51 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
             )
         self.assertIsNone(self.ledger.get(self.request))
 
+
+    def test_put_verified_response_rejects_wrong_provider_key_id_without_persisting(self):
+        signer = EphemeralEd25519TestSigner(key_id="provider-test")
+        now = datetime(2026, 12, 21, 12, 0, 0, tzinfo=timezone.utc)
+        response = self.response(ReferenceOperationStatus.UNKNOWN)
+        nonce = "i" * 48
+        statement = build_reference_operation_status_statement(
+            self.request, response, nonce=nonce,
+            issued_at=(now - timedelta(seconds=5)).isoformat(),
+            expires_at=(now + timedelta(seconds=20)).isoformat(),
+        )
+        envelope = signer.sign(REFERENCE_OPERATION_STATUS_DOMAIN, statement)
+        with self.assertRaises(ReferenceAuthenticationRejected):
+            self.ledger.put_verified_response(
+                self.request, response, envelope,
+                expected_nonce=nonce,
+                trusted_provider_public_key_b64=signer.public_key_b64,
+                expected_provider_key_id="different-provider",
+                now=now,
+            )
+        self.assertIsNone(self.ledger.get(self.request))
+
+    def test_put_verified_response_rejects_signed_response_substitution_without_persisting(self):
+        signer = EphemeralEd25519TestSigner(key_id="provider-test")
+        now = datetime(2026, 12, 21, 12, 0, 0, tzinfo=timezone.utc)
+        signed_response = self.response(ReferenceOperationStatus.UNKNOWN)
+        substituted_response = self.response(ReferenceOperationStatus.CONFLICT)
+        nonce = "s" * 48
+        statement = build_reference_operation_status_statement(
+            self.request, signed_response, nonce=nonce,
+            issued_at=(now - timedelta(seconds=5)).isoformat(),
+            expires_at=(now + timedelta(seconds=20)).isoformat(),
+        )
+        envelope = signer.sign(REFERENCE_OPERATION_STATUS_DOMAIN, statement)
+        from jarvis_core.monotonic_reference import ReferenceMalformedResponse
+        with self.assertRaises(ReferenceMalformedResponse):
+            self.ledger.put_verified_response(
+                self.request, substituted_response, envelope,
+                expected_nonce=nonce,
+                trusted_provider_public_key_b64=signer.public_key_b64,
+                expected_provider_key_id=signer.key_id,
+                now=now,
+            )
+        self.assertIsNone(self.ledger.get(self.request))
+
     def test_unknown_round_trips_after_reopen(self):
         response = self.response(ReferenceOperationStatus.UNKNOWN)
         self.ledger.put(self.request, response)
