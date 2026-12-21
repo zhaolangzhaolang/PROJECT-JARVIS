@@ -65,6 +65,18 @@ def build_governance_decision_reconciliation_lifecycle_audit_history(
         raise GovernanceDecisionReconciliationLifecycleAuditHistoryError(
             "invalid audit history entry count"
         )
+    encoded_payload_bytes = 0
+    for audit_payload in audit_payloads:
+        if not isinstance(audit_payload, bytes) or not audit_payload:
+            raise GovernanceDecisionReconciliationLifecycleAuditHistoryError(
+                "audit payloads must be non-empty bytes"
+            )
+        encoded_payload_bytes += 4 * ((len(audit_payload) + 2) // 3)
+        if encoded_payload_bytes > MAX_HISTORY_BYTES:
+            raise GovernanceDecisionReconciliationLifecycleAuditHistoryError(
+                "history encoded audit payloads exceed size limit"
+            )
+
     entries = []
     previous = None
     for generation, (audit_payload, timestamp) in enumerate(

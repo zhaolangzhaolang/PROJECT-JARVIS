@@ -1185,7 +1185,10 @@ class GovernanceDecisionReconciliationLifecycleComparisonTests(
 
 
 from jarvis_core.governance_decision_reconciliation_lifecycle_audit import (
+    AUDIT_SCHEMA_VERSION,
+    LEGACY_AUDIT_SCHEMA_VERSION,
     GovernanceDecisionReconciliationLifecycleAuditError,
+    _build as _build_governance_lifecycle_audit,
     _reconstruct_comparisons,
     build_governance_decision_reconciliation_lifecycle_audit,
     verify_governance_decision_reconciliation_lifecycle_audit,
@@ -1285,6 +1288,60 @@ class GovernanceDecisionReconciliationLifecycleAuditTests(
             )
 
 
+    def test_lifecycle_governance_audit_preserves_legacy_schema_01(self):
+        left_history = self._decision_history(
+            "recon-audit-legacy-left.db", "recon-audit-legacy-left", "Same."
+        )
+        right_history = self._decision_history(
+            "recon-audit-legacy-right.db", "recon-audit-legacy-right", "Same."
+        )
+        reconciliation = build_governance_audit_resolution_decision_reconciliation(
+            [left_history, right_history]
+        )
+        left = self._reconciliation_bundle("recon-audit-legacy-device-left.db", reconciliation)
+        right = self._reconciliation_bundle("recon-audit-legacy-device-right.db", reconciliation)
+        comparison = build_governance_decision_reconciliation_lifecycle_comparison(
+            left, right
+        )
+        legacy_report = _build_governance_lifecycle_audit(
+            [left, right], [comparison],
+            schema_version=LEGACY_AUDIT_SCHEMA_VERSION,
+            comparison_count=1,
+        )
+        legacy_payload = json.dumps(
+            legacy_report, sort_keys=True, separators=(",", ":"),
+            ensure_ascii=False, allow_nan=False,
+        ).encode("utf-8")
+        raw = json.loads(legacy_payload.decode("utf-8"))
+        self.assertEqual(raw["schema_version"], LEGACY_AUDIT_SCHEMA_VERSION)
+        self.assertIn("comparison_payloads_b64", raw)
+        verified = verify_governance_decision_reconciliation_lifecycle_audit(
+            legacy_payload
+        )
+        self.assertTrue(verified["verified"])
+        self.assertEqual(verified["bundle_count"], 2)
+        self.assertEqual(verified["comparison_count"], 1)
+
+    def test_lifecycle_governance_audit_preflights_encoded_bundle_budget(self):
+        with (
+            patch(
+                "jarvis_core.governance_decision_reconciliation_lifecycle_audit.MAX_AUDIT_BYTES",
+                64,
+            ),
+            patch(
+                "jarvis_core.governance_decision_reconciliation_lifecycle_audit.verify_governance_decision_reconciliation_lifecycle_bundle"
+            ) as verify_bundle,
+        ):
+            with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditError):
+                _build_governance_lifecycle_audit(
+                    [b"x" * 49, b"small"],
+                    [],
+                    schema_version=AUDIT_SCHEMA_VERSION,
+                    comparison_count=0,
+                )
+            verify_bundle.assert_not_called()
+
+
 from jarvis_core.governance_decision_reconciliation_lifecycle_audit_history import (
     GovernanceDecisionReconciliationLifecycleAuditHistoryError,
     build_governance_decision_reconciliation_lifecycle_audit_history,
@@ -1369,6 +1426,27 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryTests(
             verify_governance_decision_reconciliation_lifecycle_audit_history(
                 history.replace(b'"generation":2', b'"generation":3')
             )
+
+
+    def test_portable_audit_history_preflights_encoded_payload_budget(self):
+        with (
+            patch(
+                "jarvis_core.governance_decision_reconciliation_lifecycle_audit_history.MAX_HISTORY_BYTES",
+                64,
+            ),
+            patch(
+                "jarvis_core.governance_decision_reconciliation_lifecycle_audit_history.verify_governance_decision_reconciliation_lifecycle_audit"
+            ) as verify_audit,
+        ):
+            with self.assertRaises(
+                GovernanceDecisionReconciliationLifecycleAuditHistoryError
+            ):
+                build_governance_decision_reconciliation_lifecycle_audit_history(
+                    [b"x" * 49],
+                    stream_id="preflight-stream",
+                    created_at=["2026-12-22T01:00:00+00:00"],
+                )
+            verify_audit.assert_not_called()
 
 
 from jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_comparison import (

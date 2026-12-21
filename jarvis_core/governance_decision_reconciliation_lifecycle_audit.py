@@ -64,6 +64,29 @@ def _build(
             raise GovernanceDecisionReconciliationLifecycleAuditError(
                 "comparison payloads must be iterable"
             ) from exc
+    encoded_payload_bytes = 0
+    for payload in bundle_payloads:
+        if not isinstance(payload, bytes) or not payload:
+            raise GovernanceDecisionReconciliationLifecycleAuditError(
+                "bundle payloads must be non-empty bytes"
+            )
+        encoded_payload_bytes += 4 * ((len(payload) + 2) // 3)
+        if encoded_payload_bytes > MAX_AUDIT_BYTES:
+            raise GovernanceDecisionReconciliationLifecycleAuditError(
+                "encoded bundle inventory exceeds audit size limit"
+            )
+    if schema_version == LEGACY_AUDIT_SCHEMA_VERSION:
+        for payload in comparison_payloads:
+            if not isinstance(payload, bytes) or not payload:
+                raise GovernanceDecisionReconciliationLifecycleAuditError(
+                    "legacy comparison payloads must be non-empty bytes"
+                )
+            encoded_payload_bytes += 4 * ((len(payload) + 2) // 3)
+            if encoded_payload_bytes > MAX_AUDIT_BYTES:
+                raise GovernanceDecisionReconciliationLifecycleAuditError(
+                    "encoded legacy comparisons exceed audit size limit"
+                )
+
     inventory = {}
     records = []
     for payload in bundle_payloads:

@@ -420,3 +420,11 @@ Verifier 继续接受并完整重放旧 schema `0.1`（其中包含原始 compar
 - The comparison inventory count is preflighted against the 32-bundle maximum (496 pairs), and the iterator must yield exactly the declared count.
 - Legacy schema 0.1 remains list-based and continues to replay its embedded comparison payloads for compatibility.
 - This reduces transient memory amplification; it does not add source authentication, trusted time, external custody, or anti-rollback guarantees.
+
+
+### PR #3 follow-up — encoded-size preflight and legacy compatibility
+
+- The portable audit-history builder now validates every supplied audit payload as non-empty bytes and sums its Base64 encoded length before invoking any nested audit verifier or allocating encoded strings. The final canonical JSON size check remains authoritative because event metadata also contributes to the output size.
+- The aggregate governance audit builder performs the same early Base64 budget check for bundle payloads; legacy schema 0.1 additionally accounts for its embedded pairwise comparison payloads. Schema 0.2 comparison replay remains streamed and does not retain reconstructed comparison payloads.
+- Regression tests prove that over-budget inputs are rejected before nested verification begins, and that a canonical legacy schema 0.1 report still verifies after schema 0.2 becomes the writer format.
+- These are bounded-work and compatibility improvements only; they do not add authenticated identity, trusted time, external custody, completeness, or anti-rollback guarantees.
