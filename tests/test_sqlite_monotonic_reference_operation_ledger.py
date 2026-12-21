@@ -14,6 +14,7 @@ from jarvis_core.monotonic_reference import (
     ReferenceFreshnessRejected, ReferenceAuthenticationRejected,
     build_enrollment_request, reference_record_digest,
     REFERENCE_OPERATION_STATUS_DOMAIN, build_reference_operation_status_statement,
+    verify_retained_reference_operation_status_observation,
 )
 from jarvis_core.provenance import canonical_json
 from jarvis_core.sqlite_monotonic_reference_operation_ledger import (
@@ -1273,6 +1274,59 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
             self.ledger.get_verification_envelope(self.request),
             final_history[-1]["signature_envelope"],
         )
+
+
+    def test_retained_signed_observation_reverifies_after_expiry_without_freshness_claim(self):
+        signer = EphemeralEd25519TestSigner(key_id="provider-retained")
+        response = self.response(ReferenceOperationStatus.UNKNOWN)
+        statement = build_reference_operation_status_statement(
+            self.request, response, nonce="h" * 48,
+            issued_at="2026-12-21T10:00:00+00:00",
+            expires_at="2026-12-21T10:01:00+00:00",
+        )
+        envelope = signer.sign(REFERENCE_OPERATION_STATUS_DOMAIN, statement)
+        # The signed proof is expired relative to this later time, but historical
+        # signature/binding verification remains possible and makes no freshness claim.
+        verified = verify_retained_reference_operation_status_observation(
+            response, self.request, envelope,
+            trusted_provider_public_key_b64=signer.public_key_b64,
+            expected_provider_key_id=signer.key_id,
+        )
+        self.assertEqual(verified, response)
+
+    def test_retained_signed_observation_rejects_response_substitution(self):
+        signer = EphemeralEd25519TestSigner(key_id="provider-retained")
+        signed_response = self.response(ReferenceOperationStatus.UNKNOWN)
+        statement = build_reference_operation_status_statement(
+            self.request, signed_response, nonce="s" * 48,
+            issued_at="2026-12-21T10:00:00+00:00",
+            expires_at="2026-12-21T10:01:00+00:00",
+        )
+        envelope = signer.sign(REFERENCE_OPERATION_STATUS_DOMAIN, statement)
+        substituted = self.response(ReferenceOperationStatus.NOT_SUBMITTED)
+        with self.assertRaises(ReferenceConflict):
+            verify_retained_reference_operation_status_observation(
+                substituted, self.request, envelope,
+                trusted_provider_public_key_b64=signer.public_key_b64,
+                expected_provider_key_id=signer.key_id,
+            )
+
+    def test_retained_signed_observation_rejects_untrusted_key(self):
+        signer = EphemeralEd25519TestSigner(key_id="provider-retained")
+        other = EphemeralEd25519TestSigner(key_id="provider-other")
+        response = self.response(ReferenceOperationStatus.UNKNOWN)
+        statement = build_reference_operation_status_statement(
+            self.request, response, nonce="u" * 48,
+            issued_at="2026-12-21T10:00:00+00:00",
+            expires_at="2026-12-21T10:01:00+00:00",
+        )
+        envelope = signer.sign(REFERENCE_OPERATION_STATUS_DOMAIN, statement)
+        with self.assertRaises(ReferenceAuthenticationRejected):
+            verify_retained_reference_operation_status_observation(
+                response, self.request, envelope,
+                trusted_provider_public_key_b64=other.public_key_b64,
+                expected_provider_key_id=other.key_id,
+            )
 
 
 if __name__ == "__main__":
