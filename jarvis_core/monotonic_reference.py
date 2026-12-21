@@ -1,0 +1,105 @@
+"""Application contract for an independently administered monotonic reference.
+
+This module defines data shapes only. It contains no network client, credential
+handling, persistence, or production provider implementation.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from typing import Protocol, runtime_checkable
+
+_DIGEST_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
+
+
+class MonotonicReferenceError(RuntimeError):
+    """Base error for fail-closed monotonic reference operations."""
+
+
+class ReferenceUnavailable(MonotonicReferenceError):
+    """The authority could not be reached; this is never equivalent to empty."""
+
+
+class ReferenceConflict(MonotonicReferenceError):
+    """The expected generation or record identity is stale."""
+
+
+class ReferenceRejected(MonotonicReferenceError):
+    """The authority rejected authentication, authorization, or request shape."""
+
+
+@dataclass(frozen=True)
+class MonotonicReference:
+    repository_instance_id: str
+    generation: int
+    head_sequence: int
+    head_digest: str | None
+    key_id: str
+    key_fingerprint: str
+    record_version: str = "0.1"
+
+    def __post_init__(self) -> None:
+        for name in ("repository_instance_id", "key_id", "key_fingerprint"):
+            value = getattr(self, name)
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"{name} must be non-empty")
+        if type(self.generation) is not int or self.generation < 1:
+            raise ValueError("generation must be a positive integer")
+        if type(self.head_sequence) is not int or self.head_sequence < 0:
+            raise ValueError("head_sequence must be a non-negative integer")
+        if self.head_digest is not None and (
+            not isinstance(self.head_digest, str) or not _DIGEST_RE.fullmatch(self.head_digest)
+        ):
+            raise ValueError("head_digest must be null or a SHA-256 digest")
+        if self.record_version != "0.1":
+            raise ValueError("unsupported record_version")
+
+
+@dataclass(frozen=True)
+class ReferenceReceipt:
+    operation_id: str
+    repository_instance_id: str
+    prior_generation: int | None
+    resulting_generation: int
+    resulting_record_digest: str
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.operation_id, str) or not self.operation_id.strip():
+            raise ValueError("operation_id must be non-empty")
+        if not isinstance(self.repository_instance_id, str) or not self.repository_instance_id.strip():
+            raise ValueError("repository_instance_id must be non-empty")
+        if self.prior_generation is not None and (
+            type(self.prior_generation) is not int or self.prior_generation < 1
+        ):
+            raise ValueError("prior_generation must be null or a positive integer")
+        if type(self.resulting_generation) is not int or self.resulting_generation < 1:
+            raise ValueError("resulting_generation must be a positive integer")
+        expected = 1 if self.prior_generation is None else self.prior_generation + 1
+        if self.resulting_generation != expected:
+            raise ValueError("receipt generation transition is invalid")
+        if not isinstance(self.resulting_record_digest, str) or not _DIGEST_RE.fullmatch(self.resulting_record_digest):
+            raise ValueError("resulting_record_digest must be a SHA-256 digest")
+
+
+@runtime_checkable
+class MonotonicReferenceProvider(Protocol):
+    """Authenticated authority contract; implementations must enforce atomic CAS.
+
+    Implementations must distinguish an absent record from provider failure,
+    authenticate and freshness-bind every response, scope operations to the
+    repository instance, and make retries with an identical operation ID and
+    payload idempotent. A provider receipt does not validate checkpoint
+    signatures or transition proofs; the Core must verify those independently.
+    """
+
+    def read(self, *, repository_instance_id: str) -> MonotonicReference | None: ...
+
+    def enroll(
+        self, *, repository_instance_id: str, initial_record: MonotonicReference,
+        operation_id: str,
+    ) -> ReferenceReceipt: ...
+
+    def compare_and_swap(
+        self, *, expected: MonotonicReference, replacement: MonotonicReference,
+        operation_id: str,
+    ) -> ReferenceReceipt: ...
