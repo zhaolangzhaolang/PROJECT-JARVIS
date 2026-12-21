@@ -1833,3 +1833,78 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionHistoryTests(
             verify_governance_decision_reconciliation_lifecycle_audit_history_decision_history(
                 history.replace(b'"generation":1', b'"generation":2')
             )
+
+
+from jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_comparison import (
+    GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionComparisonError,
+    build_governance_decision_reconciliation_lifecycle_audit_history_decision_comparison,
+    verify_governance_decision_reconciliation_lifecycle_audit_history_decision_comparison,
+)
+
+
+class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionComparisonTests(
+    GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionHistoryTests
+):
+    def _decision_history_for_comparison(self, suffix, decisions):
+        payloads = []
+        for index, decision_name in enumerate(decisions):
+            audit = self._governance_audit_for_decision(f"comparison-{suffix}-{index}")
+            payloads.append(
+                build_governance_decision_reconciliation_lifecycle_audit_history_decision(
+                    audit, decision=decision_name, reviewer_label=f"reviewer-{suffix}",
+                    decided_at=f"2026-12-22T12:{index:02d}:00+00:00",
+                    rationale=f"Review entry {index} for comparison.",
+                )
+            )
+        return build_governance_decision_reconciliation_lifecycle_audit_history_decision_history(
+            payloads, stream_id=f"decision-comparison-{suffix}",
+            created_at=[
+                f"2026-12-22T12:{index:02d}:30+00:00"
+                for index in range(len(payloads))
+            ],
+        )
+
+    def test_cross_device_decision_history_identical_and_progression(self):
+        left = self._decision_history_for_comparison(
+            "left", ["ACKNOWLEDGE_FINDINGS", "REQUEST_MORE_EVIDENCE"]
+        )
+        right = self._decision_history_for_comparison(
+            "right", ["ACKNOWLEDGE_FINDINGS", "REQUEST_MORE_EVIDENCE"]
+        )
+        identical = verify_governance_decision_reconciliation_lifecycle_audit_history_decision_comparison(
+            build_governance_decision_reconciliation_lifecycle_audit_history_decision_comparison(
+                left, right
+            )
+        )
+        self.assertEqual(identical["disposition"], "IDENTICAL")
+        self.assertEqual(identical["common_semantic_prefix"], 2)
+        shorter = self._decision_history_for_comparison(
+            "short", ["ACKNOWLEDGE_FINDINGS"]
+        )
+        progression = verify_governance_decision_reconciliation_lifecycle_audit_history_decision_comparison(
+            build_governance_decision_reconciliation_lifecycle_audit_history_decision_comparison(
+                shorter, left
+            )
+        )
+        self.assertEqual(progression["disposition"], "RIGHT_AHEAD")
+        self.assertEqual(progression["common_semantic_prefix"], 1)
+
+    def test_cross_device_decision_history_divergence_and_tampering(self):
+        left = self._decision_history_for_comparison(
+            "div-left", ["ACKNOWLEDGE_FINDINGS", "REQUEST_MORE_EVIDENCE"]
+        )
+        right = self._decision_history_for_comparison(
+            "div-right", ["ACKNOWLEDGE_FINDINGS", "KEEP_HISTORIES_SEPARATE"]
+        )
+        report = build_governance_decision_reconciliation_lifecycle_audit_history_decision_comparison(
+            left, right
+        )
+        verified = verify_governance_decision_reconciliation_lifecycle_audit_history_decision_comparison(
+            report
+        )
+        self.assertEqual(verified["disposition"], "DIVERGENT")
+        self.assertEqual(verified["common_semantic_prefix"], 1)
+        with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionComparisonError):
+            verify_governance_decision_reconciliation_lifecycle_audit_history_decision_comparison(
+                report + b" "
+            )
