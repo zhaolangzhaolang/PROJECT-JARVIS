@@ -2482,6 +2482,77 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAud
 
 
 
+
+from jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_review import (
+    GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewError,
+    build_governance_decision_reconciliation_lifecycle_audit_history_decision_review,
+    verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review,
+)
+
+
+class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewTests(
+    GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAuditDecisionComparisonTests
+):
+    def test_unified_review_replays_nested_evidence_and_surfaces_human_review(self):
+        left = self._governance_audit_decision_history(
+            "unified-review-left", ["ACKNOWLEDGE_FINDINGS", "REQUEST_MORE_EVIDENCE"]
+        )
+        right = self._governance_audit_decision_history(
+            "unified-review-right", ["ACKNOWLEDGE_FINDINGS", "KEEP_HISTORIES_SEPARATE"]
+        )
+        comparison = build_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision_comparison(
+            left, right
+        )
+        report = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review(
+            comparison
+        )
+        verified = verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review(
+            report
+        )
+        self.assertTrue(verified["verified"])
+        self.assertEqual(verified["comparison_disposition"], "DIVERGENT")
+        self.assertTrue(verified["human_review_required"])
+        self.assertEqual(verified["left_review"]["generation_count"], 2)
+        self.assertFalse(verified["authoritative_history_selected"])
+        self.assertFalse(verified["recovery_authorized"])
+        self.assertFalse(verified["recovery_executed"])
+
+    def test_unified_review_rejects_tampering_and_malformed_comparison(self):
+        left = self._governance_audit_decision_history(
+            "unified-review-tamper-left", ["ACKNOWLEDGE_FINDINGS"]
+        )
+        right = self._governance_audit_decision_history(
+            "unified-review-tamper-right", ["ACKNOWLEDGE_FINDINGS"]
+        )
+        comparison = build_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision_comparison(
+            left, right
+        )
+        report = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review(
+            comparison
+        )
+        with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewError):
+            verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review(
+                report + b" "
+            )
+        with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewError):
+            build_governance_decision_reconciliation_lifecycle_audit_history_decision_review(
+                b"not-json"
+            )
+
+    def test_unified_review_preflights_embedded_size_before_nested_replay(self):
+        with patch(
+            "jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_review.MAX_REVIEW_BYTES",
+            100,
+        ), patch(
+            "jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_review.verify_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision_comparison",
+            side_effect=AssertionError("nested comparison replay must not start"),
+        ):
+            with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewError):
+                build_governance_decision_reconciliation_lifecycle_audit_history_decision_review(
+                    b"x" * 80
+                )
+
+
 def load_tests(loader, standard_tests, pattern):
     """Avoid re-running concrete parent TestCase methods in helper subclasses.
 

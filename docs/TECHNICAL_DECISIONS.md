@@ -144,3 +144,16 @@
 - 比较报告嵌入双方精确历史字节，离线 verifier 重新验证来源历史并精确重建报告。
 
 边界：语义相同不证明 reviewer 身份或决策权限；较长历史不自动权威或完整；不认证外部 custody、可信时间或 anti-rollback，不选择权威设备、不合并/修改历史、不授权或执行恢复。
+
+
+## 第 77 阶段：Decision Evidence Unified Review Interface V0.1
+
+新增 `jarvis_core/governance_decision_reconciliation_lifecycle_audit_history_decision_review.py`，为第 76 阶段跨设备比较报告提供统一、可离线重放的审查投影。
+
+- 重新验证嵌入的跨设备比较、两份 decision history 及其每代人工审查记录。
+- 汇总两侧 stream ID、历史摘要、代数、逐代决策、审计 disposition、最新决定与是否需要人工复核。
+- 比较结果不是 `IDENTICAL`，或任一侧的嵌套审计 disposition 不是 `CONSISTENT_WITH_SUPPLIED_EVIDENCE` 时，标记需要人工复核。
+- 报告嵌入精确比较 payload，使用严格 JSON、重复键/非有限数拒绝、规范序列化和确定性重放验证。
+- 对嵌入大小进行预检，并限制报告最大 96 MiB。
+
+边界：该接口只整理调用方提供的离线证据；不认证 reviewer 身份、裁决权限、可信时间、外部 custody、历史完整性或 anti-rollback。人工复核标志不是授权。模块不选择权威历史、不合并或修改来源、不授权或执行恢复。
