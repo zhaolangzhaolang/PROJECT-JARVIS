@@ -2490,6 +2490,14 @@ from jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_deci
 )
 
 
+from jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_review_bundle import (
+    GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewBundleError,
+    export_governance_decision_reconciliation_lifecycle_audit_history_decision_review_bundle,
+    import_governance_decision_reconciliation_lifecycle_audit_history_decision_review_bundle,
+    verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_bundle,
+)
+
+
 class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewTests(
     GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAuditDecisionComparisonTests
 ):
@@ -2551,6 +2559,57 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewTests(
                 build_governance_decision_reconciliation_lifecycle_audit_history_decision_review(
                     b"x" * 80
                 )
+
+
+
+class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewBundleTests(
+    GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewTests
+):
+    def _review_bundle_fixture(self, suffix):
+        left = self._governance_audit_decision_history(
+            f"review-bundle-left-{suffix}", ["ACKNOWLEDGE_FINDINGS", "REQUEST_MORE_EVIDENCE"]
+        )
+        right = self._governance_audit_decision_history(
+            f"review-bundle-right-{suffix}", ["ACKNOWLEDGE_FINDINGS", "KEEP_HISTORIES_SEPARATE"]
+        )
+        comparison = build_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision_comparison(left, right)
+        return build_governance_decision_reconciliation_lifecycle_audit_history_decision_review(comparison)
+
+    def test_review_bundle_round_trip_and_offline_verification(self):
+        review = self._review_bundle_fixture("round-trip")
+        bundle = export_governance_decision_reconciliation_lifecycle_audit_history_decision_review_bundle(review)
+        imported = import_governance_decision_reconciliation_lifecycle_audit_history_decision_review_bundle(bundle)
+        self.assertEqual(imported, review)
+        verified = verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_bundle(bundle)
+        self.assertTrue(verified["verified"])
+        self.assertEqual(verified["comparison_disposition"], "DIVERGENT")
+        self.assertTrue(verified["human_review_required"])
+        self.assertFalse(verified["authoritative_history_selected"])
+        self.assertFalse(verified["recovery_authorized"])
+        self.assertFalse(verified["recovery_executed"])
+
+    def test_review_bundle_rejects_duplicate_keys_tampering_and_noncanonical_json(self):
+        review = self._review_bundle_fixture("strict")
+        bundle = export_governance_decision_reconciliation_lifecycle_audit_history_decision_review_bundle(review)
+        with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewBundleError):
+            import_governance_decision_reconciliation_lifecycle_audit_history_decision_review_bundle(bundle + b" ")
+        with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewBundleError):
+            import_governance_decision_reconciliation_lifecycle_audit_history_decision_review_bundle(b'{"format":"x","format":"y"}')
+        tampered = bundle.replace(b"DIVERGENT", b"IDENTICAL")
+        with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewBundleError):
+            verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_bundle(tampered)
+
+    def test_review_bundle_export_preflights_size_before_nested_replay(self):
+        with patch(
+            "jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_review_bundle.MAX_BUNDLE_BYTES",
+            100,
+        ), patch(
+            "jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_review_bundle.verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review",
+            side_effect=AssertionError("nested review replay must not start"),
+        ):
+            with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewBundleError):
+                export_governance_decision_reconciliation_lifecycle_audit_history_decision_review_bundle(b"x" * 80)
+
 
 
 def load_tests(loader, standard_tests, pattern):

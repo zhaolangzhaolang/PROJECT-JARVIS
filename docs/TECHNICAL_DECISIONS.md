@@ -157,3 +157,15 @@
 - 对嵌入大小进行预检，并限制报告最大 96 MiB。
 
 边界：该接口只整理调用方提供的离线证据；不认证 reviewer 身份、裁决权限、可信时间、外部 custody、历史完整性或 anti-rollback。人工复核标志不是授权。模块不选择权威历史、不合并或修改来源、不授权或执行恢复。
+
+
+## 第 78 阶段：Governance Decision Evidence Review Export Bundle V0.1
+
+新增 `jarvis_core/governance_decision_reconciliation_lifecycle_audit_history_decision_review_bundle.py`，为第 77 阶段统一审查报告提供便携式导出、导入和离线验证入口。
+
+- 导出前完整验证统一审查报告，封装其精确字节、SHA-256 摘要、比较 disposition 与人工复核标志。
+- 导入时执行严格 UTF-8/JSON、重复键与非有限数拒绝、Base64 校验、摘要绑定和规范 JSON 检查；返回原始审查报告字节，不静默重写。
+- 独立 bundle verifier 在导入后重新播放完整 review 及嵌套比较、历史和审查证据。
+- 传输包最大 96 MiB，并在嵌套验证前预检 Base64 扩展和元数据预算。
+
+边界：bundle 摘要是无密钥 SHA-256，不认证作者、可信时间、外部 custody、历史完整性或 anti-rollback。Import 只验证传输封装，不应被当作完整证据验证；必须调用 bundle verifier。导出、导入和验证均不选择权威历史、不合并或修改来源、不授权或执行恢复。
