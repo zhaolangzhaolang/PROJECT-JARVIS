@@ -935,3 +935,6 @@ immutable against a privileged database editor, nor do they prevent an
 attacker with full database rewrite capability from replacing the database
 and recomputing its contents. The local Journal remains a persistence
 prototype, not an independent anti-rollback trust boundary.
+
+
+The trigger guard also compares the normalized SQL definition of each required trigger, rather than checking names alone. This rejects a trigger that still exists under the expected name but has been weakened to a no-op or a different operation. Tests cover both a weakened UPDATE trigger encountered by an existing adapter and a weakened DELETE trigger encountered during initialization. The cross-platform CI matrix passed after correcting whitespace normalization in the SQL-definition comparison. This remains a detection control at the adapter boundary, not protection against a privileged editor that can alter schema objects and replace the database outside the adapter.
