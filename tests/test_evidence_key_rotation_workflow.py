@@ -416,6 +416,39 @@ class JournaledRotationWorkflowTests(unittest.TestCase):
         self.assertEqual(self.journal.events(), events_after_first)
         self.assertEqual(len(self.journal.events()), 2)
 
+    def test_concurrent_sqlite_recovery_is_idempotent(self):
+        from jarvis_core.evidence_key_rotation_workflow import _pending_record
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "journal.sqlite3"
+            first_journal = SQLiteEvidenceKeyRotationJournal(path)
+            second_journal = SQLiteEvidenceKeyRotationJournal(path)
+            first_journal.prepare(_pending_record(
+                "rotation-1", self.proposal, self.old, self.new, 1, self.prior,
+            ))
+            self.anchor.rotate_key(
+                expected_generation=1, expected_key_id="old",
+                expected_public_key_b64=self.old_pub, expected_digest=self.prior,
+                new_key_id="new", new_public_key_b64=self.new_pub,
+                transition_checkpoint_digest=self.boundary,
+            )
+
+            def recover_with(journal):
+                return recover_journaled_evidence_key_rotation(
+                    journal, self.anchor, "rotation-1", self.proposal,
+                    self.old, self.new, **self.inputs,
+                )
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                results = list(pool.map(recover_with, (first_journal, second_journal)))
+            self.assertTrue(all(item.recovery.status.value == "committed"
+                                for item in results))
+            reopened = SQLiteEvidenceKeyRotationJournal(path)
+            self.assertEqual(reopened.read("rotation-1").state,
+                             RotationJournalState.FINALIZED)
+            self.assertEqual(reopened.head().sequence, 2)
+            self.assertEqual(len(reopened.events()), 2)
+
     def test_finalized_journal_with_prior_anchor_fails_closed(self):
         from jarvis_core.evidence_key_rotation_workflow import _pending_record
 
