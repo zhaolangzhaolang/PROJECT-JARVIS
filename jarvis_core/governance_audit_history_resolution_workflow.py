@@ -52,8 +52,15 @@ def _validate_review(review_record):
     if review_record is None:
         return None
     required = {"decision", "reviewer_label", "reviewed_at", "note"}
-    if not isinstance(review_record, dict) or set(review_record) != required:
+    normalized = required | {
+        "reviewer_identity_authenticated", "review_authorization_authenticated"
+    }
+    if not isinstance(review_record, dict) or set(review_record) not in {frozenset(required), frozenset(normalized)}:
         raise GovernanceAuditHistoryResolutionWorkflowError("human review record schema mismatch")
+    if (set(review_record) == normalized and (
+            review_record["reviewer_identity_authenticated"] is not False
+            or review_record["review_authorization_authenticated"] is not False)):
+        raise GovernanceAuditHistoryResolutionWorkflowError("review authentication claims are not accepted")
     if review_record["decision"] not in REVIEW_DECISIONS:
         raise GovernanceAuditHistoryResolutionWorkflowError("unsupported human review decision")
     for field in ("reviewer_label", "note"):
