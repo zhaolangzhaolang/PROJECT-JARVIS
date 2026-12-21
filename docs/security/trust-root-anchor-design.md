@@ -2645,3 +2645,31 @@ signed checkpoint can establish integrity relative to the independently
 provisioned key and retained anchor only when those trust inputs are managed
 outside the local history/database failure domain. No production anti-rollback
 or multi-device consistency claim is made.
+
+
+## 41. Read-only governance trust verification V0.1
+
+Added `jarvis_core/governance_trust_verifier.py` to compose the portable
+history verifier, signed governance checkpoint verifier, and optional
+multi-source history comparator into one deterministic diagnostic projection.
+
+The verifier:
+- Replays the supplied portable governance history and its original source
+  decision-bundle payloads.
+- Optionally verifies a signed checkpoint against caller-supplied public-key
+  pin, key ID, scope, and expected previous checkpoint digest.
+- Optionally compares a second independently supplied portable history.
+- Reports `TRUSTED_RELATIVE_TO_SUPPLIED_PIN`,
+  `INSUFFICIENT_TRUST`, or `HISTORY_DIVERGENCE` without treating a longer
+  history as automatically authoritative.
+- Explicitly reports that caller-supplied pin provenance is not authenticated
+  by this module, trusted time and history completeness are not established,
+  and no anchor advancement or source selection occurred.
+
+This is a read-only composition layer. It does not read or mutate an anchor
+store, call an external provider, establish key custody, advance a checkpoint,
+select a preferred source, authorize recovery, restore data, or execute actions.
+A successful result means only that the supplied history and checkpoint
+cryptographically/structurally agree relative to the trust inputs supplied by
+the caller. The caller remains responsible for independently authenticating
+the public-key pin, scope identity, and retained prior checkpoint digest.
