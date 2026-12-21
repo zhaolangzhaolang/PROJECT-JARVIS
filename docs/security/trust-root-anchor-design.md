@@ -1193,3 +1193,28 @@ caller must generate an unpredictable nonce per read and consume it once.
 A valid signature proves that the pinned provider key signed the response; it
 does not prove that the provider's internal state survived rollback or
 disaster recovery.
+
+
+24.15 Typed monotonic-reference response failures
+
+The application contract now distinguishes provider response failures with
+stable subclasses of `ReferenceRejected`: authentication/signature failure,
+authorization rejection, malformed response, and freshness rejection.
+`ReferenceUnavailable` remains separate for transport/provider outage, while
+`ReferenceConflict` represents stale state or a generation/identity conflict.
+Callers can therefore fail closed without treating outage, invalid proof,
+authorization denial, malformed data, and an explicit signed absence as the
+same condition.
+
+The signed read verifier classifies invalid provider signatures as
+authentication rejection, malformed signed statements as malformed-response
+rejection, and nonce or validity-window failures as freshness rejection.
+All specialized rejection types remain catchable through the common
+`ReferenceRejected` base class for compatibility. Authorization and
+availability categories are contract types for future adapters; no live
+provider or transport has been implemented.
+
+Tests verify the error inheritance and representative authentication,
+freshness, and malformed-statement classifications. These are local contract
+tests only and do not establish remote authentication, authorization, or
+provider availability.
