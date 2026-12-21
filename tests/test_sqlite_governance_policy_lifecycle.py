@@ -302,6 +302,11 @@ class SQLiteGovernancePolicyLifecycleAuditHistoryTests(GovernancePolicyLifecycle
         first = self._history_payload(1)
         store.append(first, expected_generation=0, updated_at="2026-12-21T21:10:00+00:00")
         record = self.store.register(self.payload, created_at="2026-12-21T21:20:00+00:00")
+        self.store.transition(
+            record["decision_digest"], expected_version=1, target_state="reviewed",
+            occurred_at="2026-12-21T21:21:00+00:00", actor="reviewer",
+            note="Separate lifecycle state for prefix-replacement test.",
+        )
         bundle = build_governance_policy_lifecycle_bundle(self.store, record["decision_digest"])
         another_audit = build_governance_policy_lifecycle_audit([bundle])
         replacement = build_governance_policy_lifecycle_audit_history(
