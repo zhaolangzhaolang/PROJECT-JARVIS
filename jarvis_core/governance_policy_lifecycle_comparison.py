@@ -40,7 +40,10 @@ def _reject_constant(value):
 def _semantic_event_digest(event: dict) -> str:
     # lifecycle_id is a local database identifier; omit it when comparing
     # semantically equivalent event histories exported by separate devices.
-    semantic = {key: value for key, value in event.items() if key != "lifecycle_id"}
+    semantic = {
+        key: value for key, value in event.items()
+        if key not in {"lifecycle_id", "previous_event_digest"}
+    }
     return _digest(semantic)
 
 
