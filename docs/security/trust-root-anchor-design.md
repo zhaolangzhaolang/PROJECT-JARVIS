@@ -1527,3 +1527,21 @@ the snapshot, or provide durable nonce-consumption state. Live callers must
 still generate unpredictable nonces and consume them in an independently
 maintained single-use store. The batch audit remains a historical integrity
 tool, not a freshness or authorization decision.
+
+
+### Cross-record operation-status transition audit
+
+The retained-history batch auditor now evaluates signed observations in their
+supplied order after each observation independently passes signature and
+request/response binding checks. It permits repeated observations of the same
+state and the forward transitions NOT_SUBMITTED to UNKNOWN/COMMITTED/CONFLICT
+and UNKNOWN to UNKNOWN/COMMITTED/CONFLICT. COMMITTED and CONFLICT are terminal:
+only repeated observations of the same terminal state are accepted. A
+regression or terminal-state change is rejected as a conflict.
+
+This check applies only to the supplied ordered snapshot and one exact
+ReferenceOperationRequest. It does not establish that the snapshot is complete,
+that provider timestamps define a globally authoritative order, or that
+omitted observations do not exist. Invalid entries do not advance the local
+transition state. This remains historical consistency auditing, not live
+provider authorization or a production monotonicity authority.
