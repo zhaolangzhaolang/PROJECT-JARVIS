@@ -399,7 +399,7 @@
 
 - 比较前分别完整验证两份 Inventory，递归重放其全部便携 Bundle、Decision Record 及嵌套证据。
 - 绑定双方 Inventory 原始字节 SHA-256、Bundle 数量，以及 shared、left-only、right-only 精确 Bundle 摘要和计数。
-- 分类为 `IDENTICAL_INVENTORY`、`SAME_MEMBERSHIP_DIFFERENT_MANIFEST`、`LEFT_STRICT_SUBSET_OF_RIGHT`、`RIGHT_STRICT_SUBSET_OF_LEFT`、`SHARED_DIVERGENT_MEMBERSHIP` 或 `DISJOINT_INVENTORIES`。
+- 分类为 `IDENTICAL_INVENTORY`、`LEFT_STRICT_SUBSET_OF_RIGHT`、`RIGHT_STRICT_SUBSET_OF_LEFT`、`SHARED_DIVERGENT_MEMBERSHIP` 或 `DISJOINT_INVENTORIES`。第 95 阶段按精确 Bundle 摘要排序并规范化构建清单；在同一 schema/算法下，相同成员集合只能产生相同规范 Inventory，因此不单列“相同成员、不同 manifest”状态；若完整验证后出现该矛盾，比较将拒绝输入。
 - 比较报告嵌入双方 Inventory 原始字节；Verifier 重放双方 Inventory 并精确重建规范报告。
 - 最大 96 MiB；嵌套验证前预检输入和 Base64 体积，拒绝重复 JSON 键、非有限值、非法/非规范 Base64、错误字段、超限和篡改。
 

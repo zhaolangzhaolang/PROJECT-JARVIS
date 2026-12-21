@@ -3733,8 +3733,7 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInvento
         self.assertEqual(verify(compare(superset, left))["disposition"], "RIGHT_STRICT_SUBSET_OF_LEFT")
         self.assertEqual(verify(compare(left, right))["disposition"], "SHARED_DIVERGENT_MEMBERSHIP")
 
-    def test_cross_device_inventory_comparison_detects_disjoint_and_manifest_difference(self):
-        left, right, _ = self._cross_device_inventory_pair("other")
+    def test_cross_device_inventory_comparison_detects_disjoint_membership(self):
         build_inventory = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory
         disjoint = build_inventory([self._decision_record_bundle_fixture("disjoint-a")])
         disjoint_right = build_inventory([self._decision_record_bundle_fixture("disjoint-b")])

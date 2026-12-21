@@ -14,7 +14,6 @@ COMPARISON_SCHEMA_VERSION = "0.1"
 MAX_COMPARISON_BYTES = 96 * 1024 * 1024
 DISPOSITIONS = {
     "IDENTICAL_INVENTORY",
-    "SAME_MEMBERSHIP_DIFFERENT_MANIFEST",
     "LEFT_STRICT_SUBSET_OF_RIGHT",
     "RIGHT_STRICT_SUBSET_OF_LEFT",
     "SHARED_DIVERGENT_MEMBERSHIP",
@@ -67,7 +66,9 @@ def _build(left_payload: bytes, right_payload: bytes) -> dict:
     if left_payload == right_payload:
         disposition = "IDENTICAL_INVENTORY"
     elif not left_only and not right_only:
-        disposition = "SAME_MEMBERSHIP_DIFFERENT_MANIFEST"
+        raise GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryDecisionRecordComparisonError(
+            "identical verified bundle membership produced non-identical canonical inventories"
+        )
     elif not left_only and shared:
         disposition = "LEFT_STRICT_SUBSET_OF_RIGHT"
     elif not right_only and shared:
