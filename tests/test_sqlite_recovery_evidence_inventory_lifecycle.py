@@ -7,7 +7,9 @@ from jarvis_core.monotonic_reference import ReferenceConflict
 from jarvis_core.recovery_evidence_archive_chain import build_recovery_evidence_archive_chain
 from jarvis_core.recovery_evidence_archive_inventory import build_recovery_evidence_archive_inventory
 from jarvis_core.sqlite_recovery_evidence_inventory_lifecycle import (
+    RecoveryEvidenceInventoryStoreError,
     SQLiteRecoveryEvidenceInventoryLifecycleStore,
+    import_inventory_lifecycle_history,
 )
 from jarvis_core.recovery_evidence_pipeline import run_recovery_evidence_verification_pipeline
 from jarvis_core.sqlite_recovery_evidence_archive import SQLiteRecoveryEvidenceArchive
