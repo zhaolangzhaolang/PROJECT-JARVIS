@@ -2055,6 +2055,21 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAud
 
 
 
+    def test_decision_governance_audit_preflights_base64_expansion_before_replay(self):
+        with patch(
+            "jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit.MAX_AUDIT_BYTES",
+            6000,
+        ), patch(
+            "jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit.verify_governance_decision_reconciliation_lifecycle_audit_history_decision_history",
+            side_effect=AssertionError("history replay must not start"),
+        ):
+            with self.assertRaises(
+                GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAuditError
+            ):
+                build_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit(
+                    [b"x" * 100, b"y" * 100], []
+                )
+
     def test_decision_governance_audit_rejects_duplicate_json_keys_and_nonfinite_values(self):
         left = self._decision_history_for_comparison(
             "strict-json-left", ["ACKNOWLEDGE_FINDINGS"]
