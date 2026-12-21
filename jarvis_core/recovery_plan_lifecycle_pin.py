@@ -102,12 +102,11 @@ def plan_recovery_plan_lifecycle_pin_advance(
         raise ReferenceConflict("external lifecycle reference has an unsupported shape")
     if reference.repository_instance_id != scope_id:
         raise ReferenceConflict("external reference belongs to another lifecycle")
+    if reference.head_sequence < 1:
+        raise ReferenceConflict("an enrolled lifecycle pin must include the registration event")
     if reference.head_sequence > len(chain):
         raise ReferenceConflict("local lifecycle history is behind the external pin")
-    if reference.head_sequence == 0:
-        if reference.head_digest is not None:
-            raise ReferenceConflict("empty external position has a non-empty digest")
-    elif chain[reference.head_sequence - 1]["entry_digest"] != reference.head_digest:
+    if chain[reference.head_sequence - 1]["entry_digest"] != reference.head_digest:
         raise ReferenceConflict("local lifecycle history does not extend the external pin")
     if not reference.key_id or not reference.key_fingerprint:
         raise ReferenceConflict("external reference key identity is invalid")
