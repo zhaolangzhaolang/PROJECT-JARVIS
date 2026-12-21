@@ -173,7 +173,7 @@ class SQLiteMonotonicReferenceOperationLedger:
     def get(self, request: ReferenceOperationRequest) -> ReferenceOperationStatusResponse | None:
         """Return a locally recorded observation, never an authoritative remote status."""
         try:
-            with self._connect() as conn:
+            with closing(self._connect()) as conn:
                 row = conn.execute(
                     "SELECT request_digest, request_json, response_json FROM operation_ledger WHERE operation_id=?",
                     (request.operation_id,),
