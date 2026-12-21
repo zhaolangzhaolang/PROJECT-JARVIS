@@ -289,3 +289,16 @@
 - 限制最多 64 条，整体最大 96 MiB；数量、成员类型和 Base64 体积在嵌套 verifier 前预检。
 
 边界：顺序由调用方提供，不证明真实时间顺序。无密钥摘要链可检测局部编辑，但不能防止整份历史被替换、截断、回滚或恢复旧备份；不认证 reviewer 身份、决定权限、可信时间、外部 custody 或历史完整性。历史更长不代表更权威、更完整或更新。模块不选择权威设备/清单、不合并证据、不授权或执行恢复。
+
+
+## 第 88 阶段：Governance Review Record Bundle Inventory Comparison Decision History Comparison V0.1
+
+新增 `jarvis_core/governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison.py`，对两份已验证的第 87 阶段裁决历史进行离线跨设备比较。
+
+- 双方历史在比较前分别通过完整 verifier，递归重放每条裁决 Bundle 及其所有嵌套证据。
+- 比较精确历史字节摘要、历史 head、记录数量、共同前缀长度，以及双方共享/独有的 Bundle 摘要集合。
+- 分类包括 `IDENTICAL_HISTORY`、`SAME_MEMBERSHIP_DIFFERENT_ORDER`、`LEFT_PREFIX_OF_RIGHT`、`RIGHT_PREFIX_OF_LEFT`、`SHARED_DIVERGENT_BRANCH` 和 `DISJOINT_HISTORIES`。
+- 报告封装双方原始历史字节；Verifier 重放双方历史并精确重建规范比较报告。
+- 输入和输出最大 96 MiB，并在嵌套历史验证前预检输入体积和 Base64 膨胀。
+
+边界：比较只覆盖调用方提供的两份历史。前缀关系不证明真实时间先后、更新、完整性或权威性；共享成员不证明共享可信来源或 custody。无密钥摘要不能防止整份历史替换、截断或回滚。该模块不选择权威设备/历史、不合并历史、不授权或执行恢复。

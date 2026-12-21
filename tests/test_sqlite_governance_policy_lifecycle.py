@@ -2544,6 +2544,11 @@ from jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_deci
     build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history,
     verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history,
 )
+from jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison import (
+    GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonDecisionHistoryComparisonError,
+    build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison,
+    verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison,
+)
 
 
 class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewTests(
@@ -3169,6 +3174,68 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInvento
         ):
             with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonDecisionHistoryError):
                 build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history([b"x" * 80])
+
+
+
+
+class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonDecisionHistoryComparisonTests(
+    GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonDecisionHistoryTests
+):
+    def _decision_history(self, *suffixes):
+        bundles = [self._history_decision_bundle(suffix) for suffix in suffixes]
+        return build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history(bundles)
+
+    def test_decision_history_comparison_identifies_prefix_and_identical_histories(self):
+        common = self._history_decision_bundle("compare-common")
+        later = self._history_decision_bundle("compare-later")
+        short_history = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history([common])
+        long_history = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history([common, later])
+        prefix_report = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison(short_history, long_history)
+        prefix = verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison(prefix_report)
+        self.assertEqual(prefix["disposition"], "LEFT_PREFIX_OF_RIGHT")
+        self.assertEqual(prefix["common_prefix_count"], 1)
+        self.assertEqual(prefix["right_only_bundle_count"], 1)
+        self.assertFalse(prefix["authoritative_history_selected"])
+        self.assertFalse(prefix["histories_merged"])
+        same_report = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison(short_history, short_history)
+        same = verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison(same_report)
+        self.assertEqual(same["disposition"], "IDENTICAL_HISTORY")
+        self.assertFalse(same["human_review_required"])
+
+    def test_decision_history_comparison_identifies_divergent_and_reordered_histories(self):
+        common = self._history_decision_bundle("compare-branch-common")
+        left_only = self._history_decision_bundle("compare-branch-left")
+        right_only = self._history_decision_bundle("compare-branch-right")
+        left = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history([common, left_only])
+        right = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history([common, right_only])
+        report = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison(left, right)
+        verified = verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison(report)
+        self.assertEqual(verified["disposition"], "SHARED_DIVERGENT_BRANCH")
+        self.assertEqual(verified["common_prefix_count"], 1)
+        self.assertEqual(verified["shared_bundle_count"], 1)
+        self.assertEqual(verified["left_only_bundle_count"], 1)
+        self.assertEqual(verified["right_only_bundle_count"], 1)
+        reordered_left = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history([common, left_only])
+        reordered_right = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history([left_only, common])
+        reordered_report = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison(reordered_left, reordered_right)
+        reordered = verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison(reordered_report)
+        self.assertEqual(reordered["disposition"], "SAME_MEMBERSHIP_DIFFERENT_ORDER")
+        self.assertEqual(reordered["common_prefix_count"], 0)
+
+    def test_decision_history_comparison_rejects_tampering_and_preflights_size(self):
+        history = self._decision_history("compare-tamper")
+        report = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison(history, history)
+        with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonDecisionHistoryComparisonError):
+            verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison(report + b" ")
+        with patch(
+            "jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison.MAX_COMPARISON_BYTES",
+            100,
+        ), patch(
+            "jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison.verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history",
+            side_effect=AssertionError("nested history replay must not start"),
+        ):
+            with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonDecisionHistoryComparisonError):
+                build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison(b"x" * 80, b"y" * 80)
 
 
 
