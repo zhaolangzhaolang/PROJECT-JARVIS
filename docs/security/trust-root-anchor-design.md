@@ -2856,3 +2856,24 @@ rollback resistance; deleting or replacing the complete bundle and recomputing
 its hashes is not prevented. Completeness is not established beyond the exact
 entries supplied. No provider, external Anchor, database mutation, source
 selection, recovery authorization, or execution is performed.
+
+
+## 50. SQLite Governance Policy Lifecycle Audit History Persistence V0.1
+
+Added `jarvis_core/sqlite_governance_policy_lifecycle_audit_history.py`.
+The local SQLite store persists complete, already-verified portable audit
+history snapshots. Append uses `BEGIN IMMEDIATE`, SQLite `synchronous=FULL`,
+DELETE journaling, a per-stream expected-generation CAS, and an exact
+byte-semantic prefix check: a new snapshot must extend the previously stored
+history by exactly one generation and preserve every prior event. The store
+also appends a local event record with its own hash link in the same
+transaction. Reads replay the portable history verifier and bind the snapshot
+to the local event-chain head; close/reopen verification is covered by tests.
+
+This is a local persistence prototype only. SQLite append-only triggers and
+unkeyed event digests do not prevent a privileged actor from rewriting,
+deleting, or restoring the complete database file. The store is not an
+independent monotonic reference, external retention service, or trusted
+timestamp source. It does not authenticate custody, establish history
+completeness, select an authoritative device, authorize recovery, restore data,
+call a provider, or execute actions.
