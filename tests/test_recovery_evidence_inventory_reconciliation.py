@@ -52,7 +52,10 @@ class InventoryEvidenceReconciliationTests(unittest.TestCase):
             side_effect=bundles,
         ), patch.object(
             reconciliation, "build_inventory_recovery_decision_verification_report",
-            side_effect=[{"report_digest": "sha256:" + "1" * 64}] * 2,
+            side_effect=[
+                {"report_digest": "sha256:" + "0" * 64},
+                {"report_digest": "sha256:" + "1" * 64},
+            ],
         ), patch.object(
             reconciliation, "compare_inventory_recovery_decision_bundles",
             return_value={"disposition": "IDENTICAL"},
