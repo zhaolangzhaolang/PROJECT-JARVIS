@@ -1309,3 +1309,33 @@ This is a verification contract, not a production provider. It does not add
 a network transport, provider authentication lifecycle, durable nonce
 consumption, durable idempotency ledger, linearizable remote status query,
 or proof that the provider's own state survives backup/restore rollback.
+
+
+24.19 Local SQLite operation idempotency ledger (prototype)
+
+A local `SQLiteMonotonicReferenceOperationLedger` prototype now records
+caller-observed operation status responses under a unique operation ID. Each
+entry binds the canonical request digest and full canonical request object to
+the observed status. Reusing an operation ID with different request content
+is rejected. Repeating the same observation is idempotent; an UNKNOWN
+observation may be updated when a later verified response resolves it, while
+COMMITTED and CONFLICT are terminal in this prototype. COMMITTED records
+must pass the existing local receipt/result binding validator before they
+are stored.
+
+The adapter uses a separate SQLite file, explicit transactions, FULL
+synchronous mode, DELETE journaling, and a schema check. The current
+contract tests cover reopen durability, idempotent repeats, changed-request
+conflicts, UNKNOWN-to-COMMITTED resolution, terminal-state protection, and
+repository-scope binding. The ledger stores local observations only; it does
+not call the external provider and does not make the remote operation atomic
+with the local SQLite transaction.
+
+A timeout or process crash between a remote provider commit and local ledger
+persistence remains UNKNOWN until a fresh, authenticated provider status
+response is verified. A missing local ledger row is not authoritative
+NOT_SUBMITTED. The ledger cannot resist rollback or coordinated restoration
+of its own SQLite file, is not an independent monotonic trust anchor, and
+does not establish production durability across filesystems or devices.
+No remote provider, transport, credentials, or external service is
+implemented or enabled by this prototype.
