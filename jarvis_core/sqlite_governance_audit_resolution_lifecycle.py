@@ -166,7 +166,7 @@ class SQLiteGovernanceAuditResolutionLifecycleStore:
                     conn.execute("COMMIT")
                     return self._record(row)
                 lifecycle_id = str(uuid.uuid4())
-                conn.execute("INSERT INTO governance_audit_resolution_lifecycle VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                conn.execute("INSERT INTO governance_audit_resolution_lifecycle VALUES (?,?,?,?,?,?,?,?,?,?)",
                     (digest, lifecycle_id, workflow_payload, "pending_review", 1,
                      created_at, created_at, None, None, None))
                 self._append(conn, lifecycle_id, 1, None, "registered", digest,
