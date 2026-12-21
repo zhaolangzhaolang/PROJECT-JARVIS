@@ -43,9 +43,7 @@ def _reject_constant(value):
 
 
 def _verified_inventory(payload: bytes) -> dict:
-    verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory(payload)
-    value = json.loads(payload.decode("utf-8"))
-    return value
+    return verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory(payload)
 
 
 def _build(left_payload: bytes, right_payload: bytes) -> dict:

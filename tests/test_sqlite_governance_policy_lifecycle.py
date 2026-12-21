@@ -3414,6 +3414,11 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInvento
         verified = verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison_decision_bundle_inventory(inventory)
         self.assertTrue(verified["verified"])
         self.assertEqual(verified["bundle_count"], 2)
+        self.assertEqual(len(verified["bundle_inventory"]), 2)
+        self.assertEqual(
+            [entry["bundle_digest"] for entry in verified["bundle_inventory"]],
+            sorted(entry["bundle_digest"] for entry in verified["bundle_inventory"]),
+        )
         self.assertTrue(verified["all_bundles_offline_verified"])
         self.assertFalse(verified["authoritative_inventory_selected"])
         self.assertFalse(verified["recovery_authorized"])
