@@ -104,6 +104,30 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
         with self.assertRaises(ReferenceConflict):
             self.ledger.get(self.request)
 
+    def test_get_fails_closed_on_malformed_canonical_response_shape(self):
+        self.ledger.put(
+            self.request, self.response(ReferenceOperationStatus.UNKNOWN)
+        )
+        malformed = (
+            '{"operation_id":"op-1","receipt":{"unexpected":"field"},'
+            '"request_digest":"' + self.request.request_digest + '",'
+            '"resulting_record":null,"status":"COMMITTED"}'
+        )
+        conn = sqlite3.connect(self.path)
+        try:
+            conn.execute(
+                "UPDATE operation_ledger SET response_json=? WHERE operation_id=?",
+                (malformed, self.request.operation_id),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        from jarvis_core.sqlite_monotonic_reference_operation_ledger import (
+            SQLiteMonotonicReferenceOperationLedgerError,
+        )
+        with self.assertRaises(SQLiteMonotonicReferenceOperationLedgerError):
+            self.ledger.get(self.request)
+
     def test_same_operation_and_response_is_idempotent(self):
         response = self.response(ReferenceOperationStatus.UNKNOWN)
         self.ledger.put(self.request, response)
