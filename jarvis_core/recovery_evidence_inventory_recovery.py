@@ -110,7 +110,12 @@ def audit_inventory_lifecycle_recovery(
         elif not valid_reference:
             backup_status = REFERENCE_UNAVAILABLE
         else:
-            backup_status = _compare_to_reference(backup, expected_head_digest, expected_generation)
+            comparison = _compare_to_reference(backup, expected_head_digest, expected_generation)
+            backup_status = {
+                LOCAL_BEHIND_EXPECTED: BACKUP_BEHIND_EXPECTED,
+                LOCAL_AHEAD_EXPECTED: BACKUP_AHEAD_EXPECTED,
+                FORK_OR_REWRITE: BACKUP_FORK_OR_REWRITE,
+            }.get(comparison, comparison)
             backup_head = backup[-1]["lifecycle_digest"]
 
     if local is not None:
