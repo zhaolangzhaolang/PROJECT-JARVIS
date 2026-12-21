@@ -1465,3 +1465,24 @@ provide a production provider, key lifecycle, remote transport, or
 independent anti-rollback storage. Tests cover expired historical proof
 verification, response substitution rejection, and rejection of an
 untrusted provider key.
+
+
+
+
+### Batch audit of retained operation-status history
+
+The monotonic-reference contract now includes a batch audit helper for a
+caller-supplied retained operation-status history. It resolves each envelope's
+key ID against an independently supplied trusted-provider-key map, reconstructs
+the typed response, and invokes the historical signature verifier for every
+entry. The deterministic report records the entry index, operation ID,
+observed status, key ID, verification outcome, and rejection category. One
+invalid entry does not hide the outcome of other entries.
+
+The helper audits only the supplied snapshot. It does not prove that the
+history is complete, that the SQLite file has not been rolled back, that
+nonces were globally single-use, or that any observation represents current
+provider state. The trusted key map and nonce-consumption history must be
+maintained independently. Live authorization continues to require the
+freshness verifier with a newly generated nonce and current time. Tests cover
+mixed valid/invalid entries and unknown provider keys.
