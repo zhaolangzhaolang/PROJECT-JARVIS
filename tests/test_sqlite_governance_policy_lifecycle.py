@@ -1765,3 +1765,71 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionTests(
                 record.replace(b'"decision":"REQUEST_MORE_EVIDENCE"',
                                b'"decision":"ACKNOWLEDGE_FINDINGS"')
             )
+
+
+from jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_history import (
+    GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionHistoryError,
+    build_governance_decision_reconciliation_lifecycle_audit_history_decision_history,
+    verify_governance_decision_reconciliation_lifecycle_audit_history_decision_history,
+)
+
+
+class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionHistoryTests(
+    GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionTests
+):
+    def test_portable_audit_history_decision_history_replays_chain(self):
+        audit_one = self._governance_audit_for_decision("history-one")
+        audit_two = self._governance_audit_for_decision("history-two")
+        first = build_governance_decision_reconciliation_lifecycle_audit_history_decision(
+            audit_one, decision="ACKNOWLEDGE_FINDINGS", reviewer_label="reviewer-a",
+            decided_at="2026-12-22T10:00:00+00:00",
+            rationale="The supplied audit is internally consistent.",
+        )
+        second = build_governance_decision_reconciliation_lifecycle_audit_history_decision(
+            audit_two, decision="REQUEST_MORE_EVIDENCE", reviewer_label="reviewer-b",
+            decided_at="2026-12-22T10:05:00+00:00",
+            rationale="Retain both histories pending independent custody evidence.",
+        )
+        history = build_governance_decision_reconciliation_lifecycle_audit_history_decision_history(
+            [first, second], stream_id="audit-history-decision-stream",
+            created_at=[
+                "2026-12-22T10:01:00+00:00",
+                "2026-12-22T10:06:00+00:00",
+            ],
+        )
+        verified = verify_governance_decision_reconciliation_lifecycle_audit_history_decision_history(
+            history
+        )
+        self.assertTrue(verified["verified"])
+        self.assertEqual(verified["entry_count"], 2)
+        self.assertEqual(
+            verified["decisions"],
+            ["ACKNOWLEDGE_FINDINGS", "REQUEST_MORE_EVIDENCE"],
+        )
+        self.assertFalse(verified["external_custody_authenticated"])
+        self.assertFalse(verified["history_completeness_established"])
+
+    def test_portable_audit_history_decision_history_rejects_bad_chain(self):
+        audit = self._governance_audit_for_decision("history-invalid")
+        decision = build_governance_decision_reconciliation_lifecycle_audit_history_decision(
+            audit, decision="KEEP_HISTORIES_SEPARATE", reviewer_label="reviewer",
+            decided_at="2026-12-22T11:00:00+00:00",
+            rationale="Preserve each supplied history without merging.",
+        )
+        with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionHistoryError):
+            build_governance_decision_reconciliation_lifecycle_audit_history_decision_history(
+                [decision], stream_id="bad-time",
+                created_at=["2026-12-22T11:01:00"],
+            )
+        history = build_governance_decision_reconciliation_lifecycle_audit_history_decision_history(
+            [decision], stream_id="history-stream",
+            created_at=["2026-12-22T11:01:00+00:00"],
+        )
+        with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionHistoryError):
+            verify_governance_decision_reconciliation_lifecycle_audit_history_decision_history(
+                history + b" "
+            )
+        with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionHistoryError):
+            verify_governance_decision_reconciliation_lifecycle_audit_history_decision_history(
+                history.replace(b'"generation":1', b'"generation":2')
+            )
