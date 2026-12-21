@@ -1892,3 +1892,25 @@ and require its own explicit authorization boundary.
 Tests cover deterministic round-trip, digest tampering, duplicate keys,
 non-canonical JSON, unknown fields, unsupported format, and rejection of a
 bundle whose intent phase changed after export.
+
+## Recovery plan lifecycle: local registration and one-shot claim (prototype)
+
+The recovery-plan bundle now has a separate local lifecycle store,
+`SQLiteRecoveryPlanLifecycleStore`. Registering a canonical bundle creates a
+stable lifecycle record keyed by its plan digest. Re-registering the identical
+bundle is idempotent. A caller may compare-and-set a registered plan from
+version 1 to either `consumed` or `invalidated`; both transitions increment
+the version and append a hash-linked lifecycle event in the same SQLite
+transaction. A consumed or invalidated plan is terminal, and concurrent
+consumption attempts have at most one winner.
+
+“Consumed” means only that the local plan snapshot has been claimed once. It
+does not submit an operation, query a provider, execute a recovery action,
+authorize a user, or prove that the source intent/evidence remains current.
+The caller must recompute the current recovery plan and pass its current
+digest; a mismatch is rejected. The lifecycle store is a local coordination
+mechanism, not a security boundary: SQLite triggers and a local hash chain do
+not resist full database-file rewrite, deletion, or restoration of an older
+backup. Independent anti-rollback retention remains unresolved. No production
+provider, executor, transport credentials, or automatic recovery behavior is
+introduced by this prototype.
