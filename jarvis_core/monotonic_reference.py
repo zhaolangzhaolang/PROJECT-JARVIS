@@ -30,6 +30,22 @@ class ReferenceRejected(MonotonicReferenceError):
     """The authority rejected authentication, authorization, or request shape."""
 
 
+class ReferenceAuthenticationRejected(ReferenceRejected):
+    """Provider identity, signature, or authentication proof was invalid."""
+
+
+class ReferenceAuthorizationRejected(ReferenceRejected):
+    """The authenticated caller is not authorized for this repository or action."""
+
+
+class ReferenceMalformedResponse(ReferenceRejected):
+    """The provider response or signed statement has an invalid structure."""
+
+
+class ReferenceFreshnessRejected(ReferenceRejected):
+    """The signed response is stale, premature, replayed, or outside its validity window."""
+
+
 @dataclass(frozen=True)
 class MonotonicReference:
     repository_instance_id: str
@@ -253,7 +269,7 @@ def verify_reference_freshness(
             expected_key_id=expected_provider_key_id,
         )
     except EvidenceSigningError as exc:
-        raise ReferenceRejected("provider freshness signature is invalid") from exc
+        raise ReferenceAuthenticationRejected("provider freshness signature is invalid") from exc
     try:
         import json
         statement = json.loads(message.decode("utf-8"))
@@ -368,26 +384,26 @@ def verify_reference_read_response(
             expected_key_id=expected_provider_key_id,
         )
     except EvidenceSigningError as exc:
-        raise ReferenceRejected("provider read signature is invalid") from exc
+        raise ReferenceAuthenticationRejected("provider read signature is invalid") from exc
     try:
         import json
         statement = json.loads(message.decode("utf-8"))
     except (UnicodeDecodeError, ValueError) as exc:
-        raise ReferenceRejected("provider read statement is not valid UTF-8 JSON") from exc
+        raise ReferenceMalformedResponse("provider read statement is not valid UTF-8 JSON") from exc
     required = {
         "schema_version", "status", "repository_instance_id",
         "record_generation", "record_digest", "nonce", "issued_at", "expires_at",
     }
     if not isinstance(statement, dict) or set(statement) != required:
-        raise ReferenceRejected("provider read statement fields are invalid")
+        raise ReferenceMalformedResponse("provider read statement fields are invalid")
     if message != canonical_json(statement).encode("utf-8"):
         raise ReferenceRejected("provider read statement is not canonical")
     if statement["schema_version"] != "0.1":
-        raise ReferenceRejected("provider read schema is unsupported")
+        raise ReferenceMalformedResponse("provider read schema is unsupported")
     if statement["repository_instance_id"] != requested_repository_instance_id:
         raise ReferenceRejected("provider read repository scope mismatch")
     if statement["nonce"] != expected_nonce:
-        raise ReferenceRejected("provider read nonce mismatch")
+        raise ReferenceFreshnessRejected("provider read nonce mismatch")
     if statement["status"] == "absent":
         if record is not None or statement["record_generation"] is not None or statement["record_digest"] is not None:
             raise ReferenceRejected("signed absence response contains record data")
@@ -403,17 +419,17 @@ def verify_reference_read_response(
         issued_at = datetime.fromisoformat(statement["issued_at"].replace("Z", "+00:00"))
         expires_at = datetime.fromisoformat(statement["expires_at"].replace("Z", "+00:00"))
     except (AttributeError, TypeError, ValueError) as exc:
-        raise ReferenceRejected("provider read timestamps are invalid") from exc
+        raise ReferenceMalformedResponse("provider read timestamps are invalid") from exc
     if issued_at.tzinfo is None or issued_at.utcoffset() is None or expires_at.tzinfo is None or expires_at.utcoffset() is None:
-        raise ReferenceRejected("provider read timestamps require timezones")
+        raise ReferenceMalformedResponse("provider read timestamps require timezones")
     issued, expires, current = (
         issued_at.astimezone(timezone.utc), expires_at.astimezone(timezone.utc),
         now.astimezone(timezone.utc),
     )
     if expires <= issued or expires - issued > timedelta(seconds=max_validity_seconds):
-        raise ReferenceRejected("provider read validity window is invalid")
+        raise ReferenceFreshnessRejected("provider read validity window is invalid")
     if issued > current or current > expires:
-        raise ReferenceRejected("provider read proof is not currently valid")
+        raise ReferenceFreshnessRejected("provider read proof is not currently valid")
     # A signed absence is still a conflict if this client previously observed a record.
     return validate_reference_read(
         record, requested_repository_instance_id=requested_repository_instance_id,
