@@ -3299,3 +3299,28 @@ identity, decision authority, or trusted time. The record digest is an
 unkeyed integrity checksum, not a signature or external retention guarantee.
 The decision captures review text only: it does not merge or modify histories,
 advance an Anchor, call providers, authorize recovery, or execute actions.
+
+
+## 71. Governance Decision Reconciliation Audit History Decision History V0.1
+
+Added `jarvis_core/governance_decision_reconciliation_lifecycle_audit_history_decision_history.py`.
+The portable history builder accepts an ordered sequence of exact,
+independently verified audit-history governance decision records. Each
+generation binds its decision-record digest, exact base64 payload,
+caller-supplied timezone-aware timestamp, previous event digest, and
+canonical event digest. The history head and complete bundle receive
+unkeyed SHA-256 digests.
+
+The offline verifier replays every embedded decision record and its complete
+governance audit, checks exact schemas, duplicate-key and non-finite-value
+rejection, generation continuity, event-chain linkage, decision payload
+binding, history head, and canonical JSON. Entry count and total payload size
+are bounded.
+
+Stream identifiers and timestamps remain caller supplied. Decision records
+contain unauthenticated reviewer labels and authority claims; the history
+does not authenticate authorship, decision authority, external custody,
+trusted time, completeness, or anti-rollback. A longer history is not
+necessarily authoritative. The format is read-only and does not select a
+history, merge records, advance an Anchor, authorize recovery, or execute
+actions.
