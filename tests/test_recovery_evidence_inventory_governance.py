@@ -66,7 +66,7 @@ class InventoryEvidenceGovernanceTests(unittest.TestCase):
     def test_cross_scope_is_incomparable(self):
         report = self._run(
             [_bundle(1, repository="repo-one"), _bundle(2, repository="repo-two")],
-            reconciliation={"disposition": "INCOMPARABLE"},
+            reconciliation={"disposition": "INCOMPARABLE", "reconciliation_digest": "sha256:" + "a" * 64},
         )
         self.assertEqual(report["overall_state"], INCOMPARABLE)
 
