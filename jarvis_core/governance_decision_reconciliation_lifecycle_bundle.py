@@ -44,6 +44,17 @@ def _reject_constant(value):
     raise GovernanceDecisionReconciliationLifecycleBundleError("non-finite JSON number")
 
 
+def _valid_time(value):
+    if not isinstance(value, str) or not value:
+        return False
+    try:
+        from datetime import datetime
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        return parsed.tzinfo is not None and parsed.utcoffset() is not None
+    except ValueError:
+        return False
+
+
 def _validate_event_history(events, snapshot):
     if not isinstance(events, list) or not events:
         raise GovernanceDecisionReconciliationLifecycleBundleError("event history must be non-empty")
@@ -65,7 +76,7 @@ def _validate_event_history(events, snapshot):
                 or event["previous_event_digest"] != previous
                 or event["reconciliation_digest"] != snapshot["reconciliation_digest"]
                 or type(event["state_version"]) is not int or event["state_version"] != index
-                or not isinstance(event["occurred_at"], str) or not event["occurred_at"]
+                or not _valid_time(event["occurred_at"])
                 or not isinstance(item["event_digest"], str)
                 or _digest(event) != item["event_digest"]):
             raise GovernanceDecisionReconciliationLifecycleBundleError("event chain or binding invalid")
@@ -154,9 +165,27 @@ def verify_governance_decision_reconciliation_lifecycle_bundle(payload: bytes) -
         if (not isinstance(snapshot["lifecycle_id"], str) or not snapshot["lifecycle_id"]
                 or snapshot["state"] not in STATES
                 or type(snapshot["state_version"]) is not int or snapshot["state_version"] < 1
-                or not isinstance(snapshot["created_at"], str)
-                or not isinstance(snapshot["updated_at"], str)):
+                or not _valid_time(snapshot["created_at"])
+                or not _valid_time(snapshot["updated_at"])):
             raise GovernanceDecisionReconciliationLifecycleBundleError("snapshot values invalid")
+        if snapshot["state"] == "pending_review":
+            if (snapshot["state_version"] != 1 or snapshot["decision"] is not None
+                    or snapshot["reviewer_label"] is not None or snapshot["note"] is not None
+                    or snapshot["updated_at"] != snapshot["created_at"]):
+                raise GovernanceDecisionReconciliationLifecycleBundleError(
+                    "pending snapshot fields are inconsistent"
+                )
+        else:
+            if (snapshot["decision"] not in DECISION_STATES
+                    or snapshot["state"] != DECISION_STATES[snapshot["decision"]]
+                    or not isinstance(snapshot["reviewer_label"], str)
+                    or not snapshot["reviewer_label"].strip()
+                    or len(snapshot["reviewer_label"]) > 160
+                    or not isinstance(snapshot["note"], str)
+                    or not snapshot["note"].strip() or len(snapshot["note"]) > 4000):
+                raise GovernanceDecisionReconciliationLifecycleBundleError(
+                    "reviewed snapshot fields are inconsistent"
+                )
         source = base64.b64decode(bundle["reconciliation_payload_b64"], validate=True)
         verified = verify_governance_audit_resolution_decision_reconciliation(source)
         if verified["reconciliation_digest"] != snapshot["reconciliation_digest"]:
