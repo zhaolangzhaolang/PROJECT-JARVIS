@@ -496,6 +496,7 @@ journal.prepare(record)
             conn.commit()
         finally:
             conn.close()
+        self._restore_append_only_triggers()
 
         # A local hash chain cannot authenticate itself against a privileged
         # rewrite: its internally consistent replacement history is readable.
