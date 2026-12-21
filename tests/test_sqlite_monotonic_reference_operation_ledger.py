@@ -1534,5 +1534,61 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
             )
 
 
+    def test_exported_audit_report_verifier_checks_snapshot_and_digest(self):
+        from jarvis_core.monotonic_reference import (
+            ReferenceRejected, verify_retained_operation_status_audit_report,
+        )
+        from jarvis_core.provenance import sha256_digest
+        signer = EphemeralEd25519TestSigner(key_id="provider-report-verify")
+        response = self.response(ReferenceOperationStatus.UNKNOWN)
+        statement = build_reference_operation_status_statement(
+            self.request, response, nonce="r" * 48,
+            issued_at="2026-12-21T10:00:00+00:00",
+            expires_at="2026-12-21T10:01:00+00:00",
+        )
+        envelope = signer.sign(REFERENCE_OPERATION_STATUS_DOMAIN, statement)
+        response_data = {
+            "operation_id": response.operation_id,
+            "request_digest": response.request_digest,
+            "status": response.status.value,
+            "receipt": None,
+            "resulting_record": None,
+        }
+        history = [{"response": response_data, "signature_envelope": envelope}]
+        audit = audit_retained_reference_operation_status_history(
+            self.request, history,
+            trusted_provider_keys={signer.key_id: signer.public_key_b64},
+        )
+        exported = export_retained_operation_status_audit_report(
+            self.request, history, audit,
+        )
+        self.assertTrue(verify_retained_operation_status_audit_report(
+            self.request, history, exported,
+        ))
+
+        changed_history = [dict(history[0])]
+        changed_history[0]["response"] = dict(response_data, operation_id="changed")
+        with self.assertRaises(ReferenceRejected):
+            verify_retained_operation_status_audit_report(
+                self.request, changed_history, exported,
+            )
+
+        forged = json.loads(json.dumps(exported))
+        forged["items"][0]["status"] = "COMMITTED"
+        body = dict(forged)
+        body.pop("report_digest")
+        forged["report_digest"] = sha256_digest(canonical_json(body).encode("utf-8"))
+        with self.assertRaises(ReferenceRejected):
+            verify_retained_operation_status_audit_report(
+                self.request, history, forged,
+            )
+
+        damaged_digest = dict(exported, report_digest="sha256:" + "0" * 64)
+        with self.assertRaises(ReferenceRejected):
+            verify_retained_operation_status_audit_report(
+                self.request, history, damaged_digest,
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
