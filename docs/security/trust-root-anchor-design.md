@@ -1377,3 +1377,16 @@ The ledger remains a local observation store, not a remote authority or an
 independent anti-rollback trust anchor. Callers remain responsible for
 obtaining the trusted key from an independent source and generating and
 consuming unpredictable single-use nonces.
+
+
+The ledger now retains the canonical signature envelope alongside a verified
+status observation in the same SQLite transaction. A caller can retrieve the
+envelope after reopening the database and independently re-run signature,
+request-binding, nonce, and time-window verification with an independently
+trusted provider key and the original verification context. Unverified
+observations have no retained signature envelope. A changed status replaces
+the prior envelope because the old signature does not authenticate the new
+status. This retention improves auditability but does not make the local
+database tamper-proof: an attacker able to rewrite the SQLite file can alter
+or remove both the observation and its envelope. Expired proofs remain
+historical artifacts and must not be treated as fresh authorization.
