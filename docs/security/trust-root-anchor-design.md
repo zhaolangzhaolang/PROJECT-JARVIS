@@ -2614,3 +2614,34 @@ does not prove that either supplied bundle contains every generation. An
 independent authenticated checkpoint/retention source is still required for
 anti-rollback and fork decisions. The comparator does not select a source,
 mutate stores, restore data, or execute recovery.
+
+
+## 40. Signed governance history checkpoint V0.1
+
+Added `jarvis_core/governance_checkpoint.py`. It builds a canonical checkpoint
+statement only after the portable governance history bundle passes offline
+verification and source-report replay. The signed statement binds:
+- An explicit caller-supplied scope identifier and checkpoint identifier.
+- A caller-supplied timezone-aware creation timestamp (not trusted time).
+- The exact SHA-256 digest of the portable history bundle bytes.
+- The final generation, event digest, and governance report digest for each
+  stream in the verified history.
+- The digest of the previously retained checkpoint, or null for first use.
+
+The module signs under the dedicated
+`JARVIS_EVIDENCE_GOVERNANCE_HISTORY_CHECKPOINT` domain. Verification requires
+an externally supplied public-key pin, expected key ID, expected scope, prior
+checkpoint digest, and the exact history bundle bytes. It re-verifies the
+history bundle and checks both its exact byte digest and all stream heads
+against the signed statement before considering anchor advancement.
+
+The injected `CheckpointAnchorStore` is advanced only after successful
+signature, scope, history, and chain validation. The current
+`InMemoryCheckpointAnchorStore` remains TEST ONLY and volatile; this module
+does not add a production anchor provider, durable external retention,
+trusted timestamp, automatic key enrollment/rotation, or recovery execution.
+A caller-controlled scope string is not proof of repository identity. The
+signed checkpoint can establish integrity relative to the independently
+provisioned key and retained anchor only when those trust inputs are managed
+outside the local history/database failure domain. No production anti-rollback
+or multi-device consistency claim is made.
