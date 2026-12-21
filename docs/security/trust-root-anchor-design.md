@@ -2273,3 +2273,34 @@ Security boundary:
   provider transport, nonce consumption, or cross-device consistency.
 - This is a pure verification layer, not an automatic inventory update or
   recovery authorization mechanism.
+
+
+## 30. SQLite external inventory lifecycle store prototype
+
+Added `jarvis_core/sqlite_recovery_evidence_inventory_lifecycle.py` as an
+explicit-path local persistence adapter for lifecycle records.
+
+The store supports one-time generation-1 enrollment, transactional
+`BEGIN IMMEDIATE` generation advancement, expected-generation conflict
+detection, ordered history reads, read-only lifecycle audit, and canonical
+history export. It requests SQLite `synchronous=FULL` and `journal_mode=DELETE`,
+validates the expected table/column/trigger schema, and installs append-only
+UPDATE/DELETE triggers. Concurrent advances against the same expected
+generation are serialized; at most one distinct transition can win.
+
+The store validates each persisted record and the ordered lifecycle transitions
+when history is read. A missing initial generation, generation gap, invalid
+predecessor link, or malformed record causes the history read to fail. Callers
+may additionally compare the audit result with an independently retained
+expected lifecycle digest and generation.
+
+Security and durability boundary:
+- This is a local SQLite prototype, not an independent monotonic authority.
+- SQLite triggers and local hash links do not prevent full-file rewrite,
+  deletion, or restoration of an older database image.
+- Exported history is canonical but unsigned and unauthenticated.
+- No remote provider, transport authentication, key custody, nonce lifecycle,
+  cross-device consistency, backup/restore anti-rollback, or automatic recovery
+  is implemented.
+- The adapter only records inventory lifecycle metadata; it does not create,
+  modify, or archive evidence inventory records and does not authorize recovery.
