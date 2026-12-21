@@ -2810,3 +2810,31 @@ the longer history as authoritative, merge histories, authenticate external
 custody, establish trusted time or history completeness, advance an Anchor,
 authorize recovery, restore data, call a provider, or execute actions. A
 matching semantic prefix is only a comparison of the supplied evidence.
+
+
+## 48. Governance Policy Lifecycle Governance Audit V0.1
+
+Added `jarvis_core/governance_policy_lifecycle_audit.py`. The aggregate audit
+accepts a bounded inventory of independently exported lifecycle bundles and
+optional pairwise comparison reports. Every bundle and comparison is replayed;
+each comparison must refer to exact bundle bytes present in the supplied
+inventory. The audit reports one of:
+
+- `CONSISTENT_WITH_SUPPLIED_EVIDENCE`: all supplied pairwise comparisons agree.
+- `PROGRESSION_REQUIRES_REVIEW`: at least one supplied history extends another.
+- `DIVERGENCE_REQUIRES_QUARANTINE`: supplied histories diverge.
+- `INCOMPARABLE_EVIDENCE` or `INCOMPARABLE_SCOPE`: evidence cannot be compared
+  within one decision scope.
+- `INSUFFICIENT_COMPARISON_EVIDENCE`: no pairwise comparison was supplied.
+
+The report includes lifecycle states and versions, local lifecycle identifiers,
+comparison summaries, and whether a human review state is present in the
+supplied evidence. A review state is only a locally recorded workflow fact;
+actor labels and timestamps are not authenticated. The audit is deterministic,
+portable, and offline-verifiable. It does not choose an authoritative device,
+infer that a longer history is complete, merge histories, advance an Anchor,
+authorize recovery, restore data, call a provider, or execute actions.
+
+All report and event digests are unkeyed SHA-256. The result establishes
+consistency only relative to the exact supplied bundles and comparisons; it
+does not establish external custody, trusted time, or history completeness.
