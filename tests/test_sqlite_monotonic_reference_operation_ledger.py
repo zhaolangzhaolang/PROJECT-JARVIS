@@ -156,6 +156,11 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
         finally:
             conn.close()
         self.assertEqual(count, 0)
+        conn = sqlite3.connect(self.path)
+        try:
+            conn.execute("DROP TRIGGER reject_operation_insert")
+        finally:
+            conn.close()
         reopened = SQLiteMonotonicReferenceOperationLedger(self.path)
         self.assertIsNone(reopened.get(self.request))
     def test_rejects_unexpected_schema_trigger(self):
