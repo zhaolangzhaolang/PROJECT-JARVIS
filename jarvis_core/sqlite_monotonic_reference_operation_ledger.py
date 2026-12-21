@@ -422,6 +422,7 @@ class SQLiteMonotonicReferenceOperationLedger:
         chain = build_retained_history_chain(history)
         return {
             "schema_version": "0.1",
+            "repository_instance_id": request.repository_instance_id,
             "operation_id": request.operation_id,
             "request_digest": request.request_digest,
             "chain": chain,
