@@ -2304,3 +2304,12 @@ Security and durability boundary:
   is implemented.
 - The adapter only records inventory lifecycle metadata; it does not create,
   modify, or archive evidence inventory records and does not authorize recovery.
+
+
+The adapter also exposes `import_inventory_lifecycle_history(payload)` for
+strict bounded UTF-8/canonical-JSON import. It rejects duplicate JSON keys,
+non-finite numbers, unknown envelope fields, wrong repository scope, invalid
+record transitions, and non-canonical serialization. Import returns the
+validated ordered records only; it does not authenticate the exporter or
+establish freshness. The caller must compare the imported head with an
+independently retained expected digest/generation before relying on it.
