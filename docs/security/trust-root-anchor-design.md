@@ -2877,3 +2877,23 @@ independent monotonic reference, external retention service, or trusted
 timestamp source. It does not authenticate custody, establish history
 completeness, select an authoritative device, authorize recovery, restore data,
 call a provider, or execute actions.
+
+
+## 51. Governance Audit History Cross-Device Reconciliation V0.1
+
+Added `jarvis_core/governance_policy_lifecycle_audit_reconciliation.py`.
+The reconciler verifies both portable audit-history bundles, replays every
+embedded audit report, and compares generation-by-generation semantic audit
+projections. Device-local stream IDs, exact bundle-byte digests, and history
+event-chain digests are not treated as semantic identity; each input's own
+history chain and embedded evidence must still independently verify. The
+comparison binds the exact original input bytes in a canonical report and
+supports `IDENTICAL`, `LEFT_AHEAD`, `RIGHT_AHEAD`, `DIVERGENT`, and
+`INCOMPARABLE_SCOPE` outcomes.
+
+A longer history is reported as ahead, not as authoritative or complete.
+Divergent histories are reported for human review; no automatic winner is
+selected. The reconciler is offline and read-only. It does not merge histories,
+mutate either SQLite store, advance an external Anchor, restore data, authorize
+recovery, call providers, or execute actions. Unkeyed digests do not establish
+external custody, trusted time, or rollback resistance.
