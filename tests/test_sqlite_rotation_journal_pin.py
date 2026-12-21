@@ -363,6 +363,41 @@ os._exit(74)
                 "singleton cardinality is invalid"):
             self.store.read()
 
+    def test_existing_store_rejects_duplicate_metadata_rows(self):
+        conn = sqlite3.connect(self.path)
+        try:
+            conn.execute("DROP TABLE rotation_journal_pin_meta")
+            conn.execute(
+                "CREATE TABLE rotation_journal_pin_meta("
+                "singleton INTEGER PRIMARY KEY, schema_version INTEGER NOT NULL)")
+            conn.execute(
+                "INSERT INTO rotation_journal_pin_meta VALUES(1,1)")
+            conn.execute(
+                "INSERT INTO rotation_journal_pin_meta VALUES(2,1)")
+            conn.commit()
+        finally:
+            conn.close()
+
+        with self.assertRaisesRegex(
+                SQLiteRotationJournalPinStoreError,
+                "singleton cardinality is invalid"):
+            self.store.read()
+
+    def test_existing_store_rejects_pin_row_with_wrong_singleton_id(self):
+        self.store.enroll(self.empty)
+        conn = sqlite3.connect(self.path)
+        try:
+            conn.execute("DELETE FROM rotation_journal_pin")
+            conn.execute("INSERT INTO rotation_journal_pin VALUES(2,0,NULL)")
+            conn.commit()
+        finally:
+            conn.close()
+
+        with self.assertRaisesRegex(
+                SQLiteRotationJournalPinStoreError,
+                "SQLite pin singleton row is invalid"):
+            self.store.read()
+
     def test_existing_store_rejects_schema_version_drift(self):
         self.store.enroll(self.empty)
         conn = sqlite3.connect(self.path)
