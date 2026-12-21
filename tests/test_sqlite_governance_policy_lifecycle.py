@@ -927,3 +927,36 @@ class GovernanceAuditResolutionDecisionComparisonTests(GovernanceAuditResolution
             verify_governance_audit_resolution_decision_comparison(report + b" ")
         with self.assertRaises(GovernanceAuditResolutionDecisionComparisonError):
             build_governance_audit_resolution_decision_comparison(left, left)
+
+
+
+from jarvis_core.governance_audit_resolution_decision_reconciliation import (
+    GovernanceAuditResolutionDecisionReconciliationError,
+    build_governance_audit_resolution_decision_reconciliation,
+    verify_governance_audit_resolution_decision_reconciliation,
+)
+
+
+class GovernanceAuditResolutionDecisionReconciliationTests(GovernanceAuditResolutionDecisionComparisonTests):
+    def test_multi_device_reconciliation_consistent_and_read_only(self):
+        left = self._decision_history("recon-left.db", "recon-left", "Reviewed supplied evidence.")
+        right = self._decision_history("recon-right.db", "recon-right", "Reviewed supplied evidence.")
+        payload = build_governance_audit_resolution_decision_reconciliation([left, right])
+        result = verify_governance_audit_resolution_decision_reconciliation(payload)
+        self.assertEqual(result["overall_disposition"], "CONSISTENT_WITH_SUPPLIED_HISTORIES")
+        self.assertEqual(result["pairwise_comparison_count"], 1)
+        self.assertFalse(result["authoritative_history_selected"])
+        self.assertFalse(result["histories_merged"])
+
+    def test_multi_device_reconciliation_detects_divergence_and_rejects_invalid_inventory(self):
+        left = self._decision_history("recon-div-left.db", "recon-div-left", "Retain current findings.")
+        right = self._decision_history("recon-div-right.db", "recon-div-right", "Request more evidence.")
+        third = self._decision_history("recon-div-third.db", "recon-div-third", "Retain current findings.")
+        payload = build_governance_audit_resolution_decision_reconciliation([left, right, third])
+        result = verify_governance_audit_resolution_decision_reconciliation(payload)
+        self.assertEqual(result["overall_disposition"], "DIVERGENCE_REQUIRES_HUMAN_REVIEW")
+        self.assertEqual(result["pairwise_comparison_count"], 3)
+        with self.assertRaises(GovernanceAuditResolutionDecisionReconciliationError):
+            build_governance_audit_resolution_decision_reconciliation([left, left])
+        with self.assertRaises(GovernanceAuditResolutionDecisionReconciliationError):
+            verify_governance_audit_resolution_decision_reconciliation(payload + b" ")
