@@ -7,6 +7,7 @@ completeness and rollback protection.
 from __future__ import annotations
 
 import hashlib
+import json
 from typing import Any
 
 from jarvis_core.provenance import canonical_json
@@ -33,7 +34,7 @@ def build_retained_history_chain(payloads: list[dict[str, Any]]) -> list[dict[st
         try:
             # Round-trip through canonical JSON to detach caller-owned objects
             # and reject values outside the canonical JSON data model.
-            detached = __import__("json").loads(canonical_json(payload))
+            detached = json.loads(canonical_json(payload))
             body = {
                 "sequence": sequence,
                 "previous_entry_digest": previous_digest,
