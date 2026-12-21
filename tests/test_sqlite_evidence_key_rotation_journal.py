@@ -592,6 +592,34 @@ journal.prepare(record)
         with self.assertRaisesRegex(RotationJournalError, "append-only trigger missing"):
             self.journal.events()
 
+    def test_existing_instance_rejects_weakened_append_only_trigger(self):
+        conn = sqlite3.connect(self.path)
+        try:
+            conn.execute("DROP TRIGGER rotation_journal_events_no_update")
+            conn.execute("""CREATE TRIGGER rotation_journal_events_no_update
+                BEFORE UPDATE ON rotation_journal_events BEGIN SELECT 1; END""")
+            conn.commit()
+        finally:
+            conn.close()
+
+        with self.assertRaisesRegex(
+                RotationJournalError, "append-only trigger definition mismatch"):
+            self.journal.events()
+
+    def test_initialization_rejects_weakened_append_only_trigger(self):
+        conn = sqlite3.connect(self.path)
+        try:
+            conn.execute("DROP TRIGGER rotation_journal_events_no_delete")
+            conn.execute("""CREATE TRIGGER rotation_journal_events_no_delete
+                BEFORE DELETE ON rotation_journal_events BEGIN SELECT 1; END""")
+            conn.commit()
+        finally:
+            conn.close()
+
+        with self.assertRaisesRegex(
+                RotationJournalError, "append-only trigger definition mismatch"):
+            SQLiteEvidenceKeyRotationJournal(self.path)
+
     def test_schema_version_mismatch_fails_closed(self):
         conn = sqlite3.connect(self.path)
         try:
