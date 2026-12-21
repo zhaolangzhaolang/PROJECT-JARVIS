@@ -506,6 +506,21 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
         self.ledger.put(self.request, unknown)
         self.assertEqual(self.ledger.get(self.request), unknown)
 
+    def test_not_submitted_can_advance_directly_to_verified_conflict(self):
+        not_submitted = self.response(ReferenceOperationStatus.NOT_SUBMITTED)
+        conflict = self.response(ReferenceOperationStatus.CONFLICT)
+        self.ledger.put(self.request, not_submitted)
+        self.ledger.put(self.request, conflict)
+        self.assertEqual(self.ledger.get(self.request), conflict)
+        with self.assertRaises(ReferenceConflict):
+            self.ledger.put(self.request, not_submitted)
+
+    def test_repeated_unknown_observation_is_idempotent(self):
+        unknown = self.response(ReferenceOperationStatus.UNKNOWN)
+        self.ledger.put(self.request, unknown)
+        self.assertEqual(self.ledger.put(self.request, unknown), unknown)
+        self.assertEqual(self.ledger.get(self.request), unknown)
+
     def test_unknown_is_not_converted_to_not_submitted(self):
         unknown = self.response(ReferenceOperationStatus.UNKNOWN)
         not_submitted = self.response(ReferenceOperationStatus.NOT_SUBMITTED)
