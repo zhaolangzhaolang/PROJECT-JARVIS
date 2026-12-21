@@ -2406,3 +2406,37 @@ This is offline consistency verification, not independent trust establishment:
   time, or protection against whole-bundle replacement.
 - It does not access a provider, consume a nonce, write a store, restore data,
   authorize recovery, or execute recovery.
+
+
+## 34. Inventory recovery decision comparison V0.1
+
+Added `jarvis_core/recovery_evidence_inventory_decision_comparison.py` as a
+read-only comparison engine for two canonical decision bundles. Each input is
+strictly imported and its embedded lifecycle audit is replayed before
+comparison. Different repository instance scopes are classified as
+`SCOPE_MISMATCH` and are not merged.
+
+For matching scopes, the comparator validates each included ordered lifecycle
+history and compares lifecycle digests generation-by-generation. It reports
+`IDENTICAL`, `PROGRESSION`, `REGRESSION`, `DIVERGENCE`, or
+`INVALID_EVIDENCE`, together with common-prefix length, observed generations,
+and correlation-ID differences. Optional backup histories are compared
+separately. External expected-head/generation assertions are compared for
+equality and a mismatch is reported as `REFERENCE_CONFLICT`; equality is not
+treated as authentication.
+
+The deterministic report binds both source bundle digests and has an unkeyed
+comparison digest. Its verifier recomputes the complete comparison from the
+original two payloads and requires exact equality.
+
+Security boundary:
+- The comparator sees only the records supplied in each bundle. It cannot
+  establish that either history is complete or that either bundle is the
+  latest available copy.
+- Unkeyed lifecycle and bundle digests do not authenticate authorship, trusted
+  time, or protection against whole-history replacement.
+- External reference assertions are compared, not authenticated or
+  freshness-checked. The caller must independently establish their provenance.
+- Backup history comparison does not establish backup custody or provenance.
+- The comparator does not call a provider, consume nonces, write stores,
+  restore data, advance references, authorize recovery, or execute actions.
