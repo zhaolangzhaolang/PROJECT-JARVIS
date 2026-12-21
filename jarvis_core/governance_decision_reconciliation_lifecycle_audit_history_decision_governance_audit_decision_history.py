@@ -64,6 +64,14 @@ def build_governance_decision_reconciliation_lifecycle_audit_history_decision_go
         raise GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAuditDecisionHistoryError(
             "decision payload inventory is empty or too large"
         )
+    if any(not isinstance(payload, bytes) or not payload for payload in decision_payloads):
+        raise GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAuditDecisionHistoryError(
+            "decision payload must be non-empty bytes"
+        )
+    if sum(map(len, decision_payloads)) > MAX_HISTORY_BYTES:
+        raise GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAuditDecisionHistoryError(
+            "aggregate decision payloads exceed history size limit"
+        )
     if (not isinstance(created_at, list) or len(created_at) != len(decision_payloads)
             or any(not _valid_time(item) for item in created_at)):
         raise GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAuditDecisionHistoryError(
