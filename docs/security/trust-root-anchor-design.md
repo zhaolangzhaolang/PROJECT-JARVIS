@@ -1932,3 +1932,35 @@ inconsistency, not resistance to a coordinated rewrite of all rows and
 recomputed hashes. A fully rewritten SQLite file can still fabricate a
 self-consistent history; an independently retained head is still required for
 anti-rollback assurance.
+
+
+### Recovery-plan lifecycle chain export and external-pin planning
+
+The lifecycle store now exposes a read-only event-chain export. Export first
+requires the complete local lifecycle verifier to pass, then returns the
+plan/lifecycle identity, current state snapshot, deterministic sequence-bound
+chain, and chain head. The external-pin planner validates the exported chain
+and its final event against the lifecycle snapshot. It supports an explicit
+initial enrollment plan when the caller has authenticated an absence response,
+a no-op when the external pin already matches, and a generation-bound CAS plan
+when local history extends the pin. The external namespace is derived from
+the recovery plan digest so separate plan lifecycles cannot collide.
+
+The planner rejects a pin from another scope, a pin ahead of local history, a
+forked prefix, or a modified export. It returns only the expected/replacement
+reference and canonical operation request. It does not contact a provider,
+write either SQLite store, persist credentials or nonces, or execute a
+lifecycle action. Passing no reference means only that the caller has
+independently authenticated an explicit absence response; provider
+unavailability or an unauthenticated missing result must never be treated as
+absence.
+
+This is an interface/planning prototype, not an implemented external pin
+service. The caller must obtain a fresh authenticated reference (or signed
+absence response), enforce single-use nonce and transport authentication,
+persist and reuse the exact operation ID/request across retries, and verify
+the provider's signed receipt/status. The lifecycle database and its local
+hash chain remain vulnerable to coordinated rewrite, deletion, and old-backup
+restoration. Anti-rollback assurance exists only to the extent that a genuinely
+independent provider durably retains and authenticates the pinned head; no
+such production provider is implemented or enabled here.
