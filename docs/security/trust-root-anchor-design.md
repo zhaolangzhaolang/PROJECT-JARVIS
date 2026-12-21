@@ -2940,3 +2940,30 @@ It does not select an authoritative device, merge histories, modify stores,
 restore evidence, advance Anchors, authorize recovery, or execute actions.
 Unkeyed digests do not provide external custody, completeness, or anti-rollback
 guarantees.
+
+
+## 54. Governance Audit Resolution Review Lifecycle V0.1
+
+Added `jarvis_core/sqlite_governance_audit_resolution_lifecycle.py`, a
+local SQLite lifecycle ledger for verified portable audit-history resolution
+workflows. Registration first replays the complete workflow and stores its
+exact bytes under the verified workflow digest. Re-registering the same exact
+workflow is idempotent.
+
+Review decisions are appended with an expected-version compare-and-set:
+`ACKNOWLEDGE`, `REQUEST_MORE_EVIDENCE`, `KEEP_SEPARATE`, `ESCALATE`,
+and `CLOSE_WITHOUT_RESOLUTION`. The ledger maps these to explicit review
+states, increments the version, and appends a hash-linked event in the same
+SQLite transaction. A closed review lifecycle is terminal. Reads replay the
+original workflow, verify the complete event sequence and hash links, and bind
+the final event to the current snapshot. Tests cover idempotent registration,
+stale-version rejection, multiple review events, close-terminal behavior, and
+close/reopen audit verification.
+
+This is a local persistence prototype. Reviewer labels and timestamps are
+caller-supplied and unauthenticated; a recorded decision does not establish
+reviewer identity, authority, or recovery approval. SQLite append-only triggers
+and unkeyed hashes do not prevent whole-file rewrite, deletion, or backup
+rollback. The store does not select an authoritative device, merge histories,
+modify source evidence, advance an Anchor, authorize recovery, call providers,
+or execute actions.
