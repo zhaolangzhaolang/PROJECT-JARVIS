@@ -1186,5 +1186,81 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
         self.assertEqual(self.ledger.get(self.request), unknown)
 
 
+    def test_concurrent_verified_writes_and_all_read_apis_observe_valid_rows(self):
+        second = SQLiteMonotonicReferenceOperationLedger(self.path)
+        signer = EphemeralEd25519TestSigner(key_id="provider-concurrency")
+        now = datetime(2026, 12, 21, 12, 0, 0, tzinfo=timezone.utc)
+        response = self.response(ReferenceOperationStatus.UNKNOWN)
+        nonce_counter = iter(f"nonce-{index:04d}-" + "x" * 40 for index in range(20))
+        barrier = Barrier(4)
+
+        def signed_write():
+            barrier.wait()
+            for nonce in nonce_counter:
+                statement = build_reference_operation_status_statement(
+                    self.request, response, nonce=nonce,
+                    issued_at=(now - timedelta(seconds=5)).isoformat(),
+                    expires_at=(now + timedelta(seconds=20)).isoformat(),
+                )
+                envelope = signer.sign(REFERENCE_OPERATION_STATUS_DOMAIN, statement)
+                second.put_verified_response(
+                    self.request, response, envelope,
+                    expected_nonce=nonce,
+                    trusted_provider_public_key_b64=signer.public_key_b64,
+                    expected_provider_key_id=signer.key_id,
+                    now=now,
+                )
+            return "written"
+
+        def read_status():
+            barrier.wait()
+            observed = []
+            for _ in range(30):
+                item = self.ledger.get(self.request)
+                self.assertEqual(item.status, ReferenceOperationStatus.UNKNOWN)
+                observed.append(item.status)
+            return observed
+
+        def read_envelope():
+            barrier.wait()
+            observed = []
+            for _ in range(30):
+                envelope = second.get_verification_envelope(self.request)
+                self.assertEqual(envelope["key_id"], signer.key_id)
+                observed.append(envelope["signature_b64"])
+            return observed
+
+        def read_history():
+            barrier.wait()
+            observed = []
+            for _ in range(30):
+                history = self.ledger.get_verification_history(self.request)
+                self.assertTrue(history)
+                self.assertTrue(all(
+                    entry["response"]["status"] == ReferenceOperationStatus.UNKNOWN.value
+                    for entry in history
+                ))
+                observed.append(len(history))
+            return observed
+
+        self.ledger.put(self.request, response)
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            futures = [
+                pool.submit(signed_write),
+                pool.submit(read_status),
+                pool.submit(read_envelope),
+                pool.submit(read_history),
+            ]
+            results = [future.result() for future in futures]
+        self.assertEqual(results[0], "written")
+        self.assertTrue(all(len(result) == 30 for result in results[1:]))
+        final_history = self.ledger.get_verification_history(self.request)
+        self.assertEqual(len(final_history), 20)
+        self.assertEqual(
+            self.ledger.get_verification_envelope(self.request),
+            final_history[-1]["signature_envelope"],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
