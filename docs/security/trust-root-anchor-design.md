@@ -2084,3 +2084,30 @@ authentication, freshness, nonce single-use, independent pin authority, and
 SQLite anti-rollback are not established here. A valid report is not an
 execution authorization. The module is read-only and does not call providers,
 write stores, consume nonces, or execute recovery.
+
+
+### End-to-end local recovery evidence verification pipeline
+
+Added `jarvis_core/recovery_evidence_pipeline.py` to compose the existing
+layers in an explicit read-only order. The caller supplies both the standalone
+canonical recovery-plan bundle and the lifecycle evidence snapshot. The
+pipeline independently imports the bundle, imports and validates the
+snapshot, requires the embedded bundle bytes to exactly equal the standalone
+input, and requires both artifacts to identify the same plan digest. It then
+runs the unified lifecycle verifier, builds the deterministic audit report,
+and invokes the report verifier over the report's embedded snapshot before
+returning.
+
+The result records completion of the bundle, snapshot, verification, report
+generation, and report re-verification stages, along with plan, snapshot, and
+report digests and the final typed disposition. A bundle from another plan is
+rejected even if that bundle is itself structurally valid. The returned report
+is the same canonical artifact that passed re-verification.
+
+This pipeline is local orchestration only. It does not authenticate an
+external pin or provider, establish trusted time, persist or consume nonces,
+write lifecycle or operation stores, call a network service, authorize a
+recovery action, or execute one. Its successful result means that the
+provided local artifacts are mutually bound and pass the implemented
+structural and consistency checks; it does not establish independent
+anti-rollback protection or production trust.
