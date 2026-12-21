@@ -112,7 +112,13 @@ class SQLiteMonotonicReferenceOperationLedger:
         conn.row_factory = sqlite3.Row
         conn.execute(f"PRAGMA busy_timeout={self.busy_timeout_ms}")
         conn.execute("PRAGMA synchronous=FULL")
-        conn.execute("PRAGMA journal_mode=DELETE")
+        journal_mode = conn.execute("PRAGMA journal_mode=DELETE").fetchone()[0]
+        synchronous = conn.execute("PRAGMA synchronous").fetchone()[0]
+        if str(journal_mode).lower() != "delete" or synchronous != 2:
+            conn.close()
+            raise SQLiteMonotonicReferenceOperationLedgerError(
+                "ledger SQLite durability settings are unavailable"
+            )
         return conn
 
     def _initialize(self):
@@ -138,6 +144,16 @@ class SQLiteMonotonicReferenceOperationLedger:
             if triggers:
                 raise SQLiteMonotonicReferenceOperationLedgerError(
                     "unexpected ledger trigger"
+                )
+            objects = conn.execute(
+                "SELECT type, name FROM sqlite_master "
+                "WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name"
+            ).fetchall()
+            if [(row["type"], row["name"]) for row in objects] != [
+                ("table", "operation_ledger")
+            ]:
+                raise SQLiteMonotonicReferenceOperationLedgerError(
+                    "unexpected ledger schema object"
                 )
             indexes = conn.execute(
                 "PRAGMA index_list(operation_ledger)"
