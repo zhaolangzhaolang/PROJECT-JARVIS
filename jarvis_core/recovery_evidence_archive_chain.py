@@ -25,6 +25,13 @@ def _digest(value: object) -> str:
     return "sha256:" + sha256_digest(canonical_json(value).encode("utf-8"))
 
 
+def _is_digest(value: object) -> bool:
+    if not isinstance(value, str) or not value.startswith("sha256:"):
+        return False
+    encoded = value[7:]
+    return len(encoded) == 64 and all(char in "0123456789abcdef" for char in encoded)
+
+
 def build_recovery_evidence_archive_chain(
     archive: SQLiteRecoveryEvidenceArchive,
 ) -> dict:
@@ -105,6 +112,13 @@ def verify_recovery_evidence_archive_chain(
             correlation_id = payload["correlation_id"]
             if not isinstance(correlation_id, str) or not correlation_id:
                 return False
+            for field in ("plan_digest", "bundle_digest", "snapshot_digest", "report_digest"):
+                if not _is_digest(payload[field]):
+                    return False
+            if not isinstance(payload["disposition"], str) or not payload["disposition"]:
+                return False
+            if not isinstance(payload["archived_at"], str) or not payload["archived_at"]:
+                return False
             ids.append(correlation_id)
             statement = {
                 "sequence": sequence,
@@ -122,8 +136,9 @@ def verify_recovery_evidence_archive_chain(
         body = {key: value for key, value in chain.items() if key != "chain_digest"}
         if chain["chain_digest"] != _digest(body):
             return False
-        if expected_head_digest is not None and chain["head_digest"] != expected_head_digest:
-            return False
+        if expected_head_digest is not None:
+            if not _is_digest(expected_head_digest) or chain["head_digest"] != expected_head_digest:
+                return False
         if expected_correlation_ids is not None:
             if isinstance(expected_correlation_ids, (str, bytes)):
                 return False
