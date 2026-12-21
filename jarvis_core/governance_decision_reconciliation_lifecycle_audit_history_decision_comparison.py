@@ -1,0 +1,171 @@
+"""Read-only cross-device comparison for portable audit-history decision histories."""
+from __future__ import annotations
+
+import base64
+import json
+
+from jarvis_core.provenance import canonical_json, sha256_digest
+from jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_history import (
+    verify_governance_decision_reconciliation_lifecycle_audit_history_decision_history,
+)
+
+COMPARISON_FORMAT = "jarvis-governance-decision-reconciliation-lifecycle-audit-history-decision-comparison"
+COMPARISON_SCHEMA_VERSION = "0.1"
+MAX_COMPARISON_BYTES = 128 * 1024 * 1024
+
+
+class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionComparisonError(ValueError):
+    """Portable audit-history decision comparison is invalid."""
+
+
+def _digest(value):
+    return "sha256:" + sha256_digest(canonical_json(value).encode("utf-8"))
+
+
+def _semantic_entries(history):
+    result = []
+    for entry in history["entries"]:
+        payload = base64.b64decode(entry["decision_payload_b64"], validate=True)
+        record = json.loads(payload.decode("utf-8"))
+        result.append({
+            "decision": record["decision"],
+            "audit_disposition": record["audit_disposition"],
+            "history_count": record["history_count"],
+            "comparison_count": record["comparison_count"],
+            "missing_pair_count": record["missing_pair_count"],
+            "rationale": record["rationale"],
+        })
+    return result
+
+
+def _compare(left, right):
+    common = 0
+    for left_item, right_item in zip(left, right):
+        if left_item != right_item:
+            break
+        common += 1
+    if left == right:
+        return "IDENTICAL", common
+    if common == min(len(left), len(right)):
+        return ("LEFT_AHEAD" if len(left) > len(right) else "RIGHT_AHEAD"), common
+    return "DIVERGENT", common
+
+
+def _build(left_payload, right_payload):
+    left = json.loads(left_payload.decode("utf-8"))
+    right = json.loads(right_payload.decode("utf-8"))
+    left_verified = verify_governance_decision_reconciliation_lifecycle_audit_history_decision_history(
+        left_payload
+    )
+    right_verified = verify_governance_decision_reconciliation_lifecycle_audit_history_decision_history(
+        right_payload
+    )
+    if left_verified["stream_id"] == right_verified["stream_id"]:
+        raise GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionComparisonError(
+            "cross-device histories must have distinct stream identifiers"
+        )
+    disposition, common = _compare(_semantic_entries(left), _semantic_entries(right))
+    body = {
+        "format": COMPARISON_FORMAT,
+        "schema_version": COMPARISON_SCHEMA_VERSION,
+        "left_history_b64": base64.b64encode(left_payload).decode("ascii"),
+        "right_history_b64": base64.b64encode(right_payload).decode("ascii"),
+        "left_history_digest": left_verified["history_digest"],
+        "right_history_digest": right_verified["history_digest"],
+        "left_stream_id": left_verified["stream_id"],
+        "right_stream_id": right_verified["stream_id"],
+        "left_generation_count": left_verified["entry_count"],
+        "right_generation_count": right_verified["entry_count"],
+        "common_semantic_prefix": common,
+        "disposition": disposition,
+        "authoritative_history_selected": False,
+        "histories_merged": False,
+        "recovery_authorized": False,
+        "recovery_executed": False,
+        "limitations": [
+            "comparison covers only the exact supplied histories",
+            "semantic equality does not authenticate reviewer identity or decision authority",
+            "a longer history is not necessarily authoritative or complete",
+            "stream identifiers and timestamps are caller supplied",
+            "unkeyed digests do not establish external custody, trusted time, or anti-rollback",
+        ],
+    }
+    return {**body, "comparison_digest": _digest(body)}
+
+
+def build_governance_decision_reconciliation_lifecycle_audit_history_decision_comparison(
+    left_history_payload: bytes, right_history_payload: bytes
+) -> bytes:
+    """Compare semantic decision sequences without selecting an authoritative history."""
+    if (not isinstance(left_history_payload, bytes) or not left_history_payload
+            or not isinstance(right_history_payload, bytes) or not right_history_payload):
+        raise GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionComparisonError(
+            "history inputs must be non-empty bytes"
+        )
+    try:
+        payload = canonical_json(_build(left_history_payload, right_history_payload)).encode("utf-8")
+    except ValueError as exc:
+        if isinstance(exc, GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionComparisonError):
+            raise
+        raise GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionComparisonError(
+            "one or both decision histories failed verification"
+        ) from exc
+    if len(payload) > MAX_COMPARISON_BYTES:
+        raise GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionComparisonError(
+            "comparison exceeds size limit"
+        )
+    return payload
+
+
+def verify_governance_decision_reconciliation_lifecycle_audit_history_decision_comparison(
+    payload: bytes,
+) -> dict:
+    """Replay both source histories and exact-compare the canonical report."""
+    if not isinstance(payload, bytes) or not payload or len(payload) > MAX_COMPARISON_BYTES:
+        raise GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionComparisonError(
+            "comparison payload size/type invalid"
+        )
+    try:
+        value = json.loads(payload.decode("utf-8"))
+        required = {
+            "format", "schema_version", "left_history_b64", "right_history_b64",
+            "left_history_digest", "right_history_digest", "left_stream_id",
+            "right_stream_id", "left_generation_count", "right_generation_count",
+            "common_semantic_prefix", "disposition", "authoritative_history_selected",
+            "histories_merged", "recovery_authorized", "recovery_executed",
+            "limitations", "comparison_digest",
+        }
+        if not isinstance(value, dict) or set(value) != required:
+            raise GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionComparisonError(
+                "comparison schema mismatch"
+            )
+        if (value["format"] != COMPARISON_FORMAT
+                or value["schema_version"] != COMPARISON_SCHEMA_VERSION):
+            raise GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionComparisonError(
+                "unsupported comparison format"
+            )
+        left = base64.b64decode(value["left_history_b64"], validate=True)
+        right = base64.b64decode(value["right_history_b64"], validate=True)
+        rebuilt = canonical_json(_build(left, right)).encode("utf-8")
+        if rebuilt != payload:
+            raise GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionComparisonError(
+                "comparison replay or digest mismatch"
+            )
+    except (UnicodeDecodeError, json.JSONDecodeError, ValueError, TypeError, KeyError) as exc:
+        if isinstance(exc, GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionComparisonError):
+            raise
+        raise GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionComparisonError(
+            "invalid comparison evidence"
+        ) from exc
+    return {
+        "verified": True,
+        "disposition": value["disposition"],
+        "common_semantic_prefix": value["common_semantic_prefix"],
+        "left_generation_count": value["left_generation_count"],
+        "right_generation_count": value["right_generation_count"],
+        "authoritative_history_selected": False,
+        "histories_merged": False,
+        "recovery_authorized": False,
+        "recovery_executed": False,
+        "comparison_digest": value["comparison_digest"],
+    }
