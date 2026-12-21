@@ -119,3 +119,15 @@
 - 离线 verifier 重建全部绑定字段并精确比较记录，拒绝篡改或非规范载荷。
 
 边界：记录不认证审查者身份、裁决权限或可信时间；不建立外部 custody、历史完整性或 anti-rollback；不选择/合并/修改历史，不授权或执行恢复。记录中的决定只是可重放的审查陈述，不是系统执行许可。
+
+
+## 第 75 阶段：Decision Governance Audit Decision History V0.1
+
+新增 `jarvis_core/governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision_history.py`，将第 74 阶段人工审查记录组织为可移植、可离线重放的 generation chain。
+
+- 每一代嵌入精确的第 74 阶段 decision record payload，并重新验证其完整治理审计。
+- 事件绑定 generation、caller timestamp、decision record digest、前序 event digest 与当前 event digest。
+- verifier 检查 generation 连续性、链连接、每条决策记录、head digest、history digest、严格 JSON 与规范序列化。
+- 限制最大 10,000 条记录和 96 MiB；拒绝空历史、错误类型、重复 JSON 键、非有限数、非规范载荷和链篡改。
+
+边界：该链仅证明提交的确切有序记录集合，不证明历史完整、作者身份、审查权限、可信时间、外部 custody 或 anti-rollback；更长历史不自动更权威，也不选择设备历史、不合并来源、不授权恢复。
