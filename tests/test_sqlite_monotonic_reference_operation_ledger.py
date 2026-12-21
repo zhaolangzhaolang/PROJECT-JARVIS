@@ -194,6 +194,16 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
         with self.assertRaises(ReferenceConflict):
             self.ledger.put(self.request, unknown)
 
+    def test_unknown_can_be_resolved_to_conflict_and_is_terminal(self):
+        unknown = self.response(ReferenceOperationStatus.UNKNOWN)
+        conflict = self.response(ReferenceOperationStatus.CONFLICT)
+        self.ledger.put(self.request, unknown)
+        self.ledger.put(self.request, conflict)
+        self.assertEqual(self.ledger.get(self.request), conflict)
+        with self.assertRaises(ReferenceConflict):
+            self.ledger.put(self.request, unknown)
+        self.assertEqual(self.ledger.get(self.request), conflict)
+
     def test_operation_ids_are_scoped_by_request_not_repository_guess(self):
         other = MonotonicReference(
             repository_instance_id="other-repo", generation=1,
