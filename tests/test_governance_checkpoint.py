@@ -69,7 +69,9 @@ class GovernanceCheckpointTests(unittest.TestCase):
         statement = self._statement()
         self.assertEqual(statement["stream_heads"][0]["stream_id"], "review-a")
         self.assertEqual(statement["stream_heads"][0]["generation"], 1)
-        self.assertEqual(len(governance_checkpoint_statement_bytes(statement)), 1 * len(governance_checkpoint_statement_bytes(statement)))
+        encoded = governance_checkpoint_statement_bytes(statement)
+        self.assertTrue(encoded.startswith(b"{"))
+        self.assertEqual(encoded, governance_checkpoint_statement_bytes(statement))
 
     def test_signed_checkpoint_verifies_with_external_key_and_scope(self):
         statement = self._statement()
@@ -137,7 +139,7 @@ class GovernanceCheckpointTests(unittest.TestCase):
 
     def test_checkpoint_rejects_noncanonical_stream_head_order(self):
         statement = self._statement()
-        statement["stream_heads"].append(dict(statement["stream_heads"][0], stream_id="review-z"))
+        statement["stream_heads"].append(dict(statement["stream_heads"][0], stream_id="review-0"))
         with self.assertRaisesRegex(GovernanceCheckpointError, "ordered"):
             governance_checkpoint_statement_bytes(statement)
 
