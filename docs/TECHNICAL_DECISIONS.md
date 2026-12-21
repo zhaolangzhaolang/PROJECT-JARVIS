@@ -169,3 +169,15 @@
 - 传输包最大 96 MiB，并在嵌套验证前预检 Base64 扩展和元数据预算。
 
 边界：bundle 摘要是无密钥 SHA-256，不认证作者、可信时间、外部 custody、历史完整性或 anti-rollback。Import 只验证传输封装，不应被当作完整证据验证；必须调用 bundle verifier。导出、导入和验证均不选择权威历史、不合并或修改来源、不授权或执行恢复。
+
+
+## 第 79 阶段：Governance Review Evidence Manifest & Inventory V0.1
+
+新增 `jarvis_core/governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory.py`，用于将多份便携式统一审查证据包组织为可离线重放的清单。
+
+- 每个成员必须先通过第 78 阶段 bundle verifier，清单记录精确 bundle 摘要、review 摘要、比较 disposition 和人工复核标志。
+- 清单内嵌每个 bundle 的原始字节；离线 verifier 会重新验证所有 bundle 并精确重建整个清单。
+- 拒绝重复 bundle；按 bundle digest 排序，使相同输入集合不受调用顺序影响。
+- 限制最多 32 个 bundle、聚合输入及输出最大 96 MiB，并在嵌套验证前预检 Base64 扩展和元数据预算。
+
+边界：清单只覆盖调用方提交的证据集合，不证明集合完整、来源身份、可信时间、外部 custody 或 anti-rollback。成员被清单收录不意味着任何设备或审查记录具有权威性。该模块不合并 bundle、不选择权威历史、不授权或执行恢复。

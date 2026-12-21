@@ -2496,6 +2496,11 @@ from jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_deci
     import_governance_decision_reconciliation_lifecycle_audit_history_decision_review_bundle,
     verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_bundle,
 )
+from jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory import (
+    GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryError,
+    build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory,
+    verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory,
+)
 
 
 class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewTests(
@@ -2609,6 +2614,56 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewBundleT
         ):
             with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewBundleError):
                 export_governance_decision_reconciliation_lifecycle_audit_history_decision_review_bundle(b"x" * 80)
+
+
+
+
+class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryTests(
+    GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewBundleTests
+):
+    def _inventory_bundle(self, suffix, decisions):
+        left = self._governance_audit_decision_history(
+            f"review-inventory-left-{suffix}", ["ACKNOWLEDGE_FINDINGS", decisions[0]]
+        )
+        right = self._governance_audit_decision_history(
+            f"review-inventory-right-{suffix}", ["ACKNOWLEDGE_FINDINGS", decisions[1]]
+        )
+        comparison = build_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision_comparison(left, right)
+        review = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review(comparison)
+        return export_governance_decision_reconciliation_lifecycle_audit_history_decision_review_bundle(review)
+
+    def test_review_inventory_replays_all_bundles_and_is_order_independent(self):
+        first = self._inventory_bundle("one", ["REQUEST_MORE_EVIDENCE", "KEEP_HISTORIES_SEPARATE"])
+        second = self._inventory_bundle("two", ["REQUEST_MORE_EVIDENCE", "CLOSE_REVIEW_WITHOUT_RESOLUTION"])
+        manifest = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory([first, second])
+        reversed_manifest = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory([second, first])
+        self.assertEqual(manifest, reversed_manifest)
+        verified = verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory(manifest)
+        self.assertTrue(verified["verified"])
+        self.assertEqual(verified["bundle_count"], 2)
+        self.assertTrue(verified["any_human_review_required"])
+        self.assertTrue(verified["all_bundles_offline_verified"])
+        self.assertFalse(verified["authoritative_history_selected"])
+        self.assertFalse(verified["bundles_merged"])
+
+    def test_review_inventory_rejects_duplicate_bundle_and_tampering(self):
+        bundle = self._inventory_bundle("duplicate", ["REQUEST_MORE_EVIDENCE", "KEEP_HISTORIES_SEPARATE"])
+        with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryError):
+            build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory([bundle, bundle])
+        manifest = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory([bundle])
+        with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryError):
+            verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory(manifest + b" ")
+
+    def test_review_inventory_size_preflight_precedes_nested_bundle_verification(self):
+        with patch(
+            "jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory.MAX_INVENTORY_BYTES",
+            100,
+        ), patch(
+            "jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory.verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_bundle",
+            side_effect=AssertionError("nested bundle verification must not start"),
+        ):
+            with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryError):
+                build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory([b"x" * 80])
 
 
 
