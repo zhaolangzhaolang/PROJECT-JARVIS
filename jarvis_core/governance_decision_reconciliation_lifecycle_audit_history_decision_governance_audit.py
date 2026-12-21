@@ -57,9 +57,23 @@ def _build(history_payloads, comparison_payloads):
         )
     # Bound aggregate input before decoding/replaying nested portable histories.
     # The final report embeds these payloads as Base64 and is checked separately.
-    if sum(map(len, history_payloads)) + sum(map(len, comparison_payloads)) > MAX_AUDIT_BYTES:
+    aggregate_input_bytes = (
+        sum(map(len, history_payloads)) + sum(map(len, comparison_payloads))
+    )
+    if aggregate_input_bytes > MAX_AUDIT_BYTES:
         raise GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAuditError(
             "aggregate decision-history audit inputs exceed size limit"
+        )
+    # The report embeds every source payload as Base64. Preflight the encoded
+    # representation and bounded inventory metadata before expensive replay.
+    encoded_payload_bytes = sum(
+        4 * ((len(item) + 2) // 3)
+        for item in (*history_payloads, *comparison_payloads)
+    )
+    metadata_budget = 4096 + 1024 * (len(history_payloads) + len(comparison_payloads))
+    if encoded_payload_bytes + metadata_budget > MAX_AUDIT_BYTES:
+        raise GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAuditError(
+            "encoded decision-history audit would exceed size limit"
         )
     inventory = {}
     history_records = []
