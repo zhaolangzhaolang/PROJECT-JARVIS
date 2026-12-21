@@ -381,6 +381,81 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
         with self.assertRaises((ReferenceConflict, SQLiteMonotonicReferenceOperationLedgerError)):
             self.ledger.get_verification_history(self.request)
 
+
+    def test_verification_history_rejects_duplicate_json_keys(self):
+        signer = EphemeralEd25519TestSigner(key_id="provider-test")
+        now = datetime(2026, 12, 21, 12, 0, 0, tzinfo=timezone.utc)
+        response = self.response(ReferenceOperationStatus.UNKNOWN)
+        nonce = "q" * 48
+        statement = build_reference_operation_status_statement(
+            self.request, response, nonce=nonce,
+            issued_at=(now - timedelta(seconds=5)).isoformat(),
+            expires_at=(now + timedelta(seconds=20)).isoformat(),
+        )
+        envelope = signer.sign(REFERENCE_OPERATION_STATUS_DOMAIN, statement)
+        self.ledger.put_verified_response(
+            self.request, response, envelope,
+            expected_nonce=nonce,
+            trusted_provider_public_key_b64=signer.public_key_b64,
+            expected_provider_key_id=signer.key_id,
+            now=now,
+        )
+        conn = sqlite3.connect(self.path)
+        try:
+            conn.execute(
+                "UPDATE operation_ledger SET verification_history_json=? WHERE operation_id=?",
+                ('[{"response":{},"response":{},'
+                 '"signature_envelope":{}}]', self.request.operation_id),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        from jarvis_core.sqlite_monotonic_reference_operation_ledger import (
+            SQLiteMonotonicReferenceOperationLedgerError,
+        )
+        with self.assertRaises(SQLiteMonotonicReferenceOperationLedgerError):
+            self.ledger.get_verification_history(self.request)
+
+    def test_verification_history_rejects_current_projection_mismatch(self):
+        signer = EphemeralEd25519TestSigner(key_id="provider-test")
+        now = datetime(2026, 12, 21, 12, 0, 0, tzinfo=timezone.utc)
+        response = self.response(ReferenceOperationStatus.UNKNOWN)
+        nonce = "r" * 48
+        statement = build_reference_operation_status_statement(
+            self.request, response, nonce=nonce,
+            issued_at=(now - timedelta(seconds=5)).isoformat(),
+            expires_at=(now + timedelta(seconds=20)).isoformat(),
+        )
+        envelope = signer.sign(REFERENCE_OPERATION_STATUS_DOMAIN, statement)
+        self.ledger.put_verified_response(
+            self.request, response, envelope,
+            expected_nonce=nonce,
+            trusted_provider_public_key_b64=signer.public_key_b64,
+            expected_provider_key_id=signer.key_id,
+            now=now,
+        )
+        changed = self.response(ReferenceOperationStatus.NOT_SUBMITTED)
+        conn = sqlite3.connect(self.path)
+        try:
+            conn.execute(
+                "UPDATE operation_ledger SET response_json=? WHERE operation_id=?",
+                (json.dumps({
+                    "operation_id": changed.operation_id,
+                    "request_digest": changed.request_digest,
+                    "status": changed.status.value,
+                    "receipt": None,
+                    "resulting_record": None,
+                }, sort_keys=True, separators=(",", ":")), self.request.operation_id),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        from jarvis_core.sqlite_monotonic_reference_operation_ledger import (
+            SQLiteMonotonicReferenceOperationLedgerError,
+        )
+        with self.assertRaises(SQLiteMonotonicReferenceOperationLedgerError):
+            self.ledger.get_verification_history(self.request)
+
     def test_unknown_round_trips_after_reopen(self):
         response = self.response(ReferenceOperationStatus.UNKNOWN)
         self.ledger.put(self.request, response)
