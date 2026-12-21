@@ -1486,3 +1486,26 @@ provider state. The trusted key map and nonce-consumption history must be
 maintained independently. Live authorization continues to require the
 freshness verifier with a newly generated nonce and current time. Tests cover
 mixed valid/invalid entries and unknown provider keys.
+
+
+### Deterministic export of retained operation-status audit results
+
+The batch audit API now has a companion
+`export_retained_operation_status_audit_report()` helper. It emits a
+deterministic schema-versioned summary containing the exact operation request
+digest, a SHA-256 digest of the caller-supplied canonical history snapshot,
+per-entry audit outcomes, aggregate counts, and a digest over the report body.
+The export omits provider public-key material and raw signature envelopes;
+the separately retained history remains the source material for independent
+cryptographic re-verification.
+
+The export helper checks report shape, item ordering, and aggregate counts
+against the supplied history length. It does not itself re-run the batch
+signature audit, so callers must use the report returned by the audit helper
+for the same immutable history snapshot. The report digest is an integrity
+checksum only: it is not signed, externally timestamped, anchored, or a proof
+that the source history is complete or current. A privileged actor able to
+rewrite the source history and regenerate the report can replace both. Tests
+cover deterministic output, history-digest sensitivity, omission of raw
+public-key material, and rejection of inconsistent report counts.
+
