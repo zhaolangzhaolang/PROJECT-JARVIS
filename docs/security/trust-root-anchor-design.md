@@ -2786,3 +2786,27 @@ The bundle digest and event digests are unkeyed SHA-256 values. Exported
 history represents only the locally visible records at export time; it does
 not establish completeness, external custody, trusted time, actor identity,
 or rollback resistance. The SQLite lifecycle store remains a local prototype.
+
+
+## 47. Governance Policy Lifecycle Cross-Device Comparison V0.1
+
+Added `jarvis_core/governance_policy_lifecycle_comparison.py`. The comparison
+accepts two independently verified portable lifecycle bundles and replays
+both before comparing their decision scope and event histories. Outcomes are
+`IDENTICAL`, `LEFT_AHEAD`, `RIGHT_AHEAD`, `DIVERGENT`, or
+`INCOMPARABLE`. The report binds the exact two input bundles and records the
+common semantic event prefix.
+
+A lifecycle database's generated `lifecycle_id` is device-local and is not
+treated as the cross-device decision scope. For event-prefix comparison, the
+verifier compares canonical event content excluding only that local identifier;
+the original bundle bytes and their bundle digests remain embedded and bound.
+The decision digest remains the required shared scope identifier. This permits
+two devices that independently registered the same decision to compare their
+review histories without pretending their local database identifiers match.
+
+The report is deterministic and can be replayed offline. It does not select
+the longer history as authoritative, merge histories, authenticate external
+custody, establish trusted time or history completeness, advance an Anchor,
+authorize recovery, restore data, call a provider, or execute actions. A
+matching semantic prefix is only a comparison of the supplied evidence.
