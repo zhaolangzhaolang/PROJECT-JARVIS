@@ -61,6 +61,12 @@ from jarvis_core.governance_audit_resolution_lifecycle_comparison import (
     build_governance_audit_resolution_lifecycle_comparison,
     verify_governance_audit_resolution_lifecycle_comparison,
 )
+from jarvis_core.governance_audit_resolution_lifecycle_audit import (
+    GovernanceAuditResolutionLifecycleAuditError,
+    build_governance_audit_resolution_lifecycle_audit,
+    verify_governance_audit_resolution_lifecycle_audit,
+)
+
 
 
 
@@ -674,3 +680,65 @@ class GovernanceAuditResolutionLifecycleComparisonTests(
         )
         with self.assertRaises(GovernanceAuditResolutionLifecycleComparisonError):
             verify_governance_audit_resolution_lifecycle_comparison(comparison + b" ")
+
+
+
+class GovernanceAuditResolutionLifecycleAuditTests(
+    GovernanceAuditResolutionLifecycleComparisonTests
+):
+    def test_aggregate_resolution_audit_requires_review_for_progression(self):
+        workflow = self._workflow()
+        left_store = SQLiteGovernanceAuditResolutionLifecycleStore(
+            Path(self.tmp.name) / "resolution-audit-left.db"
+        )
+        right_store = SQLiteGovernanceAuditResolutionLifecycleStore(
+            Path(self.tmp.name) / "resolution-audit-right.db"
+        )
+        left = left_store.register(workflow, created_at="2026-12-21T23:10:00+00:00")
+        right = right_store.register(workflow, created_at="2026-12-21T23:10:00+00:00")
+        left_store.record_review(
+            left["workflow_digest"], expected_version=1, decision="KEEP_SEPARATE",
+            reviewer_label="reviewer", reviewed_at="2026-12-21T23:11:00+00:00",
+            note="Retain both records.",
+        )
+        left_bundle = build_governance_audit_resolution_lifecycle_bundle(
+            left_store, left["workflow_digest"]
+        )
+        right_bundle = build_governance_audit_resolution_lifecycle_bundle(
+            right_store, right["workflow_digest"]
+        )
+        comparison = build_governance_audit_resolution_lifecycle_comparison(
+            left_bundle, right_bundle
+        )
+        report = build_governance_audit_resolution_lifecycle_audit(
+            [left_bundle, right_bundle], [comparison]
+        )
+        result = verify_governance_audit_resolution_lifecycle_audit(report)
+        self.assertEqual(result["disposition"], "PROGRESSION_REQUIRES_HUMAN_REVIEW")
+        self.assertTrue(result["human_review_required"])
+        self.assertFalse(result["authoritative_device_selected"])
+        self.assertFalse(result["recovery_authorized"])
+
+    def test_aggregate_resolution_audit_insufficient_and_rejects_unlisted_comparison(self):
+        workflow = self._workflow()
+        store_a = SQLiteGovernanceAuditResolutionLifecycleStore(
+            Path(self.tmp.name) / "resolution-audit-a.db"
+        )
+        store_b = SQLiteGovernanceAuditResolutionLifecycleStore(
+            Path(self.tmp.name) / "resolution-audit-b.db"
+        )
+        a = store_a.register(workflow, created_at="2026-12-21T23:12:00+00:00")
+        b = store_b.register(workflow, created_at="2026-12-21T23:12:00+00:00")
+        a_bundle = build_governance_audit_resolution_lifecycle_bundle(store_a, a["workflow_digest"])
+        b_bundle = build_governance_audit_resolution_lifecycle_bundle(store_b, b["workflow_digest"])
+        insufficient = verify_governance_audit_resolution_lifecycle_audit(
+            build_governance_audit_resolution_lifecycle_audit([a_bundle])
+        )
+        self.assertEqual(insufficient["disposition"], "INSUFFICIENT_COMPARISON_EVIDENCE")
+        comparison = build_governance_audit_resolution_lifecycle_comparison(a_bundle, b_bundle)
+        with self.assertRaises(GovernanceAuditResolutionLifecycleAuditError):
+            build_governance_audit_resolution_lifecycle_audit([a_bundle], [comparison])
+        with self.assertRaises(GovernanceAuditResolutionLifecycleAuditError):
+            verify_governance_audit_resolution_lifecycle_audit(
+                build_governance_audit_resolution_lifecycle_audit([a_bundle]) + b" "
+            )
