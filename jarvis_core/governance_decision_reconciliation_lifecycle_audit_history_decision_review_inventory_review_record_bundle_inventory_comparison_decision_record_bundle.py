@@ -157,6 +157,10 @@ def import_governance_decision_reconciliation_lifecycle_audit_history_decision_r
                 "bundle digest mismatch"
             )
         record_payload = base64.b64decode(encoded, validate=True)
+        if base64.b64encode(record_payload).decode("ascii") != encoded:
+            raise GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonDecisionRecordBundleError(
+                "embedded decision record Base64 is not canonical"
+            )
         if len(record_payload) > MAX_BUNDLE_BYTES:
             raise GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonDecisionRecordBundleError(
                 "embedded decision record exceeds size limit"
