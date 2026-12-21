@@ -3275,3 +3275,27 @@ The auditor is read-only. It does not select an authoritative history, merge
 or modify records, restore data, advance an Anchor, call providers, authorize
 recovery, or execute actions. Unkeyed digests do not provide anti-rollback
 protection, and a longer history is not presumed authoritative.
+
+
+## 70. Governance Decision Reconciliation Audit History Decision Record V0.1
+
+Added `jarvis_core/governance_decision_reconciliation_lifecycle_audit_history_decision.py`.
+The module creates a portable decision record over a verified
+Governance Decision Reconciliation Audit History Governance Audit. It embeds
+the exact audit bytes, binds the audit digest, disposition, history and
+comparison counts, and records a bounded decision category, reviewer label,
+timezone-aware caller timestamp, and rationale. The offline verifier replays
+the embedded governance audit, rebuilds every binding, rejects duplicate JSON
+keys and non-finite values, and requires canonical JSON.
+
+Supported decisions are `ACKNOWLEDGE_FINDINGS`,
+`REQUEST_MORE_EVIDENCE`, `RETAIN_BOTH_AND_ESCALATE`,
+`KEEP_HISTORIES_SEPARATE`, and `CLOSE_REVIEW_WITHOUT_RESOLUTION`.
+There is deliberately no decision category that selects an authoritative
+history, approves restoration, or grants execution authority.
+
+Reviewer labels and timestamps are supplied values, not authenticated
+identity, decision authority, or trusted time. The record digest is an
+unkeyed integrity checksum, not a signature or external retention guarantee.
+The decision captures review text only: it does not merge or modify histories,
+advance an Anchor, call providers, authorize recovery, or execute actions.
