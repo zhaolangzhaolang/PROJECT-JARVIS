@@ -5,6 +5,8 @@ contacts a provider, mutates storage, selects a source, or authorizes recovery.
 """
 from __future__ import annotations
 
+import hashlib
+
 from jarvis_core.governance_checkpoint import (
     verify_signed_governance_checkpoint,
 )
@@ -90,9 +92,7 @@ def verify_governance_trust_evidence(
         "format": "jarvis-governance-trust-verification",
         "schema_version": "0.1",
         "disposition": disposition,
-        "history_bundle_digest": "sha256:" + __import__("hashlib").sha256(
-            history_bundle_payload
-        ).hexdigest(),
+        "history_bundle_digest": "sha256:" + hashlib.sha256(history_bundle_payload).hexdigest(),
         "history_verified": True,
         "event_chains_verified": history["event_chains_verified"],
         "source_report_replay_verified": history["source_report_replay_verified"],
