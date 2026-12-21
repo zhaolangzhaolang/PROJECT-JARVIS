@@ -1597,3 +1597,25 @@ filesystem, establish independent nonce consumption, prove that no earlier
 history was deleted, or protect against coordinated restoration or rewriting
 of the SQLite file. The ledger remains a local observation prototype rather
 than an independent monotonic authority.
+
+
+### Local retained-history completeness limitation
+
+The SQLite operation ledger currently stores its signed observation history as
+a canonical JSON list in one mutable row. Read validation checks the surviving
+entries, request/response binding, allowed status transitions, and the current
+signed projection against the final retained entry. It does not maintain an
+independent sequence counter, externally pinned history head, or tamper-evident
+per-entry chain. Consequently, deleting a middle entry while preserving the
+remaining valid entries can go undetected by the local reader and batch
+cryptographic auditor. A contract test records this limitation explicitly.
+
+This is distinct from signature validity: every surviving entry can still
+have a valid provider signature even when the supplied history is incomplete.
+A hash chain stored only in the same SQLite file would help detect accidental
+partial edits but would not resist an actor able to rewrite the whole file and
+recompute the chain. Reliable completeness and rollback detection require an
+independently retained monotonic sequence/head or external authority, with
+its own authenticated freshness and recovery guarantees. None is implemented
+or enabled by this local prototype. Restoring an older coordinated SQLite
+copy is likewise not detectable from that copy alone.
