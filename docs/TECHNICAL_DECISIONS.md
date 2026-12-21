@@ -391,3 +391,16 @@
 - 拒绝重复 JSON 键、非有限数、错误字段、非法/非规范 Base64、数量/体积超限和篡改。
 
 边界：Inventory 仅覆盖调用方提交的精确 Bundle 集合。SHA-256 无密钥，不认证作者、reviewer 身份、决定权限、可信时间、外部 custody、完整性或 anti-rollback；reviewer label 和时间仍是调用方声明。成员关系不产生权威性。本模块不合并 Bundle、不选择权威 Inventory、不授权或执行恢复。
+
+
+## 第 96 阶段：Governance Decision Record Bundle Inventory Cross-Device Comparison V0.1
+
+新增 `jarvis_core/governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison.py`，对两份第 95 阶段 Decision Record Bundle Inventory 执行只读、离线、确定性比较。
+
+- 比较前分别完整验证两份 Inventory，递归重放其全部便携 Bundle、Decision Record 及嵌套证据。
+- 绑定双方 Inventory 原始字节 SHA-256、Bundle 数量，以及 shared、left-only、right-only 精确 Bundle 摘要和计数。
+- 分类为 `IDENTICAL_INVENTORY`、`SAME_MEMBERSHIP_DIFFERENT_MANIFEST`、`LEFT_STRICT_SUBSET_OF_RIGHT`、`RIGHT_STRICT_SUBSET_OF_LEFT`、`SHARED_DIVERGENT_MEMBERSHIP` 或 `DISJOINT_INVENTORIES`。
+- 比较报告嵌入双方 Inventory 原始字节；Verifier 重放双方 Inventory 并精确重建规范报告。
+- 最大 96 MiB；嵌套验证前预检输入和 Base64 体积，拒绝重复 JSON 键、非有限值、非法/非规范 Base64、错误字段、超限和篡改。
+
+边界：子集关系不证明时间先后、更新、完整性或权威性；共享摘要只证明字节相同，不认证来源、reviewer、可信时间或外部 custody。无密钥 SHA-256 不防止整个 Inventory 被替换、截断或回滚。本模块不选择权威 Inventory、不合并证据、不授权或执行恢复。

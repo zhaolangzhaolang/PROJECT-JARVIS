@@ -3702,3 +3702,68 @@ def load_tests(loader, standard_tests, pattern):
 
     collect(standard_tests)
     return selected
+
+
+class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonTests(
+    GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryTests
+):
+    def _cross_device_inventory_pair(self, suffix):
+        first = self._decision_record_bundle_fixture("compare-" + suffix + "-first")
+        second = self._decision_record_bundle_fixture("compare-" + suffix + "-second")
+        third = self._decision_record_bundle_fixture("compare-" + suffix + "-third")
+        build = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_record_bundle_inventory
+        return build([first, second]), build([second, third]), build([first, second, third])
+
+    def test_cross_device_inventory_comparison_classifies_membership_and_replays(self):
+        left, right, superset = self._cross_device_inventory_pair("membership")
+        compare = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison
+        verify = verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison
+        report = compare(left, right)
+        result = verify(report)
+        self.assertTrue(result["verified"])
+        self.assertEqual(result["disposition"], "SHARED_DIVERGENT_MEMBERSHIP")
+        self.assertEqual(result["shared_bundle_count"], 1)
+        self.assertEqual(result["left_only_bundle_count"], 1)
+        self.assertEqual(result["right_only_bundle_count"], 1)
+        self.assertFalse(result["authoritative_inventory_selected"])
+        self.assertFalse(result["inventories_merged"])
+        self.assertFalse(result["recovery_authorized"])
+        self.assertEqual(verify(compare(left, left))["disposition"], "IDENTICAL_INVENTORY")
+        self.assertEqual(verify(compare(left, superset))["disposition"], "LEFT_STRICT_SUBSET_OF_RIGHT")
+        self.assertEqual(verify(compare(superset, left))["disposition"], "RIGHT_STRICT_SUBSET_OF_LEFT")
+        self.assertEqual(verify(compare(left, right))["disposition"], "SHARED_DIVERGENT_MEMBERSHIP")
+
+    def test_cross_device_inventory_comparison_detects_disjoint_and_manifest_difference(self):
+        left, right, _ = self._cross_device_inventory_pair("other")
+        build_inventory = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_record_bundle_inventory
+        disjoint = build_inventory([self._decision_record_bundle_fixture("disjoint-a")])
+        disjoint_right = build_inventory([self._decision_record_bundle_fixture("disjoint-b")])
+        compare = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison
+        verify = verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison
+        self.assertEqual(verify(compare(disjoint, disjoint_right))["disposition"], "DISJOINT_INVENTORIES")
+
+    def test_cross_device_inventory_comparison_rejects_tampering_and_bad_inputs(self):
+        left, right, _ = self._cross_device_inventory_pair("tamper")
+        compare = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison
+        verify = verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison
+        report = compare(left, right)
+        with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonError):
+            verify(report + b" ")
+        duplicate = report.replace(b'"authoritative_inventory_selected":false', b'"authoritative_inventory_selected":false,"authoritative_inventory_selected":false', 1)
+        with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonError):
+            verify(duplicate)
+        with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonError):
+            compare(b"", right)
+
+    def test_cross_device_inventory_comparison_preflights_before_nested_replay(self):
+        with patch(
+            "jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison.MAX_COMPARISON_BYTES",
+            100,
+        ), patch(
+            "jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison.verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_record_bundle_inventory",
+            side_effect=AssertionError("nested inventory verifier must not run"),
+        ):
+            with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonError):
+                build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison(b"x" * 80, b"y" * 80)
+
+
