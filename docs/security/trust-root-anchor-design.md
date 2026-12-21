@@ -2915,3 +2915,28 @@ recovery, calls a provider, or executes an action. Review recommendations do
 not authenticate reviewer identity or establish trusted time. Unkeyed
 digests and caller-supplied history remain insufficient for external custody,
 completeness, and anti-rollback guarantees.
+
+
+## 53. Governance Audit History Resolution Workflow V0.1
+
+Added `jarvis_core/governance_audit_history_resolution_workflow.py`.
+The workflow composes the existing offline audit-history verifier,
+cross-device reconciliation, and conflict-review planner into one portable
+artifact. It preserves both exact source histories, embeds the replayable
+reconciliation and conflict plan, and exposes a deterministic workflow state.
+Without a human review record the state is `PENDING_HUMAN_REVIEW`.
+
+An optional human review record may capture a decision
+(`ACKNOWLEDGE`, `REQUEST_MORE_EVIDENCE`, `KEEP_SEPARATE`, `ESCALATE`,
+or `CLOSE_WITHOUT_RESOLUTION`), a reviewer label, a timezone-aware
+caller-supplied timestamp, and a note. The record is evidence of supplied
+text only: reviewer identity, review authority, and trusted time remain
+unauthenticated. The offline verifier replays both histories, rebuilds the
+reconciliation and conflict plan, validates the review record, and exact
+compares the complete canonical workflow bytes.
+
+This is a portable read-only review workflow, not an execution workflow.
+It does not select an authoritative device, merge histories, modify stores,
+restore evidence, advance Anchors, authorize recovery, or execute actions.
+Unkeyed digests do not provide external custody, completeness, or anti-rollback
+guarantees.
