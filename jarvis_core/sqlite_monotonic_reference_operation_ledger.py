@@ -192,7 +192,9 @@ class SQLiteMonotonicReferenceOperationLedger:
                 else:
                     if row["request_digest"] != request.request_digest or row["request_json"] != request_json:
                         raise ReferenceConflict("operation ID is already bound to a different request")
-                    previous = _decode_response(row["response_json"])
+                    previous = validate_operation_status_response(
+                        _decode_response(row["response_json"]), request
+                    )
                     if previous == response:
                         conn.execute("COMMIT")
                         return previous
