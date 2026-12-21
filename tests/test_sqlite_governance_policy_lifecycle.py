@@ -13,6 +13,11 @@ from jarvis_core.governance_policy_lifecycle_bundle import (
     GovernancePolicyLifecycleBundleError, build_governance_policy_lifecycle_bundle,
     verify_governance_policy_lifecycle_bundle,
 )
+from jarvis_core.governance_policy_lifecycle_comparison import (
+    GovernancePolicyLifecycleComparisonError,
+    build_governance_policy_lifecycle_comparison,
+    verify_governance_policy_lifecycle_comparison,
+)
 from jarvis_core.sqlite_governance_policy_lifecycle import (
     GovernancePolicyLifecycleError, SQLiteGovernancePolicyLifecycleStore,
 )
@@ -118,3 +123,48 @@ class GovernancePolicyLifecycleBundleTests(GovernancePolicyLifecycleTests):
         payload = build_governance_policy_lifecycle_bundle(self.store, record["decision_digest"])
         with self.assertRaises(GovernancePolicyLifecycleBundleError):
             verify_governance_policy_lifecycle_bundle(payload + b" ")
+
+
+
+class GovernancePolicyLifecycleComparisonTests(GovernancePolicyLifecycleTests):
+    def test_identical_portable_histories_compare_identical(self):
+        record = self.store.register(self.payload, created_at="2026-12-21T21:00:00+00:00")
+        bundle = build_governance_policy_lifecycle_bundle(self.store, record["decision_digest"])
+        report = build_governance_policy_lifecycle_comparison(bundle, bundle)
+        result = verify_governance_policy_lifecycle_comparison(report)
+        self.assertTrue(result["verified"])
+        self.assertEqual(result["disposition"], "IDENTICAL")
+        self.assertEqual(result["common_prefix_events"], 1)
+        self.assertFalse(result["authoritative_copy_selected"])
+
+    def test_cross_device_lifecycle_ids_are_not_scope_identity(self):
+        left_record = self.store.register(
+            self.payload, created_at="2026-12-21T21:00:00+00:00", actor="reviewer"
+        )
+        left_bundle = build_governance_policy_lifecycle_bundle(
+            self.store, left_record["decision_digest"]
+        )
+        right_store = SQLiteGovernancePolicyLifecycleStore(Path(self.tmp.name) / "peer.db")
+        right_record = right_store.register(
+            self.payload, created_at="2026-12-21T21:00:00+00:00", actor="reviewer"
+        )
+        right_store.transition(
+            right_record["decision_digest"], expected_version=1, target_state="reviewed",
+            occurred_at="2026-12-21T21:10:00+00:00", actor="human-reviewer", note="Reviewed.",
+        )
+        right_bundle = build_governance_policy_lifecycle_bundle(
+            right_store, right_record["decision_digest"]
+        )
+        result = verify_governance_policy_lifecycle_comparison(
+            build_governance_policy_lifecycle_comparison(left_bundle, right_bundle)
+        )
+        self.assertEqual(result["disposition"], "RIGHT_AHEAD")
+        self.assertEqual(result["common_prefix_events"], 1)
+        self.assertNotEqual(left_record["lifecycle_id"], right_record["lifecycle_id"])
+
+    def test_comparison_report_tampering_rejected(self):
+        record = self.store.register(self.payload, created_at="2026-12-21T21:00:00+00:00")
+        bundle = build_governance_policy_lifecycle_bundle(self.store, record["decision_digest"])
+        report = build_governance_policy_lifecycle_comparison(bundle, bundle)
+        with self.assertRaises(GovernancePolicyLifecycleComparisonError):
+            verify_governance_policy_lifecycle_comparison(report + b" ")
