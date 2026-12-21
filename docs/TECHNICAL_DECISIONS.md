@@ -194,3 +194,16 @@
 - 输入和输出受 96 MiB 上限约束，并在嵌套验证前检查编码膨胀和元数据预算。
 
 边界：superset 只表示提交证据包的集合包含关系，不意味着更新、更完整或更权威。摘要不认证来源身份、可信时间、外部 custody、清单完整性或 anti-rollback。该模块不合并清单、不选择权威设备、不修改证据、不授权或执行恢复。
+
+
+## 第 81 阶段：Governance Inventory Reconciliation Review Record V0.1
+
+新增 `jarvis_core/governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record.py`，为第 80 阶段跨设备证据清单比较生成独立、可移植的人工审查记录。
+
+- 内嵌双方精确 inventory comparison payload；验证时重新播放双方清单及其全部嵌套 bundle。
+- 绑定比较摘要、比较 disposition、共同/单边成员数量和人工复核标志。
+- 决策类别限定为确认发现、请求更多证据、保留双方清单、保持清单分离或无解决关闭审查。
+- reviewer label、理由和带时区时间作为调用方声明记录；严格验证字段、重复 JSON 键、非有限数、规范 JSON 和摘要。
+- 对嵌入大小进行预检，并限制记录最大 96 MiB。
+
+边界：审查记录不认证 reviewer 身份、裁决权限或可信时间；不建立外部 custody、清单完整性或 anti-rollback。审查结论不是执行许可，不选择权威设备或清单、不合并或修改证据、不授权或执行恢复。
