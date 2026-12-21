@@ -1440,3 +1440,28 @@ whole-file rollback, or production filesystem durability. Historical
 cryptographic verification still requires the original nonce and time
 context, plus an independently trusted provider public key; callers must
 perform that verification before treating a retained entry as authenticated.
+
+
+
+
+### Retained operation-status proof re-verification
+
+A separate helper, `verify_retained_reference_operation_status_observation()`,
+now re-verifies a retained operation-status observation using an
+independently supplied provider public key and expected key ID. It verifies
+the Ed25519 signature, dedicated signature domain, canonical statement,
+operation/request/repository binding, response digest binding, nonce shape,
+and bounded signed validity interval. It can therefore validate the
+historical integrity of an expired signed observation without pretending that
+the observation is still fresh.
+
+This historical verifier deliberately does not compare the signed time window
+with the current clock and does not establish nonce single-use. It must not be
+used to authorize a current operation or to infer current provider state.
+Callers must preserve nonce-consumption records separately and use
+`verify_reference_operation_status_response()` with a fresh unpredictable
+nonce and current time for live status decisions. The helper also does not
+provide a production provider, key lifecycle, remote transport, or
+independent anti-rollback storage. Tests cover expired historical proof
+verification, response substitution rejection, and rejection of an
+untrusted provider key.
