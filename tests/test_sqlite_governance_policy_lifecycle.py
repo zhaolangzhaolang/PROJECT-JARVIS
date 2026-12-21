@@ -2055,6 +2055,34 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAud
 
 
 
+    def test_decision_governance_audit_rejects_duplicate_json_keys_and_nonfinite_values(self):
+        left = self._decision_history_for_comparison(
+            "strict-json-left", ["ACKNOWLEDGE_FINDINGS"]
+        )
+        right = self._decision_history_for_comparison(
+            "strict-json-right", ["ACKNOWLEDGE_FINDINGS"]
+        )
+        report = build_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit(
+            [left, right], []
+        )
+        duplicate_key = report.replace(
+            b'"format":', b'"format":"shadow", "format":', 1
+        )
+        nonfinite = report.replace(
+            b'"missing_pair_count":0',
+            b'"missing_pair_count":NaN',
+            1,
+        )
+        for malformed in (duplicate_key, nonfinite):
+            with self.assertRaises(
+                GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAuditError
+            ):
+                verify_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit(
+                    malformed
+                )
+
+
+
 from jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision import (
     GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAuditDecisionError,
     build_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision,
@@ -2313,6 +2341,34 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAud
                 build_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision_comparison(
                     left, right
                 )
+
+
+    def test_cross_device_decision_history_rejects_duplicate_json_keys_and_nonfinite_values(self):
+        left = self._governance_audit_decision_history(
+            "strict-json-compare-left", ["ACKNOWLEDGE_FINDINGS"]
+        )
+        right = self._governance_audit_decision_history(
+            "strict-json-compare-right", ["ACKNOWLEDGE_FINDINGS"]
+        )
+        report = build_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision_comparison(
+            left, right
+        )
+        duplicate_key = report.replace(
+            b'"format":', b'"format":"shadow", "format":', 1
+        )
+        nonfinite = report.replace(
+            b'"common_semantic_prefix":1',
+            b'"common_semantic_prefix":NaN',
+            1,
+        )
+        for malformed in (duplicate_key, nonfinite):
+            with self.assertRaises(
+                GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAuditDecisionComparisonError
+            ):
+                verify_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision_comparison(
+                    malformed
+                )
+
 
 
 def load_tests(loader, standard_tests, pattern):
