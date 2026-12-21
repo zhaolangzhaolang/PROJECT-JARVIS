@@ -1631,7 +1631,6 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
         audit = audit_retained_reference_operation_status_history(
             self.request, history,
             trusted_provider_keys={signer.key_id: signer.public_key_b64},
-            now=now,
         )
         self.assertEqual((audit.total, audit.verified, audit.rejected), (2, 2, 0))
         exported = export_retained_operation_status_audit_report(
