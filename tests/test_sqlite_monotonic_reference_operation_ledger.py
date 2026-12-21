@@ -118,36 +118,43 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
                 ReferenceOperationStatus.UNKNOWN)
             try:
                 ledger.put(request, response)
-                return "committed"
+                return ("committed", request)
             except ReferenceConflict:
-                return "conflict"
+                return ("conflict", request)
 
         with ThreadPoolExecutor(max_workers=2) as pool:
             results = list(pool.map(
                 lambda args: write(*args),
                 ((self.ledger, self.request), (second, changed_request)),
             ))
-        self.assertCountEqual(results, ["committed", "conflict"])
-        self.assertTrue(
-            self.ledger.get(self.request) is not None
-            or second.get(changed_request) is not None
-        )
+        winners = [request for status, request in results if status == "committed"]
+        self.assertEqual(len(winners), 1)
+        self.assertEqual([status for status, _ in results].count("conflict"), 1)
+        winner = winners[0]
+        stored = (self.ledger if winner == self.request else second).get(winner)
+        self.assertEqual(stored.status, ReferenceOperationStatus.UNKNOWN)
 
     def test_insert_failure_rolls_back_without_partial_record(self):
-        with sqlite3.connect(self.path) as conn:
+        conn = sqlite3.connect(self.path)
+        try:
             conn.execute(
                 "CREATE TRIGGER reject_operation_insert "
                 "BEFORE INSERT ON operation_ledger "
                 "BEGIN SELECT RAISE(ABORT, 'injected insert failure'); END"
             )
+        finally:
+            conn.close()
         response = self.response(ReferenceOperationStatus.UNKNOWN)
         with self.assertRaises(Exception):
             self.ledger.put(self.request, response)
-        with sqlite3.connect(self.path) as conn:
+        conn = sqlite3.connect(self.path)
+        try:
             count = conn.execute(
                 "SELECT COUNT(*) FROM operation_ledger WHERE operation_id=?",
                 (self.request.operation_id,),
             ).fetchone()[0]
+        finally:
+            conn.close()
         self.assertEqual(count, 0)
         reopened = SQLiteMonotonicReferenceOperationLedger(self.path)
         self.assertIsNone(reopened.get(self.request))
