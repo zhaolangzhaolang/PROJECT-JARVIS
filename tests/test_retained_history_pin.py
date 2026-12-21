@@ -78,7 +78,7 @@ class RetainedHistoryPinPlanTests(unittest.TestCase):
 
     def test_plan_rejects_middle_history_fork(self):
         forked = build_retained_history_chain([
-            {"operation_id": "op-1", "status": "UNKNOWN"},
+            {"operation_id": "op-1", "status": "CONFLICT"},
             {"operation_id": "op-x", "status": "CONFLICT"},
         ])
         changed = dict(self.export, chain=forked, head_digest=retained_history_chain_head(forked))
