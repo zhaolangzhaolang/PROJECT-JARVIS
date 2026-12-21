@@ -163,7 +163,7 @@ def verify_signed_governance_checkpoint(
     statement = checkpoint["statement"]
     signature = checkpoint["signature"]
     message = governance_checkpoint_statement_bytes(statement)
-    supplied_bundle_digest = "sha256:" + sha256_digest(history_bundle_payload)
+    supplied_bundle_digest = sha256_digest(history_bundle_payload)
     if statement["history_bundle_digest"] != supplied_bundle_digest:
         raise GovernanceCheckpointError("history bundle digest does not match signed checkpoint")
     if statement["stream_heads"] != _verified_stream_heads(history_bundle_payload):
