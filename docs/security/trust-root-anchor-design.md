@@ -1565,3 +1565,19 @@ authenticate provider keys, prove history completeness, or anchor the report
 against local database rollback. The report digest remains an unkeyed
 integrity checksum. Tests cover changed-history reuse and forged item
 projections.
+
+
+### Exported audit report verification
+
+A read-side verifier now checks an exported operation-status audit report against
+the caller-supplied request and retained history snapshot. It validates the
+exact report schema, canonical report digest, request and history digests,
+item ordering and shape, per-entry operation/status/key projections, and
+aggregate counts. Tests include a modified history, a forged item whose
+unkeyed report digest has been recomputed, and a damaged report digest.
+
+This verifier does not repeat provider signature/freshness verification; the
+caller must separately run the retained-history cryptographic auditor with
+independently trusted provider keys. Because the report digest is unkeyed and
+the history is caller-supplied, this does not prove snapshot completeness,
+authenticity, trusted time, or resistance to coordinated local rollback.
