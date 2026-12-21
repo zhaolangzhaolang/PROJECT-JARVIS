@@ -1104,3 +1104,79 @@ class GovernanceDecisionReconciliationLifecycleBundleTests(
         )
         with self.assertRaises(GovernanceDecisionReconciliationLifecycleBundleError):
             verify_governance_decision_reconciliation_lifecycle_bundle(bundle + b" ")
+
+
+from jarvis_core.governance_decision_reconciliation_lifecycle_comparison import (
+    GovernanceDecisionReconciliationLifecycleComparisonError,
+    build_governance_decision_reconciliation_lifecycle_comparison,
+    verify_governance_decision_reconciliation_lifecycle_comparison,
+)
+
+
+class GovernanceDecisionReconciliationLifecycleComparisonTests(
+    GovernanceDecisionReconciliationLifecycleBundleTests
+):
+    def _reconciliation_bundle(self, filename, reconciliation, *, review=False):
+        store = SQLiteGovernanceDecisionReconciliationLifecycleStore(
+            Path(self.tmp.name) / filename
+        )
+        record = store.register(
+            reconciliation, created_at="2026-12-22T00:20:00+00:00"
+        )
+        if review:
+            store.record_review(
+                record["reconciliation_digest"], expected_version=1,
+                decision="KEEP_HISTORIES_SEPARATE", reviewer_label="reviewer",
+                reviewed_at="2026-12-22T00:21:00+00:00",
+                note="Preserve the evidence independently.",
+            )
+        return build_governance_decision_reconciliation_lifecycle_bundle(
+            store, record["reconciliation_digest"]
+        )
+
+    def test_cross_device_reconciliation_lifecycle_identical_and_progression(self):
+        left_history = self._decision_history(
+            "recon-compare-left-history.db", "recon-compare-left", "Same."
+        )
+        right_history = self._decision_history(
+            "recon-compare-right-history.db", "recon-compare-right", "Same."
+        )
+        reconciliation = build_governance_audit_resolution_decision_reconciliation(
+            [left_history, right_history]
+        )
+        left = self._reconciliation_bundle("recon-compare-device-a.db", reconciliation)
+        right = self._reconciliation_bundle("recon-compare-device-b.db", reconciliation)
+        result = verify_governance_decision_reconciliation_lifecycle_comparison(
+            build_governance_decision_reconciliation_lifecycle_comparison(left, right)
+        )
+        self.assertEqual(result["disposition"], "IDENTICAL")
+        self.assertEqual(result["common_prefix_events"], 1)
+        right_reviewed = self._reconciliation_bundle(
+            "recon-compare-device-c.db", reconciliation, review=True
+        )
+        result = verify_governance_decision_reconciliation_lifecycle_comparison(
+            build_governance_decision_reconciliation_lifecycle_comparison(left, right_reviewed)
+        )
+        self.assertEqual(result["disposition"], "RIGHT_AHEAD")
+        self.assertEqual(result["common_prefix_events"], 1)
+
+    def test_cross_device_reconciliation_lifecycle_scope_and_tamper_rejected(self):
+        left_histories = [
+            self._decision_history("recon-scope-a.db", "recon-scope-a", "Same."),
+            self._decision_history("recon-scope-b.db", "recon-scope-b", "Same."),
+        ]
+        right_histories = [
+            self._decision_history("recon-scope-c.db", "recon-scope-c", "Different."),
+            self._decision_history("recon-scope-d.db", "recon-scope-d", "Different."),
+        ]
+        left_rec = build_governance_audit_resolution_decision_reconciliation(left_histories)
+        right_rec = build_governance_audit_resolution_decision_reconciliation(right_histories)
+        left = self._reconciliation_bundle("recon-scope-device-a.db", left_rec)
+        right = self._reconciliation_bundle("recon-scope-device-b.db", right_rec)
+        report = build_governance_decision_reconciliation_lifecycle_comparison(left, right)
+        self.assertEqual(
+            verify_governance_decision_reconciliation_lifecycle_comparison(report)["disposition"],
+            "INCOMPARABLE_SCOPE",
+        )
+        with self.assertRaises(GovernanceDecisionReconciliationLifecycleComparisonError):
+            verify_governance_decision_reconciliation_lifecycle_comparison(report + b" ")
