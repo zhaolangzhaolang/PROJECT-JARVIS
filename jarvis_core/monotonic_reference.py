@@ -910,3 +910,57 @@ def audit_retained_reference_operation_status_history(
         total=len(items), verified=verified, rejected=len(items) - verified,
         items=tuple(items),
     )
+
+def export_retained_operation_status_audit_report(
+    request: ReferenceOperationRequest,
+    history: list[dict],
+    report: RetainedOperationStatusAuditReport,
+) -> dict:
+    """Build a deterministic, digest-bound summary of one audited history snapshot.
+
+    The export contains hashes and audit outcomes, not provider public keys or
+    raw signatures. Its digest detects accidental changes to this export; it
+    is not a signature, trusted timestamp, completeness proof, or anti-rollback
+    anchor. The caller must retain the source history and trust map separately.
+    """
+    if not isinstance(request, ReferenceOperationRequest):
+        raise ReferenceRejected("operation request has an unsupported shape")
+    if not isinstance(history, list):
+        raise ReferenceRejected("retained history must be a list")
+    if not isinstance(report, RetainedOperationStatusAuditReport):
+        raise ReferenceRejected("audit report has an unsupported shape")
+    if report.total != len(history) or report.total != len(report.items):
+        raise ReferenceRejected("audit report does not describe the supplied history")
+    if report.verified != sum(1 for item in report.items if item.verified):
+        raise ReferenceRejected("audit report verified count is inconsistent")
+    if report.rejected != report.total - report.verified:
+        raise ReferenceRejected("audit report rejected count is inconsistent")
+    for index, item in enumerate(report.items):
+        if not isinstance(item, RetainedOperationStatusAuditItem) or item.index != index:
+            raise ReferenceRejected("audit report item ordering is inconsistent")
+    try:
+        history_bytes = canonical_json(history).encode("utf-8")
+        body = {
+            "schema_version": "0.1",
+            "request_digest": request.request_digest,
+            "history_digest": sha256_digest(history_bytes),
+            "total": report.total,
+            "verified": report.verified,
+            "rejected": report.rejected,
+            "items": [
+                {
+                    "index": item.index,
+                    "operation_id": item.operation_id,
+                    "status": item.status,
+                    "key_id": item.key_id,
+                    "verified": item.verified,
+                    "error": item.error,
+                }
+                for item in report.items
+            ],
+        }
+        body["report_digest"] = sha256_digest(canonical_json(body).encode("utf-8"))
+        return body
+    except (TypeError, ValueError) as exc:
+        raise ReferenceRejected("audit history cannot be represented as canonical JSON") from exc
+
