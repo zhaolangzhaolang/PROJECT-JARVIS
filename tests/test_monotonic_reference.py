@@ -3,6 +3,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 
 from jarvis_core.evidence_signing import EphemeralEd25519TestSigner
+from jarvis_core.provenance import canonical_json
 
 from jarvis_core.monotonic_reference import (
     MonotonicReference, MonotonicReferenceProvider, ReferenceReceipt,
@@ -377,6 +378,30 @@ class MonotonicReferenceContractTests(unittest.TestCase):
             verify_reference_read_response(
                 None, envelope, requested_repository_instance_id="repo-instance",
                 expected_nonce="r" * 48, trusted_provider_public_key_b64=signer.public_key_b64,
+                expected_provider_key_id=signer.key_id, now=now)
+
+
+    def test_signed_present_response_rejects_cross_repository_record(self):
+        foreign = self.make_record(repository_instance_id="other-repo")
+        signer = EphemeralEd25519TestSigner(key_id="provider-key")
+        now = datetime(2026, 12, 21, 12, 0, 0, tzinfo=timezone.utc)
+        statement = {
+            "schema_version": "0.1", "status": "present",
+            "repository_instance_id": "repo-instance",
+            "record_generation": foreign.generation,
+            "record_digest": reference_record_digest(foreign),
+            "nonce": "r" * 48,
+            "issued_at": (now - timedelta(seconds=5)).isoformat(),
+            "expires_at": (now + timedelta(seconds=20)).isoformat(),
+        }
+        envelope = signer.sign(
+            REFERENCE_FRESHNESS_DOMAIN,
+            canonical_json(statement).encode("utf-8"))
+        with self.assertRaisesRegex(ReferenceRejected, "record repository scope"):
+            verify_reference_read_response(
+                foreign, envelope, requested_repository_instance_id="repo-instance",
+                expected_nonce="r" * 48,
+                trusted_provider_public_key_b64=signer.public_key_b64,
                 expected_provider_key_id=signer.key_id, now=now)
 
 if __name__ == "__main__":
