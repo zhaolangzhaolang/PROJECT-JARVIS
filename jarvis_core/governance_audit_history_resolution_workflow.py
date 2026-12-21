@@ -61,7 +61,7 @@ def _validate_review(review_record):
             review_record["reviewer_identity_authenticated"] is not False
             or review_record["review_authorization_authenticated"] is not False)):
         raise GovernanceAuditHistoryResolutionWorkflowError("review authentication claims are not accepted")
-    if review_record["decision"] not in REVIEW_DECISIONS:
+    if not isinstance(review_record["decision"], str) or review_record["decision"] not in REVIEW_DECISIONS:
         raise GovernanceAuditHistoryResolutionWorkflowError("unsupported human review decision")
     for field in ("reviewer_label", "note"):
         if not isinstance(review_record[field], str) or not review_record[field].strip():
