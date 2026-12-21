@@ -130,11 +130,15 @@ jobs:
       - name: Install wheel into an isolated target
         shell: pwsh
         run: |
-          $wheel = Get-ChildItem "dist\\*.whl" | Select-Object -First 1
+          $wheel = Get-ChildItem "dist/*.whl" | Select-Object -First 1
           if (-not $wheel) { throw "Built wheel was not found." }
-          python -m pip install --disable-pip-version-check --target "$env:RUNNER_TEMP\\jarvis-wheel-site" $wheel.FullName
+          $site = Join-Path $env:RUNNER_TEMP "jarvis-wheel-site"
+          python -m pip install --disable-pip-version-check --target $site $wheel.FullName
       - name: Exercise installed wheel outside the checkout
-        run: python scripts/validate_installed_wheel.py --site "$RUNNER_TEMP\\jarvis-wheel-site"
+        shell: pwsh
+        run: |
+          $site = Join-Path $env:RUNNER_TEMP "jarvis-wheel-site"
+          python scripts/validate_installed_wheel.py --site $site
 
   msix-manifest:
     runs-on: windows-2025
