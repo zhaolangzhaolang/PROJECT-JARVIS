@@ -2838,3 +2838,21 @@ authorize recovery, restore data, call a provider, or execute actions.
 All report and event digests are unkeyed SHA-256. The result establishes
 consistency only relative to the exact supplied bundles and comparisons; it
 does not establish external custody, trusted time, or history completeness.
+
+
+## 49. Portable Governance Policy Lifecycle Audit History V0.1
+
+Added `jarvis_core/governance_policy_lifecycle_audit_history.py` for
+versioned, portable retention of audit reports. A history bundle contains an
+ordered sequence of exact audit-report bytes, per-entry generation, stream ID,
+caller-supplied creation label, audit digest, previous-event digest, and event
+digest. Import strictly validates canonical JSON, duplicate keys, sequence
+continuity, hash linkage, embedded audit replay, and exact audit-digest binding.
+
+This is an offline portable history format, not a durable local database or
+independent retention service. The stream ID and timestamps are caller supplied.
+Unkeyed hashes do not authenticate authorship, custody, trusted time, or
+rollback resistance; deleting or replacing the complete bundle and recomputing
+its hashes is not prevented. Completeness is not established beyond the exact
+entries supplied. No provider, external Anchor, database mutation, source
+selection, recovery authorization, or execution is performed.
