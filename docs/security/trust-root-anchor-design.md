@@ -2702,3 +2702,27 @@ snapshot does not establish independent retention or rollback resistance.
 The audit does not advance an anchor, choose an authoritative peer, authorize
 recovery, restore data, or execute actions. The existing in-memory anchor
 adapter remains TEST ONLY.
+
+
+## 43. Portable Governance Trust Verification Report V0.1
+
+Added `jarvis_core/governance_trust_report.py`. The report builder composes
+the existing portable governance-history verifier, signed-checkpoint verifier,
+and read-only Anchor audit. It embeds the exact original history bundle bytes,
+optional peer-history bytes, signed checkpoint, caller-supplied Anchor
+snapshots, and deterministic verification projections.
+
+The offline report verifier:
+- rejects duplicate JSON keys, non-finite values, unknown/missing fields,
+  non-canonical JSON, oversized payloads, and digest mismatch;
+- reconstructs the embedded Anchor snapshots and re-runs the underlying
+  history, signature, scope, prior-head, and peer-snapshot checks;
+- requires the rebuilt canonical report bytes to exactly match the imported
+  report.
+
+The outer report digest is an unkeyed SHA-256 integrity checksum. It is not a
+signature, trusted timestamp, proof of author identity, or protection against
+replacement of the complete report and all embedded inputs. The caller-
+supplied Anchor and peer snapshots remain unauthenticated and freshness is not
+established. The report does not advance an Anchor, select a source, authorize
+recovery, restore data, call a provider, or execute actions.
