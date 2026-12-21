@@ -3324,3 +3324,23 @@ trusted time, completeness, or anti-rollback. A longer history is not
 necessarily authoritative. The format is read-only and does not select a
 history, merge records, advance an Anchor, authorize recovery, or execute
 actions.
+
+
+## 72. Governance Decision Reconciliation Audit History Decision History Cross-Device Comparison V0.1
+
+Added `jarvis_core/governance_decision_reconciliation_lifecycle_audit_history_decision_comparison.py`.
+The comparator independently verifies both portable decision histories and
+replays every embedded decision record and governance audit. It compares
+ordered semantic decision projections across distinct stream identifiers.
+The projection includes decision category, audit disposition, evidence
+inventory counts, missing-pair count, and rationale; device-local stream IDs,
+timestamps, reviewer labels, and byte-level audit differences do not alone
+create semantic divergence.
+
+Outcomes are `IDENTICAL`, `LEFT_AHEAD`, `RIGHT_AHEAD`, and
+`DIVERGENT`, with a common semantic prefix. The deterministic report embeds
+both exact source histories and is replay-verifiable offline. This is
+read-only comparison: it does not select an authoritative history, merge or
+rewrite records, authenticate reviewer identity or authority, establish
+external custody or trusted time, authorize recovery, or execute actions.
+A longer history is not necessarily authoritative or complete.
