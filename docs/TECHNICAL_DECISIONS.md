@@ -315,3 +315,15 @@
 - 拒绝重复 JSON 键、非有限数、错误字段、无时区时间、非法决定、超限输入及篡改记录；最大 96 MiB，并在嵌套验证前预检体积。
 
 边界：reviewer label、时间、决定和理由均为调用方声明，不认证身份、权限或可信时间，也不建立外部 custody、历史完整性或 anti-rollback。裁决不选择权威历史、不合并或修改证据、不授权或执行恢复。
+
+
+## 第 90 阶段：Governance Decision History Comparison Decision Portable Bundle V0.1
+
+新增 `jarvis_core/governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison_decision_bundle.py`，将第 89 阶段人工审查记录封装为可携带的离线 Bundle。
+
+- Export 前完整验证第 89 阶段审查记录，保留其精确原始字节，并绑定外层 SHA-256、内部记录摘要、决定、reviewer label、比较 disposition 和双方历史摘要。
+- Import 严格检查格式、schema、重复 JSON 键、非有限数、Base64、大小限制、摘要和规范 JSON；Import 只验证传输封装，不代表嵌套审查记录或历史证据已验证。
+- 独立 Bundle Verifier 重放第 89 阶段审查记录、双方历史比较及嵌套证据，并重新构建外层元数据，确保绑定一致。
+- 最大 96 MiB；输入编码体积在嵌套验证前预检。
+
+边界：外层及内部 SHA-256 均为无密钥摘要，不认证作者、reviewer 身份、裁决权限、可信时间、外部 custody、历史完整性或 anti-rollback。便携 Bundle 不选择权威历史、不合并证据、不授权或执行恢复。

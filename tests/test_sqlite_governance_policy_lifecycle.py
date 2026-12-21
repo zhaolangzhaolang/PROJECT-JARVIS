@@ -2554,6 +2554,12 @@ from jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_deci
     build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison_decision,
     verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison_decision,
 )
+from jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison_decision_bundle import (
+    GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonDecisionHistoryComparisonDecisionBundleError,
+    export_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison_decision_bundle,
+    import_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison_decision_bundle,
+    verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison_decision_bundle,
+)
 
 
 class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewTests(
@@ -3310,6 +3316,58 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInvento
                 decided_at="2026-12-21T09:00:00+00:00",
                 rationale=" ",
             )
+
+
+
+
+class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonDecisionHistoryComparisonDecisionBundleTests(
+    GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonDecisionHistoryComparisonDecisionTests
+):
+    def _decision_record_fixture(self, suffix):
+        comparison = self._history_comparison_fixture("bundle-" + suffix)
+        return build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison_decision(
+            comparison,
+            decision="KEEP_HISTORIES_SEPARATE",
+            reviewer_label="portable-reviewer",
+            decided_at="2026-12-21T10:00:00+00:00",
+            rationale="Preserve both submitted histories pending independent custody verification.",
+        )
+
+    def test_decision_history_review_bundle_round_trip_and_full_verification(self):
+        record = self._decision_record_fixture("roundtrip")
+        bundle = export_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison_decision_bundle(record)
+        imported = import_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison_decision_bundle(bundle)
+        self.assertTrue(imported["imported"])
+        self.assertEqual(imported["decision_record_payload"], record)
+        self.assertFalse(imported["nested_decision_record_verified"])
+        verified = verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison_decision_bundle(bundle)
+        self.assertTrue(verified["verified"])
+        self.assertTrue(verified["nested_decision_record_verified"])
+        self.assertEqual(verified["decision"], "KEEP_HISTORIES_SEPARATE")
+        self.assertFalse(verified["reviewer_identity_authenticated"])
+        self.assertFalse(verified["authoritative_history_selected"])
+        self.assertFalse(verified["recovery_authorized"])
+
+    def test_decision_history_review_bundle_import_is_transport_only(self):
+        record = self._decision_record_fixture("transport")
+        bundle = export_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison_decision_bundle(record)
+        with patch(
+            "jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison_decision_bundle.verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison_decision",
+            side_effect=AssertionError("transport import must not replay nested evidence"),
+        ):
+            imported = import_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison_decision_bundle(bundle)
+            self.assertTrue(imported["imported"])
+
+    def test_decision_history_review_bundle_rejects_tampering_and_noncanonical_json(self):
+        record = self._decision_record_fixture("tamper")
+        bundle = export_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison_decision_bundle(record)
+        changed = bundle.replace(b'"reviewer_label":"portable-reviewer"', b'"reviewer_label":"forged-reviewer"', 1)
+        with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonDecisionHistoryComparisonDecisionBundleError):
+            import_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison_decision_bundle(changed)
+        with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonDecisionHistoryComparisonDecisionBundleError):
+            import_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison_decision_bundle(bundle + b" ")
+        with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonDecisionHistoryComparisonDecisionBundleError):
+            import_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison_decision_bundle(b"")
 
 
 
