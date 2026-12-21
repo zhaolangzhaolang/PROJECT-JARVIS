@@ -181,12 +181,18 @@ def verify_governance_decision_reconciliation_lifecycle_audit_history_decision_g
             raise GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAuditDecisionError(
                 "unsupported decision record format"
             )
+        # Validate caller-controlled decision metadata before decoding or replaying
+        # the potentially large nested audit evidence.
+        fields = _validate_fields(
+            value["decision"], value["reviewer_label"], value["decided_at"], value["rationale"]
+        )
+        if not isinstance(value["audit_payload_b64"], str):
+            raise GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAuditDecisionError(
+                "embedded audit payload must be Base64 text"
+            )
         audit_payload = base64.b64decode(value["audit_payload_b64"], validate=True)
         audit = verify_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit(
             audit_payload
-        )
-        fields = _validate_fields(
-            value["decision"], value["reviewer_label"], value["decided_at"], value["rationale"]
         )
         body = {
             "format": DECISION_FORMAT,
