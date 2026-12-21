@@ -9,8 +9,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
 
-from jarvis_core.monotonic_reference import MonotonicReference, ReferenceConflict
-from jarvis_core.recovery_plan_lifecycle_pin import recovery_plan_lifecycle_scope_id
+from jarvis_core.monotonic_reference import MonotonicReference
+from jarvis_core.recovery_plan_lifecycle_pin import recovery_plan_lifecycle_scope_id\nfrom jarvis_core.provenance import canonical_json, sha256_digest
 from jarvis_core.retained_history_chain import (
     RetainedHistoryChainError, retained_history_chain_head,
     verify_retained_history_chain,
@@ -87,7 +87,7 @@ def _validate_export(export: dict) -> tuple[str, str, int, str]:
         parsed = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
         if parsed.tzinfo is None or parsed.utcoffset() is None:
             raise ValueError("lifecycle event timestamp must include timezone")
-        previous_event_digest = entry["entry_digest"]
+        previous_event_digest = sha256_digest(canonical_json(event).encode("utf-8"))
     if (
         export["state"] != chain[-1]["payload"]["event_type"]
         or export["state_version"] != len(chain)
