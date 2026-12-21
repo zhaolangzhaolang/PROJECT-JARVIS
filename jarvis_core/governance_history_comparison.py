@@ -1,8 +1,9 @@
 """Read-only comparison of portable governance history bundles."""
 from __future__ import annotations
 
+import hashlib
+
 from jarvis_core.governance_history_bundle import (
-    GovernanceHistoryVerificationError,
     verify_governance_history_bundle,
 )
 
@@ -27,6 +28,8 @@ def _stream_projection(report: dict) -> dict:
             "governance_digest": entry["governance_digest"],
             "source_payload_digests": entry["source_payload_digests"],
         })
+    for entries in streams.values():
+        entries.sort(key=lambda item: item["generation"])
     return streams
 
 
@@ -103,8 +106,8 @@ def compare_governance_history_bundles(left_payload: bytes, right_payload: bytes
         "format": "jarvis-inventory-evidence-governance-history-comparison",
         "schema_version": "0.1",
         "disposition": overall,
-        "left_bundle_digest": "sha256:" + __import__("hashlib").sha256(left_payload).hexdigest(),
-        "right_bundle_digest": "sha256:" + __import__("hashlib").sha256(right_payload).hexdigest(),
+        "left_bundle_digest": "sha256:" + hashlib.sha256(left_payload).hexdigest(),
+        "right_bundle_digest": "sha256:" + hashlib.sha256(right_payload).hexdigest(),
         "stream_comparisons": comparisons,
         "external_custody_authenticated": False,
         "freshness_established": False,
