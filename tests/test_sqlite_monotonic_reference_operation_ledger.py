@@ -276,6 +276,65 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
         with self.assertRaises(SQLiteMonotonicReferenceOperationLedgerError):
             self.ledger.get_verification_envelope(self.request)
 
+
+    def test_verified_signature_history_is_retained_in_append_order(self):
+        signer = EphemeralEd25519TestSigner(key_id="provider-test")
+        now = datetime(2026, 12, 21, 12, 0, 0, tzinfo=timezone.utc)
+        response = self.response(ReferenceOperationStatus.UNKNOWN)
+        envelopes = []
+        for nonce in ("h" * 48, "j" * 48):
+            statement = build_reference_operation_status_statement(
+                self.request, response, nonce=nonce,
+                issued_at=(now - timedelta(seconds=5)).isoformat(),
+                expires_at=(now + timedelta(seconds=20)).isoformat(),
+            )
+            envelope = signer.sign(REFERENCE_OPERATION_STATUS_DOMAIN, statement)
+            envelopes.append(envelope)
+            self.ledger.put_verified_response(
+                self.request, response, envelope,
+                expected_nonce=nonce,
+                trusted_provider_public_key_b64=signer.public_key_b64,
+                expected_provider_key_id=signer.key_id,
+                now=now,
+            )
+        history = SQLiteMonotonicReferenceOperationLedger(
+            self.path
+        ).get_verification_history(self.request)
+        self.assertEqual(len(history), 2)
+        self.assertEqual(
+            [entry["signature_envelope"] for entry in history], envelopes
+        )
+        self.assertEqual(
+            [entry["response"]["status"] for entry in history],
+            [ReferenceOperationStatus.UNKNOWN.value] * 2,
+        )
+
+    def test_unverified_status_update_does_not_erase_prior_signed_history(self):
+        signer = EphemeralEd25519TestSigner(key_id="provider-test")
+        now = datetime(2026, 12, 21, 12, 0, 0, tzinfo=timezone.utc)
+        response = self.response(ReferenceOperationStatus.UNKNOWN)
+        nonce = "m" * 48
+        statement = build_reference_operation_status_statement(
+            self.request, response, nonce=nonce,
+            issued_at=(now - timedelta(seconds=5)).isoformat(),
+            expires_at=(now + timedelta(seconds=20)).isoformat(),
+        )
+        envelope = signer.sign(REFERENCE_OPERATION_STATUS_DOMAIN, statement)
+        self.ledger.put_verified_response(
+            self.request, response, envelope,
+            expected_nonce=nonce,
+            trusted_provider_public_key_b64=signer.public_key_b64,
+            expected_provider_key_id=signer.key_id,
+            now=now,
+        )
+        self.ledger.put(self.request, self.response(ReferenceOperationStatus.COMMITTED))
+        history = self.ledger.get_verification_history(self.request)
+        self.assertEqual(len(history), 1)
+        self.assertEqual(
+            history[0]["signature_envelope"], envelope
+        )
+        self.assertIsNone(self.ledger.get_verification_envelope(self.request))
+
     def test_unknown_round_trips_after_reopen(self):
         response = self.response(ReferenceOperationStatus.UNKNOWN)
         self.ledger.put(self.request, response)
