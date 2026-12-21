@@ -15,6 +15,7 @@ from jarvis_core.monotonic_reference import (
     MonotonicReference, ReferenceConflict, ReferenceOperationRequest, ReferenceRejected,
     ReferenceOperationStatus, ReferenceOperationStatusResponse, ReferenceReceipt,
     reference_record_digest, validate_operation_status_response,
+    verify_reference_operation_status_response,
 )
 from jarvis_core.provenance import canonical_json
 
@@ -217,6 +218,36 @@ class SQLiteMonotonicReferenceOperationLedger:
             raise
         except (sqlite3.Error, ValueError, TypeError) as exc:
             raise SQLiteMonotonicReferenceOperationLedgerError("ledger write failed") from exc
+
+    def put_verified_response(
+        self,
+        request: ReferenceOperationRequest,
+        response: ReferenceOperationStatusResponse,
+        signature_envelope: dict[str, str],
+        *,
+        expected_nonce: str,
+        trusted_provider_public_key_b64: str,
+        expected_provider_key_id: str,
+        now,
+        max_validity_seconds: int = 60,
+    ) -> ReferenceOperationStatusResponse:
+        """Verify provider signature/freshness and request binding before persistence.
+
+        The trusted key must come from an independently managed trust source.
+        The caller remains responsible for unpredictable, single-use nonces and
+        for authenticating the transport. This local ledger is not the provider.
+        """
+        verified = verify_reference_operation_status_response(
+            response,
+            request,
+            signature_envelope,
+            expected_nonce=expected_nonce,
+            trusted_provider_public_key_b64=trusted_provider_public_key_b64,
+            expected_provider_key_id=expected_provider_key_id,
+            now=now,
+            max_validity_seconds=max_validity_seconds,
+        )
+        return self.put(request, verified)
 
     def get(self, request: ReferenceOperationRequest) -> ReferenceOperationStatusResponse | None:
         """Return a locally recorded observation, never an authoritative remote status."""
