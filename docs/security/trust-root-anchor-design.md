@@ -1749,3 +1749,30 @@ coordinator still needs authenticated status lookup, idempotent provider
 semantics, durable nonce consumption, explicit recovery policy, and
 independently retained anti-rollback state. No network or real external
 operation is enabled by this change.
+
+
+### Pure operation-intent recovery planner
+
+Added `plan_reference_operation_recovery` as a pure decision layer over a
+durable local intent. A `prepared` intent yields only
+`mark_attempted_then_submit_exact_request`: the caller must durably transition
+the journal to `submission_attempted` before any provider request is sent.
+An attempted intent with no fresh signed status yields
+`query_status_for_same_operation`. It never creates a new operation ID.
+
+When a status response is supplied, the planner itself invokes the existing
+provider status signature, nonce, freshness, request-binding, and response
+validation routine using an independently supplied provider public key and
+key ID. A verified `not_submitted` result permits retrying only the exact
+request with the same operation ID; `unknown` requires same-operation status
+reconciliation; `committed` is accepted only after verification; and
+`conflict` stops automatic progress. Unsigned, stale, mismatched, or
+incompletely verified responses are rejected.
+
+The planner returns a decision only. It does not call a provider, mutate the
+intent journal, consume or persist nonces, or update the observation ledger.
+The caller must enforce nonce single-use and transport authentication, persist
+the verified observation through the existing signed-status ledger, and
+coordinate local evidence retention. The local phase remains a conservative
+workflow marker, not proof that a request reached the provider. This does not
+yet provide an end-to-end atomic remote/local commit or crash-safe executor.
