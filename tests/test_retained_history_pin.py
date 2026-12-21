@@ -6,13 +6,16 @@ from jarvis_core.monotonic_reference import (
     reference_record_digest,
 )
 from jarvis_core.retained_history_chain import build_retained_history_chain, retained_history_chain_head
-from jarvis_core.retained_history_pin import plan_retained_history_pin_advance
+from jarvis_core.retained_history_pin import (
+    plan_retained_history_pin_advance,
+    retained_history_reference_scope_id,
+)
 
 
 class RetainedHistoryPinPlanTests(unittest.TestCase):
     def setUp(self):
         self.reference = MonotonicReference(
-            repository_instance_id="repo-1",
+            repository_instance_id=retained_history_reference_scope_id("repo-1", "op-1"),
             generation=4,
             head_sequence=0,
             head_digest=None,
