@@ -876,3 +876,54 @@ class GovernanceAuditResolutionDecisionHistoryTests(GovernanceAuditResolutionDec
         )
         with self.assertRaises(GovernanceAuditResolutionDecisionHistoryError):
             verify_governance_audit_resolution_decision_history(history + b" ")
+
+
+
+from jarvis_core.governance_audit_resolution_decision_comparison import (
+    GovernanceAuditResolutionDecisionComparisonError,
+    build_governance_audit_resolution_decision_comparison,
+    verify_governance_audit_resolution_decision_comparison,
+)
+
+
+class GovernanceAuditResolutionDecisionComparisonTests(GovernanceAuditResolutionDecisionHistoryTests):
+    def _decision_history(self, filename, stream_id, rationale):
+        workflow = self._workflow()
+        store = SQLiteGovernanceAuditResolutionLifecycleStore(
+            Path(self.tmp.name) / filename
+        )
+        record = store.register(workflow, created_at="2026-12-21T23:55:00+00:00")
+        bundle = build_governance_audit_resolution_lifecycle_bundle(
+            store, record["workflow_digest"]
+        )
+        audit = build_governance_audit_resolution_lifecycle_audit([bundle])
+        decision = build_governance_audit_resolution_decision(
+            audit, decision="ACKNOWLEDGE_FINDINGS", reviewer_label="reviewer",
+            decided_at="2026-12-21T23:56:00+00:00", rationale=rationale,
+        )
+        return build_governance_audit_resolution_decision_history(
+            [decision], stream_id=stream_id,
+            created_at="2026-12-21T23:57:00+00:00",
+        )
+
+    def test_cross_device_decision_histories_identical_semantics(self):
+        left = self._decision_history("comparison-left.db", "device-left", "Reviewed supplied evidence.")
+        right = self._decision_history("comparison-right.db", "device-right", "Reviewed supplied evidence.")
+        report = build_governance_audit_resolution_decision_comparison(left, right)
+        result = verify_governance_audit_resolution_decision_comparison(report)
+        self.assertEqual(result["disposition"], "IDENTICAL")
+        self.assertEqual(result["common_semantic_prefix"], 1)
+        self.assertFalse(result["authoritative_history_selected"])
+
+    def test_cross_device_decision_histories_diverge_and_tampering_rejected(self):
+        left = self._decision_history("comparison-div-left.db", "device-left", "Retain current findings.")
+        right = self._decision_history("comparison-div-right.db", "device-right", "Request additional evidence.")
+        report = build_governance_audit_resolution_decision_comparison(left, right)
+        self.assertEqual(
+            verify_governance_audit_resolution_decision_comparison(report)["disposition"],
+            "DIVERGENT",
+        )
+        with self.assertRaises(GovernanceAuditResolutionDecisionComparisonError):
+            verify_governance_audit_resolution_decision_comparison(report + b" ")
+        with self.assertRaises(GovernanceAuditResolutionDecisionComparisonError):
+            build_governance_audit_resolution_decision_comparison(left, left)
