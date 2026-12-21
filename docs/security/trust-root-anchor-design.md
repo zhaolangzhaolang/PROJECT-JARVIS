@@ -1649,3 +1649,32 @@ guarantee of that external pin: the helper itself does not create, authenticate,
 persist, or refresh the pin. A caller must obtain the expected head from an
 independent trusted store and define its update/recovery protocol. Omitting
 the expected head performs structural chain verification only.
+
+
+### Read-only SQLite retained-history chain export
+
+The local SQLite operation ledger now exposes
+`export_verification_history_chain(request)`. It first reads the retained
+history through the existing row-integrity checks, then deterministically
+wraps each retained observation in the standalone sequence-bound hash chain.
+The returned export contains schema version, operation ID, canonical request
+digest, chain entries, and the resulting head digest. Contract tests confirm
+that the export is stable across a SQLite close/reopen and that an externally
+retained head detects truncation of the exported chain.
+
+This is a read-only export adapter: it adds no SQLite column, table, migration,
+or write path, and does not change existing database compatibility. The
+exported head is only a candidate for a caller-managed independent pin. If
+the source SQLite history was already incomplete before export, rebuilding
+the chain simply produces a chain over the surviving observations. Without
+comparing against a previously retained head outside this SQLite database,
+the export cannot establish history completeness or detect rollback. The
+helper does not create, authenticate, persist, or update an external pin and
+does not verify provider signatures; callers must independently retain and
+authenticate the head and separately re-verify signed observations.
+
+An explicitly supplied `expected_head_digest=None` now means that the caller
+has pinned an empty chain; omitting the argument means no external pin was
+provided. This distinction prevents an empty-chain pin from silently acting
+as an unpinned structural check.
+
