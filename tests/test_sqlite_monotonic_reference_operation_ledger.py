@@ -79,9 +79,21 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
             self.ledger.get_verification_envelope(self.request), envelope
         )
         reopened = SQLiteMonotonicReferenceOperationLedger(self.path)
-        self.assertEqual(
-            reopened.get_verification_envelope(self.request), envelope
+        retained = reopened.get_verification_envelope(self.request)
+        self.assertEqual(retained, envelope)
+        from jarvis_core.monotonic_reference import (
+            verify_reference_operation_status_response,
         )
+        verified_after_restart = verify_reference_operation_status_response(
+            reopened.get(self.request),
+            self.request,
+            retained,
+            expected_nonce=nonce,
+            trusted_provider_public_key_b64=signer.public_key_b64,
+            expected_provider_key_id=signer.key_id,
+            now=now,
+        )
+        self.assertEqual(verified_after_restart, response)
 
     def test_put_verified_response_rejects_wrong_nonce_without_persisting(self):
         signer = EphemeralEd25519TestSigner(key_id="provider-test")
