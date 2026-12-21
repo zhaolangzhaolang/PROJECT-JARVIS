@@ -186,3 +186,113 @@ def validate_reference_read(
             raise ReferenceConflict("provider read changed contents without advancing generation")
         return result
     return result
+
+REFERENCE_FRESHNESS_DOMAIN = "JARVIS_EVIDENCE_MONOTONIC_REFERENCE_FRESHNESS"
+
+
+def build_reference_freshness_statement(
+    record: MonotonicReference, *, nonce: str, issued_at: str, expires_at: str,
+) -> bytes:
+    """Build the exact canonical bytes a provider must sign for a read response."""
+    if not isinstance(record, MonotonicReference):
+        raise ReferenceRejected("freshness statement requires a reference record")
+    if not isinstance(nonce, str) or len(nonce) < 32 or len(nonce) > 256:
+        raise ReferenceRejected("freshness nonce must contain 32 to 256 characters")
+    from datetime import datetime
+    parsed = []
+    for label, value in (("issued_at", issued_at), ("expires_at", expires_at)):
+        if not isinstance(value, str):
+            raise ReferenceRejected(f"{label} must be an ISO-8601 timestamp")
+        try:
+            timestamp = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise ReferenceRejected(f"{label} must be an ISO-8601 timestamp") from exc
+        if timestamp.tzinfo is None or timestamp.utcoffset() is None:
+            raise ReferenceRejected(f"{label} must include a timezone")
+        parsed.append(timestamp)
+    if parsed[1] <= parsed[0]:
+        raise ReferenceRejected("freshness expiry must be after issue time")
+    statement = {
+        "schema_version": "0.1",
+        "repository_instance_id": record.repository_instance_id,
+        "record_generation": record.generation,
+        "record_digest": reference_record_digest(record),
+        "nonce": nonce,
+        "issued_at": issued_at,
+        "expires_at": expires_at,
+    }
+    return canonical_json(statement).encode("utf-8")
+
+
+def verify_reference_freshness(
+    record: MonotonicReference, signature_envelope: dict[str, str], *,
+    expected_nonce: str, trusted_provider_public_key_b64: str,
+    expected_provider_key_id: str, now: "datetime",
+    max_validity_seconds: int = 60,
+) -> MonotonicReference:
+    """Verify a nonce-bound, short-lived provider signature for an exact read record.
+
+    The provider public key must come from an independently trusted provider
+    identity configuration. The caller must generate a fresh unpredictable
+    nonce for each read and enforce single use; this function cannot track
+    nonce consumption or establish the provider's disaster-recovery monotonicity.
+    """
+    from datetime import datetime, timedelta, timezone
+    from jarvis_core.evidence_signing import (
+        EvidenceSigningError, verify_evidence_signature,
+    )
+    if not isinstance(now, datetime) or now.tzinfo is None or now.utcoffset() is None:
+        raise ReferenceRejected("verification time must be timezone-aware")
+    if type(max_validity_seconds) is not int or not 1 <= max_validity_seconds <= 300:
+        raise ReferenceRejected("maximum freshness validity must be between 1 and 300 seconds")
+    try:
+        message = verify_evidence_signature(
+            signature_envelope,
+            trusted_public_key_b64=trusted_provider_public_key_b64,
+            expected_domain=REFERENCE_FRESHNESS_DOMAIN,
+            expected_key_id=expected_provider_key_id,
+        )
+    except EvidenceSigningError as exc:
+        raise ReferenceRejected("provider freshness signature is invalid") from exc
+    try:
+        import json
+        statement = json.loads(message.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError) as exc:
+        raise ReferenceRejected("provider freshness statement is not valid UTF-8 JSON") from exc
+    required = {
+        "schema_version", "repository_instance_id", "record_generation",
+        "record_digest", "nonce", "issued_at", "expires_at",
+    }
+    if not isinstance(statement, dict) or set(statement) != required:
+        raise ReferenceRejected("provider freshness statement fields are invalid")
+    if message != canonical_json(statement).encode("utf-8"):
+        raise ReferenceRejected("provider freshness statement is not canonical")
+    if statement["schema_version"] != "0.1":
+        raise ReferenceRejected("provider freshness schema is unsupported")
+    if statement["repository_instance_id"] != record.repository_instance_id:
+        raise ReferenceRejected("provider freshness repository scope mismatch")
+    if statement["record_generation"] != record.generation:
+        raise ReferenceRejected("provider freshness generation mismatch")
+    if statement["record_digest"] != reference_record_digest(record):
+        raise ReferenceRejected("provider freshness does not bind the exact record")
+    if not isinstance(expected_nonce, str) or len(expected_nonce) < 32:
+        raise ReferenceRejected("expected freshness nonce is invalid")
+    if statement["nonce"] != expected_nonce:
+        raise ReferenceRejected("provider freshness nonce mismatch")
+    try:
+        issued_at = datetime.fromisoformat(statement["issued_at"].replace("Z", "+00:00"))
+        expires_at = datetime.fromisoformat(statement["expires_at"].replace("Z", "+00:00"))
+    except (AttributeError, TypeError, ValueError) as exc:
+        raise ReferenceRejected("provider freshness timestamps are invalid") from exc
+    if issued_at.tzinfo is None or issued_at.utcoffset() is None:
+        raise ReferenceRejected("provider freshness issue time lacks a timezone")
+    if expires_at.tzinfo is None or expires_at.utcoffset() is None:
+        raise ReferenceRejected("provider freshness expiry lacks a timezone")
+    current = now.astimezone(timezone.utc)
+    issued = issued_at.astimezone(timezone.utc)
+    expires = expires_at.astimezone(timezone.utc)
+    if expires <= issued or expires - issued > timedelta(seconds=max_validity_seconds):
+        raise ReferenceRejected("provider freshness validity window is invalid")
+    if issued > current or current > expires:
+        raise ReferenceRejected("provider freshness proof is not currently valid")
+    return record
