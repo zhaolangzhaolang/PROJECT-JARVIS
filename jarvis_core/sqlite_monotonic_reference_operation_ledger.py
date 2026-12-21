@@ -1,0 +1,189 @@
+"""Local durable idempotency ledger for monotonic-reference operations.
+
+This SQLite ledger records caller-observed operation states. It is not the
+external monotonic authority, does not execute provider calls, and cannot
+prove remote commit status or resist rollback of its own database file.
+"""
+from __future__ import annotations
+
+import json
+import sqlite3
+from pathlib import Path
+
+from jarvis_core.monotonic_reference import (
+    MonotonicReference, ReferenceConflict, ReferenceOperationRequest,
+    ReferenceOperationStatus, ReferenceOperationStatusResponse, ReferenceReceipt,
+    reference_record_digest, validate_operation_status_response,
+)
+from jarvis_core.provenance import canonical_json
+
+
+class SQLiteMonotonicReferenceOperationLedgerError(RuntimeError):
+    """The local operation ledger is unavailable or structurally invalid."""
+
+
+def _record_dict(record: MonotonicReference | None) -> dict | None:
+    if record is None:
+        return None
+    return {
+        "repository_instance_id": record.repository_instance_id,
+        "generation": record.generation, "head_sequence": record.head_sequence,
+        "head_digest": record.head_digest, "key_id": record.key_id,
+        "key_fingerprint": record.key_fingerprint, "record_version": record.record_version,
+    }
+
+
+def _receipt_dict(receipt: ReferenceReceipt | None) -> dict | None:
+    if receipt is None:
+        return None
+    return {
+        "operation_id": receipt.operation_id,
+        "repository_instance_id": receipt.repository_instance_id,
+        "prior_generation": receipt.prior_generation,
+        "resulting_generation": receipt.resulting_generation,
+        "resulting_record_digest": receipt.resulting_record_digest,
+    }
+
+
+def _request_dict(request: ReferenceOperationRequest) -> dict:
+    return {
+        "operation_id": request.operation_id, "operation": request.operation,
+        "repository_instance_id": request.repository_instance_id,
+        "prior_generation": request.prior_generation,
+        "expected_record_digest": request.expected_record_digest,
+        "resulting_record_digest": request.resulting_record_digest,
+    }
+
+
+def _decode_json(raw: str) -> dict:
+    def pairs(items):
+        result = {}
+        for key, value in items:
+            if key in result:
+                raise ValueError("duplicate JSON key")
+            result[key] = value
+        return result
+    value = json.loads(raw, object_pairs_hook=pairs,
+                       parse_constant=lambda value: (_ for _ in ()).throw(ValueError(value)))
+    if not isinstance(value, dict) or canonical_json(value) != raw:
+        raise ValueError("non-canonical JSON object")
+    return value
+
+
+def _response_payload(response: ReferenceOperationStatusResponse) -> str:
+    return canonical_json({
+        "operation_id": response.operation_id,
+        "request_digest": response.request_digest,
+        "status": response.status.value,
+        "receipt": _receipt_dict(response.receipt),
+        "resulting_record": _record_dict(response.resulting_record),
+    })
+
+
+def _decode_response(raw: str) -> ReferenceOperationStatusResponse:
+    value = _decode_json(raw)
+    if set(value) != {"operation_id", "request_digest", "status", "receipt", "resulting_record"}:
+        raise ValueError("invalid ledger response fields")
+    receipt = ReferenceReceipt(**value["receipt"]) if value["receipt"] is not None else None
+    record = MonotonicReference(**value["resulting_record"]) if value["resulting_record"] is not None else None
+    return ReferenceOperationStatusResponse(
+        value["operation_id"], value["request_digest"],
+        ReferenceOperationStatus(value["status"]), receipt, record,
+    )
+
+
+class SQLiteMonotonicReferenceOperationLedger:
+    """Durable local observation ledger; SQLite file is not an independent trust anchor."""
+
+    def __init__(self, path: str | Path, *, busy_timeout_ms: int = 5000):
+        if type(busy_timeout_ms) is not int or busy_timeout_ms < 0:
+            raise ValueError("busy_timeout_ms must be a non-negative integer")
+        self.path = str(Path(path).expanduser().absolute())
+        self.busy_timeout_ms = busy_timeout_ms
+        try:
+            self._initialize()
+        except (sqlite3.Error, OSError) as exc:
+            raise SQLiteMonotonicReferenceOperationLedgerError("ledger initialization failed") from exc
+
+    def _connect(self):
+        conn = sqlite3.connect(self.path, timeout=self.busy_timeout_ms / 1000,
+                               isolation_level=None)
+        conn.row_factory = sqlite3.Row
+        conn.execute(f"PRAGMA busy_timeout={self.busy_timeout_ms}")
+        conn.execute("PRAGMA synchronous=FULL")
+        conn.execute("PRAGMA journal_mode=DELETE")
+        return conn
+
+    def _initialize(self):
+        with self._connect() as conn:
+            conn.execute("""CREATE TABLE IF NOT EXISTS operation_ledger (
+                operation_id TEXT PRIMARY KEY,
+                request_digest TEXT NOT NULL,
+                request_json TEXT NOT NULL,
+                response_json TEXT NOT NULL
+            )""")
+            columns = conn.execute("PRAGMA table_info(operation_ledger)").fetchall()
+            expected = [("operation_id", "TEXT", 1, 1),
+                        ("request_digest", "TEXT", 1, 0),
+                        ("request_json", "TEXT", 1, 0),
+                        ("response_json", "TEXT", 1, 0)]
+            actual = [(r["name"], r["type"].upper(), r["notnull"], r["pk"]) for r in columns]
+            if actual != expected:
+                raise SQLiteMonotonicReferenceOperationLedgerError("ledger schema mismatch")
+
+    def put(self, request: ReferenceOperationRequest,
+            response: ReferenceOperationStatusResponse) -> ReferenceOperationStatusResponse:
+        """Persist a locally verified response; same request/status is idempotent."""
+        validate_operation_status_response(response, request)
+        request_json = canonical_json(_request_dict(request))
+        response_json = _response_payload(response)
+        try:
+            with self._connect() as conn:
+                conn.execute("BEGIN IMMEDIATE")
+                row = conn.execute(
+                    "SELECT request_digest, request_json, response_json FROM operation_ledger WHERE operation_id=?",
+                    (request.operation_id,),
+                ).fetchone()
+                if row is None:
+                    conn.execute(
+                        "INSERT INTO operation_ledger VALUES (?, ?, ?, ?)",
+                        (request.operation_id, request.request_digest, request_json, response_json),
+                    )
+                else:
+                    if row["request_digest"] != request.request_digest or row["request_json"] != request_json:
+                        raise ReferenceConflict("operation ID is already bound to a different request")
+                    previous = _decode_response(row["response_json"])
+                    if previous == response:
+                        conn.execute("COMMIT")
+                        return previous
+                    if previous.status in {ReferenceOperationStatus.COMMITTED, ReferenceOperationStatus.CONFLICT}:
+                        raise ReferenceConflict("terminal operation status cannot be replaced")
+                    conn.execute(
+                        "UPDATE operation_ledger SET response_json=? WHERE operation_id=?",
+                        (response_json, request.operation_id),
+                    )
+                conn.execute("COMMIT")
+                return response
+        except ReferenceConflict:
+            raise
+        except (sqlite3.Error, ValueError, TypeError) as exc:
+            raise SQLiteMonotonicReferenceOperationLedgerError("ledger write failed") from exc
+
+    def get(self, request: ReferenceOperationRequest) -> ReferenceOperationStatusResponse | None:
+        """Return a locally recorded observation, never an authoritative remote status."""
+        try:
+            with self._connect() as conn:
+                row = conn.execute(
+                    "SELECT request_digest, request_json, response_json FROM operation_ledger WHERE operation_id=?",
+                    (request.operation_id,),
+                ).fetchone()
+                if row is None:
+                    return None
+                if row["request_digest"] != request.request_digest or row["request_json"] != canonical_json(_request_dict(request)):
+                    raise ReferenceConflict("operation ID is bound to a different request")
+                response = _decode_response(row["response_json"])
+                return validate_operation_status_response(response, request)
+        except ReferenceConflict:
+            raise
+        except (sqlite3.Error, ValueError, TypeError) as exc:
+            raise SQLiteMonotonicReferenceOperationLedgerError("ledger read failed") from exc
