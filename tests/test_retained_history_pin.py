@@ -14,7 +14,7 @@ class RetainedHistoryPinPlanTests(unittest.TestCase):
         self.reference = MonotonicReference(
             repository_instance_id="repo-1",
             generation=4,
-            head_sequence=1,
+            head_sequence=0,
             head_digest=None,
             key_id="anchor-key",
             key_fingerprint="anchor-fingerprint",
@@ -31,6 +31,13 @@ class RetainedHistoryPinPlanTests(unittest.TestCase):
             "chain": self.chain,
             "head_digest": retained_history_chain_head(self.chain),
         }
+
+    def test_plan_can_advance_from_explicit_empty_external_pin(self):
+        plan = plan_retained_history_pin_advance(
+            self.reference, self.export, operation_id="pin-op-initial",
+        )
+        self.assertEqual(plan.replacement_reference.head_sequence, 2)
+        self.assertEqual(plan.replacement_reference.head_digest, self.chain[-1]["entry_digest"])
 
     def test_plan_advances_only_to_validated_chain_head(self):
         expected = MonotonicReference(
