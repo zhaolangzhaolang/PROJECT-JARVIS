@@ -853,6 +853,19 @@ def audit_retained_reference_operation_status_history(
 
     items = []
     seen_nonce_fingerprints: set[str] = set()
+    last_verified_status: ReferenceOperationStatus | None = None
+    allowed_next = {
+        ReferenceOperationStatus.NOT_SUBMITTED: {
+            ReferenceOperationStatus.NOT_SUBMITTED, ReferenceOperationStatus.UNKNOWN,
+            ReferenceOperationStatus.COMMITTED, ReferenceOperationStatus.CONFLICT,
+        },
+        ReferenceOperationStatus.UNKNOWN: {
+            ReferenceOperationStatus.UNKNOWN, ReferenceOperationStatus.COMMITTED,
+            ReferenceOperationStatus.CONFLICT,
+        },
+        ReferenceOperationStatus.COMMITTED: {ReferenceOperationStatus.COMMITTED},
+        ReferenceOperationStatus.CONFLICT: {ReferenceOperationStatus.CONFLICT},
+    }
     for index, entry in enumerate(history):
         operation_id = None
         status = None
@@ -914,6 +927,10 @@ def audit_retained_reference_operation_status_history(
             if nonce_fingerprint in seen_nonce_fingerprints:
                 raise ReferenceMalformedResponse("duplicate nonce in supplied audit batch")
             seen_nonce_fingerprints.add(nonce_fingerprint)
+            if (last_verified_status is not None
+                    and response.status not in allowed_next[last_verified_status]):
+                raise ReferenceConflict("retained operation status history regressed or changed terminal state")
+            last_verified_status = response.status
             items.append(RetainedOperationStatusAuditItem(
                 index, operation_id, status, key_id, True, None
             ))
