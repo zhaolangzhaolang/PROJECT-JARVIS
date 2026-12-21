@@ -340,6 +340,29 @@ os._exit(74)
                 "SQLite pin schema shape is invalid"):
             self.store.read()
 
+    def test_existing_store_rejects_extra_rows_after_check_constraint_removal(self):
+        self.store.enroll(self.empty)
+        conn = sqlite3.connect(self.path)
+        try:
+            conn.execute("DROP TABLE rotation_journal_pin")
+            # Same visible columns and nullability, but intentionally omit
+            # the singleton CHECK constraint and insert an extra row.
+            conn.execute(
+                "CREATE TABLE rotation_journal_pin("
+                "singleton INTEGER PRIMARY KEY, sequence INTEGER NOT NULL, digest TEXT)")
+            conn.execute(
+                "INSERT INTO rotation_journal_pin VALUES(1,0,NULL)")
+            conn.execute(
+                "INSERT INTO rotation_journal_pin VALUES(2,0,NULL)")
+            conn.commit()
+        finally:
+            conn.close()
+
+        with self.assertRaisesRegex(
+                SQLiteRotationJournalPinStoreError,
+                "singleton cardinality is invalid"):
+            self.store.read()
+
     def test_existing_store_rejects_schema_version_drift(self):
         self.store.enroll(self.empty)
         conn = sqlite3.connect(self.path)
