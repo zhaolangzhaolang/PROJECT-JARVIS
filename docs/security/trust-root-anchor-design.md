@@ -3150,3 +3150,19 @@ anchor. Reviewer identity, authority, and trusted time remain unauthenticated;
 external custody, history completeness, and anti-rollback are not established.
 The verifier uses no SQLite, provider, or external service and performs no
 merge, source selection, restore, recovery authorization, or execution.
+
+
+## 64. Governance Decision Reconciliation Review Lifecycle Cross-Device Comparison V0.1
+
+Added `jarvis_core/governance_decision_reconciliation_lifecycle_comparison.py`.
+The comparator independently verifies both portable lifecycle bundles and
+compares their ordered semantic review events only when they bind the exact
+same reconciliation digest. Device-local lifecycle identifiers are retained
+as source metadata but excluded from semantic equality.
+
+Outcomes are `IDENTICAL`, `LEFT_AHEAD`, `RIGHT_AHEAD`, `DIVERGENT`, and
+`INCOMPARABLE_SCOPE`. The report embeds both exact bundle payloads and can be
+replayed offline. It is read-only: it does not merge histories, select an
+authoritative device, modify source records, authorize recovery, or execute
+actions. Reviewer identity, trusted time, external custody, completeness, and
+anti-rollback remain unestablished.
