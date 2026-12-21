@@ -1043,3 +1043,64 @@ class GovernanceDecisionReconciliationLifecycleTests(
                 decision="ESCALATE", reviewer_label="reviewer",
                 reviewed_at="2026-12-22T00:05:00+00:00", note="Must remain terminal.",
             )
+
+
+from jarvis_core.governance_decision_reconciliation_lifecycle_bundle import (
+    GovernanceDecisionReconciliationLifecycleBundleError,
+    build_governance_decision_reconciliation_lifecycle_bundle,
+    verify_governance_decision_reconciliation_lifecycle_bundle,
+)
+
+
+class GovernanceDecisionReconciliationLifecycleBundleTests(
+    GovernanceDecisionReconciliationLifecycleTests
+):
+    def test_portable_reconciliation_lifecycle_bundle_replays_source_and_events(self):
+        left = self._decision_history(
+            "reconciliation-bundle-left.db", "recon-bundle-left", "Same supplied decision."
+        )
+        right = self._decision_history(
+            "reconciliation-bundle-right.db", "recon-bundle-right", "Same supplied decision."
+        )
+        reconciliation = build_governance_audit_resolution_decision_reconciliation(
+            [left, right]
+        )
+        store = SQLiteGovernanceDecisionReconciliationLifecycleStore(
+            Path(self.tmp.name) / "reconciliation-bundle.db"
+        )
+        record = store.register(reconciliation, created_at="2026-12-22T00:10:00+00:00")
+        store.record_review(
+            record["reconciliation_digest"], expected_version=1,
+            decision="ACKNOWLEDGE_RECONCILIATION", reviewer_label="reviewer",
+            reviewed_at="2026-12-22T00:11:00+00:00",
+            note="The supplied histories are semantically consistent.",
+        )
+        bundle = build_governance_decision_reconciliation_lifecycle_bundle(
+            store, record["reconciliation_digest"]
+        )
+        verified = verify_governance_decision_reconciliation_lifecycle_bundle(bundle)
+        self.assertTrue(verified["verified"])
+        self.assertEqual(verified["state"], "acknowledged")
+        self.assertEqual(verified["event_count"], 2)
+        self.assertFalse(verified["authoritative_history_selected"])
+        self.assertFalse(verified["recovery_authorized"])
+
+    def test_portable_reconciliation_lifecycle_bundle_rejects_tampering(self):
+        left = self._decision_history(
+            "reconciliation-bundle-tamper-left.db", "recon-bundle-tamper-left", "Same."
+        )
+        right = self._decision_history(
+            "reconciliation-bundle-tamper-right.db", "recon-bundle-tamper-right", "Same."
+        )
+        reconciliation = build_governance_audit_resolution_decision_reconciliation(
+            [left, right]
+        )
+        store = SQLiteGovernanceDecisionReconciliationLifecycleStore(
+            Path(self.tmp.name) / "reconciliation-bundle-tamper.db"
+        )
+        record = store.register(reconciliation, created_at="2026-12-22T00:12:00+00:00")
+        bundle = build_governance_decision_reconciliation_lifecycle_bundle(
+            store, record["reconciliation_digest"]
+        )
+        with self.assertRaises(GovernanceDecisionReconciliationLifecycleBundleError):
+            verify_governance_decision_reconciliation_lifecycle_bundle(bundle + b" ")
