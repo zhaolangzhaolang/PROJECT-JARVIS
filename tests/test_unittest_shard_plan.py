@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -205,6 +206,41 @@ class UnittestShardPlannerTests(unittest.TestCase):
             self.assertIn("Ran 2 tests", result.stderr)
             self.assertIn("START test_alpha.Alpha.test_one", result.stderr)
             self.assertIn("END test_alpha.Alpha.test_two", result.stderr)
+
+
+    def test_runner_reports_slow_tests(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            repository = Path(temporary) / "checkout"
+            root = repository / "tests"
+            root.mkdir(parents=True)
+            self._write(
+                root,
+                "test_slow.py",
+                "import time, unittest\\n"
+                "class Slow(unittest.TestCase):\\n"
+                " def test_slow(self): time.sleep(0.02)\\n",
+            )
+            env = os.environ.copy()
+            env["JARVIS_SLOW_TEST_SECONDS"] = "0.001"
+            env["JARVIS_STACK_DUMP_SECONDS"] = "30"
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPT.parent / "run_unittest_shard.py"),
+                    "--tests-dir", str(root),
+                    "--shards", "1",
+                    "--shard-index", "0",
+                ],
+                check=False,
+                capture_output=True,
+                text=True,
+                cwd=repository.parent,
+                env=env,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            self.assertIn("SLOW_TEST test_slow.Slow.test_slow", result.stderr)
+            self.assertIn("threshold=0.001s", result.stderr)
+
 
 
 if __name__ == "__main__":
