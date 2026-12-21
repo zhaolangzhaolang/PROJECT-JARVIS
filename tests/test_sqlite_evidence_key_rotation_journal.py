@@ -457,6 +457,43 @@ journal.prepare(record)
         with self.assertRaisesRegex(RotationJournalError, "PREPARED may transition only"):
             self.journal.events()
 
+    def test_orphan_projection_record_is_rejected(self):
+        self.journal.prepare(self.record)
+        orphan = PendingRotation(**{
+            **self.record.__dict__,
+            "transition_id": "orphan-transition",
+            "new_key_id": "orphan-key",
+            "new_key_fingerprint": "sha256:" + "e" * 64,
+            "transition_checkpoint_digest": "sha256:" + "f" * 64,
+        })
+        conn = sqlite3.connect(self.path)
+        try:
+            conn.execute(
+                "INSERT INTO rotation_journal_records(transition_id,record_json) VALUES(?,?)",
+                (orphan.transition_id, self.journal._record_json(orphan)),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        with self.assertRaisesRegex(
+                RotationJournalError, "projection or head"):
+            self.journal.read(self.record.transition_id)
+
+    def test_missing_projection_record_is_rejected(self):
+        self.journal.prepare(self.record)
+        conn = sqlite3.connect(self.path)
+        try:
+            conn.execute(
+                "DELETE FROM rotation_journal_records WHERE transition_id=?",
+                (self.record.transition_id,),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        with self.assertRaisesRegex(
+                RotationJournalError, "projection or head"):
+            self.journal.read(self.record.transition_id)
+
     def test_reads_validate_projection_from_a_consistent_snapshot(self):
         self.journal.prepare(self.record)
         self.assertEqual(self.journal.read(self.record.transition_id), self.record)
