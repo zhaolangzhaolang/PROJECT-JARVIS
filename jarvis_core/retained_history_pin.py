@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from jarvis_core.provenance import canonical_json, sha256_digest
+
 from jarvis_core.monotonic_reference import (
     MonotonicReference,
     ReferenceConflict,
@@ -20,6 +22,29 @@ from jarvis_core.retained_history_chain import (
     retained_history_chain_head,
     verify_retained_history_chain,
 )
+
+
+def retained_history_reference_scope_id(
+    repository_instance_id: str, operation_id: str,
+) -> str:
+    """Derive a dedicated external-reference namespace for one operation history.
+
+    A repository may retain many operation histories. Each needs its own
+    monotonic reference record; sharing one record would make independent
+    per-operation chain sequences collide.
+    """
+    if not isinstance(repository_instance_id, str) or not repository_instance_id.strip():
+        raise ValueError("repository_instance_id must be non-empty")
+    if not isinstance(operation_id, str) or not operation_id.strip():
+        raise ValueError("operation_id must be non-empty")
+    statement = {
+        "schema_version": "0.1",
+        "repository_instance_id": repository_instance_id,
+        "operation_id": operation_id,
+    }
+    digest = sha256_digest(canonical_json(statement).encode("utf-8"))
+    return "jarvis-retained-history:" + digest
+
 
 
 @dataclass(frozen=True)
@@ -53,10 +78,15 @@ def plan_retained_history_pin_advance(
         raise ReferenceConflict("retained-history chain export has invalid fields")
     if chain_export["schema_version"] != "0.1":
         raise ReferenceConflict("unsupported retained-history chain export version")
-    if chain_export["repository_instance_id"] != reference.repository_instance_id:
-        raise ReferenceConflict("retained-history export repository scope mismatch")
+    if not isinstance(chain_export["repository_instance_id"], str) or not chain_export["repository_instance_id"].strip():
+        raise ReferenceConflict("retained-history export repository ID is invalid")
     if not isinstance(chain_export["operation_id"], str) or not chain_export["operation_id"].strip():
         raise ReferenceConflict("retained-history export operation ID is invalid")
+    expected_scope_id = retained_history_reference_scope_id(
+        chain_export["repository_instance_id"], chain_export["operation_id"],
+    )
+    if reference.repository_instance_id != expected_scope_id:
+        raise ReferenceConflict("external reference is not scoped to this operation history")
     request_digest = chain_export["request_digest"]
     if not isinstance(request_digest, str) or len(request_digest) != 71 or not request_digest.startswith("sha256:") or any(
         char not in "0123456789abcdef" for char in request_digest[7:]
