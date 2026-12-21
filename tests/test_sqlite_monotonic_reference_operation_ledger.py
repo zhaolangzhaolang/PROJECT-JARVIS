@@ -264,6 +264,50 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
             blocker.close()
         self.assertIsNone(self.ledger.get(self.request))
 
+    def test_update_failure_preserves_previous_observed_status(self):
+        self.ledger.put(
+            self.request, self.response(ReferenceOperationStatus.UNKNOWN)
+        )
+        conn = sqlite3.connect(self.path)
+        try:
+            conn.execute(
+                "CREATE TRIGGER reject_operation_update "
+                "BEFORE UPDATE ON operation_ledger "
+                "BEGIN SELECT RAISE(ABORT, 'injected update failure'); END"
+            )
+        finally:
+            conn.close()
+        committed = ReferenceOperationStatusResponse(
+            self.request.operation_id,
+            self.request.request_digest,
+            ReferenceOperationStatus.COMMITTED,
+            ReferenceReceipt(
+                self.request.operation_id,
+                self.record.repository_instance_id,
+                None,
+                1,
+                reference_record_digest(self.record),
+            ),
+            self.record,
+        )
+        from jarvis_core.sqlite_monotonic_reference_operation_ledger import (
+            SQLiteMonotonicReferenceOperationLedgerError,
+        )
+        with self.assertRaises(SQLiteMonotonicReferenceOperationLedgerError):
+            self.ledger.put(self.request, committed)
+        self.assertEqual(
+            self.ledger.get(self.request).status, ReferenceOperationStatus.UNKNOWN
+        )
+        conn = sqlite3.connect(self.path)
+        try:
+            conn.execute("DROP TRIGGER reject_operation_update")
+        finally:
+            conn.close()
+        reopened = SQLiteMonotonicReferenceOperationLedger(self.path)
+        self.assertEqual(
+            reopened.get(self.request).status, ReferenceOperationStatus.UNKNOWN
+        )
+
     def test_insert_failure_rolls_back_without_partial_record(self):
         conn = sqlite3.connect(self.path)
         try:
