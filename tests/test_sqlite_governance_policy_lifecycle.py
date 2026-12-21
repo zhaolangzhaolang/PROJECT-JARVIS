@@ -23,6 +23,11 @@ from jarvis_core.governance_policy_lifecycle_audit import (
     build_governance_policy_lifecycle_audit,
     verify_governance_policy_lifecycle_audit,
 )
+from jarvis_core.governance_policy_lifecycle_audit_history import (
+    GovernancePolicyLifecycleAuditHistoryError,
+    build_governance_policy_lifecycle_audit_history,
+    verify_governance_policy_lifecycle_audit_history,
+)
 from jarvis_core.sqlite_governance_policy_lifecycle import (
     GovernancePolicyLifecycleError, SQLiteGovernancePolicyLifecycleStore,
 )
@@ -222,3 +227,38 @@ class GovernancePolicyLifecycleAuditTests(GovernancePolicyLifecycleTests):
         audit = build_governance_policy_lifecycle_audit([bundle])
         with self.assertRaises(GovernancePolicyLifecycleAuditError):
             verify_governance_policy_lifecycle_audit(audit + b" ")
+
+
+
+class GovernancePolicyLifecycleAuditHistoryTests(GovernancePolicyLifecycleTests):
+    def _audit(self):
+        record = self.store.register(self.payload, created_at="2026-12-21T21:00:00+00:00")
+        bundle = build_governance_policy_lifecycle_bundle(self.store, record["decision_digest"])
+        return build_governance_policy_lifecycle_audit([bundle])
+
+    def test_portable_audit_history_round_trip_and_hash_link(self):
+        first = self._audit()
+        second = self._audit()
+        payload = build_governance_policy_lifecycle_audit_history(
+            [first, second], stream_id="device-audit-stream",
+            created_at=["2026-12-21T21:01:00+00:00", "2026-12-21T21:02:00+00:00"],
+        )
+        result = verify_governance_policy_lifecycle_audit_history(payload)
+        self.assertTrue(result["verified"])
+        self.assertEqual(result["entry_count"], 2)
+        self.assertEqual(result["entries"][1]["generation"], 2)
+        self.assertFalse(result["history_completeness_established"])
+        self.assertFalse(result["external_custody_authenticated"])
+
+    def test_portable_audit_history_rejects_mutation_and_invalid_order(self):
+        audit = self._audit()
+        payload = build_governance_policy_lifecycle_audit_history(
+            [audit], stream_id="device-audit-stream",
+            created_at=["2026-12-21T21:01:00+00:00"],
+        )
+        with self.assertRaises(GovernancePolicyLifecycleAuditHistoryError):
+            verify_governance_policy_lifecycle_audit_history(payload + b" ")
+        with self.assertRaises(GovernancePolicyLifecycleAuditHistoryError):
+            build_governance_policy_lifecycle_audit_history(
+                [audit], stream_id="device-audit-stream", created_at=[]
+            )
