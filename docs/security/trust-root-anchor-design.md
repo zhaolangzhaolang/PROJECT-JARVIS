@@ -889,6 +889,16 @@ records. The disk-full case is an injected SQLite error path, not a real
 filesystem-quota test; the read-only test is not a substitute for real OS
 ACL or chmod permission-denial validation.
 
+The Pin reader now validates schema version, exact column names/types/primary-key
+positions, and required nullability on every operation. It reads schema metadata,
+singleton cardinality, and the pinned row in one explicit SQLite read transaction.
+The reader rejects weakened singleton constraints that permit extra metadata or
+Pin rows, and rejects a Pin row stored under an unexpected singleton identifier.
+Regression tests cover schema drift, nullable columns, removed CHECK constraints,
+duplicate metadata rows, and malformed singleton identifiers. These checks validate
+observed logical row invariants; they do not make the SQLite schema immutable against
+a privileged database editor.
+
 These checks demonstrate local restart persistence and the tested recovery
 paths only. They do not protect against coordinated restoration or privileged
 rewriting of both files, and they do not turn the Pin into an independently
