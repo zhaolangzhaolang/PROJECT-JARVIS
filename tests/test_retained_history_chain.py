@@ -3,6 +3,7 @@ import unittest
 from jarvis_core.retained_history_chain import (
     RetainedHistoryChainError,
     build_retained_history_chain,
+    retained_history_chain_head,
     verify_retained_history_chain,
 )
 
@@ -51,6 +52,22 @@ class RetainedHistoryChainTests(unittest.TestCase):
             build_retained_history_chain([{"not_json": float("nan")}])
         with self.assertRaises(RetainedHistoryChainError):
             build_retained_history_chain([None])
+
+    def test_independently_pinned_head_detects_truncated_prefix(self):
+        pinned_head = retained_history_chain_head(self.chain)
+        self.assertTrue(verify_retained_history_chain(
+            self.chain, expected_head_digest=pinned_head,
+        ))
+        with self.assertRaises(RetainedHistoryChainError):
+            verify_retained_history_chain(
+                self.chain[:-1], expected_head_digest=pinned_head,
+            )
+
+    def test_wrong_pinned_head_is_rejected(self):
+        with self.assertRaises(RetainedHistoryChainError):
+            verify_retained_history_chain(
+                self.chain, expected_head_digest="sha256:" + "0" * 64,
+            )
 
     def test_empty_chain(self):
         self.assertTrue(verify_retained_history_chain([]))
