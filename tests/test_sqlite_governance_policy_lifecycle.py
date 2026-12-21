@@ -2441,7 +2441,7 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAud
     def test_cross_device_decision_history_preflights_base64_expansion_before_replay(self):
         with patch(
             "jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision_comparison.MAX_COMPARISON_BYTES",
-            100,
+            200,
         ), patch(
             "jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision_comparison.verify_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision_history",
             side_effect=AssertionError("nested history replay must not start"),
