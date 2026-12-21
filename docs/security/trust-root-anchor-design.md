@@ -3187,3 +3187,27 @@ only to the supplied evidence; it does not establish history completeness,
 external custody, trusted time, reviewer identity, or authoritative device.
 No history is merged or modified, no source is selected, and no recovery is
 authorized or executed.
+
+
+## 66. Governance Decision Reconciliation Lifecycle Audit History V0.1
+
+Added `jarvis_core/governance_decision_reconciliation_lifecycle_audit_history.py`.
+The portable history builder accepts an ordered list of exact governance audit
+report bytes, verifies each report before inclusion, and creates a bounded,
+generation-numbered event chain. Every event binds its audit digest, exact
+base64 payload, caller-supplied timezone-aware timestamp, prior event digest,
+and stream identifier. The history head and complete canonical bundle receive
+unkeyed SHA-256 digests.
+
+The offline verifier rejects duplicate JSON keys, non-finite values,
+non-canonical encoding, malformed generations, broken previous-digest links,
+invalid embedded audit reports, and audit-payload digest mismatches. It
+replays each embedded audit report and returns the verified generation
+projection.
+
+This is a portable evidence-history format, not a trusted timestamp or
+independent monotonic anchor. Stream identity and timestamps are caller
+supplied; external custody, completeness, authorship, and anti-rollback are
+not established. A longer history is not presumed authoritative. No database,
+provider, device selection, merge, restore, recovery authorization, or
+execution is involved.
