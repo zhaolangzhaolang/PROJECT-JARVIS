@@ -104,6 +104,34 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
         with self.assertRaises(ReferenceConflict):
             self.ledger.get(self.request)
 
+    def test_put_rejects_tampered_stored_response_instead_of_overwriting(self):
+        self.ledger.put(
+            self.request, self.response(ReferenceOperationStatus.UNKNOWN)
+        )
+        from jarvis_core.sqlite_monotonic_reference_operation_ledger import (
+            _response_payload,
+        )
+        tampered = ReferenceOperationStatusResponse(
+            self.request.operation_id,
+            "sha256:" + "0" * 64,
+            ReferenceOperationStatus.UNKNOWN,
+        )
+        conn = sqlite3.connect(self.path)
+        try:
+            conn.execute(
+                "UPDATE operation_ledger SET response_json=? WHERE operation_id=?",
+                (_response_payload(tampered), self.request.operation_id),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        with self.assertRaises(ReferenceConflict):
+            self.ledger.put(
+                self.request, self.response(ReferenceOperationStatus.UNKNOWN)
+            )
+        with self.assertRaises(ReferenceConflict):
+            self.ledger.get(self.request)
+
     def test_get_rejects_stored_request_json_tampering(self):
         self.ledger.put(
             self.request, self.response(ReferenceOperationStatus.UNKNOWN)
