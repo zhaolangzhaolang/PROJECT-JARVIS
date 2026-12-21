@@ -3027,3 +3027,26 @@ The aggregate audit is diagnostic only. It does not treat a longer history
 as authoritative or complete, select a device, merge histories, authenticate
 reviewers or trusted time, establish external custody, authorize recovery,
 or execute actions. Unkeyed digests do not provide anti-rollback protection.
+
+
+## 58. Governance Audit Resolution Decision Record V0.1
+
+Added `jarvis_core/governance_audit_resolution_decision.py` for a portable,
+offline-verifiable record of a human decision over an aggregate resolution
+lifecycle audit. The record embeds the exact audit bytes, binds the audit
+digest and disposition, records a bounded reviewer label, timezone-aware
+caller timestamp, decision category, and rationale, and computes a canonical
+record digest. Verification replays the embedded aggregate audit and rebuilds
+the complete decision record.
+
+Supported decision categories are `ACKNOWLEDGE_FINDINGS`,
+`REQUEST_MORE_EVIDENCE`, `RETAIN_BOTH_AND_ESCALATE`,
+`KEEP_HISTORIES_SEPARATE`, and `CLOSE_REVIEW_WITHOUT_RESOLUTION`.
+There is deliberately no decision that selects an authoritative device,
+approves data restoration, or authorizes recovery.
+
+The reviewer label and timestamp are supplied values, not authenticated
+identity, authority, or trusted time. The unkeyed digest is not a signature
+or external retention guarantee. The decision record does not merge
+histories, modify evidence, advance an Anchor, authorize recovery, or execute
+actions. It records a review decision only.
