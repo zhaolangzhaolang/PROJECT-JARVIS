@@ -101,32 +101,13 @@ class GovernancePolicyLifecycleBundleTests(GovernancePolicyLifecycleTests):
         self.assertEqual(result["event_count"], 2)
         self.assertFalse(result["recovery_authorized"])
 
-    def test_export_initial_quarantine(self):
-        import json
-        import base64
-        decision = json.loads(self.payload)
-        body = {key: value for key, value in decision.items() if key != "decision_digest"}
-        body["decision"] = {
-            "disposition": "QUARANTINE_REQUIRED",
-            "reason_code": "test quarantine",
-            "manual_review_required": False,
-            "quarantine_required": True,
-            "additional_trust_evidence_required": False,
-            "source_selected": False,
-            "anchor_advanced": False,
-            "recovery_authorized": False,
-            "recovery_executed": False,
-        }
-        # Rebuild through the policy engine from a report with a quarantine projection.
-        from jarvis_core.governance_trust_policy import _digest as policy_digest
-        body["decision_digest"] = policy_digest({key: value for key, value in body.items() if key != "decision_digest"})
-        # A valid policy bundle must be produced by its replay builder; this test
-        # instead exercises the ordinary pending-review initial state below.
+    def test_export_pending_review_snapshot(self):
         record = self.store.register(self.payload, created_at="2026-12-21T21:00:00+00:00")
         result = verify_governance_policy_lifecycle_bundle(
             build_governance_policy_lifecycle_bundle(self.store, record["decision_digest"])
         )
         self.assertEqual(result["state"], "pending_review")
+        self.assertEqual(result["event_count"], 1)
 
     def test_noncanonical_or_tampered_bundle_rejected(self):
         record = self.store.register(self.payload, created_at="2026-12-21T21:00:00+00:00")
