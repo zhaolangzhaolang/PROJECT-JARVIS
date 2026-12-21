@@ -3005,3 +3005,25 @@ divergence, scope mismatch, and tampering.
 This is read-only comparison only. It does not select an authoritative device,
 merge review histories, resolve conflicts, modify either store, authenticate
 reviewer identity or trusted time, authorize recovery, or execute actions.
+
+
+## 57. Governance Audit Resolution Lifecycle Governance Audit V0.1
+
+Added `jarvis_core/governance_audit_resolution_lifecycle_audit.py`.
+The aggregate audit accepts a bounded inventory of portable resolution-review
+lifecycle bundles and optional pairwise comparison reports. It independently
+replays each lifecycle bundle and comparison, and requires every comparison
+to reference exact bundle digests present in the supplied inventory. It
+summarizes lifecycle states, versions, comparison outcomes, and review needs.
+
+Dispositions include `CONSISTENT_WITH_SUPPLIED_EVIDENCE`,
+`PROGRESSION_REQUIRES_HUMAN_REVIEW`,
+`DIVERGENCE_REQUIRES_HUMAN_REVIEW`,
+`INCOMPARABLE_SCOPE`, `INCOMPARABLE_COMPARISON_EVIDENCE`, and
+`INSUFFICIENT_COMPARISON_EVIDENCE`. The portable report embeds exact source
+bundles and comparison bytes and is independently replay-verifiable offline.
+
+The aggregate audit is diagnostic only. It does not treat a longer history
+as authoritative or complete, select a device, merge histories, authenticate
+reviewers or trusted time, establish external custody, authorize recovery,
+or execute actions. Unkeyed digests do not provide anti-rollback protection.
