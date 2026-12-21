@@ -1483,10 +1483,43 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
         self.assertNotIn("public_key", json.dumps(exported))
         changed_history = [dict(history[0])]
         changed_history[0]["response"] = dict(response_data, operation_id="different-operation")
-        changed = export_retained_operation_status_audit_report(
-            self.request, changed_history, report,
+        with self.assertRaises(ReferenceRejected):
+            export_retained_operation_status_audit_report(
+                self.request, changed_history, report,
+            )
+
+    def test_audit_report_export_rejects_forged_item_projection(self):
+        from jarvis_core.monotonic_reference import (
+            RetainedOperationStatusAuditItem, RetainedOperationStatusAuditReport,
+            ReferenceRejected,
         )
-        self.assertNotEqual(exported["history_digest"], changed["history_digest"])
+        signer = EphemeralEd25519TestSigner(key_id="provider-forged-report")
+        response = self.response(ReferenceOperationStatus.UNKNOWN)
+        statement = build_reference_operation_status_statement(
+            self.request, response, nonce="f" * 48,
+            issued_at="2026-12-21T10:00:00+00:00",
+            expires_at="2026-12-21T10:01:00+00:00",
+        )
+        envelope = signer.sign(REFERENCE_OPERATION_STATUS_DOMAIN, statement)
+        response_data = {
+            "operation_id": response.operation_id,
+            "request_digest": response.request_digest,
+            "status": response.status.value,
+            "receipt": None,
+            "resulting_record": None,
+        }
+        history = [{"response": response_data, "signature_envelope": envelope}]
+        forged = RetainedOperationStatusAuditReport(
+            total=1, verified=1, rejected=0,
+            items=(RetainedOperationStatusAuditItem(
+                0, "different-operation", response.status.value,
+                signer.key_id, True, None,
+            ),),
+        )
+        with self.assertRaises(ReferenceRejected):
+            export_retained_operation_status_audit_report(
+                self.request, history, forged,
+            )
 
     def test_audit_report_export_rejects_mismatched_report(self):
         from jarvis_core.monotonic_reference import (
