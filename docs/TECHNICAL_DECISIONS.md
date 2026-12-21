@@ -236,3 +236,16 @@
 
 
 第 83 阶段补充加固：离线 verifier 在 Base64 解码和嵌套 bundle 验证之前，先拒绝空清单、超过 32 个成员、非字符串成员以及超出输入预算的编码清单，避免不必要的解码与嵌套工作。
+
+
+## 第 84 阶段：Governance Review Record Bundle Inventory Cross-Device Reconciliation V0.1
+
+新增 `jarvis_core/governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison.py`，对两份设备提交的第 83 阶段审查记录 Bundle 清单执行只读成员集合比较。
+
+- 双方清单先分别通过完整 verifier，重放其中每份第 82 阶段 Bundle、审查记录及其全部嵌套证据。
+- 以精确 Bundle 字节摘要计算 shared、left-only 和 right-only 成员及计数。
+- 分类为 `SAME_MEMBERSHIP`、`LEFT_SUPERSET`、`RIGHT_SUPERSET`、`OVERLAPPING_DIVERGENT` 或 `DISJOINT`。
+- 比较报告嵌入双方清单原始字节；离线 verifier 重放双方并精确重建规范报告。
+- 输入和输出最大 96 MiB，并在嵌套验证前预检编码膨胀和元数据预算。
+
+边界：比较只覆盖调用方提交的两份清单。superset 不代表更新、更完整或更权威；无密钥摘要不认证来源、reviewer 身份、决定权限、可信时间、外部 custody 或 anti-rollback。该模块不合并清单、不选择权威设备、不修改 Bundle、不授权或执行恢复。
