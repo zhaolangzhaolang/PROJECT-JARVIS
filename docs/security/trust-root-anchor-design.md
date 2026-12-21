@@ -3092,3 +3092,23 @@ offline-verifiable, and read-only. It does not choose an authoritative history,
 merge or rewrite records, authenticate reviewer identity or authority, establish
 external custody or trusted time, authorize recovery, or execute actions.
 A longer history is not necessarily authoritative or complete.
+
+
+## 61. Governance Audit Resolution Decision History Reconciliation V0.1
+
+Added `jarvis_core/governance_audit_resolution_decision_reconciliation.py`.
+The reconciler accepts between two and 32 portable decision histories, verifies
+each complete history, requires distinct stream identifiers, and constructs
+and re-verifies every pairwise comparison. The report embeds the exact source
+history bytes and exact pairwise comparison reports, with deterministic
+ordering, per-source digest bindings, and an overall digest.
+
+Overall dispositions are `CONSISTENT_WITH_SUPPLIED_HISTORIES`,
+`PROGRESSION_REQUIRES_HUMAN_REVIEW`, and
+`DIVERGENCE_REQUIRES_HUMAN_REVIEW`. A consistent result means only that the
+supplied pairwise semantic comparisons agree; it is not proof of completeness,
+authority, reviewer identity, or external custody. The reconciler is offline
+and read-only: it does not select an authoritative device, merge or rewrite
+histories, authorize recovery, or execute actions. The portable report uses
+unkeyed digests and caller-supplied source metadata, so it does not establish
+trusted time or anti-rollback.
