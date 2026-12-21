@@ -7,6 +7,8 @@ from jarvis_core.monotonic_reference import (
     MonotonicReference,
     ReferenceOperationStatus,
     ReferenceOperationStatusResponse,
+    ReferenceReceipt,
+    reference_record_digest,
     REFERENCE_OPERATION_STATUS_DOMAIN,
     build_enrollment_request,
     build_reference_operation_status_statement,
@@ -117,3 +119,35 @@ def test_reconciliation_rejects_intent_without_attempt_marker(tmp_path):
     with pytest.raises(Exception):
         _persist(intent, ledger, response, signer, nonce, now, envelope)
     assert ledger.get(request) is None
+
+
+
+def test_committed_status_retains_exact_intended_reference_and_receipt(tmp_path):
+    intent, ledger, _, signer, nonce, now, _ = _setup(tmp_path)
+    intended = intent.replacement_reference
+    receipt = ReferenceReceipt(
+        operation_id=intent.request.operation_id,
+        repository_instance_id=intent.request.repository_instance_id,
+        prior_generation=None,
+        resulting_generation=intended.generation,
+        resulting_record_digest=reference_record_digest(intended),
+    )
+    response = ReferenceOperationStatusResponse(
+        intent.request.operation_id,
+        intent.request.request_digest,
+        ReferenceOperationStatus.COMMITTED,
+        receipt,
+        intended,
+    )
+    statement = build_reference_operation_status_statement(
+        intent.request, response, nonce=nonce,
+        issued_at=(now - timedelta(seconds=5)).isoformat(),
+        expires_at=(now + timedelta(seconds=20)).isoformat(),
+    )
+    envelope = signer.sign(REFERENCE_OPERATION_STATUS_DOMAIN, statement)
+    assert _persist(intent, ledger, response, signer, nonce, now, envelope) == response
+    reopened = SQLiteMonotonicReferenceOperationLedger(ledger.path)
+    retained = reopened.get(intent.request)
+    assert retained == response
+    assert retained.resulting_record == intended
+    assert retained.receipt == receipt
