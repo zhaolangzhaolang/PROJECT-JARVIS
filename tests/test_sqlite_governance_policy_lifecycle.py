@@ -1956,3 +1956,80 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryGovernanceAuditHarden
             build_governance_decision_reconciliation_lifecycle_audit_history_governance_audit(
                 [], ""
             )
+
+
+from jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit import (
+    GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAuditError,
+    build_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit,
+    verify_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit,
+)
+
+
+class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAuditTests(
+    GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionComparisonTests
+):
+    def test_decision_governance_audit_requires_all_pairwise_comparisons(self):
+        left = self._decision_history_for_comparison(
+            "gov-audit-left", ["ACKNOWLEDGE_FINDINGS", "REQUEST_MORE_EVIDENCE"]
+        )
+        right = self._decision_history_for_comparison(
+            "gov-audit-right", ["ACKNOWLEDGE_FINDINGS", "REQUEST_MORE_EVIDENCE"]
+        )
+        comparison = build_governance_decision_reconciliation_lifecycle_audit_history_decision_comparison(
+            left, right
+        )
+        report = build_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit(
+            [left, right], [comparison]
+        )
+        verified = verify_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit(
+            report
+        )
+        self.assertEqual(verified["disposition"], "CONSISTENT_WITH_SUPPLIED_EVIDENCE")
+        self.assertEqual(verified["history_count"], 2)
+        self.assertEqual(verified["comparison_count"], 1)
+        self.assertFalse(verified["authoritative_history_selected"])
+        self.assertFalse(verified["reviewer_identity_authenticated"])
+        incomplete = build_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit(
+            [left, right], []
+        )
+        self.assertEqual(
+            verify_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit(
+                incomplete
+            )["disposition"],
+            "INSUFFICIENT_COMPARISON_EVIDENCE",
+        )
+
+    def test_decision_governance_audit_reports_divergence_and_rejects_self_pair(self):
+        left = self._decision_history_for_comparison(
+            "gov-audit-div-left", ["ACKNOWLEDGE_FINDINGS", "REQUEST_MORE_EVIDENCE"]
+        )
+        right = self._decision_history_for_comparison(
+            "gov-audit-div-right", ["ACKNOWLEDGE_FINDINGS", "KEEP_HISTORIES_SEPARATE"]
+        )
+        comparison = build_governance_decision_reconciliation_lifecycle_audit_history_decision_comparison(
+            left, right
+        )
+        report = build_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit(
+            [left, right], [comparison]
+        )
+        self.assertEqual(
+            verify_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit(
+                report
+            )["disposition"],
+            "DIVERGENCE_REQUIRES_HUMAN_REVIEW",
+        )
+        self_comparison = build_governance_decision_reconciliation_lifecycle_audit_history_decision_comparison(
+            left, left
+        )
+        with self.assertRaises(
+            GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAuditError
+        ):
+            build_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit(
+                [left, right], [self_comparison]
+            )
+        with self.assertRaises(
+            GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAuditError
+        ):
+            verify_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit(
+                report + b" "
+            )
