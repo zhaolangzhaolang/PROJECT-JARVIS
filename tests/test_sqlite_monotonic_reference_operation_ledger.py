@@ -163,6 +163,41 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
             conn.close()
         reopened = SQLiteMonotonicReferenceOperationLedger(self.path)
         self.assertIsNone(reopened.get(self.request))
+    def test_rejects_nullable_request_digest_column(self):
+        conn = sqlite3.connect(self.path)
+        try:
+            conn.execute("DROP TABLE operation_ledger")
+            conn.execute(
+                "CREATE TABLE operation_ledger ("
+                "operation_id TEXT NOT NULL PRIMARY KEY, "
+                "request_digest TEXT, request_json TEXT NOT NULL, "
+                "response_json TEXT NOT NULL)"
+            )
+        finally:
+            conn.close()
+        from jarvis_core.sqlite_monotonic_reference_operation_ledger import (
+            SQLiteMonotonicReferenceOperationLedgerError,
+        )
+        with self.assertRaises(SQLiteMonotonicReferenceOperationLedgerError):
+            SQLiteMonotonicReferenceOperationLedger(self.path)
+
+    def test_rejects_missing_operation_id_primary_key(self):
+        conn = sqlite3.connect(self.path)
+        try:
+            conn.execute("DROP TABLE operation_ledger")
+            conn.execute(
+                "CREATE TABLE operation_ledger ("
+                "operation_id TEXT NOT NULL, request_digest TEXT NOT NULL, "
+                "request_json TEXT NOT NULL, response_json TEXT NOT NULL)"
+            )
+        finally:
+            conn.close()
+        from jarvis_core.sqlite_monotonic_reference_operation_ledger import (
+            SQLiteMonotonicReferenceOperationLedgerError,
+        )
+        with self.assertRaises(SQLiteMonotonicReferenceOperationLedgerError):
+            SQLiteMonotonicReferenceOperationLedger(self.path)
+
     def test_rejects_unexpected_schema_trigger(self):
         conn = sqlite3.connect(self.path)
         try:
