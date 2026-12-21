@@ -1180,3 +1180,94 @@ class GovernanceDecisionReconciliationLifecycleComparisonTests(
         )
         with self.assertRaises(GovernanceDecisionReconciliationLifecycleComparisonError):
             verify_governance_decision_reconciliation_lifecycle_comparison(report + b" ")
+
+
+from jarvis_core.governance_decision_reconciliation_lifecycle_audit import (
+    GovernanceDecisionReconciliationLifecycleAuditError,
+    build_governance_decision_reconciliation_lifecycle_audit,
+    verify_governance_decision_reconciliation_lifecycle_audit,
+)
+
+
+class GovernanceDecisionReconciliationLifecycleAuditTests(
+    GovernanceDecisionReconciliationLifecycleComparisonTests
+):
+    def test_lifecycle_governance_audit_requires_complete_pairwise_evidence(self):
+        left_history = self._decision_history(
+            "recon-audit-history-left.db", "recon-audit-left", "Same."
+        )
+        right_history = self._decision_history(
+            "recon-audit-history-right.db", "recon-audit-right", "Same."
+        )
+        reconciliation = build_governance_audit_resolution_decision_reconciliation(
+            [left_history, right_history]
+        )
+        left = self._reconciliation_bundle("recon-audit-device-left.db", reconciliation)
+        right = self._reconciliation_bundle("recon-audit-device-right.db", reconciliation)
+        comparison = build_governance_decision_reconciliation_lifecycle_comparison(
+            left, right
+        )
+        report = build_governance_decision_reconciliation_lifecycle_audit(
+            [left, right], [comparison]
+        )
+        result = verify_governance_decision_reconciliation_lifecycle_audit(report)
+        self.assertEqual(result["disposition"], "CONSISTENT_WITH_SUPPLIED_EVIDENCE")
+        self.assertEqual(result["bundle_count"], 2)
+        self.assertEqual(result["comparison_count"], 1)
+        self.assertFalse(result["authoritative_device_selected"])
+        incomplete = build_governance_decision_reconciliation_lifecycle_audit(
+            [left, right], []
+        )
+        self.assertEqual(
+            verify_governance_decision_reconciliation_lifecycle_audit(incomplete)[
+                "disposition"
+            ],
+            "INSUFFICIENT_COMPARISON_EVIDENCE",
+        )
+
+    def test_lifecycle_governance_audit_detects_divergence_and_tampering(self):
+        left_history = self._decision_history(
+            "recon-audit-div-left.db", "recon-audit-div-left", "Same."
+        )
+        right_history = self._decision_history(
+            "recon-audit-div-right.db", "recon-audit-div-right", "Same."
+        )
+        reconciliation = build_governance_audit_resolution_decision_reconciliation(
+            [left_history, right_history]
+        )
+        left = self._reconciliation_bundle(
+            "recon-audit-div-device-left.db", reconciliation, review=True
+        )
+        other_store = SQLiteGovernanceDecisionReconciliationLifecycleStore(
+            Path(self.tmp.name) / "recon-audit-div-device-right.db"
+        )
+        record = other_store.register(
+            reconciliation, created_at="2026-12-22T00:20:00+00:00"
+        )
+        other_store.record_review(
+            record["reconciliation_digest"], expected_version=1,
+            decision="ESCALATE", reviewer_label="reviewer",
+            reviewed_at="2026-12-22T00:21:00+00:00",
+            note="Escalate the conflicting review outcome.",
+        )
+        right = build_governance_decision_reconciliation_lifecycle_bundle(
+            other_store, record["reconciliation_digest"]
+        )
+        comparison = build_governance_decision_reconciliation_lifecycle_comparison(
+            left, right
+        )
+        report = build_governance_decision_reconciliation_lifecycle_audit(
+            [left, right], [comparison]
+        )
+        self.assertEqual(
+            verify_governance_decision_reconciliation_lifecycle_audit(report)[
+                "disposition"
+            ],
+            "DIVERGENCE_REQUIRES_HUMAN_REVIEW",
+        )
+        with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditError):
+            verify_governance_decision_reconciliation_lifecycle_audit(report + b" ")
+        with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditError):
+            build_governance_decision_reconciliation_lifecycle_audit(
+                [left, right], [comparison, comparison]
+            )
