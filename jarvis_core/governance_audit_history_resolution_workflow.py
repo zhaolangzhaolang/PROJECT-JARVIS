@@ -55,7 +55,7 @@ def _validate_review(review_record):
     normalized = required | {
         "reviewer_identity_authenticated", "review_authorization_authenticated"
     }
-    if not isinstance(review_record, dict) or set(review_record) not in {frozenset(required), frozenset(normalized)}:
+    if not isinstance(review_record, dict) or frozenset(review_record) not in {frozenset(required), frozenset(normalized)}:
         raise GovernanceAuditHistoryResolutionWorkflowError("human review record schema mismatch")
     if (set(review_record) == normalized and (
             review_record["reviewer_identity_authenticated"] is not False
