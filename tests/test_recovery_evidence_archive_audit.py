@@ -71,3 +71,12 @@ def test_archive_audit_requires_unique_external_inventory(tmp_path):
         audit_recovery_evidence_archive(
             archive, expected_correlation_ids=[record.correlation_id, record.correlation_id],
         )
+
+
+def test_archive_audit_rejects_string_as_inventory(tmp_path):
+    import pytest
+    from jarvis_core.recovery_evidence_archive_audit import RecoveryEvidenceArchiveAuditError
+
+    archive, _ = _archive_one(tmp_path)
+    with pytest.raises(RecoveryEvidenceArchiveAuditError):
+        audit_recovery_evidence_archive(archive, expected_correlation_ids="not-an-id-list")
