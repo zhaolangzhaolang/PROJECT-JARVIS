@@ -275,3 +275,17 @@
 - 最大 96 MiB，并在嵌套验证前预检 Base64 扩展和元数据预算。
 
 边界：无密钥 SHA-256 不认证作者、reviewer 身份、裁决权限、可信时间、外部 custody、清单完整性或 anti-rollback。Import 只验证传输封装，不能代替完整离线 verifier。该 Bundle 不选择权威设备或清单、不合并或修改证据、不授权或执行恢复。
+
+
+## 第 87 阶段：Governance Review Record Bundle Inventory Comparison Decision History V0.1
+
+新增 `jarvis_core/governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history.py`，将第 86 阶段便携裁决 Bundle 组织为有序、可离线重放的哈希链接历史。
+
+- 每个成员必须先通过第 86 阶段完整 verifier，重新验证裁决记录、跨设备比较、双方清单及所有嵌套证据。
+- 每条历史记录绑定严格递增的序号、前序 entry digest、裁决 Bundle 原始字节和摘要、决定、比较 disposition 及人工复核标志。
+- 每条 entry 使用规范 JSON SHA-256 digest 链接前一条；history head 和整体摘要绑定全部成员与顺序。
+- 验证时重放每个嵌套 Bundle，重新构造每个 entry 与整个 history，并要求输入字节完全符合规范序列化。
+- 拒绝重复 Bundle、重复 JSON 键、非有限数、错误序号/链接、摘要不匹配、超限成员数和超限编码体积。
+- 限制最多 64 条，整体最大 96 MiB；数量、成员类型和 Base64 体积在嵌套 verifier 前预检。
+
+边界：顺序由调用方提供，不证明真实时间顺序。无密钥摘要链可检测局部编辑，但不能防止整份历史被替换、截断、回滚或恢复旧备份；不认证 reviewer 身份、决定权限、可信时间、外部 custody 或历史完整性。历史更长不代表更权威、更完整或更新。模块不选择权威设备/清单、不合并证据、不授权或执行恢复。
