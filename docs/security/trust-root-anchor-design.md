@@ -1696,7 +1696,12 @@ If the local chain already equals the external pin, the planner returns
 `None`. If the local chain extends the pin, it returns the exact expected
 reference, generation+1 replacement record, and canonical compare-and-swap
 request bound to the supplied operation ID. It preserves the existing
-repository identity and anchor key identity. The planner performs no provider
+operation-specific reference namespace and anchor key identity. The namespace
+is deterministically derived from the source repository instance ID and the
+operation ID, so independent per-operation histories cannot collide in one
+repository-wide head sequence. The reference provider must store each derived
+namespace as a separate monotonic record; it must not reuse one record for
+multiple operation histories. The planner performs no provider
 call, network access, credential handling, SQLite write, or external state
 change.
 
