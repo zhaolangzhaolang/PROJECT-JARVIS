@@ -28,6 +28,11 @@ from jarvis_core.governance_policy_lifecycle_audit_history import (
     build_governance_policy_lifecycle_audit_history,
     verify_governance_policy_lifecycle_audit_history,
 )
+from jarvis_core.sqlite_governance_policy_lifecycle_audit_history import (
+    SQLiteGovernancePolicyLifecycleAuditHistoryError,
+    SQLiteGovernancePolicyLifecycleAuditHistoryStore,
+)
+
 from jarvis_core.sqlite_governance_policy_lifecycle import (
     GovernancePolicyLifecycleError, SQLiteGovernancePolicyLifecycleStore,
 )
@@ -262,3 +267,46 @@ class GovernancePolicyLifecycleAuditHistoryTests(GovernancePolicyLifecycleTests)
             build_governance_policy_lifecycle_audit_history(
                 [audit], stream_id="device-audit-stream", created_at=[]
             )
+
+
+
+class SQLiteGovernancePolicyLifecycleAuditHistoryTests(GovernancePolicyLifecycleTests):
+    def _history_payload(self, count):
+        record = self.store.register(self.payload, created_at="2026-12-21T21:00:00+00:00")
+        bundle = build_governance_policy_lifecycle_bundle(self.store, record["decision_digest"])
+        audit = build_governance_policy_lifecycle_audit([bundle])
+        return build_governance_policy_lifecycle_audit_history(
+            [audit] * count, stream_id="persisted-audit-stream",
+            created_at=[f"2026-12-21T21:0{i}:00+00:00" for i in range(1, count + 1)],
+        )
+
+    def test_sqlite_audit_history_append_cas_and_restart(self):
+        path = Path(self.tmp.name) / "audit-history.db"
+        store = SQLiteGovernancePolicyLifecycleAuditHistoryStore(path)
+        first = self._history_payload(1)
+        saved = store.append(first, expected_generation=0, updated_at="2026-12-21T21:10:00+00:00")
+        self.assertEqual(saved["generation"], 1)
+        with self.assertRaises(SQLiteGovernancePolicyLifecycleAuditHistoryError):
+            store.append(first, expected_generation=0, updated_at="2026-12-21T21:11:00+00:00")
+        second = self._history_payload(2)
+        saved = store.append(second, expected_generation=1, updated_at="2026-12-21T21:12:00+00:00")
+        self.assertEqual(saved["generation"], 2)
+        reopened = SQLiteGovernancePolicyLifecycleAuditHistoryStore(path)
+        self.assertTrue(reopened.verify_event_history("persisted-audit-stream"))
+        self.assertEqual(reopened.read_history("persisted-audit-stream")["entry_count"], 2)
+        self.assertTrue(reopened.audit("persisted-audit-stream")["history_valid"])
+
+    def test_sqlite_audit_history_rejects_non_prefix_replacement(self):
+        path = Path(self.tmp.name) / "audit-history-prefix.db"
+        store = SQLiteGovernancePolicyLifecycleAuditHistoryStore(path)
+        first = self._history_payload(1)
+        store.append(first, expected_generation=0, updated_at="2026-12-21T21:10:00+00:00")
+        record = self.store.register(self.payload, created_at="2026-12-21T21:20:00+00:00")
+        bundle = build_governance_policy_lifecycle_bundle(self.store, record["decision_digest"])
+        another_audit = build_governance_policy_lifecycle_audit([bundle])
+        replacement = build_governance_policy_lifecycle_audit_history(
+            [another_audit, another_audit], stream_id="persisted-audit-stream",
+            created_at=["2026-12-21T21:21:00+00:00", "2026-12-21T21:22:00+00:00"],
+        )
+        with self.assertRaises(SQLiteGovernancePolicyLifecycleAuditHistoryError):
+            store.append(replacement, expected_generation=1, updated_at="2026-12-21T21:23:00+00:00")
