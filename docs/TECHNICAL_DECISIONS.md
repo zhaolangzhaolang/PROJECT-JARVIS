@@ -353,3 +353,15 @@
 - 输入/输出最大 96 MiB，严格字段、重复 JSON 键拒绝、Base64校验及规范序列化验证。
 
 边界：集合包含关系不证明时间先后、更新、完整性或权威性；共享 Bundle 摘要只证明字节相同，不证明来源或 custody 可信。无密钥摘要不能防止整个 Inventory 被替换、截断或回滚。本模块不选择权威设备/Inventory、不合并、不授权或执行恢复。
+
+
+## 第 93 阶段：Governance Decision Review Bundle Inventory Comparison Decision Record V0.1
+
+新增 `jarvis_core/governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_record.py`，将第 92 阶段跨设备 Inventory Comparison 固化为可离线验证的人工审查记录。
+
+- 嵌入比较报告精确原始字节，并绑定其 SHA-256、双方 Inventory 摘要、Bundle 数量、共同/独有成员数量及比较 disposition。
+- 记录有限决定枚举、调用方提供的 reviewer label、带时区 ISO-8601 时间和非空理由。
+- Verifier 重放嵌入比较报告、双方 Inventory 及所有嵌套 Bundle 证据，并精确重建规范审查记录。
+- 拒绝重复 JSON 键、非有限值、错误字段、非法决定、无时区时间、非法 Base64、超限输入和篡改；最大 96 MiB，并在嵌套验证前预检大小。
+
+边界：reviewer label、决定、理由和时间均为调用方声明；不认证审查者身份、权限或可信时间。SHA-256 无密钥，不提供外部 custody、完整性或 anti-rollback 保证。审查记录不选择权威 Inventory、不合并或修改证据、不授权或执行恢复。
