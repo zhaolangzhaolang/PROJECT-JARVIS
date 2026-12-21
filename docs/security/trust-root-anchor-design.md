@@ -3249,3 +3249,29 @@ Unkeyed hashes and append-only triggers are not an independent anti-rollback
 anchor. Caller timestamps are not trusted time. The store does not provide
 external custody, select authoritative devices, merge histories, or authorize
 or execute recovery.
+
+
+## 69. Governance Decision Reconciliation Audit History Governance Audit V0.1
+
+Added `jarvis_core/governance_decision_reconciliation_lifecycle_audit_history_audit.py`.
+The offline governance auditor accepts a bounded inventory of portable
+decision-reconciliation lifecycle audit histories and pairwise cross-device
+history comparisons. It replays every history and comparison, requires each
+comparison to reference the exact history bytes in the supplied inventory,
+rejects duplicate pairs, and requires complete pairwise coverage before it
+reports consistency.
+
+Dispositions include `CONSISTENT_WITH_SUPPLIED_EVIDENCE`,
+`PROGRESSION_REQUIRES_HUMAN_REVIEW`,
+`DIVERGENCE_REQUIRES_HUMAN_REVIEW`,
+`INCOMPARABLE_COMPARISON_EVIDENCE`, and
+`INSUFFICIENT_COMPARISON_EVIDENCE`. The portable report embeds the exact
+source history and comparison payloads and is independently replay-verifiable
+offline. Consistency is relative only to the supplied evidence; it does not
+establish history completeness, external custody, trusted time, authorship,
+or an authoritative device.
+
+The auditor is read-only. It does not select an authoritative history, merge
+or modify records, restore data, advance an Anchor, call providers, authorize
+recovery, or execute actions. Unkeyed digests do not provide anti-rollback
+protection, and a longer history is not presumed authoritative.
