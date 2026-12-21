@@ -2211,3 +2211,34 @@ expected head and/or complete correlation-ID set outside the archive's
 administrative and backup boundary, authenticate that retained material
 independently, and pass it into verification. A missing inventory is not
 interpreted as proof that the archive is complete.
+
+
+## 28. External archive inventory envelope V0.1
+
+Added `jarvis_core/recovery_evidence_archive_inventory.py` as a portable,
+canonical inventory envelope for archive history. The envelope binds:
+repository instance ID, caller-supplied timezone-aware creation time, chain
+format/version, entry count, sorted correlation IDs, chain head digest, full
+chain digest, and an unkeyed inventory digest.
+
+The module supports:
+- Building an inventory from a structurally verified archive chain.
+- Strict validation with optional caller-supplied expected repository instance
+  ID and independently retained inventory digest.
+- Canonical UTF-8 JSON export/import with duplicate-key and non-finite-number
+  rejection, exact fields, canonical byte equality, and a 1 MiB limit.
+- Comparing a full chain to the inventory's scope, IDs, count, head, and chain
+  digest.
+
+Trust boundary:
+- The inventory digest is unkeyed. It detects accidental alteration only
+  relative to a separately retained expected digest; it is not a signature.
+- A repository instance ID is a scope label, not proof of repository identity.
+- The creation timestamp is caller-supplied metadata, not trusted time.
+- Import validates syntax and internal consistency only. It does not authenticate
+  who created the inventory or establish freshness.
+- The caller must retain the inventory bytes or expected digest outside the
+  archive's administrative/backup failure domain and authenticate that source
+  independently before relying on it.
+- No external service, key custody, signature, network transport, nonce
+  lifecycle, automatic pinning, or recovery execution is implemented.
