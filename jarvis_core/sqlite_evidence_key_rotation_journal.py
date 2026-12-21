@@ -6,6 +6,7 @@ pin or checkpoint Anchor. Keep those in separately administered trust stores.
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from pathlib import Path
 from typing import Any
@@ -206,20 +207,34 @@ class SQLiteEvidenceKeyRotationJournal(EvidenceKeyRotationJournal):
             if actual != columns:
                 raise SQLiteEvidenceKeyRotationJournalError(
                     f"SQLite journal schema shape mismatch: {table}")
-        required_triggers = {
-            "rotation_journal_events_no_update",
-            "rotation_journal_events_no_delete",
+        expected_triggers = {
+            "rotation_journal_events_no_update": (
+                "CREATE TRIGGER rotation_journal_events_no_update "
+                "BEFORE UPDATE ON rotation_journal_events BEGIN "
+                "SELECT RAISE(ABORT,'rotation journal events are append-only'); END"
+            ),
+            "rotation_journal_events_no_delete": (
+                "CREATE TRIGGER rotation_journal_events_no_delete "
+                "BEFORE DELETE ON rotation_journal_events BEGIN "
+                "SELECT RAISE(ABORT,'rotation journal events are append-only'); END"
+            ),
         }
         trigger_rows = conn.execute(
-            "SELECT name, tbl_name FROM sqlite_master WHERE type='trigger'"
+            "SELECT name, tbl_name, sql FROM sqlite_master WHERE type='trigger'"
         ).fetchall()
         actual_triggers = {
-            row["name"] for row in trigger_rows
+            row["name"]: row for row in trigger_rows
             if row["tbl_name"] == "rotation_journal_events"
         }
-        if not required_triggers.issubset(actual_triggers):
-            raise SQLiteEvidenceKeyRotationJournalError(
-                "SQLite journal append-only trigger missing")
+        for name, expected_sql in expected_triggers.items():
+            row = actual_triggers.get(name)
+            if row is None:
+                raise SQLiteEvidenceKeyRotationJournalError(
+                    "SQLite journal append-only trigger missing")
+            normalize_sql = lambda value: re.sub(r"\\s+", " ", value).strip().lower()
+            if normalize_sql(row["sql"] or "") != normalize_sql(expected_sql):
+                raise SQLiteEvidenceKeyRotationJournalError(
+                    "SQLite journal append-only trigger definition mismatch")
 
         meta_rows = conn.execute(
             "SELECT singleton FROM rotation_journal_meta").fetchall()
