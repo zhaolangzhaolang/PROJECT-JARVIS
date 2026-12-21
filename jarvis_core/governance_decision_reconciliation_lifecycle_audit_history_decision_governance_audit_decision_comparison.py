@@ -127,9 +127,10 @@ def build_governance_decision_reconciliation_lifecycle_audit_history_decision_go
         4 * ((len(left_history_payload) + 2) // 3)
         + 4 * ((len(right_history_payload) + 2) // 3)
     )
-    if encoded_source_size > MAX_COMPARISON_BYTES:
+    # Reserve bounded space for fixed report metadata and identifiers too.
+    if encoded_source_size + 4096 > MAX_COMPARISON_BYTES:
         raise GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAuditDecisionComparisonError(
-            "encoded history inputs exceed comparison size limit"
+            "encoded history inputs and report metadata exceed comparison size limit"
         )
     try:
         payload = canonical_json(_build(left_history_payload, right_history_payload)).encode("utf-8")
