@@ -122,3 +122,18 @@ def test_exported_chain_tampering_is_rejected(tmp_path):
             None, exported, operation_id="bad-export",
             key_id="anchor-key", key_fingerprint="anchor-fingerprint",
         )
+
+
+def test_planner_rejects_empty_but_already_enrolled_lifecycle_reference(tmp_path):
+    store = SQLiteRecoveryPlanLifecycleStore(tmp_path / "lifecycle.sqlite")
+    record = store.register(_bundle(tmp_path), registered_at="2026-12-21T12:01:00+00:00")
+    exported = store.export_event_history_chain(record.plan_digest)
+    empty_position = MonotonicReference(
+        repository_instance_id=recovery_plan_lifecycle_scope_id(record.plan_digest),
+        generation=1, head_sequence=0, head_digest=None,
+        key_id="anchor-key", key_fingerprint="anchor-fingerprint",
+    )
+    with pytest.raises(ReferenceConflict):
+        plan_recovery_plan_lifecycle_pin_advance(
+            empty_position, exported, operation_id="empty-enrolled-pin",
+        )
