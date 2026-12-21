@@ -37,6 +37,12 @@ from jarvis_core.governance_policy_lifecycle_audit_reconciliation import (
     build_governance_policy_lifecycle_audit_reconciliation,
     verify_governance_policy_lifecycle_audit_reconciliation,
 )
+from jarvis_core.governance_policy_lifecycle_audit_conflict_plan import (
+    GovernancePolicyLifecycleAuditConflictPlanError,
+    build_governance_policy_lifecycle_audit_conflict_plan,
+    verify_governance_policy_lifecycle_audit_conflict_plan,
+)
+
 
 
 from jarvis_core.sqlite_governance_policy_lifecycle import (
@@ -369,3 +375,37 @@ class GovernancePolicyLifecycleAuditReconciliationTests(GovernancePolicyLifecycl
         self.assertEqual(result["disposition"], "DIVERGENT")
         with self.assertRaises(GovernancePolicyLifecycleAuditReconciliationError):
             verify_governance_policy_lifecycle_audit_reconciliation(report + b" ")
+
+
+
+class GovernancePolicyLifecycleAuditConflictPlanTests(
+    GovernancePolicyLifecycleAuditReconciliationTests
+):
+    def test_conflict_plan_for_divergent_histories(self):
+        left = self._history("device-left", 2)
+        right = self._history("device-right", 2, state="reviewed")
+        reconciliation = build_governance_policy_lifecycle_audit_reconciliation(left, right)
+        plan = build_governance_policy_lifecycle_audit_conflict_plan(reconciliation)
+        result = verify_governance_policy_lifecycle_audit_conflict_plan(plan)
+        self.assertEqual(result["disposition"], "DIVERGENCE_REVIEW_REQUIRED")
+        self.assertEqual(result["recommendation"], "PRESERVE_BOTH_AND_REQUEST_HUMAN_REVIEW")
+        self.assertFalse(result["automatic_source_selection"])
+        self.assertFalse(result["recovery_authorized"])
+
+    def test_conflict_plan_for_unpaired_generations(self):
+        left = self._history("device-left", 1)
+        right = self._history("device-right", 2)
+        reconciliation = build_governance_policy_lifecycle_audit_reconciliation(left, right)
+        result = verify_governance_policy_lifecycle_audit_conflict_plan(
+            build_governance_policy_lifecycle_audit_conflict_plan(reconciliation)
+        )
+        self.assertEqual(result["disposition"], "HISTORY_LENGTH_REVIEW_REQUIRED")
+        self.assertEqual(result["review_item_count"], 1)
+
+    def test_conflict_plan_tampering_rejected(self):
+        left = self._history("device-left", 1)
+        right = self._history("device-right", 1)
+        reconciliation = build_governance_policy_lifecycle_audit_reconciliation(left, right)
+        plan = build_governance_policy_lifecycle_audit_conflict_plan(reconciliation)
+        with self.assertRaises(GovernancePolicyLifecycleAuditConflictPlanError):
+            verify_governance_policy_lifecycle_audit_conflict_plan(plan + b" ")
