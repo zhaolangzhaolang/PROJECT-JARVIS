@@ -74,6 +74,10 @@ class RotationJournalPinTests(unittest.TestCase):
 
     def test_reconciliation_retries_when_journal_changes_between_reads(self):
         self.prepare()
+        prepared_head = self.journal.head()
+        prepared_pin = RotationJournalPin(
+            prepared_head.sequence, prepared_head.digest)
+        self.pin_store.advance(expected=self.empty, new=prepared_pin)
         prepared_events = self.journal.events()
         self.journal.finalize("transition-1")
         finalized_head = self.journal.head()
