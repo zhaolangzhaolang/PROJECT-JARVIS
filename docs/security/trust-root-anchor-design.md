@@ -2242,3 +2242,34 @@ Trust boundary:
   independently before relying on it.
 - No external service, key custody, signature, network transport, nonce
   lifecycle, automatic pinning, or recovery execution is implemented.
+
+
+## 29. External inventory lifecycle V0.1
+
+Added `jarvis_core/recovery_evidence_inventory_lifecycle.py` with pure local
+verification primitives for an ordered inventory lifecycle history.
+
+A lifecycle record binds repository instance scope, positive generation,
+predecessor lifecycle digest, inventory digest, creation time, entry count,
+correlation-ID inventory, archive head, and archive chain digest. The first
+record is generation 1 and has no predecessor. A subsequent record must
+increment generation exactly once, reference the prior lifecycle digest, keep
+the same repository scope, use a non-decreasing timezone-aware creation time,
+and retain every previously listed correlation ID.
+
+The read-only history auditor checks the caller-supplied ordered records,
+reports invalid records/transitions and a verified head, and does not mutate
+inventory or archive state.
+
+Security boundary:
+- These lifecycle records and digests are unkeyed. A party able to rewrite the
+  complete history can rebuild its digests.
+- The auditor cannot prove that the supplied history is complete or globally
+  ordered. A missing tail is detectable only if the caller independently
+  retains the expected latest lifecycle digest/generation.
+- The repository instance ID and creation time are caller-supplied metadata,
+  not authenticated identity or trusted time.
+- The lifecycle verifier does not provide storage, locking, CAS, signatures,
+  provider transport, nonce consumption, or cross-device consistency.
+- This is a pure verification layer, not an automatic inventory update or
+  recovery authorization mechanism.
