@@ -15,6 +15,7 @@ from jarvis_core.monotonic_reference import (
     build_enrollment_request, reference_record_digest,
     REFERENCE_OPERATION_STATUS_DOMAIN, build_reference_operation_status_statement,
     verify_retained_reference_operation_status_observation,
+    audit_retained_reference_operation_status_history,
 )
 from jarvis_core.provenance import canonical_json
 from jarvis_core.sqlite_monotonic_reference_operation_ledger import (
@@ -1327,6 +1328,64 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
                 trusted_provider_public_key_b64=other.public_key_b64,
                 expected_provider_key_id=other.key_id,
             )
+
+
+    def test_batch_audit_verifies_each_retained_entry_and_reports_rejections(self):
+        signer = EphemeralEd25519TestSigner(key_id="provider-audit")
+        response = self.response(ReferenceOperationStatus.UNKNOWN)
+        statement = build_reference_operation_status_statement(
+            self.request, response, nonce="a" * 48,
+            issued_at="2026-12-21T10:00:00+00:00",
+            expires_at="2026-12-21T10:01:00+00:00",
+        )
+        envelope = signer.sign(REFERENCE_OPERATION_STATUS_DOMAIN, statement)
+        response_data = {
+            "operation_id": response.operation_id,
+            "request_digest": response.request_digest,
+            "status": response.status.value,
+            "receipt": None,
+            "resulting_record": None,
+        }
+        invalid_envelope = dict(envelope)
+        invalid_envelope["signature_b64"] = "AAAA"
+        report = audit_retained_reference_operation_status_history(
+            self.request,
+            [
+                {"response": response_data, "signature_envelope": envelope},
+                {"response": response_data, "signature_envelope": invalid_envelope},
+            ],
+            trusted_provider_keys={signer.key_id: signer.public_key_b64},
+        )
+        self.assertEqual(report.total, 2)
+        self.assertEqual(report.verified, 1)
+        self.assertEqual(report.rejected, 1)
+        self.assertTrue(report.items[0].verified)
+        self.assertFalse(report.items[1].verified)
+        self.assertEqual(report.items[1].error, "ReferenceAuthenticationRejected")
+
+    def test_batch_audit_rejects_untrusted_key_without_aborting_report(self):
+        signer = EphemeralEd25519TestSigner(key_id="provider-untrusted-audit")
+        response = self.response(ReferenceOperationStatus.UNKNOWN)
+        statement = build_reference_operation_status_statement(
+            self.request, response, nonce="b" * 48,
+            issued_at="2026-12-21T10:00:00+00:00",
+            expires_at="2026-12-21T10:01:00+00:00",
+        )
+        envelope = signer.sign(REFERENCE_OPERATION_STATUS_DOMAIN, statement)
+        response_data = {
+            "operation_id": response.operation_id,
+            "request_digest": response.request_digest,
+            "status": response.status.value,
+            "receipt": None,
+            "resulting_record": None,
+        }
+        report = audit_retained_reference_operation_status_history(
+            self.request,
+            [{"response": response_data, "signature_envelope": envelope}],
+            trusted_provider_keys={},
+        )
+        self.assertEqual((report.total, report.verified, report.rejected), (1, 0, 1))
+        self.assertEqual(report.items[0].error, "ReferenceAuthenticationRejected")
 
 
 if __name__ == "__main__":
