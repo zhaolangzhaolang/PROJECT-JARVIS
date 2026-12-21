@@ -44,7 +44,7 @@ class RetainedHistoryPinPlanTests(unittest.TestCase):
 
     def test_plan_advances_only_to_validated_chain_head(self):
         expected = MonotonicReference(
-            repository_instance_id="repo-1",
+            repository_instance_id=retained_history_reference_scope_id("repo-1", "op-1"),
             generation=4,
             head_sequence=1,
             head_digest=self.chain[0]["entry_digest"],
@@ -68,7 +68,7 @@ class RetainedHistoryPinPlanTests(unittest.TestCase):
 
     def test_plan_returns_none_when_external_pin_is_already_current(self):
         current = MonotonicReference(
-            repository_instance_id="repo-1",
+            repository_instance_id=retained_history_reference_scope_id("repo-1", "op-1"),
             generation=5,
             head_sequence=2,
             head_digest=self.chain[1]["entry_digest"],
@@ -86,7 +86,7 @@ class RetainedHistoryPinPlanTests(unittest.TestCase):
         ])
         changed = dict(self.export, chain=forked, head_digest=retained_history_chain_head(forked))
         pinned_middle = MonotonicReference(
-            repository_instance_id="repo-1",
+            repository_instance_id=retained_history_reference_scope_id("repo-1", "op-1"),
             generation=4,
             head_sequence=1,
             head_digest=self.chain[0]["entry_digest"],
@@ -98,7 +98,7 @@ class RetainedHistoryPinPlanTests(unittest.TestCase):
 
     def test_plan_rejects_external_pin_ahead_of_local_history(self):
         ahead = MonotonicReference(
-            repository_instance_id="repo-1",
+            repository_instance_id=retained_history_reference_scope_id("repo-1", "op-1"),
             generation=4,
             head_sequence=3,
             head_digest="sha256:" + "b" * 64,
