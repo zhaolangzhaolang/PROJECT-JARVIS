@@ -889,7 +889,7 @@ from jarvis_core.governance_audit_resolution_decision_comparison import (
 
 
 class GovernanceAuditResolutionDecisionComparisonTests(GovernanceAuditResolutionDecisionHistoryTests):
-    def _decision_history(self, filename, stream_id, rationale):
+    def _base_decision_history(self, filename, stream_id, rationale):
         workflow = self._workflow()
         store = SQLiteGovernanceAuditResolutionLifecycleStore(
             Path(self.tmp.name) / filename
@@ -909,8 +909,8 @@ class GovernanceAuditResolutionDecisionComparisonTests(GovernanceAuditResolution
         )
 
     def test_cross_device_decision_histories_identical_semantics(self):
-        left = self._decision_history("comparison-left.db", "device-left", "Reviewed supplied evidence.")
-        right = self._decision_history("comparison-right.db", "device-right", "Reviewed supplied evidence.")
+        left = self._base_decision_history("comparison-left.db", "device-left", "Reviewed supplied evidence.")
+        right = self._base_decision_history("comparison-right.db", "device-right", "Reviewed supplied evidence.")
         report = build_governance_audit_resolution_decision_comparison(left, right)
         result = verify_governance_audit_resolution_decision_comparison(report)
         self.assertEqual(result["disposition"], "IDENTICAL")
@@ -918,8 +918,8 @@ class GovernanceAuditResolutionDecisionComparisonTests(GovernanceAuditResolution
         self.assertFalse(result["authoritative_history_selected"])
 
     def test_cross_device_decision_histories_diverge_and_tampering_rejected(self):
-        left = self._decision_history("comparison-div-left.db", "device-left", "Retain current findings.")
-        right = self._decision_history("comparison-div-right.db", "device-right", "Request additional evidence.")
+        left = self._base_decision_history("comparison-div-left.db", "device-left", "Retain current findings.")
+        right = self._base_decision_history("comparison-div-right.db", "device-right", "Request additional evidence.")
         report = build_governance_audit_resolution_decision_comparison(left, right)
         self.assertEqual(
             verify_governance_audit_resolution_decision_comparison(report)["disposition"],
@@ -941,8 +941,8 @@ from jarvis_core.governance_audit_resolution_decision_reconciliation import (
 
 class GovernanceAuditResolutionDecisionReconciliationTests(GovernanceAuditResolutionDecisionComparisonTests):
     def test_multi_device_reconciliation_consistent_and_read_only(self):
-        left = self._decision_history("recon-left.db", "recon-left", "Reviewed supplied evidence.")
-        right = self._decision_history("recon-right.db", "recon-right", "Reviewed supplied evidence.")
+        left = self._base_decision_history("recon-left.db", "recon-left", "Reviewed supplied evidence.")
+        right = self._base_decision_history("recon-right.db", "recon-right", "Reviewed supplied evidence.")
         payload = build_governance_audit_resolution_decision_reconciliation([left, right])
         result = verify_governance_audit_resolution_decision_reconciliation(payload)
         self.assertEqual(result["overall_disposition"], "CONSISTENT_WITH_SUPPLIED_HISTORIES")
@@ -951,9 +951,9 @@ class GovernanceAuditResolutionDecisionReconciliationTests(GovernanceAuditResolu
         self.assertFalse(result["histories_merged"])
 
     def test_multi_device_reconciliation_detects_divergence_and_rejects_invalid_inventory(self):
-        left = self._decision_history("recon-div-left.db", "recon-div-left", "Retain current findings.")
-        right = self._decision_history("recon-div-right.db", "recon-div-right", "Request more evidence.")
-        third = self._decision_history("recon-div-third.db", "recon-div-third", "Retain current findings.")
+        left = self._base_decision_history("recon-div-left.db", "recon-div-left", "Retain current findings.")
+        right = self._base_decision_history("recon-div-right.db", "recon-div-right", "Request more evidence.")
+        third = self._base_decision_history("recon-div-third.db", "recon-div-third", "Retain current findings.")
         payload = build_governance_audit_resolution_decision_reconciliation([left, right, third])
         result = verify_governance_audit_resolution_decision_reconciliation(payload)
         self.assertEqual(result["overall_disposition"], "DIVERGENCE_REQUIRES_HUMAN_REVIEW")
@@ -974,11 +974,11 @@ class GovernanceDecisionReconciliationLifecycleTests(
     GovernanceAuditResolutionDecisionReconciliationTests
 ):
     def test_reconciliation_lifecycle_register_cas_reopen_and_audit(self):
-        left = self._decision_history(
+        left = self._base_decision_history(
             "reconciliation-lifecycle-left.db", "recon-lifecycle-left",
             "Reviewed the same supplied evidence.",
         )
-        right = self._decision_history(
+        right = self._base_decision_history(
             "reconciliation-lifecycle-right.db", "recon-lifecycle-right",
             "Reviewed the same supplied evidence.",
         )
@@ -1016,10 +1016,10 @@ class GovernanceDecisionReconciliationLifecycleTests(
             )
 
     def test_reconciliation_lifecycle_terminal_close_and_input_validation(self):
-        left = self._decision_history(
+        left = self._base_decision_history(
             "reconciliation-close-left.db", "recon-close-left", "Same decision."
         )
-        right = self._decision_history(
+        right = self._base_decision_history(
             "reconciliation-close-right.db", "recon-close-right", "Same decision."
         )
         payload = build_governance_audit_resolution_decision_reconciliation([left, right])
@@ -1058,10 +1058,10 @@ class GovernanceDecisionReconciliationLifecycleBundleTests(
     GovernanceDecisionReconciliationLifecycleTests
 ):
     def test_portable_reconciliation_lifecycle_bundle_replays_source_and_events(self):
-        left = self._decision_history(
+        left = self._base_decision_history(
             "reconciliation-bundle-left.db", "recon-bundle-left", "Same supplied decision."
         )
-        right = self._decision_history(
+        right = self._base_decision_history(
             "reconciliation-bundle-right.db", "recon-bundle-right", "Same supplied decision."
         )
         reconciliation = build_governance_audit_resolution_decision_reconciliation(
@@ -1088,10 +1088,10 @@ class GovernanceDecisionReconciliationLifecycleBundleTests(
         self.assertFalse(verified["recovery_authorized"])
 
     def test_portable_reconciliation_lifecycle_bundle_rejects_tampering(self):
-        left = self._decision_history(
+        left = self._base_decision_history(
             "reconciliation-bundle-tamper-left.db", "recon-bundle-tamper-left", "Same."
         )
-        right = self._decision_history(
+        right = self._base_decision_history(
             "reconciliation-bundle-tamper-right.db", "recon-bundle-tamper-right", "Same."
         )
         reconciliation = build_governance_audit_resolution_decision_reconciliation(
@@ -1137,10 +1137,10 @@ class GovernanceDecisionReconciliationLifecycleComparisonTests(
         )
 
     def test_cross_device_reconciliation_lifecycle_identical_and_progression(self):
-        left_history = self._decision_history(
+        left_history = self._base_decision_history(
             "recon-compare-left-history.db", "recon-compare-left", "Same."
         )
-        right_history = self._decision_history(
+        right_history = self._base_decision_history(
             "recon-compare-right-history.db", "recon-compare-right", "Same."
         )
         reconciliation = build_governance_audit_resolution_decision_reconciliation(
@@ -1164,12 +1164,12 @@ class GovernanceDecisionReconciliationLifecycleComparisonTests(
 
     def test_cross_device_reconciliation_lifecycle_scope_and_tamper_rejected(self):
         left_histories = [
-            self._decision_history("recon-scope-a.db", "recon-scope-a", "Same."),
-            self._decision_history("recon-scope-b.db", "recon-scope-b", "Same."),
+            self._base_decision_history("recon-scope-a.db", "recon-scope-a", "Same."),
+            self._base_decision_history("recon-scope-b.db", "recon-scope-b", "Same."),
         ]
         right_histories = [
-            self._decision_history("recon-scope-c.db", "recon-scope-c", "Different."),
-            self._decision_history("recon-scope-d.db", "recon-scope-d", "Different."),
+            self._base_decision_history("recon-scope-c.db", "recon-scope-c", "Different."),
+            self._base_decision_history("recon-scope-d.db", "recon-scope-d", "Different."),
         ]
         left_rec = build_governance_audit_resolution_decision_reconciliation(left_histories)
         right_rec = build_governance_audit_resolution_decision_reconciliation(right_histories)
@@ -1199,10 +1199,10 @@ class GovernanceDecisionReconciliationLifecycleAuditTests(
     GovernanceDecisionReconciliationLifecycleComparisonTests
 ):
     def test_lifecycle_governance_audit_requires_complete_pairwise_evidence(self):
-        left_history = self._decision_history(
+        left_history = self._base_decision_history(
             "recon-audit-history-left.db", "recon-audit-left", "Same."
         )
-        right_history = self._decision_history(
+        right_history = self._base_decision_history(
             "recon-audit-history-right.db", "recon-audit-right", "Same."
         )
         reconciliation = build_governance_audit_resolution_decision_reconciliation(
@@ -1241,10 +1241,10 @@ class GovernanceDecisionReconciliationLifecycleAuditTests(
         )
 
     def test_lifecycle_governance_audit_detects_divergence_and_tampering(self):
-        left_history = self._decision_history(
+        left_history = self._base_decision_history(
             "recon-audit-div-left.db", "recon-audit-div-left", "Same."
         )
-        right_history = self._decision_history(
+        right_history = self._base_decision_history(
             "recon-audit-div-right.db", "recon-audit-div-right", "Same."
         )
         reconciliation = build_governance_audit_resolution_decision_reconciliation(
@@ -1289,10 +1289,10 @@ class GovernanceDecisionReconciliationLifecycleAuditTests(
 
 
     def test_lifecycle_governance_audit_preserves_legacy_schema_01(self):
-        left_history = self._decision_history(
+        left_history = self._base_decision_history(
             "recon-audit-legacy-left.db", "recon-audit-legacy-left", "Same."
         )
-        right_history = self._decision_history(
+        right_history = self._base_decision_history(
             "recon-audit-legacy-right.db", "recon-audit-legacy-right", "Same."
         )
         reconciliation = build_governance_audit_resolution_decision_reconciliation(
@@ -1353,11 +1353,11 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryTests(
     GovernanceDecisionReconciliationLifecycleAuditTests
 ):
     def _audit_history_report(self, suffix, *, reviewed=False):
-        left_history = self._decision_history(
+        left_history = self._base_decision_history(
             f"audit-history-source-left-{suffix}.db",
             f"audit-history-left-{suffix}", "Same decision.",
         )
-        right_history = self._decision_history(
+        right_history = self._base_decision_history(
             f"audit-history-source-right-{suffix}.db",
             f"audit-history-right-{suffix}", "Same decision.",
         )
@@ -1475,10 +1475,10 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryComparisonTests(
         )
 
     def test_cross_device_audit_history_identical_and_progression(self):
-        source_left = self._decision_history(
+        source_left = self._base_decision_history(
             "audit-history-shared-left.db", "audit-history-shared-left", "Same."
         )
-        source_right = self._decision_history(
+        source_right = self._base_decision_history(
             "audit-history-shared-right.db", "audit-history-shared-right", "Same."
         )
         reconciliation = build_governance_audit_resolution_decision_reconciliation(
@@ -1524,16 +1524,16 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryComparisonTests(
         self.assertEqual(progression["common_prefix_generations"], 1)
 
     def test_cross_device_audit_history_scope_and_tampering(self):
-        first_left = self._decision_history(
+        first_left = self._base_decision_history(
             "audit-history-scope-left-a.db", "audit-history-scope-left-a", "Same."
         )
-        first_right = self._decision_history(
+        first_right = self._base_decision_history(
             "audit-history-scope-left-b.db", "audit-history-scope-left-b", "Same."
         )
-        second_left = self._decision_history(
+        second_left = self._base_decision_history(
             "audit-history-scope-right-a.db", "audit-history-scope-right-a", "Other."
         )
-        second_right = self._decision_history(
+        second_right = self._base_decision_history(
             "audit-history-scope-right-b.db", "audit-history-scope-right-b", "Other."
         )
         first_rec = build_governance_audit_resolution_decision_reconciliation(
@@ -1678,10 +1678,10 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryGovernanceAuditTests(
         )
 
     def test_history_governance_audit_requires_complete_pairwise_comparisons(self):
-        source_left = self._decision_history(
+        source_left = self._base_decision_history(
             "history-governance-source-left.db", "history-governance-left", "Same."
         )
-        source_right = self._decision_history(
+        source_right = self._base_decision_history(
             "history-governance-source-right.db", "history-governance-right", "Same."
         )
         reconciliation = build_governance_audit_resolution_decision_reconciliation(
@@ -1723,10 +1723,10 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryGovernanceAuditTests(
         )
 
     def test_history_governance_audit_detects_divergence_and_rejects_tampering(self):
-        source_left = self._decision_history(
+        source_left = self._base_decision_history(
             "history-governance-div-source-left.db", "history-governance-div-left", "Same."
         )
-        source_right = self._decision_history(
+        source_right = self._base_decision_history(
             "history-governance-div-source-right.db", "history-governance-div-right", "Same."
         )
         reconciliation = build_governance_audit_resolution_decision_reconciliation(
@@ -1777,11 +1777,11 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionTests(
     GovernanceDecisionReconciliationLifecycleAuditHistoryGovernanceAuditTests
 ):
     def _governance_audit_for_decision(self, suffix):
-        source_left = self._decision_history(
+        source_left = self._base_decision_history(
             f"decision-record-source-left-{suffix}.db",
             f"decision-record-left-{suffix}", "Same.",
         )
-        source_right = self._decision_history(
+        source_right = self._base_decision_history(
             f"decision-record-source-right-{suffix}.db",
             f"decision-record-right-{suffix}", "Same.",
         )
@@ -2004,10 +2004,10 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryGovernanceAuditHarden
     GovernanceDecisionReconciliationLifecycleAuditHistoryGovernanceAuditTests
 ):
     def test_history_governance_audit_rejects_self_comparison(self):
-        source_left = self._decision_history(
+        source_left = self._base_decision_history(
             "history-governance-self-source-left.db", "history-governance-self-left", "Same."
         )
-        source_right = self._decision_history(
+        source_right = self._base_decision_history(
             "history-governance-self-source-right.db", "history-governance-self-right", "Same."
         )
         reconciliation = build_governance_audit_resolution_decision_reconciliation(
