@@ -3074,3 +3074,21 @@ trusted time, or anti-rollback. The history proves only the exact ordered
 entries supplied; a longer history is not necessarily authoritative or
 complete. No source is selected, histories are not merged, and no recovery is
 authorized or executed.
+
+
+## 60. Governance Audit Resolution Decision History Cross-Device Comparison V0.1
+
+Added `jarvis_core/governance_audit_resolution_decision_comparison.py`.
+The comparison independently verifies both portable decision-history bundles,
+then compares ordered semantic decision projections across distinct stream IDs.
+The semantic projection includes the decision category, audit disposition,
+evidence inventory counts, and rationale; device-local stream identifiers,
+timestamps, and byte-level audit bundle differences do not alone create a
+semantic conflict. Both exact source histories remain embedded and digest-bound.
+
+Outcomes are `IDENTICAL`, `LEFT_AHEAD`, `RIGHT_AHEAD`, and `DIVERGENT`,
+with the common semantic prefix. The comparison is deterministic, portable,
+offline-verifiable, and read-only. It does not choose an authoritative history,
+merge or rewrite records, authenticate reviewer identity or authority, establish
+external custody or trusted time, authorize recovery, or execute actions.
+A longer history is not necessarily authoritative or complete.
