@@ -2897,3 +2897,21 @@ selected. The reconciler is offline and read-only. It does not merge histories,
 mutate either SQLite store, advance an external Anchor, restore data, authorize
 recovery, call providers, or execute actions. Unkeyed digests do not establish
 external custody, trusted time, or rollback resistance.
+
+
+## 52. Governance Audit History Conflict Review Plan V0.1
+
+Added `jarvis_core/governance_policy_lifecycle_audit_conflict_plan.py`.
+The planner accepts only a reconciliation report that passes the existing
+offline verifier, then replays its two embedded audit histories and produces
+a canonical, portable review plan. It identifies scope mismatches, unpaired
+generations, and generation-level semantic differences; each item carries a
+review classification and a suggested human-review action. The plan embeds
+the exact reconciliation bytes and can be independently replay-verified.
+
+The output is a decision-support artifact, not a resolution. It never chooses
+a device, merges histories, modifies a store, restores evidence, authorizes
+recovery, calls a provider, or executes an action. Review recommendations do
+not authenticate reviewer identity or establish trusted time. Unkeyed
+digests and caller-supplied history remain insufficient for external custody,
+completeness, and anti-rollback guarantees.
