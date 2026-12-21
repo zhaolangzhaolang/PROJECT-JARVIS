@@ -40,6 +40,59 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
         reopened = SQLiteMonotonicReferenceOperationLedger(self.path)
         self.assertEqual(reopened.get(self.request), response)
 
+    def test_get_rejects_noncanonical_persisted_response(self):
+        response = self.response(ReferenceOperationStatus.UNKNOWN)
+        self.ledger.put(self.request, response)
+        conn = sqlite3.connect(self.path)
+        try:
+            conn.execute(
+                "UPDATE operation_ledger SET response_json=? WHERE operation_id=?",
+                ('{ "operation_id": "op-1" }', self.request.operation_id),
+            )
+        finally:
+            conn.close()
+        from jarvis_core.sqlite_monotonic_reference_operation_ledger import (
+            SQLiteMonotonicReferenceOperationLedgerError,
+        )
+        with self.assertRaises(SQLiteMonotonicReferenceOperationLedgerError):
+            self.ledger.get(self.request)
+
+    def test_get_rejects_duplicate_keys_in_persisted_response(self):
+        self.ledger.put(
+            self.request, self.response(ReferenceOperationStatus.UNKNOWN)
+        )
+        conn = sqlite3.connect(self.path)
+        try:
+            conn.execute(
+                "UPDATE operation_ledger SET response_json=? WHERE operation_id=?",
+                (
+                    '{"operation_id":"op-1","operation_id":"op-2"}',
+                    self.request.operation_id,
+                ),
+            )
+        finally:
+            conn.close()
+        from jarvis_core.sqlite_monotonic_reference_operation_ledger import (
+            SQLiteMonotonicReferenceOperationLedgerError,
+        )
+        with self.assertRaises(SQLiteMonotonicReferenceOperationLedgerError):
+            self.ledger.get(self.request)
+
+    def test_get_rejects_stored_request_json_tampering(self):
+        self.ledger.put(
+            self.request, self.response(ReferenceOperationStatus.UNKNOWN)
+        )
+        conn = sqlite3.connect(self.path)
+        try:
+            conn.execute(
+                "UPDATE operation_ledger SET request_json=? WHERE operation_id=?",
+                ('{"operation_id":"tampered"}', self.request.operation_id),
+            )
+        finally:
+            conn.close()
+        with self.assertRaises(ReferenceConflict):
+            self.ledger.get(self.request)
+
     def test_same_operation_and_response_is_idempotent(self):
         response = self.response(ReferenceOperationStatus.UNKNOWN)
         self.ledger.put(self.request, response)
