@@ -25,7 +25,7 @@ def _digest(value):
 
 
 def _valid_time(value):
-    if not isinstance(value, str) or not value:
+    if not isinstance(value, str) or not value or len(value) > 64:
         return False
     try:
         parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
