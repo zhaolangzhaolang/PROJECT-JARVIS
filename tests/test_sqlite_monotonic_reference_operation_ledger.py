@@ -187,6 +187,56 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
         stored = (self.ledger if winner == self.request else second).get(winner)
         self.assertEqual(stored.status, ReferenceOperationStatus.UNKNOWN)
 
+    def test_concurrent_terminal_resolution_allows_only_one_winner(self):
+        second = SQLiteMonotonicReferenceOperationLedger(self.path)
+        self.ledger.put(
+            self.request, self.response(ReferenceOperationStatus.UNKNOWN)
+        )
+        committed = ReferenceOperationStatusResponse(
+            self.request.operation_id,
+            self.request.request_digest,
+            ReferenceOperationStatus.COMMITTED,
+            __import__(
+                "jarvis_core.monotonic_reference",
+                fromlist=["ReferenceReceipt"],
+            ).ReferenceReceipt(
+                self.request.operation_id,
+                self.record.repository_instance_id,
+                None,
+                1,
+                reference_record_digest(self.record),
+            ),
+            self.record,
+        )
+        conflicted = self.response(ReferenceOperationStatus.CONFLICT)
+        barrier = Barrier(2)
+
+        def resolve(ledger, response):
+            barrier.wait()
+            try:
+                ledger.put(self.request, response)
+                return ("accepted", response)
+            except ReferenceConflict:
+                return ("rejected", response)
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(
+                lambda args: resolve(*args),
+                ((self.ledger, committed), (second, conflicted)),
+            ))
+        self.assertEqual(
+            [state for state, _ in results].count("accepted"), 1
+        )
+        self.assertEqual(
+            [state for state, _ in results].count("rejected"), 1
+        )
+        stored = self.ledger.get(self.request)
+        self.assertIn(
+            stored.status,
+            {ReferenceOperationStatus.COMMITTED, ReferenceOperationStatus.CONFLICT},
+        )
+        self.assertNotEqual(stored.status, ReferenceOperationStatus.UNKNOWN)
+
     def test_insert_failure_rolls_back_without_partial_record(self):
         conn = sqlite3.connect(self.path)
         try:
