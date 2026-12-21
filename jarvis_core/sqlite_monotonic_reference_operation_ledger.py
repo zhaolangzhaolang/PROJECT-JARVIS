@@ -18,6 +18,9 @@ from jarvis_core.monotonic_reference import (
     verify_reference_operation_status_response,
 )
 from jarvis_core.provenance import canonical_json
+from jarvis_core.retained_history_chain import (
+    build_retained_history_chain, retained_history_chain_head,
+)
 
 
 class SQLiteMonotonicReferenceOperationLedgerError(RuntimeError):
@@ -406,6 +409,24 @@ class SQLiteMonotonicReferenceOperationLedger:
             raise SQLiteMonotonicReferenceOperationLedgerError(
                 "ledger verification history read failed"
             ) from exc
+
+    def export_verification_history_chain(self, request: ReferenceOperationRequest) -> dict:
+        """Export a deterministic local chain over the validated retained history.
+
+        The returned head is only a candidate for caller-managed external
+        pinning. Rebuilding this export from an incomplete SQLite history
+        cannot detect omissions unless the caller compares it with a head
+        retained independently of this database.
+        """
+        history = self.get_verification_history(request)
+        chain = build_retained_history_chain(history)
+        return {
+            "schema_version": "0.1",
+            "operation_id": request.operation_id,
+            "request_digest": request.request_digest,
+            "chain": chain,
+            "head_digest": retained_history_chain_head(chain),
+        }
 
     def get(self, request: ReferenceOperationRequest) -> ReferenceOperationStatusResponse | None:
         """Return a locally recorded observation, never an authoritative remote status."""
