@@ -65,6 +65,17 @@ def _build(bundle_payloads, comparison_payloads):
             raise GovernanceDecisionReconciliationLifecycleAuditError(
                 "comparison references bundle outside supplied inventory"
             )
+        try:
+            embedded_left = base64.b64decode(raw["left_bundle_b64"], validate=True)
+            embedded_right = base64.b64decode(raw["right_bundle_b64"], validate=True)
+        except (KeyError, ValueError, TypeError) as exc:
+            raise GovernanceDecisionReconciliationLifecycleAuditError(
+                "comparison embedded bundle references are invalid"
+            ) from exc
+        if embedded_left != inventory[left_digest] or embedded_right != inventory[right_digest]:
+            raise GovernanceDecisionReconciliationLifecycleAuditError(
+                "comparison does not embed the exact inventory payload bytes"
+            )
         pair = tuple(sorted((left_digest, right_digest)))
         if pair in seen_pairs:
             raise GovernanceDecisionReconciliationLifecycleAuditError(
