@@ -70,17 +70,20 @@ class UnittestShardPlannerTests(unittest.TestCase):
             self.assertEqual(
                 sum(shard["test_count"] for shard in plan["shards"]), 4
             )
-            modules = [
+            modules = sorted({
                 module
                 for shard in plan["shards"]
                 for module in shard["modules"]
+            })
+            self.assertEqual(modules, ["test_alpha", "test_beta", "test_gamma"])
+            classes = [
+                class_id
+                for shard in plan["shards"]
+                for class_id in shard["test_classes"]
             ]
-            self.assertCountEqual(
-                modules, ["test_alpha", "test_beta", "test_gamma"]
-            )
-            self.assertEqual(len(modules), len(set(modules)))
+            self.assertEqual(len(classes), len(set(classes)))
             beta_count = sum(
-                shard["module_test_counts"].get("test_beta", 0)
+                shard["class_test_counts"].get("test_beta.Beta", 0)
                 for shard in plan["shards"]
             )
             self.assertEqual(beta_count, 1)
@@ -116,6 +119,31 @@ class UnittestShardPlannerTests(unittest.TestCase):
             plan = json.loads(result.stdout)
             self.assertEqual(plan["total_modules"], 1)
             self.assertEqual(plan["total_tests"], 1)
+
+    def test_one_module_can_be_split_across_test_classes(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            self._write(
+                root,
+                "test_many_classes.py",
+                "import unittest\n"
+                "class Alpha(unittest.TestCase):\n"
+                " def test_one(self): pass\n"
+                "class Beta(unittest.TestCase):\n"
+                " def test_one(self): pass\n"
+                "class Gamma(unittest.TestCase):\n"
+                " def test_one(self): pass\n"
+                "class Delta(unittest.TestCase):\n"
+                " def test_one(self): pass\n",
+            )
+            result = self._run(root, "--shards", "2", "--format", "json")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            plan = json.loads(result.stdout)
+            self.assertEqual(plan["total_modules"], 1)
+            self.assertEqual(plan["total_test_classes"], 4)
+            self.assertEqual([s["test_count"] for s in plan["shards"]], [2, 2])
+            self.assertEqual([len(s["modules"]) for s in plan["shards"]], [1, 1])
+            self.assertTrue(all(len(s["test_classes"]) == 2 for s in plan["shards"]))
 
     def test_rejects_invalid_shard_count(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -175,6 +203,8 @@ class UnittestShardPlannerTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
             self.assertIn("Running shard 1/2:", result.stdout)
             self.assertIn("Ran 2 tests", result.stderr)
+            self.assertIn("START test_alpha.Alpha.test_one", result.stderr)
+            self.assertIn("END test_alpha.Alpha.test_two", result.stderr)
 
 
 if __name__ == "__main__":

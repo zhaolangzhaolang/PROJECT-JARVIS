@@ -1,20 +1,46 @@
 #!/usr/bin/env python3
-"""Execute one deterministic unittest module shard."""
+"""Execute one deterministic unittest test-class shard."""
 from __future__ import annotations
 
 import argparse
 import sys
+import time
 import unittest
 from pathlib import Path
 
-from plan_unittest_shards import build_plan
+from plan_unittest_shards import _iter_tests, _test_class_id, build_plan
 
 
 def _count_tests(suite: unittest.TestSuite) -> int:
-    total = 0
-    for item in suite:
-        total += _count_tests(item) if isinstance(item, unittest.TestSuite) else 1
-    return total
+    return sum(
+        _count_tests(item) if isinstance(item, unittest.TestSuite) else 1
+        for item in suite
+    )
+
+
+class ProgressTextTestResult(unittest.TextTestResult):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._started_at: dict[unittest.TestCase, float] = {}
+
+    def startTest(self, test):
+        self._started_at[test] = time.monotonic()
+        self.stream.writeln(f"START {test.id()}")
+        self.stream.flush()
+        super().startTest(test)
+
+    def stopTest(self, test):
+        started = self._started_at.pop(test, None)
+        if started is not None:
+            self.stream.writeln(
+                f"END {test.id()} ({time.monotonic() - started:.3f}s)"
+            )
+            self.stream.flush()
+        super().stopTest(test)
+
+
+class ProgressTextTestRunner(unittest.TextTestRunner):
+    resultclass = ProgressTextTestResult
 
 
 def run_shard(tests_dir: Path, shard_count: int, shard_index: int) -> bool:
@@ -30,10 +56,19 @@ def run_shard(tests_dir: Path, shard_count: int, shard_index: int) -> bool:
     if isinstance(shard_index, bool) or not 0 <= shard_index < shard_count:
         raise ValueError(f"shard index must be between 0 and {shard_count - 1}")
     shard = plan["shards"][shard_index]
+    selected_classes = set(shard["test_classes"])
+
     loader = unittest.TestLoader()
-    suite = unittest.TestSuite()
-    for module_name in shard["modules"]:
-        suite.addTests(loader.loadTestsFromName(module_name))
+    discovered = loader.discover(start_dir=str(tests_dir), pattern="test*.py")
+    if loader.errors:
+        details = "\n".join(loader.errors)
+        raise RuntimeError(f"unittest discovery reported errors:\n{details}")
+    selected_tests = [
+        test for test in _iter_tests(discovered)
+        if _test_class_id(test) in selected_classes
+    ]
+    selected_tests.sort(key=lambda test: test.id())
+    suite = unittest.TestSuite(selected_tests)
 
     actual_count = _count_tests(suite)
     expected_count = int(shard["test_count"])
@@ -43,9 +78,10 @@ def run_shard(tests_dir: Path, shard_count: int, shard_index: int) -> bool:
         )
     print(
         f"Running shard {shard_index + 1}/{shard_count}: "
-        f"{actual_count} tests across {len(shard['modules'])} modules"
+        f"{actual_count} tests across {len(shard['test_classes'])} classes "
+        f"and {len(shard['modules'])} modules"
     )
-    result = unittest.TextTestRunner(verbosity=2).run(suite)
+    result = ProgressTextTestRunner(verbosity=0).run(suite)
     return result.wasSuccessful()
 
 

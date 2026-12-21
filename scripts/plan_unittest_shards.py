@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""Create a deterministic, discovery-aware plan for unittest module sharding.
-
-This tool only plans shards. It does not execute tests or change the existing
-unittest discovery/execution path.
-"""
+"""Create a deterministic, discovery-aware plan for unittest test-class sharding."""
 from __future__ import annotations
 
 import argparse
@@ -23,14 +19,14 @@ def _iter_tests(suite: unittest.TestSuite) -> Iterable[unittest.TestCase]:
             yield item
 
 
-def discover_module_test_counts(tests_dir: Path) -> dict[str, int]:
+def _test_class_id(test: unittest.TestCase) -> str:
+    return f"{test.__class__.__module__}.{test.__class__.__qualname__}"
+
+
+def discover_test_class_counts(tests_dir: Path) -> tuple[dict[str, int], dict[str, str]]:
     """Use unittest discovery, including module-level load_tests hooks."""
     if not tests_dir.is_dir():
         raise ValueError(f"test directory does not exist: {tests_dir}")
-
-    # Running this file sets sys.path[0] to scripts/, not the repository
-    # root. Add the test tree parent so tests can import jarvis_core just as
-    # they do under `python -m unittest discover -s tests`.
     repository_root = tests_dir.resolve().parent
     root_text = str(repository_root)
     if root_text not in sys.path:
@@ -43,71 +39,67 @@ def discover_module_test_counts(tests_dir: Path) -> dict[str, int]:
         raise RuntimeError(f"unittest discovery reported errors:\n{details}")
 
     counts: dict[str, int] = defaultdict(int)
+    class_modules: dict[str, str] = {}
+    seen_ids: set[str] = set()
     for test in _iter_tests(suite):
-        parts = test.id().rsplit(".", 2)
-        if len(parts) != 3:
-            raise RuntimeError(f"unexpected unittest test id: {test.id()!r}")
-        counts[parts[0]] += 1
-    return dict(counts)
+        test_id = test.id()
+        if test_id in seen_ids:
+            raise RuntimeError(f"duplicate unittest test id: {test_id!r}")
+        seen_ids.add(test_id)
+        class_id = _test_class_id(test)
+        counts[class_id] += 1
+        class_modules[class_id] = test.__class__.__module__
+    return dict(counts), class_modules
 
 
-def assign_modules_to_shards(
-    module_counts: dict[str, int], shard_count: int
+def assign_test_classes_to_shards(
+    class_counts: dict[str, int], shard_count: int
 ) -> list[dict[str, object]]:
-    """Balance whole test modules using deterministic LPT assignment."""
-    if not module_counts:
+    """Balance whole TestCase classes using deterministic LPT assignment."""
+    if not class_counts:
         raise ValueError("unittest discovery found no tests")
     if isinstance(shard_count, bool) or not isinstance(shard_count, int):
         raise ValueError("shard count must be an integer")
-    if shard_count < 1 or shard_count > len(module_counts):
-        raise ValueError(
-            f"shard count must be between 1 and {len(module_counts)}"
-        )
+    if shard_count < 1 or shard_count > len(class_counts):
+        raise ValueError(f"shard count must be between 1 and {len(class_counts)}")
     if any(
-        not isinstance(name, str)
-        or not name
-        or isinstance(count, bool)
-        or not isinstance(count, int)
-        or count < 0
-        for name, count in module_counts.items()
+        not isinstance(name, str) or not name
+        or isinstance(count, bool) or not isinstance(count, int) or count < 0
+        for name, count in class_counts.items()
     ):
-        raise ValueError("module names and test counts must be valid")
+        raise ValueError("test class names and counts must be valid")
 
     shards: list[dict[str, object]] = [
-        {"index": index, "test_count": 0, "modules": []}
+        {"index": index, "test_count": 0, "test_classes": []}
         for index in range(shard_count)
     ]
-    ordered = sorted(module_counts.items(), key=lambda item: (-item[1], item[0]))
-    for module_name, test_count in ordered:
+    ordered = sorted(class_counts.items(), key=lambda item: (-item[1], item[0]))
+    for class_id, test_count in ordered:
         target = min(
             shards,
             key=lambda shard: (int(shard["test_count"]), int(shard["index"])),
         )
-        target["modules"].append(module_name)
+        target["test_classes"].append(class_id)
         target["test_count"] = int(target["test_count"]) + test_count
-
     for shard in shards:
-        shard["modules"].sort()
+        shard["test_classes"].sort()
     return shards
 
 
 def build_plan(tests_dir: Path, shard_count: int) -> dict[str, object]:
-    module_counts = discover_module_test_counts(tests_dir)
-    shards = assign_modules_to_shards(module_counts, shard_count)
+    class_counts, class_modules = discover_test_class_counts(tests_dir)
+    shards = assign_test_classes_to_shards(class_counts, shard_count)
+    for shard in shards:
+        classes = shard["test_classes"]
+        shard["class_test_counts"] = {name: class_counts[name] for name in classes}
+        shard["modules"] = sorted({class_modules[name] for name in classes})
     return {
-        "schema_version": 1,
-        "strategy": "largest-test-count-first; least-loaded-shard; stable-index-tiebreak",
-        "total_modules": len(module_counts),
-        "total_tests": sum(module_counts.values()),
-        "shards": [
-            {
-                **shard,
-                "module_test_counts": {
-                    name: module_counts[name] for name in shard["modules"]
-                },
-            }
-            for shard in shards
-        ],
+        "schema_version": 2,
+        "strategy": "largest-test-class-first; least-loaded-shard; stable-index-tiebreak",
+        "total_modules": len(set(class_modules.values())),
+        "total_test_classes": len(class_counts),
+        "total_tests": sum(class_counts.values()),
+        "shards": shards,
     }
 
 
@@ -117,7 +109,6 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--shards", type=int, default=4)
     parser.add_argument("--format", choices=("text", "json"), default="text")
     args = parser.parse_args(argv)
-
     try:
         plan = build_plan(args.tests_dir, args.shards)
     except (OSError, RuntimeError, ValueError) as exc:
@@ -128,16 +119,17 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(plan, indent=2, sort_keys=True))
     else:
         print(
-            f"Discovered {plan['total_tests']} tests across "
+            f"Discovered {plan['total_tests']} tests in "
+            f"{plan['total_test_classes']} test classes across "
             f"{plan['total_modules']} modules; planned {len(plan['shards'])} shards."
         )
         for shard in plan["shards"]:
             print(
                 f"shard {shard['index']}: {shard['test_count']} tests, "
-                f"{len(shard['modules'])} modules"
+                f"{len(shard['test_classes'])} classes, {len(shard['modules'])} modules"
             )
-            for module in shard["modules"]:
-                print(f"  {module}")
+            for class_id in shard["test_classes"]:
+                print(f"  {class_id} ({shard['class_test_counts'][class_id]} tests)")
     return 0
 
 
