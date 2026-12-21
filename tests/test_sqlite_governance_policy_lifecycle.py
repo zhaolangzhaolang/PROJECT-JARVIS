@@ -3528,7 +3528,7 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInvento
 
 
 
-class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonTests(
+class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonDecisionHistoryComparisonDecisionBundleInventoryComparisonTests(
     GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonDecisionHistoryComparisonDecisionBundleInventoryTests
 ):
     def _inventory_fixture(self, suffixes):
@@ -3792,8 +3792,8 @@ def load_tests(loader, standard_tests, pattern):
     return selected
 
 
-class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonTests(
-    GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryTests
+class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonDecisionRecordBundleInventoryComparisonTests(
+    GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonDecisionRecordBundleInventoryTests
 ):
     def _cross_device_inventory_pair(self, suffix):
         first = self._decision_record_bundle_fixture("compare-" + suffix + "-first")
