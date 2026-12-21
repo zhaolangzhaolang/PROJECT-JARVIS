@@ -48,8 +48,22 @@ def build_retained_history_chain(payloads: list[dict[str, Any]]) -> list[dict[st
     return result
 
 
-def verify_retained_history_chain(chain: list[dict[str, Any]]) -> bool:
-    """Verify exact shape, contiguous sequence, links, and each entry digest."""
+def retained_history_chain_head(chain: list[dict[str, Any]]) -> str | None:
+    """Return the final entry digest, or None for an empty chain."""
+    if not isinstance(chain, list):
+        raise RetainedHistoryChainError("chain must be a list")
+    if not chain:
+        return None
+    last = chain[-1]
+    if not isinstance(last, dict):
+        raise RetainedHistoryChainError("invalid final chain entry")
+    return last.get("entry_digest")
+
+
+def verify_retained_history_chain(
+    chain: list[dict[str, Any]], *, expected_head_digest: str | None = None
+) -> bool:
+    """Verify chain structure and, optionally, an independently pinned head."""
     if not isinstance(chain, list):
         raise RetainedHistoryChainError("chain must be a list")
     previous_digest = None
@@ -78,4 +92,6 @@ def verify_retained_history_chain(chain: list[dict[str, Any]]) -> bool:
         if _digest(body) != digest:
             raise RetainedHistoryChainError("entry digest mismatch")
         previous_digest = digest
+    if expected_head_digest != previous_digest:
+        raise RetainedHistoryChainError("chain head does not match pinned head")
     return True
