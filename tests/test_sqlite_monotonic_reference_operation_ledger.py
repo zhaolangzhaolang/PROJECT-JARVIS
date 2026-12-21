@@ -49,6 +49,8 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
             key_fingerprint="fingerprint-2",
         )
         changed_request = build_enrollment_request(changed, operation_id="op-1")
+        self.assertNotEqual(self.request.request_digest, changed_request.request_digest)
+        self.assertIsNotNone(self.ledger.get(self.request))
         with self.assertRaises(ReferenceConflict):
             self.ledger.put(changed_request, ReferenceOperationStatusResponse(
                 "op-1", changed_request.request_digest, ReferenceOperationStatus.UNKNOWN))
@@ -75,6 +77,8 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
             key_fingerprint="fingerprint-1",
         )
         other_request = build_enrollment_request(other, operation_id="op-1")
+        self.assertNotEqual(self.request.request_digest, other_request.request_digest)
+        self.assertIsNotNone(self.ledger.get(self.request))
         with self.assertRaises(ReferenceConflict):
             self.ledger.get(other_request)
 
