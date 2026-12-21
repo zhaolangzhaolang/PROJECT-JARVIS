@@ -20,6 +20,7 @@ from jarvis_core.monotonic_reference import (
     export_retained_operation_status_audit_report,
 )
 from jarvis_core.provenance import canonical_json
+from jarvis_core.retained_history_chain import verify_retained_history_chain, RetainedHistoryChainError
 from jarvis_core.sqlite_monotonic_reference_operation_ledger import (
     SQLiteMonotonicReferenceOperationLedger,
 )
@@ -315,6 +316,48 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
             [ReferenceOperationStatus.UNKNOWN.value] * 2,
         )
 
+
+    def test_exported_history_chain_is_stable_after_reopen_and_uses_external_pin(self):
+        signer = EphemeralEd25519TestSigner(key_id="provider-chain")
+        now = datetime(2026, 12, 21, 12, 0, 0, tzinfo=timezone.utc)
+        response = self.response(ReferenceOperationStatus.UNKNOWN)
+        for nonce in ("chain-a-" + "a" * 40, "chain-b-" + "b" * 40):
+            statement = build_reference_operation_status_statement(
+                self.request, response, nonce=nonce,
+                issued_at=(now - timedelta(seconds=5)).isoformat(),
+                expires_at=(now + timedelta(seconds=20)).isoformat(),
+            )
+            envelope = signer.sign(REFERENCE_OPERATION_STATUS_DOMAIN, statement)
+            self.ledger.put_verified_response(
+                self.request, response, envelope,
+                expected_nonce=nonce,
+                trusted_provider_public_key_b64=signer.public_key_b64,
+                expected_provider_key_id=signer.key_id,
+                now=now,
+            )
+        first = self.ledger.export_verification_history_chain(self.request)
+        reopened = SQLiteMonotonicReferenceOperationLedger(self.path)
+        second = reopened.export_verification_history_chain(self.request)
+        self.assertEqual(first, second)
+        self.assertEqual(first["schema_version"], "0.1")
+        self.assertEqual(first["operation_id"], self.request.operation_id)
+        self.assertEqual(len(first["chain"]), 2)
+        self.assertEqual(first["head_digest"], first["chain"][-1]["entry_digest"])
+        self.assertTrue(verify_retained_history_chain(
+            first["chain"], expected_head_digest=first["head_digest"],
+        ))
+        with self.assertRaises(RetainedHistoryChainError):
+            verify_retained_history_chain(
+                first["chain"][:-1], expected_head_digest=first["head_digest"],
+            )
+
+    def test_empty_exported_history_chain_has_explicit_empty_pin(self):
+        exported = self.ledger.export_verification_history_chain(self.request)
+        self.assertEqual(exported["chain"], [])
+        self.assertIsNone(exported["head_digest"])
+        self.assertTrue(verify_retained_history_chain(
+            exported["chain"], expected_head_digest=None,
+        ))
 
     def test_verification_history_rejects_status_regression(self):
         signer = EphemeralEd25519TestSigner(key_id="provider-test")
