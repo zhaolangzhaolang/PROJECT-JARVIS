@@ -3166,3 +3166,24 @@ replayed offline. It is read-only: it does not merge histories, select an
 authoritative device, modify source records, authorize recovery, or execute
 actions. Reviewer identity, trusted time, external custody, completeness, and
 anti-rollback remain unestablished.
+
+
+## 65. Governance Decision Reconciliation Lifecycle Governance Audit V0.1
+
+Added `jarvis_core/governance_decision_reconciliation_lifecycle_audit.py`.
+The read-only auditor accepts a bounded inventory of portable lifecycle
+bundles and pairwise comparison reports. It replays every bundle and
+comparison, requires each comparison to reference exact bundle digests in the
+inventory, rejects duplicate pairs, and requires complete pairwise coverage
+before it can report consistency.
+
+Dispositions include `CONSISTENT_WITH_SUPPLIED_EVIDENCE`,
+`PROGRESSION_REQUIRES_HUMAN_REVIEW`,
+`DIVERGENCE_REQUIRES_HUMAN_REVIEW`, `INCOMPARABLE_SCOPE`,
+`INCOMPARABLE_COMPARISON_EVIDENCE`, and
+`INSUFFICIENT_COMPARISON_EVIDENCE`. The portable report embeds the exact
+source bytes and is rebuilt by the offline verifier. Consistency is relative
+only to the supplied evidence; it does not establish history completeness,
+external custody, trusted time, reviewer identity, or authoritative device.
+No history is merged or modified, no source is selected, and no recovery is
+authorized or executed.
