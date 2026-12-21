@@ -154,6 +154,7 @@ def verify_archive_chain_against_inventory(chain: dict, inventory: dict) -> bool
         return False
     return (
         chain["entry_count"] == inventory["entry_count"]
+        and chain["head_digest"] == inventory["head_digest"]
         and chain["chain_digest"] == inventory["chain_digest"]
     )
 
