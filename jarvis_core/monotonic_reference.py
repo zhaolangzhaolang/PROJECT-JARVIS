@@ -295,6 +295,8 @@ def verify_reference_freshness(
         raise ReferenceRejected("expected freshness nonce is invalid")
     if statement["nonce"] != expected_nonce:
         raise ReferenceRejected("provider freshness nonce mismatch")
+    if not isinstance(statement["issued_at"], str) or not isinstance(statement["expires_at"], str):
+        raise ReferenceMalformedResponse("provider read timestamps must be strings")
     try:
         issued_at = datetime.fromisoformat(statement["issued_at"].replace("Z", "+00:00"))
         expires_at = datetime.fromisoformat(statement["expires_at"].replace("Z", "+00:00"))
@@ -410,6 +412,12 @@ def verify_reference_read_response(
     elif statement["status"] == "present":
         if not isinstance(record, MonotonicReference):
             raise ReferenceRejected("signed present response has no reference record")
+        if record.repository_instance_id != requested_repository_instance_id:
+            raise ReferenceRejected("read record repository scope mismatch")
+        if type(statement["record_generation"]) is not int:
+            raise ReferenceMalformedResponse("provider read generation is malformed")
+        if not isinstance(statement["record_digest"], str):
+            raise ReferenceMalformedResponse("provider read digest is malformed")
         if (statement["record_generation"] != record.generation
                 or statement["record_digest"] != reference_record_digest(record)):
             raise ReferenceRejected("provider read does not bind the exact record")
