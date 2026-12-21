@@ -396,6 +396,39 @@ class JournaledRotationWorkflowTests(unittest.TestCase):
             self.assertEqual(reopened_pin.read().digest, reopened_journal.head().digest)
             self.assertEqual(reopened_journal.head().sequence, 2)
 
+    def test_repeated_recovery_of_finalized_rotation_is_idempotent(self):
+        from jarvis_core.evidence_key_rotation_workflow import _pending_record
+
+        self.journal.prepare(_pending_record(
+            "rotation-1", self.proposal, self.old, self.new, 1, self.prior,
+        ))
+        self.anchor.rotate_key(
+            expected_generation=1, expected_key_id="old",
+            expected_public_key_b64=self.old_pub, expected_digest=self.prior,
+            new_key_id="new", new_public_key_b64=self.new_pub,
+            transition_checkpoint_digest=self.boundary,
+        )
+        first = self.recover()
+        events_after_first = self.journal.events()
+        second = self.recover()
+        self.assertEqual(first.pending.state, RotationJournalState.FINALIZED)
+        self.assertEqual(second.pending.state, RotationJournalState.FINALIZED)
+        self.assertEqual(self.journal.events(), events_after_first)
+        self.assertEqual(len(self.journal.events()), 2)
+
+    def test_finalized_journal_with_prior_anchor_fails_closed(self):
+        from jarvis_core.evidence_key_rotation_workflow import _pending_record
+
+        self.journal.prepare(_pending_record(
+            "rotation-1", self.proposal, self.old, self.new, 1, self.prior,
+        ))
+        self.journal.finalize("rotation-1")
+        with self.assertRaisesRegex(EvidenceKeyRotationWorkflowError, "conflicts"):
+            self.recover()
+        self.assertEqual(self.journal.read("rotation-1").state,
+                         RotationJournalState.FINALIZED)
+        self.assertEqual(self.anchor.read().key_id, "old")
+
     def test_repeated_transition_id_with_different_inputs_is_rejected(self):
         self.execute()
         with self.assertRaises(EvidenceKeyRotationWorkflowError):
