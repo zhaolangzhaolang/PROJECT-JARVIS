@@ -117,7 +117,7 @@ class SQLiteMonotonicReferenceOperationLedger:
     def _initialize(self):
         with self._connect() as conn:
             conn.execute("""CREATE TABLE IF NOT EXISTS operation_ledger (
-                operation_id TEXT PRIMARY KEY,
+                operation_id TEXT NOT NULL PRIMARY KEY,
                 request_digest TEXT NOT NULL,
                 request_json TEXT NOT NULL,
                 response_json TEXT NOT NULL
