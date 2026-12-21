@@ -15,6 +15,7 @@ from jarvis_core.monotonic_reference import (
     build_enrollment_request, reference_record_digest,
     REFERENCE_OPERATION_STATUS_DOMAIN, build_reference_operation_status_statement,
 )
+from jarvis_core.provenance import canonical_json
 from jarvis_core.sqlite_monotonic_reference_operation_ledger import (
     SQLiteMonotonicReferenceOperationLedger,
 )
@@ -330,15 +331,17 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
             now=now,
         )
         regressed = self.response(ReferenceOperationStatus.NOT_SUBMITTED)
+        def payload(item):
+            return {
+                "operation_id": item.operation_id,
+                "request_digest": item.request_digest,
+                "status": item.status.value,
+                "receipt": None,
+                "resulting_record": None,
+            }
         history = [
-            {"response": json.loads(
-                __import__("jarvis_core.sqlite_monotonic_reference_operation_ledger",
-                           fromlist=["_response_payload"])._response_payload(unknown)
-            ), "signature_envelope": envelope},
-            {"response": json.loads(
-                __import__("jarvis_core.sqlite_monotonic_reference_operation_ledger",
-                           fromlist=["_response_payload"])._response_payload(regressed)
-            ), "signature_envelope": envelope},
+            {"response": payload(unknown), "signature_envelope": envelope},
+            {"response": payload(regressed), "signature_envelope": envelope},
         ]
         conn = sqlite3.connect(self.path)
         try:
@@ -346,9 +349,8 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
                 "UPDATE operation_ledger SET response_json=?, verification_history_json=? "
                 "WHERE operation_id=?",
                 (
-                    __import__("jarvis_core.sqlite_monotonic_reference_operation_ledger",
-                              fromlist=["_response_payload"])._response_payload(regressed),
-                    __import__("jarvis_core.provenance", fromlist=["canonical_json"]).canonical_json(history),
+                    canonical_json(payload(regressed)),
+                    canonical_json(history),
                     self.request.operation_id,
                 ),
             )
