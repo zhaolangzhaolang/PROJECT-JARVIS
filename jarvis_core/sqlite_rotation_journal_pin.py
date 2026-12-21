@@ -100,6 +100,26 @@ class SQLiteRotationJournalPinStore(RotationJournalPinStore):
             raise SQLiteRotationJournalPinStoreError(
                 "unsupported SQLite pin schema version")
 
+        expected = {
+            "rotation_journal_pin_meta": {
+                ("singleton", "INTEGER", 1),
+                ("schema_version", "INTEGER", 0),
+            },
+            "rotation_journal_pin": {
+                ("singleton", "INTEGER", 1),
+                ("sequence", "INTEGER", 0),
+                ("digest", "TEXT", 0),
+            },
+        }
+        for table, columns in expected.items():
+            actual = {
+                (item["name"], str(item["type"]).upper(), item["pk"])
+                for item in conn.execute(f"PRAGMA table_info({table})")
+            }
+            if actual != columns:
+                raise SQLiteRotationJournalPinStoreError(
+                    "SQLite pin schema shape is invalid")
+
     @staticmethod
     def _decode(row) -> RotationJournalPin | None:
         if row is None:
