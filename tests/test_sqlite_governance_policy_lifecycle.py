@@ -51,6 +51,12 @@ from jarvis_core.sqlite_governance_audit_resolution_lifecycle import (
     GovernanceAuditResolutionLifecycleError,
     SQLiteGovernanceAuditResolutionLifecycleStore,
 )
+from jarvis_core.governance_audit_resolution_lifecycle_bundle import (
+    GovernanceAuditResolutionLifecycleBundleError,
+    build_governance_audit_resolution_lifecycle_bundle,
+    verify_governance_audit_resolution_lifecycle_bundle,
+)
+
 
 
 
@@ -534,3 +540,40 @@ class GovernanceAuditResolutionLifecycleTests(
                 note="Closed lifecycle must not reopen.",
             )
         self.assertTrue(store.audit(record["workflow_digest"])["history_valid"])
+
+
+
+class GovernanceAuditResolutionLifecycleBundleTests(
+    GovernanceAuditResolutionLifecycleTests
+):
+    def test_portable_review_lifecycle_bundle_replays_after_export(self):
+        store = SQLiteGovernanceAuditResolutionLifecycleStore(
+            Path(self.tmp.name) / "resolution-bundle.db"
+        )
+        workflow = self._workflow()
+        record = store.register(workflow, created_at="2026-12-21T22:30:00+00:00")
+        store.record_review(
+            record["workflow_digest"], expected_version=1, decision="KEEP_SEPARATE",
+            reviewer_label="reviewer", reviewed_at="2026-12-21T22:31:00+00:00",
+            note="Keep both histories pending external custody validation.",
+        )
+        payload = build_governance_audit_resolution_lifecycle_bundle(
+            store, record["workflow_digest"]
+        )
+        result = verify_governance_audit_resolution_lifecycle_bundle(payload)
+        self.assertTrue(result["verified"])
+        self.assertEqual(result["state"], "kept_separate")
+        self.assertEqual(result["event_count"], 2)
+        self.assertFalse(result["reviewer_identity_authenticated"])
+        self.assertFalse(result["recovery_authorized"])
+
+    def test_portable_review_lifecycle_bundle_rejects_tampering(self):
+        store = SQLiteGovernanceAuditResolutionLifecycleStore(
+            Path(self.tmp.name) / "resolution-bundle-tamper.db"
+        )
+        record = store.register(self._workflow(), created_at="2026-12-21T22:40:00+00:00")
+        payload = build_governance_audit_resolution_lifecycle_bundle(
+            store, record["workflow_digest"]
+        )
+        with self.assertRaises(GovernanceAuditResolutionLifecycleBundleError):
+            verify_governance_audit_resolution_lifecycle_bundle(payload + b" ")
