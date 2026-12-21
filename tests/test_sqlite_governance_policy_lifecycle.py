@@ -209,8 +209,10 @@ class GovernancePolicyLifecycleAuditTests(GovernancePolicyLifecycleTests):
     def test_audit_rejects_comparison_outside_inventory(self):
         record = self.store.register(self.payload, created_at="2026-12-21T21:00:00+00:00")
         bundle = build_governance_policy_lifecycle_bundle(self.store, record["decision_digest"])
-        other = bundle + b" "
-        comparison = build_governance_policy_lifecycle_comparison(bundle, bundle)
+        peer = SQLiteGovernancePolicyLifecycleStore(Path(self.tmp.name) / "peer-outside.db")
+        peer_record = peer.register(self.payload, created_at="2026-12-21T21:00:00+00:00")
+        other = build_governance_policy_lifecycle_bundle(peer, peer_record["decision_digest"])
+        comparison = build_governance_policy_lifecycle_comparison(bundle, other)
         with self.assertRaises(GovernancePolicyLifecycleAuditError):
             build_governance_policy_lifecycle_audit([bundle], [comparison])
 
