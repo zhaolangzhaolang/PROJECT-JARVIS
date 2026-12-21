@@ -2238,6 +2238,33 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAud
             )
 
 
+    def test_decision_governance_audit_decision_history_rejects_aggregate_input_over_limit(self):
+        audit = self._decision_governance_audit("aggregate-limit")
+        record = build_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision(
+            audit,
+            decision="ACKNOWLEDGE_FINDINGS",
+            reviewer_label="reviewer",
+            decided_at="2026-12-22T17:00:00+00:00",
+            rationale="Record the supplied findings.",
+        )
+        with patch(
+            "jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision_history.MAX_HISTORY_BYTES",
+            len(record) * 2 - 1,
+        ):
+            with self.assertRaises(
+                GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAuditDecisionHistoryError
+            ):
+                build_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision_history(
+                    [record, record],
+                    stream_id="aggregate-limit-stream",
+                    created_at=[
+                        "2026-12-22T17:01:00+00:00",
+                        "2026-12-22T17:02:00+00:00",
+                    ],
+                )
+
+
+
 from jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision_comparison import (
     GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAuditDecisionComparisonError,
     build_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision_comparison,
