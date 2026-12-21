@@ -1860,3 +1860,35 @@ plans to the durable request, review routing for verified observations, and
 the absence of any claim of signature verification when independent key
 material is not supplied. This remains a local orchestration prototype, not
 a production remote-operation recovery service.
+
+
+### Canonical recovery-plan bundle integrity and current-snapshot validation
+
+Added `jarvis_core/recovery_plan_bundle.py` with deterministic
+`export_recovery_plan_bundle()` and strict `import_recovery_plan_bundle()`.
+The format uses canonical UTF-8 JSON, duplicate-key rejection, exact field
+sets, strict enum/type checks, a 1 MiB size limit, and a SHA-256 digest over
+the bundle body. The exported plan preserves operation IDs, request digests,
+dispositions, action types, and evidence-review counters. At this stage only
+the coordinator's unverified local actions are serializable; a plan carrying
+a verified provider response is rejected rather than silently flattening
+that evidence.
+
+`verify_recovery_plan_bundle_against_current()` compares an imported bundle
+with a freshly recomputed local coordinator snapshot. This detects a stale
+plan when the current intent phase or retained-observation inventory changes.
+A successful comparison is only equality with the supplied current local
+snapshot; it does not establish that either SQLite store is complete,
+authentic, or rollback-resistant.
+
+The embedded SHA-256 digest is an unkeyed corruption check, not a signature.
+An editor able to rewrite the bundle can recompute it. The bundle has no
+trusted timestamp, signer identity, external monotonic pin, or execution
+authorization. Importing a bundle never executes it. Any future executor must
+re-read current intent and evidence state, validate the original request
+binding, independently authenticate fresh provider status where applicable,
+and require its own explicit authorization boundary.
+
+Tests cover deterministic round-trip, digest tampering, duplicate keys,
+non-canonical JSON, unknown fields, unsupported format, and rejection of a
+bundle whose intent phase changed after export.
