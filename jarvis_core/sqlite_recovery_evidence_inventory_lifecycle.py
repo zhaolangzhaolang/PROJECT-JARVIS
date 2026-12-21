@@ -241,3 +241,56 @@ class SQLiteRecoveryEvidenceInventoryLifecycleStore:
         if len(payload) > 1_048_576:
             raise RecoveryEvidenceInventoryStoreError("lifecycle history exceeds size limit")
         return payload
+
+
+def import_inventory_lifecycle_history(payload: bytes) -> tuple[dict, ...]:
+    """Strictly parse and validate a canonical exported history snapshot.
+
+    Import is offline structural verification only. It does not authenticate
+    the exporter, establish freshness, or pin the imported head.
+    """
+    def reject_pairs(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise RecoveryEvidenceInventoryStoreError("duplicate JSON object key")
+            result[key] = value
+        return result
+
+    def reject_constant(value):
+        raise RecoveryEvidenceInventoryStoreError("non-finite JSON number is forbidden")
+
+    if not isinstance(payload, bytes) or not payload or len(payload) > 1_048_576:
+        raise RecoveryEvidenceInventoryStoreError("history payload must be non-empty bounded bytes")
+    try:
+        decoded = payload.decode("utf-8", errors="strict")
+        envelope = json.loads(
+            decoded, object_pairs_hook=reject_pairs, parse_constant=reject_constant,
+        )
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise RecoveryEvidenceInventoryStoreError("history is not valid UTF-8 JSON") from exc
+    if not isinstance(envelope, dict) or set(envelope) != {
+        "format", "schema_version", "repository_instance_id", "records",
+    }:
+        raise RecoveryEvidenceInventoryStoreError("history envelope fields are invalid")
+    repository_id = envelope["repository_instance_id"]
+    records = envelope["records"]
+    if (
+        envelope["format"] != "jarvis-recovery-evidence-inventory-lifecycle-history"
+        or envelope["schema_version"] != STORE_SCHEMA_VERSION
+        or not isinstance(repository_id, str) or not repository_id.strip()
+        or not isinstance(records, list)
+    ):
+        raise RecoveryEvidenceInventoryStoreError("history envelope metadata is invalid")
+    if any(
+        not isinstance(record, dict)
+        or record.get("repository_instance_id") != repository_id
+        for record in records
+    ):
+        raise RecoveryEvidenceInventoryStoreError("history contains a wrong-scope record")
+    report = audit_inventory_lifecycle_history(records)
+    if records and not report["complete"]:
+        raise RecoveryEvidenceInventoryStoreError("imported lifecycle history failed verification")
+    if canonical_json(envelope).encode("utf-8") != payload:
+        raise RecoveryEvidenceInventoryStoreError("history JSON is not canonical")
+    return tuple(records)
