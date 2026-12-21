@@ -1834,3 +1834,29 @@ recovery coordinator. The caller must separately obtain a fresh authenticated
 provider status with a new single-use nonce before taking a live recovery
 decision. No provider transport, credential handling, automatic network
 request, or real external operation is introduced.
+
+
+### Pure monotonic-reference startup recovery coordinator
+
+Added `coordinate_startup_recovery(journal, ledger)` as a read-only composition
+of the startup inventory and per-intent recovery planner. It emits a
+request-bound plan for PREPARED intents (durable attempt marker must precede
+any future submission) and SUBMISSION_ATTEMPTED intents with no local
+observations (status lookup must use the original operation ID). Existing
+observations are never converted into executable actions: they are routed to
+review, separated into historically verified, rejected, or unverified
+evidence when an independent provider-key map is supplied.
+
+The coordinator checks that every generated plan carries the exact stored
+operation ID and request digest. Its `actionable_count` is only a count of
+plans that a separately authorized executor could consider; it is not
+permission to execute. The coordinator performs no network access, provider
+status lookup, retry, journal mutation, ledger mutation, or nonce consumption.
+A retained signature can be historically valid while expired; a fresh signed
+status and a fresh single-use nonce remain mandatory before any live decision.
+
+The new coordinator tests cover prepared and attempted intents, binding of
+plans to the durable request, review routing for verified observations, and
+the absence of any claim of signature verification when independent key
+material is not supplied. This remains a local orchestration prototype, not
+a production remote-operation recovery service.
