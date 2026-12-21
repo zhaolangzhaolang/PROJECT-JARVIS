@@ -340,6 +340,19 @@ journal.prepare(record)
             transition_checkpoint_digest="sha256:" + "d" * 64,
         ))
 
+    def _restore_append_only_triggers(self):
+        conn = sqlite3.connect(self.path)
+        try:
+            conn.execute("""CREATE TRIGGER IF NOT EXISTS rotation_journal_events_no_update
+                BEFORE UPDATE ON rotation_journal_events BEGIN
+                SELECT RAISE(ABORT,'rotation journal events are append-only'); END""")
+            conn.execute("""CREATE TRIGGER IF NOT EXISTS rotation_journal_events_no_delete
+                BEFORE DELETE ON rotation_journal_events BEGIN
+                SELECT RAISE(ABORT,'rotation journal events are append-only'); END""")
+            conn.commit()
+        finally:
+            conn.close()
+
     def test_event_tampering_is_detected(self):
         self.journal.prepare(self.record)
         conn = sqlite3.connect(self.path)
@@ -350,6 +363,7 @@ journal.prepare(record)
             conn.commit()
         finally:
             conn.close()
+        self._restore_append_only_triggers()
         with self.assertRaisesRegex(RotationJournalError, "digest mismatch"):
             self.journal.events()
 
@@ -386,6 +400,7 @@ journal.prepare(record)
             conn.commit()
         finally:
             conn.close()
+        self._restore_append_only_triggers()
         with self.assertRaisesRegex(RotationJournalError, "malformed"):
             self.journal.events()
 
@@ -414,6 +429,7 @@ journal.prepare(record)
             conn.commit()
         finally:
             conn.close()
+        self._restore_append_only_triggers()
         with self.assertRaisesRegex(RotationJournalError, "identity changed"):
             self.journal.events()
 
@@ -437,6 +453,7 @@ journal.prepare(record)
             conn.commit()
         finally:
             conn.close()
+        self._restore_append_only_triggers()
         with self.assertRaisesRegex(RotationJournalError, "PREPARED may transition only"):
             self.journal.events()
 
