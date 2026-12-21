@@ -55,6 +55,12 @@ def _build(history_payloads, comparison_payloads):
         raise GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAuditError(
             "inventory size or payload types invalid"
         )
+    # Bound aggregate input before decoding/replaying nested portable histories.
+    # The final report embeds these payloads as Base64 and is checked separately.
+    if sum(map(len, history_payloads)) + sum(map(len, comparison_payloads)) > MAX_AUDIT_BYTES:
+        raise GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAuditError(
+            "aggregate decision-history audit inputs exceed size limit"
+        )
     inventory = {}
     history_records = []
     for payload in history_payloads:
