@@ -371,12 +371,12 @@ class MonotonicReferenceContractTests(unittest.TestCase):
 
     def test_malformed_signed_read_is_classified_separately(self):
         signer = EphemeralEd25519TestSigner(key_id="provider-key")
-        envelope, now, nonce = self.make_read_proof(None, signer)
-        envelope["message_b64"] = "not-base64"
-        with self.assertRaises(ReferenceAuthenticationRejected):
+        now = datetime(2026, 12, 21, 12, 0, 0, tzinfo=timezone.utc)
+        envelope = signer.sign(REFERENCE_FRESHNESS_DOMAIN, b"{}")
+        with self.assertRaises(ReferenceMalformedResponse):
             verify_reference_read_response(
                 None, envelope, requested_repository_instance_id="repo-instance",
-                expected_nonce=nonce, trusted_provider_public_key_b64=signer.public_key_b64,
+                expected_nonce="r" * 48, trusted_provider_public_key_b64=signer.public_key_b64,
                 expected_provider_key_id=signer.key_id, now=now)
 
 if __name__ == "__main__":
