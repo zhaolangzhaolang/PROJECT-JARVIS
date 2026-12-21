@@ -66,6 +66,7 @@ class SQLiteRotationJournalPinStoreTests(unittest.TestCase):
         self.store.enroll(self.empty)
         connection = sqlite3.connect(
             self.path, isolation_level=None)
+        connection.row_factory = sqlite3.Row
         statements = []
         connection.set_trace_callback(statements.append)
         original_connect = self.store._connect
