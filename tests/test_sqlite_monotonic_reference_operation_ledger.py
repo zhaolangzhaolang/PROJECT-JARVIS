@@ -1590,5 +1590,57 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
             )
 
 
+    def test_persisted_history_audits_and_round_trips_exported_report(self):
+        from jarvis_core.monotonic_reference import (
+            verify_retained_operation_status_audit_report,
+        )
+        signer = EphemeralEd25519TestSigner(key_id="provider-persisted-audit")
+        now = datetime(2026, 12, 21, 12, 0, 0, tzinfo=timezone.utc)
+        responses = [
+            self.response(ReferenceOperationStatus.UNKNOWN),
+            ReferenceOperationStatusResponse(
+                self.request.operation_id, self.request.request_digest,
+                ReferenceOperationStatus.COMMITTED,
+                ReferenceReceipt(
+                    self.request.operation_id,
+                    self.record.repository_instance_id,
+                    None, 1, reference_record_digest(self.record),
+                ),
+                self.record,
+            ),
+        ]
+        nonces = ["p" * 48, "c" * 48]
+        for index, (response, nonce) in enumerate(zip(responses, nonces)):
+            statement = build_reference_operation_status_statement(
+                self.request, response, nonce=nonce,
+                issued_at=(now - timedelta(seconds=5)).isoformat(),
+                expires_at=(now + timedelta(seconds=20)).isoformat(),
+            )
+            envelope = signer.sign(REFERENCE_OPERATION_STATUS_DOMAIN, statement)
+            self.ledger.put_verified_response(
+                self.request, response, envelope,
+                expected_nonce=nonce,
+                trusted_provider_public_key_b64=signer.public_key_b64,
+                expected_provider_key_id=signer.key_id,
+                now=now,
+            )
+
+        reopened = SQLiteMonotonicReferenceOperationLedger(self.path)
+        history = reopened.get_verification_history(self.request)
+        self.assertEqual(len(history), 2)
+        audit = audit_retained_reference_operation_status_history(
+            self.request, history,
+            trusted_provider_keys={signer.key_id: signer.public_key_b64},
+            now=now,
+        )
+        self.assertEqual((audit.total, audit.verified, audit.rejected), (2, 2, 0))
+        exported = export_retained_operation_status_audit_report(
+            self.request, history, audit,
+        )
+        self.assertTrue(verify_retained_operation_status_audit_report(
+            self.request, history, exported,
+        ))
+
+
 if __name__ == "__main__":
     unittest.main()
