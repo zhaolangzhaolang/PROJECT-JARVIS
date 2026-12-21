@@ -477,6 +477,9 @@ journal.prepare(record)
             1, forged.transition_id, forged.state, forged, None)
         conn = sqlite3.connect(self.path)
         try:
+            # Bypass the journal's append-only guard to model a privileged
+            # database editor; the independent pin must detect the rewrite.
+            conn.execute("DROP TRIGGER rotation_journal_events_no_update")
             conn.execute(
                 "UPDATE rotation_journal_events SET record_json=?,event_digest=? "
                 "WHERE sequence=1",
@@ -501,25 +504,6 @@ journal.prepare(record)
         with self.assertRaisesRegex(JournalPinError, "differs from independently retained pin"):
             verify_rotation_journal_pin(self.journal, pin_store)
 
-
-        self.journal.prepare(self.record)
-        forged = PendingRotation(**{
-            **self.record.__dict__,
-            "new_key_id": "substituted-projection-key",
-            "new_key_fingerprint": "sha256:" + "e" * 64,
-        })
-        conn = sqlite3.connect(self.path)
-        try:
-            conn.execute(
-                "UPDATE rotation_journal_records SET record_json=? WHERE transition_id=?",
-                (self.journal._record_json(forged), self.record.transition_id),
-            )
-            conn.commit()
-        finally:
-            conn.close()
-        with self.assertRaisesRegex(
-                RotationJournalError, "projection or head"):
-            self.journal.read(self.record.transition_id)
 
     def test_projection_identity_tampering_is_rejected(self):
         self.journal.prepare(self.record)
