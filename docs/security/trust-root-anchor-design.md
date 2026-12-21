@@ -3112,3 +3112,25 @@ and read-only: it does not select an authoritative device, merge or rewrite
 histories, authorize recovery, or execute actions. The portable report uses
 unkeyed digests and caller-supplied source metadata, so it does not establish
 trusted time or anti-rollback.
+
+
+## 62. Governance Decision Reconciliation Review Lifecycle V0.1
+
+Added `jarvis_core/sqlite_governance_decision_reconciliation_lifecycle.py`.
+The local SQLite prototype registers only a successfully replay-verified portable
+decision reconciliation. Registration is idempotent for the exact reconciliation
+bytes. A review transition uses an expected-state-version compare-and-set and
+writes the new snapshot and append-only hash-linked event in one
+`BEGIN IMMEDIATE` transaction. Review outcomes are acknowledge reconciliation,
+request more evidence, keep histories separate, escalate, or close without
+resolution. Closure is terminal.
+
+The store verifies the embedded reconciliation before reads and replays its
+local event chain, including sequence, previous digest, canonical event body,
+and final snapshot binding. It uses SQLite FULL synchronous mode and DELETE
+journaling as a local durability prototype. It does not authenticate reviewer
+identity, authority, or timestamps; a recorded acknowledgement is not approval
+to select a source or recover data. Local SQLite, triggers, and unkeyed hashes
+do not protect against whole-file rewrite, deletion, or backup rollback.
+No provider, external anchor, merge, restore, recovery authorization, or
+execution is implemented.
