@@ -51,7 +51,7 @@ def test_archive_audit_report_tampering_and_staleness_are_rejected(tmp_path):
     altered["complete_and_verified"] = False
     assert not verify_recovery_evidence_archive_audit_report(archive, altered)
 
-    bundle, snapshot = _inputs(tmp_path / "second")
+    second_dir = tmp_path / "second"\n    second_dir.mkdir()\n    bundle, snapshot = _inputs(second_dir)
     result = run_recovery_evidence_verification_pipeline(bundle, snapshot)
     second = archive.archive(
         bundle, snapshot, result, archived_at="2026-12-21T13:01:00+00:00",
