@@ -85,6 +85,8 @@ def _audit_from_payload(reference_payload, export, absence_authenticated):
 def _snapshot_body(store, plan_digest, reference, absence_authenticated):
     if not isinstance(store, SQLiteRecoveryPlanLifecycleStore):
         raise ReferenceRejected("unsupported lifecycle store")
+    if type(absence_authenticated) is not bool:
+        raise ReferenceRejected("absence_authenticated must be boolean")
     record = store.get(plan_digest)
     if record is None:
         raise ReferenceRejected("unknown recovery-plan lifecycle")
