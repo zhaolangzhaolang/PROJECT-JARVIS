@@ -1,13 +1,15 @@
 """Application contract for an independently administered monotonic reference.
 
-This module defines data shapes only. It contains no network client, credential
-handling, persistence, or production provider implementation.
+This module defines data shapes and local response validation only. It contains
+no network client, credential handling, persistence, or production provider.
 """
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
+
+from jarvis_core.provenance import canonical_json, sha256_digest
 
 _DIGEST_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
 
@@ -79,6 +81,49 @@ class ReferenceReceipt:
             raise ValueError("receipt generation transition is invalid")
         if not isinstance(self.resulting_record_digest, str) or not _DIGEST_RE.fullmatch(self.resulting_record_digest):
             raise ValueError("resulting_record_digest must be a SHA-256 digest")
+
+
+def reference_record_digest(record: MonotonicReference) -> str:
+    """Digest the complete versioned record in deterministic canonical form."""
+    if not isinstance(record, MonotonicReference):
+        raise TypeError("record must be a MonotonicReference")
+    return sha256_digest(canonical_json({
+        "repository_instance_id": record.repository_instance_id,
+        "generation": record.generation,
+        "head_sequence": record.head_sequence,
+        "head_digest": record.head_digest,
+        "key_id": record.key_id,
+        "key_fingerprint": record.key_fingerprint,
+        "record_version": record.record_version,
+    }).encode("utf-8"))
+
+
+def validate_reference_receipt(
+    receipt: ReferenceReceipt, *, operation_id: str,
+    expected_repository_instance_id: str,
+    prior_generation: int | None,
+    resulting_record: MonotonicReference,
+) -> ReferenceReceipt:
+    """Bind a provider receipt to the exact local request and resulting record.
+
+    This checks response consistency only. It does not authenticate transport,
+    prove response freshness, or establish that the provider is trustworthy.
+    """
+    if not isinstance(receipt, ReferenceReceipt):
+        raise ReferenceRejected("provider receipt has an unsupported shape")
+    if resulting_record.repository_instance_id != expected_repository_instance_id:
+        raise ReferenceRejected("resulting record repository scope mismatch")
+    if receipt.operation_id != operation_id:
+        raise ReferenceRejected("provider receipt operation ID mismatch")
+    if receipt.repository_instance_id != expected_repository_instance_id:
+        raise ReferenceRejected("provider receipt repository scope mismatch")
+    if receipt.prior_generation != prior_generation:
+        raise ReferenceRejected("provider receipt prior generation mismatch")
+    if receipt.resulting_generation != resulting_record.generation:
+        raise ReferenceRejected("provider receipt resulting generation mismatch")
+    if receipt.resulting_record_digest != reference_record_digest(resulting_record):
+        raise ReferenceRejected("provider receipt does not bind the resulting record")
+    return receipt
 
 
 @runtime_checkable
