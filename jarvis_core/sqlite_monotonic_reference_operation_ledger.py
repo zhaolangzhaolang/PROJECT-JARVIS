@@ -136,13 +136,15 @@ class SQLiteMonotonicReferenceOperationLedger:
                 operation_id TEXT NOT NULL PRIMARY KEY,
                 request_digest TEXT NOT NULL,
                 request_json TEXT NOT NULL,
-                response_json TEXT NOT NULL
+                response_json TEXT NOT NULL,
+                verification_json TEXT
             )""")
             columns = conn.execute("PRAGMA table_info(operation_ledger)").fetchall()
             expected = [("operation_id", "TEXT", 1, 1),
                         ("request_digest", "TEXT", 1, 0),
                         ("request_json", "TEXT", 1, 0),
-                        ("response_json", "TEXT", 1, 0)]
+                        ("response_json", "TEXT", 1, 0),
+                        ("verification_json", "TEXT", 0, 0)]
             actual = [(r["name"], r["type"].upper(), r["notnull"], r["pk"]) for r in columns]
             if actual != expected:
                 raise SQLiteMonotonicReferenceOperationLedgerError("ledger schema mismatch")
@@ -174,7 +176,13 @@ class SQLiteMonotonicReferenceOperationLedger:
 
     def put(self, request: ReferenceOperationRequest,
             response: ReferenceOperationStatusResponse) -> ReferenceOperationStatusResponse:
-        """Persist a locally verified response; same request/status is idempotent."""
+        """Persist a local observation without claiming provider authentication."""
+        return self._put(request, response, verification_json=None)
+
+    def _put(self, request: ReferenceOperationRequest,
+             response: ReferenceOperationStatusResponse,
+             verification_json: str | None) -> ReferenceOperationStatusResponse:
+        """Atomically persist response and optional signed verification envelope."""
         validate_operation_status_response(response, request)
         request_json = canonical_json(_request_dict(request))
         response_json = _response_payload(response)
@@ -182,13 +190,15 @@ class SQLiteMonotonicReferenceOperationLedger:
             with closing(self._connect()) as conn:
                 conn.execute("BEGIN IMMEDIATE")
                 row = conn.execute(
-                    "SELECT request_digest, request_json, response_json FROM operation_ledger WHERE operation_id=?",
+                    "SELECT request_digest, request_json, response_json, verification_json "
+                    "FROM operation_ledger WHERE operation_id=?",
                     (request.operation_id,),
                 ).fetchone()
                 if row is None:
                     conn.execute(
-                        "INSERT INTO operation_ledger VALUES (?, ?, ?, ?)",
-                        (request.operation_id, request.request_digest, request_json, response_json),
+                        "INSERT INTO operation_ledger VALUES (?, ?, ?, ?, ?)",
+                        (request.operation_id, request.request_digest, request_json,
+                         response_json, verification_json),
                     )
                 else:
                     if row["request_digest"] != request.request_digest or row["request_json"] != request_json:
@@ -197,6 +207,11 @@ class SQLiteMonotonicReferenceOperationLedger:
                         _decode_response(row["response_json"]), request
                     )
                     if previous == response:
+                        if verification_json is not None and row["verification_json"] is None:
+                            conn.execute(
+                                "UPDATE operation_ledger SET verification_json=? WHERE operation_id=?",
+                                (verification_json, request.operation_id),
+                            )
                         conn.execute("COMMIT")
                         return previous
                     if previous.status in {ReferenceOperationStatus.COMMITTED, ReferenceOperationStatus.CONFLICT}:
@@ -209,8 +224,9 @@ class SQLiteMonotonicReferenceOperationLedger:
                             "unknown operation status cannot regress to not-submitted"
                         )
                     conn.execute(
-                        "UPDATE operation_ledger SET response_json=? WHERE operation_id=?",
-                        (response_json, request.operation_id),
+                        "UPDATE operation_ledger SET response_json=?, verification_json=? "
+                        "WHERE operation_id=?",
+                        (response_json, verification_json, request.operation_id),
                     )
                 conn.execute("COMMIT")
                 return response
@@ -247,7 +263,39 @@ class SQLiteMonotonicReferenceOperationLedger:
             now=now,
             max_validity_seconds=max_validity_seconds,
         )
-        return self.put(request, verified)
+        verification_json = canonical_json(signature_envelope)
+        return self._put(request, verified, verification_json)
+
+    def get_verification_envelope(self, request: ReferenceOperationRequest) -> dict | None:
+        """Return retained signature bytes for independent caller re-verification."""
+        if not isinstance(request, ReferenceOperationRequest):
+            raise ReferenceRejected("operation request has an unsupported shape")
+        try:
+            with closing(self._connect()) as conn:
+                row = conn.execute(
+                    "SELECT request_digest, request_json, verification_json "
+                    "FROM operation_ledger WHERE operation_id=?",
+                    (request.operation_id,),
+                ).fetchone()
+                if row is None:
+                    return None
+                if row["request_digest"] != request.request_digest or row["request_json"] != canonical_json(_request_dict(request)):
+                    raise ReferenceConflict("operation ID is bound to a different request")
+                if row["verification_json"] is None:
+                    return None
+                value = _decode_json(row["verification_json"])
+                if set(value) != {
+                    "schema_version", "domain", "algorithm", "key_id",
+                    "key_fingerprint", "message_b64", "signature_b64",
+                } or any(not isinstance(item, str) for item in value.values()):
+                    raise ValueError("invalid retained signature envelope")
+                return value
+        except ReferenceConflict:
+            raise
+        except (sqlite3.Error, ValueError, TypeError) as exc:
+            raise SQLiteMonotonicReferenceOperationLedgerError(
+                "ledger verification evidence read failed"
+            ) from exc
 
     def get(self, request: ReferenceOperationRequest) -> ReferenceOperationStatusResponse | None:
         """Return a locally recorded observation, never an authoritative remote status."""
