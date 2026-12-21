@@ -129,7 +129,24 @@ class SQLiteGovernanceDecisionReconciliationLifecycleAuditHistoryStore:
                         "append must add exactly one generation"
                     )
                 if row is not None:
-                    previous = json.loads(bytes(row["history_payload"]).decode("utf-8"))
+                    stored_payload = bytes(row["history_payload"])
+                    try:
+                        stored_verified = verify_governance_decision_reconciliation_lifecycle_audit_history(
+                            stored_payload
+                        )
+                        previous = json.loads(stored_payload.decode("utf-8"))
+                    except (GovernanceDecisionReconciliationLifecycleAuditHistoryError,
+                            UnicodeDecodeError, json.JSONDecodeError) as exc:
+                        raise SQLiteGovernanceDecisionReconciliationLifecycleAuditHistoryError(
+                            "stored history failed verification"
+                        ) from exc
+                    if (stored_verified["stream_id"] != stream_id
+                            or stored_verified["entry_count"] != current_generation
+                            or stored_verified["history_digest"] != row["history_digest"]
+                            or stored_verified["history_head"] != row["head_event_digest"]):
+                        raise SQLiteGovernanceDecisionReconciliationLifecycleAuditHistoryError(
+                            "stored history snapshot binding mismatch"
+                        )
                     if decoded["entries"][:-1] != previous["entries"]:
                         raise SQLiteGovernanceDecisionReconciliationLifecycleAuditHistoryError(
                             "new history does not preserve exact stored prefix"
@@ -224,7 +241,9 @@ class SQLiteGovernanceDecisionReconciliationLifecycleAuditHistoryStore:
                     or canonical_json(event) != row["event_json"]
                     or event["format"] != SQLITE_AUDIT_HISTORY_EVENT_FORMAT
                     or event["schema_version"] != SQLITE_AUDIT_HISTORY_SCHEMA_VERSION
-                     or event["stream_id"] != stream_id or event["sequence"] != sequence
+                    or event["stream_id"] != stream_id
+                    or type(event["sequence"]) is not int or event["sequence"] != sequence
+                    or event["event_digest"] != row["event_digest"]
                     or not _valid_time(event["updated_at"])
                     or row["sequence"] != sequence or event["previous_store_event_digest"] != previous
                     or row["previous_event_digest"] != previous or _digest(
