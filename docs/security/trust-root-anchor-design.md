@@ -1415,3 +1415,28 @@ The added history column changes the prototype schema. Existing prototype
 databases with the prior schema are rejected as schema mismatches; no
 automatic migration is performed. Preserve/export any needed local evidence
 before recreating a development ledger.
+
+
+
+
+The operation ledger read APIs now share one row-integrity validation path.
+`get()`, `get_verification_envelope()`, and
+`get_verification_history()` validate the canonical request binding,
+current response shape, retained history response bindings, allowed history
+status transitions, and agreement between the current signed projection and
+the final retained signed observation. The current response is also validated
+when no current signature envelope exists, so an unverified local status
+projection cannot bypass the common structural checks. These are local
+consistency checks; they do not cryptographically re-verify historical
+signatures or establish that any observation is fresh or authoritative.
+
+A concurrent contract test now uses two ledger instances sharing one SQLite
+file: one writer appends repeated signed observations while independent
+readers call all three read APIs. It checks that each API observes a valid
+row snapshot and that the final current envelope matches the final history
+entry. This exercises SQLite transaction/snapshot behavior on the tested
+platforms only. It does not establish cross-device consistency, resistance to
+whole-file rollback, or production filesystem durability. Historical
+cryptographic verification still requires the original nonce and time
+context, plus an independently trusted provider public key; callers must
+perform that verification before treating a retained entry as authenticated.
