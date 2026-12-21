@@ -1908,3 +1908,51 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionComparisonTes
             verify_governance_decision_reconciliation_lifecycle_audit_history_decision_comparison(
                 report + b" "
             )
+
+
+
+class GovernanceDecisionReconciliationLifecycleAuditHistoryGovernanceAuditHardeningTests(
+    GovernanceDecisionReconciliationLifecycleAuditHistoryGovernanceAuditTests
+):
+    def test_history_governance_audit_rejects_self_comparison(self):
+        source_left = self._decision_history(
+            "history-governance-self-source-left.db", "history-governance-self-left", "Same."
+        )
+        source_right = self._decision_history(
+            "history-governance-self-source-right.db", "history-governance-self-right", "Same."
+        )
+        reconciliation = build_governance_audit_resolution_decision_reconciliation(
+            [source_left, source_right]
+        )
+        first = self._audit_for_shared_reconciliation(
+            reconciliation, "history-governance-self-first"
+        )
+        left = self._history_for_governance_audit(
+            "history-governance-self-device-left", [first], "left"
+        )
+        right = self._history_for_governance_audit(
+            "history-governance-self-device-right", [first], "right"
+        )
+        self_comparison = build_governance_decision_reconciliation_lifecycle_audit_history_comparison(
+            left, left
+        )
+        with self.assertRaises(
+            GovernanceDecisionReconciliationLifecycleAuditHistoryGovernanceAuditError
+        ):
+            build_governance_decision_reconciliation_lifecycle_audit_history_governance_audit(
+                [left, right], [self_comparison]
+            )
+
+    def test_history_governance_audit_rejects_non_bytes_inventory(self):
+        with self.assertRaises(
+            GovernanceDecisionReconciliationLifecycleAuditHistoryGovernanceAuditError
+        ):
+            build_governance_decision_reconciliation_lifecycle_audit_history_governance_audit(
+                [b"valid-shape-is-not-enough", ""], []
+            )
+        with self.assertRaises(
+            GovernanceDecisionReconciliationLifecycleAuditHistoryGovernanceAuditError
+        ):
+            build_governance_decision_reconciliation_lifecycle_audit_history_governance_audit(
+                [], ""
+            )
