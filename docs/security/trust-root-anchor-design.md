@@ -2313,3 +2313,34 @@ record transitions, and non-canonical serialization. Import returns the
 validated ordered records only; it does not authenticate the exporter or
 establish freshness. The caller must compare the imported head with an
 independently retained expected digest/generation before relying on it.
+
+
+## 31. External inventory lifecycle audit and recovery classification V0.1
+
+Added `jarvis_core/recovery_evidence_inventory_recovery.py` as a pure,
+read-only comparison engine for caller-supplied local and optional backup
+lifecycle histories.
+
+The audit validates each record and the ordered generation/predecessor chain,
+checks repository scope, and compares the local/backup heads with a
+caller-retained expected generation and lifecycle digest. It distinguishes:
+- `HEALTHY`: local head exactly matches the expected reference.
+- `LOCAL_BEHIND_EXPECTED`: local history is older than the retained reference;
+  an independently validated backup may be shown as a review candidate.
+- `LOCAL_AHEAD_EXPECTED`: local history is newer but not yet represented by
+  the retained reference.
+- `FORK_OR_REWRITE`: same-generation local digest differs from the reference.
+- `SCOPE_MISMATCH`, `INVALID_LOCAL_HISTORY`,
+  `INVALID_BACKUP_HISTORY`, and `REFERENCE_UNAVAILABLE`.
+
+The report includes local and backup classifications, observed head/generation,
+a conservative review recommendation, and explicit flags that no recovery was
+executed and no external reference was authenticated by this engine.
+
+This is classification only. It does not restore a backup, write either
+database, advance an external reference, or authorize a recovery operation.
+The caller must independently authenticate and freshness-check the retained
+reference and validate any backup provenance. A locally valid hash chain does
+not prove complete history, authorship, trusted time, or anti-rollback. If both
+local and backup copies are restored or rewritten together, only an independent
+retained reference can expose the discrepancy.
