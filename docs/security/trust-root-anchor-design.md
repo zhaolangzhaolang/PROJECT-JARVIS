@@ -1619,3 +1619,23 @@ independently retained monotonic sequence/head or external authority, with
 its own authenticated freshness and recovery guarantees. None is implemented
 or enabled by this local prototype. Restoring an older coordinated SQLite
 copy is likewise not detectable from that copy alone.
+
+
+
+### Local retained-history hash-chain helper
+
+A standalone `jarvis_core.retained_history_chain` helper now provides a
+canonical, sequence-bound SHA-256 chain for caller-supplied JSON-object
+snapshots. Each entry contains a contiguous one-based sequence, the prior
+entry digest, the payload, and a digest over the canonical entry body.
+Verification rejects gaps, deletion, reordering, link changes, payload
+changes, malformed fields, and non-canonical JSON values. Contract tests
+cover deterministic construction and these rejection cases.
+
+This helper is not yet integrated into the SQLite operation ledger and does
+not change its schema. It is a local integrity aid: an actor able to rewrite
+the complete chain can recompute every unkeyed digest, and a truncated prefix
+can still verify as a valid standalone chain. Completeness and rollback
+detection require the expected sequence/head to be retained independently
+and authenticated. The helper is not a signature, trusted timestamp, external
+monotonic authority, or production anti-rollback mechanism.
