@@ -2274,3 +2274,27 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAud
             build_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision_comparison(
                 left, left
             )
+
+def load_tests(loader, standard_tests, pattern):
+    """Avoid re-running concrete parent TestCase methods in helper subclasses.
+
+    Every concrete TestCase class in this module is discovered independently.
+    Subclasses inherit earlier test methods only to reuse their fixtures/helpers;
+    executing those inherited methods again multiplies the suite as phases grow.
+    Keep only methods declared by each discovered class. Parent classes' tests
+    remain covered by their own independently discovered TestCase instances.
+    """
+    selected = unittest.TestSuite()
+
+    def collect(suite):
+        for item in suite:
+            if isinstance(item, unittest.TestSuite):
+                collect(item)
+                continue
+            test_class = type(item)
+            method_name = getattr(item, "_testMethodName", None)
+            if method_name in test_class.__dict__:
+                selected.addTest(item)
+
+    collect(standard_tests)
+    return selected
