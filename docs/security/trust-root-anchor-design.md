@@ -2111,3 +2111,42 @@ recovery action, or execute one. Its successful result means that the
 provided local artifacts are mutually bound and pass the implemented
 structural and consistency checks; it does not establish independent
 anti-rollback protection or production trust.
+
+
+## 25. Local recovery evidence archive prototype
+
+The read-only recovery evidence pipeline now has an optional, separately
+located SQLite archive prototype in `jarvis_core/sqlite_recovery_evidence_archive.py`.
+The caller supplies the database path explicitly; there is no implicit default
+archive location and no runtime auto-enablement.
+
+The archive accepts only a pipeline result that it can reproduce by rerunning
+the pipeline against the exact supplied bundle and snapshot bytes. It stores
+those exact inputs, the deterministic verification report, their SHA-256
+digests, the disposition, and a deterministic correlation ID derived from
+the plan, bundle, snapshot, and report digests. A single SQLite transaction
+inserts the complete record. Repeating the same evidence is idempotent;
+digest/correlation collisions with different payloads are rejected.
+
+On retrieval, the archive checks stored byte digests and recomputes the
+correlation ID. `verify_archived` then replays the complete evidence pipeline
+and re-verifies the report after the archive has been closed and reopened.
+The table has append-only update/delete triggers and schema checks.
+
+This is a **local persistence and replay prototype only**:
+- SQLite `FULL` synchronous mode and a transaction do not protect against
+  deletion, coordinated full-database rewrite, trigger removal, or restoration
+  of an older database image.
+- The unkeyed digests and deterministic correlation ID are integrity checks,
+  not signatures, trusted timestamps, or independent anti-rollback anchors.
+- The archive does not authenticate external pins/providers, manage nonces,
+  contact a provider, execute recovery, or authorize any action.
+- A valid archived report remains evidence of local verification only; it is
+  not an execution permit.
+- The archive is separate from the lifecycle store by explicit caller path,
+  but separate SQLite files alone do not establish an independent trust domain.
+
+Tests cover exact-input replay, process-style close/reopen verification,
+idempotent insertion, mismatched result rejection, append-only trigger
+behavior, and digest corruption detection when a trigger is deliberately
+bypassed.
