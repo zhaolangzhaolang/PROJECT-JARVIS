@@ -1675,3 +1675,93 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryGovernanceAuditTests(
             build_governance_decision_reconciliation_lifecycle_audit_history_governance_audit(
                 [left, right], [comparison, comparison]
             )
+
+
+from jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision import (
+    GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionError,
+    build_governance_decision_reconciliation_lifecycle_audit_history_decision,
+    verify_governance_decision_reconciliation_lifecycle_audit_history_decision,
+)
+
+
+class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionTests(
+    GovernanceDecisionReconciliationLifecycleAuditHistoryGovernanceAuditTests
+):
+    def _governance_audit_for_decision(self, suffix):
+        source_left = self._decision_history(
+            f"decision-record-source-left-{suffix}.db",
+            f"decision-record-left-{suffix}", "Same.",
+        )
+        source_right = self._decision_history(
+            f"decision-record-source-right-{suffix}.db",
+            f"decision-record-right-{suffix}", "Same.",
+        )
+        reconciliation = build_governance_audit_resolution_decision_reconciliation(
+            [source_left, source_right]
+        )
+        audit_one = self._audit_for_shared_reconciliation(
+            reconciliation, f"decision-record-audit-one-{suffix}"
+        )
+        audit_two = self._audit_for_shared_reconciliation(
+            reconciliation, f"decision-record-audit-two-{suffix}", left_review=True
+        )
+        left = self._history_for_governance_audit(
+            f"decision-record-device-left-{suffix}", [audit_one, audit_two], "left"
+        )
+        right = self._history_for_governance_audit(
+            f"decision-record-device-right-{suffix}", [audit_one, audit_two], "right"
+        )
+        comparison = build_governance_decision_reconciliation_lifecycle_audit_history_comparison(
+            left, right
+        )
+        return build_governance_decision_reconciliation_lifecycle_audit_history_governance_audit(
+            [left, right], [comparison]
+        )
+
+    def test_audit_history_decision_record_replays_and_binds_audit(self):
+        audit = self._governance_audit_for_decision("valid")
+        record = build_governance_decision_reconciliation_lifecycle_audit_history_decision(
+            audit,
+            decision="RETAIN_BOTH_AND_ESCALATE",
+            reviewer_label="reviewer-a",
+            decided_at="2026-12-22T09:00:00+00:00",
+            rationale="The supplied evidence is consistent but is not an authority source.",
+        )
+        verified = verify_governance_decision_reconciliation_lifecycle_audit_history_decision(
+            record
+        )
+        self.assertTrue(verified["verified"])
+        self.assertEqual(verified["decision"], "RETAIN_BOTH_AND_ESCALATE")
+        self.assertFalse(verified["reviewer_identity_authenticated"])
+        self.assertFalse(verified["decision_authority_authenticated"])
+        self.assertFalse(verified["recovery_authorized"])
+        self.assertFalse(verified["recovery_executed"])
+
+    def test_audit_history_decision_record_rejects_invalid_fields_and_tampering(self):
+        audit = self._governance_audit_for_decision("invalid")
+        with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionError):
+            build_governance_decision_reconciliation_lifecycle_audit_history_decision(
+                audit, decision="SELECT_AUTHORITATIVE_HISTORY",
+                reviewer_label="reviewer", decided_at="2026-12-22T09:00:00+00:00",
+                rationale="Not an allowed decision.",
+            )
+        with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionError):
+            build_governance_decision_reconciliation_lifecycle_audit_history_decision(
+                audit, decision="ACKNOWLEDGE_FINDINGS",
+                reviewer_label="reviewer", decided_at="2026-12-22T09:00:00",
+                rationale="A timezone is required.",
+            )
+        record = build_governance_decision_reconciliation_lifecycle_audit_history_decision(
+            audit, decision="REQUEST_MORE_EVIDENCE", reviewer_label="reviewer",
+            decided_at="2026-12-22T09:01:00+00:00",
+            rationale="Preserve both histories and request independent custody evidence.",
+        )
+        with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionError):
+            verify_governance_decision_reconciliation_lifecycle_audit_history_decision(
+                record + b" "
+            )
+        with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionError):
+            verify_governance_decision_reconciliation_lifecycle_audit_history_decision(
+                record.replace(b'"decision":"REQUEST_MORE_EVIDENCE"',
+                               b'"decision":"ACKNOWLEDGE_FINDINGS"')
+            )
