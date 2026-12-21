@@ -103,6 +103,8 @@ def _snapshot_body(store, plan_digest, reference, absence_authenticated):
     report = audit_recovery_plan_lifecycle_pin(
         reference, export, absence_authenticated=absence_authenticated,
     )
+    if report.disposition is LifecyclePinAuditDisposition.INVALID_LOCAL_EXPORT:
+        raise ReferenceRejected("lifecycle pin audit rejected local evidence")
     return {
         "format": SNAPSHOT_FORMAT,
         "schema_version": SNAPSHOT_SCHEMA_VERSION,
@@ -224,9 +226,9 @@ def verify_recovery_lifecycle_snapshot_against_current(
     absence_authenticated: bool = False,
 ) -> bool:
     """Require byte-for-byte equality with a freshly rebuilt local evidence snapshot."""
-    imported = import_recovery_lifecycle_evidence_snapshot(payload)
+    import_recovery_lifecycle_evidence_snapshot(payload)
     current = build_recovery_lifecycle_evidence_snapshot(
         store, plan_digest, reference=reference,
         absence_authenticated=absence_authenticated,
     )
-    return imported.snapshot_digest == import_recovery_lifecycle_evidence_snapshot(current).snapshot_digest
+    return payload == current
