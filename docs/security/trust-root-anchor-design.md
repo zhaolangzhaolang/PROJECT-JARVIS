@@ -2521,3 +2521,38 @@ Security boundary:
   supersession, restore, authorization, provider call, or execution occurs.
 - A separate policy authority and authenticated evidence custody contract
   would be required before these diagnostic states could drive enforcement.
+
+
+## 37. SQLite inventory evidence governance history V0.1
+
+Added `jarvis_core/sqlite_recovery_evidence_governance.py` as a local
+persistence prototype for deterministic governance report snapshots. Each
+stream has a generation sequence, previous-event digest, report digest,
+governance state, and caller-supplied timezone-aware creation timestamp.
+Appending uses `BEGIN IMMEDIATE`, generation compare-and-swap, SQLite
+`synchronous=FULL`, `journal_mode=DELETE`, and append-only UPDATE/DELETE
+triggers. History reads verify exact event fields, sequence continuity,
+previous-event links, event digests, report digest, and event-to-report binding.
+
+The store supports:
+- Append a freshly recomputed governance report for supplied decision bundles.
+- Separate named streams so independent evidence reviews do not share a
+  generation counter.
+- Generation-CAS to reject stale writers.
+- Restart/reopen history reads and deterministic chain audit.
+- Fail-closed history verification on malformed or inconsistent persisted rows.
+
+Limitations:
+- This is a local SQLite persistence prototype, not an independent trust
+  anchor. Whole-file rewrite, deletion, coordinated rewrite, or restoration of
+  an older database image can defeat its local append-only controls.
+- Event timestamps are caller-supplied metadata, not trusted time.
+- Stored governance reports can be checked for their internal unkeyed digest
+  and event binding, but cannot be replayed against original decision bundle
+  bytes unless the caller separately retains and supplies those bytes.
+- Hashes are unkeyed and do not authenticate the operator or policy authority.
+- No automatic retention, deletion, supersession, promotion, restore,
+  authorization, provider access, or execution is implemented.
+- A future production design needs authenticated policy identity, externally
+  retained signed checkpoints, independent anti-rollback storage, and explicit
+  retention/appeal rules before governance outcomes can enforce actions.
