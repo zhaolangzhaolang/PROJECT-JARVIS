@@ -16,12 +16,14 @@ class UnittestShardPlannerTests(unittest.TestCase):
         (root / name).write_text(content, encoding="utf-8")
 
     def _run(self, root: Path, *args: str) -> subprocess.CompletedProcess[str]:
+        outside = root.parent / "outside-working-directory"
+        outside.mkdir(exist_ok=True)
         return subprocess.run(
             [sys.executable, str(SCRIPT), "--tests-dir", str(root), *args],
             check=False,
             capture_output=True,
             text=True,
-            cwd=root.parent,
+            cwd=outside,
         )
 
     def test_plan_is_deterministic_and_covers_discovered_tests_once(self):
@@ -79,6 +81,29 @@ class UnittestShardPlannerTests(unittest.TestCase):
                 for shard in plan["shards"]
             )
             self.assertEqual(beta_count, 1)
+
+
+    def test_discovers_tests_importing_repo_package_from_external_cwd(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            repository = Path(temporary) / "checkout"
+            root = repository / "tests"
+            package = repository / "jarvis_core"
+            root.mkdir(parents=True)
+            package.mkdir()
+            (package / "__init__.py").write_text("VALUE = 7\\n", encoding="utf-8")
+            self._write(
+                root,
+                "test_import_repo.py",
+                "import unittest\\n"
+                "import jarvis_core\\n"
+                "class ImportRepo(unittest.TestCase):\\n"
+                " def test_value(self): self.assertEqual(jarvis_core.VALUE, 7)\\n",
+            )
+            result = self._run(root, "--shards", "1", "--format", "json")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            plan = json.loads(result.stdout)
+            self.assertEqual(plan["total_modules"], 1)
+            self.assertEqual(plan["total_tests"], 1)
 
     def test_rejects_invalid_shard_count(self):
         with tempfile.TemporaryDirectory() as temporary:
