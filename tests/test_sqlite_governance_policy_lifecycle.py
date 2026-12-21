@@ -495,7 +495,7 @@ class GovernanceAuditResolutionLifecycleTests(
         self.assertEqual(repeated["lifecycle_id"], record["lifecycle_id"])
         with self.assertRaises(GovernanceAuditResolutionLifecycleError):
             store.record_review(
-                record["workflow_digest"], expected_version=0, decision="KEEP_SEPARATE",
+                record["workflow_digest"], expected_version=2, decision="KEEP_SEPARATE",
                 reviewer_label="reviewer", reviewed_at="2026-12-21T22:12:00+00:00",
                 note="CAS must reject stale version.",
             )
