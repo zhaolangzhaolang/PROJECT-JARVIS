@@ -99,6 +99,30 @@ def _decode_json_list(raw: str) -> list:
     return value
 
 
+
+def _validate_history_status_sequence(history: list[dict]) -> None:
+    """Reject impossible status regressions in the retained observation order."""
+    terminal = {
+        ReferenceOperationStatus.COMMITTED,
+        ReferenceOperationStatus.CONFLICT,
+    }
+    previous = None
+    for entry in history:
+        try:
+            current = ReferenceOperationStatus(entry["response"]["status"])
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValueError("invalid verification history status") from exc
+        if previous in terminal and current is not previous:
+            raise ValueError("terminal verification history status cannot change")
+        if (
+            previous is ReferenceOperationStatus.UNKNOWN
+            and current is ReferenceOperationStatus.NOT_SUBMITTED
+        ):
+            raise ValueError("verification history status regressed")
+        previous = current
+
+
+
 def _response_payload(response: ReferenceOperationStatusResponse) -> str:
     return canonical_json({
         "operation_id": response.operation_id,
@@ -356,6 +380,7 @@ class SQLiteMonotonicReferenceOperationLedger:
                 for entry in history:
                     historical_response = _decode_response(canonical_json(entry["response"]))
                     validate_operation_status_response(historical_response, request)
+                _validate_history_status_sequence(history)
                 current_envelope = (
                     _decode_json(row["verification_json"])
                     if row["verification_json"] is not None else None
