@@ -1716,3 +1716,36 @@ signature validity, or independent key trust; those remain separate required
 checks. In particular, never accept a locally cached reference as a substitute
 for a fresh authenticated read when authorizing a pin advance.
 
+
+
+### Durable local operation intent journal prototype
+
+Added `SQLiteReferenceOperationIntentJournal` as a separate local SQLite
+store for the pre-submission phase of a future external monotonic-reference
+operation. Before any provider call is permitted, the caller can persist the
+operation ID, canonical request and digest, complete expected reference (or
+explicit absence for enrollment), exact replacement reference, timezone-aware
+creation timestamp, and local phase. The journal uses `BEGIN IMMEDIATE`,
+`synchronous=FULL`, `journal_mode=DELETE`, schema validation, and a unique
+operation ID. Repeating the same operation ID with the same exact request and
+reference pair is idempotent; reusing it with changed content is rejected.
+
+The initial local phases are `prepared` and `submission_attempted`.
+`mark_submission_attempted` must commit before the caller sends the request.
+After that marker is durable, a crash or timeout must be treated as an
+unknown remote outcome: recovery must query or retry only the same operation
+ID and exact request, never mint a replacement ID for the same intent. The
+journal does not claim that submission actually reached the provider; the
+phase is a conservative local workflow marker. It deliberately does not
+store provider status as verified and does not replace the existing signed
+status-response verification and observation ledger.
+
+This is a local durability prototype, not a complete coordinator or an
+independent trust boundary. It does not call a provider, authenticate a
+provider, resolve an unknown remote outcome, atomically commit local evidence
+with a remote operation, or protect against deletion, full-file rewriting,
+coordinated rollback, or restoration of an older SQLite backup. A production
+coordinator still needs authenticated status lookup, idempotent provider
+semantics, durable nonce consumption, explicit recovery policy, and
+independently retained anti-rollback state. No network or real external
+operation is enabled by this change.
