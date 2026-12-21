@@ -1,10 +1,15 @@
 """Contract-shape and response-binding tests for monotonic references."""
 import unittest
+from datetime import datetime, timedelta, timezone
+
+from jarvis_core.evidence_signing import EphemeralEd25519TestSigner
 
 from jarvis_core.monotonic_reference import (
     MonotonicReference, MonotonicReferenceProvider, ReferenceReceipt,
     ReferenceConflict, ReferenceRejected, reference_record_digest,
+    REFERENCE_FRESHNESS_DOMAIN, build_reference_freshness_statement,
     validate_reference_read, validate_reference_receipt,
+    verify_reference_freshness,
 )
 
 DIGEST = "sha256:" + "a" * 64
@@ -174,6 +179,111 @@ class MonotonicReferenceContractTests(unittest.TestCase):
         self.assertEqual(validate_reference_read(result,
             requested_repository_instance_id="repo-instance",
             previously_observed=previous), result)
+
+
+    def make_freshness_proof(self, record, signer, *, nonce=None,
+                             issued_at=None, expires_at=None):
+        now = datetime(2026, 12, 21, 12, 0, 0, tzinfo=timezone.utc)
+        nonce = nonce or ("n" * 48)
+        issued_at = issued_at or (now - timedelta(seconds=5)).isoformat()
+        expires_at = expires_at or (now + timedelta(seconds=20)).isoformat()
+        message = build_reference_freshness_statement(
+            record, nonce=nonce, issued_at=issued_at, expires_at=expires_at)
+        return signer.sign(REFERENCE_FRESHNESS_DOMAIN, message), now, nonce
+
+    def test_valid_nonce_bound_freshness_proof(self):
+        record = self.make_record(generation=7, head_sequence=3, head_digest=DIGEST)
+        signer = EphemeralEd25519TestSigner(key_id="provider-key")
+        envelope, now, nonce = self.make_freshness_proof(record, signer)
+        self.assertIs(verify_reference_freshness(
+            record, envelope, expected_nonce=nonce,
+            trusted_provider_public_key_b64=signer.public_key_b64,
+            expected_provider_key_id=signer.key_id, now=now), record)
+
+    def test_freshness_rejects_wrong_nonce(self):
+        record = self.make_record()
+        signer = EphemeralEd25519TestSigner(key_id="provider-key")
+        envelope, now, _ = self.make_freshness_proof(record, signer)
+        with self.assertRaisesRegex(ReferenceRejected, "nonce mismatch"):
+            verify_reference_freshness(record, envelope,
+                expected_nonce="x" * 48,
+                trusted_provider_public_key_b64=signer.public_key_b64,
+                expected_provider_key_id=signer.key_id, now=now)
+
+    def test_freshness_rejects_different_record(self):
+        record = self.make_record()
+        signer = EphemeralEd25519TestSigner(key_id="provider-key")
+        envelope, now, nonce = self.make_freshness_proof(record, signer)
+        changed = self.make_record(head_sequence=1, head_digest=DIGEST)
+        with self.assertRaisesRegex(ReferenceRejected, "exact record"):
+            verify_reference_freshness(changed, envelope,
+                expected_nonce=nonce,
+                trusted_provider_public_key_b64=signer.public_key_b64,
+                expected_provider_key_id=signer.key_id, now=now)
+
+    def test_freshness_rejects_untrusted_provider_key(self):
+        record = self.make_record()
+        signer = EphemeralEd25519TestSigner(key_id="provider-key")
+        other = EphemeralEd25519TestSigner(key_id="provider-key")
+        envelope, now, nonce = self.make_freshness_proof(record, signer)
+        with self.assertRaisesRegex(ReferenceRejected, "signature is invalid"):
+            verify_reference_freshness(record, envelope,
+                expected_nonce=nonce,
+                trusted_provider_public_key_b64=other.public_key_b64,
+                expected_provider_key_id=other.key_id, now=now)
+
+    def test_freshness_rejects_expired_proof(self):
+        record = self.make_record()
+        signer = EphemeralEd25519TestSigner(key_id="provider-key")
+        now = datetime(2026, 12, 21, 12, 0, 0, tzinfo=timezone.utc)
+        envelope, _, nonce = self.make_freshness_proof(
+            record, signer,
+            issued_at=(now - timedelta(minutes=2)).isoformat(),
+            expires_at=(now - timedelta(minutes=1)).isoformat())
+        with self.assertRaisesRegex(ReferenceRejected, "not currently valid"):
+            verify_reference_freshness(record, envelope,
+                expected_nonce=nonce,
+                trusted_provider_public_key_b64=signer.public_key_b64,
+                expected_provider_key_id=signer.key_id, now=now)
+
+    def test_freshness_rejects_future_issued_proof(self):
+        record = self.make_record()
+        signer = EphemeralEd25519TestSigner(key_id="provider-key")
+        now = datetime(2026, 12, 21, 12, 0, 0, tzinfo=timezone.utc)
+        envelope, _, nonce = self.make_freshness_proof(
+            record, signer,
+            issued_at=(now + timedelta(seconds=5)).isoformat(),
+            expires_at=(now + timedelta(seconds=20)).isoformat())
+        with self.assertRaisesRegex(ReferenceRejected, "not currently valid"):
+            verify_reference_freshness(record, envelope,
+                expected_nonce=nonce,
+                trusted_provider_public_key_b64=signer.public_key_b64,
+                expected_provider_key_id=signer.key_id, now=now)
+
+    def test_freshness_rejects_overlong_validity_window(self):
+        record = self.make_record()
+        signer = EphemeralEd25519TestSigner(key_id="provider-key")
+        now = datetime(2026, 12, 21, 12, 0, 0, tzinfo=timezone.utc)
+        envelope, _, nonce = self.make_freshness_proof(
+            record, signer,
+            issued_at=(now - timedelta(seconds=1)).isoformat(),
+            expires_at=(now + timedelta(minutes=5)).isoformat())
+        with self.assertRaisesRegex(ReferenceRejected, "validity window"):
+            verify_reference_freshness(record, envelope,
+                expected_nonce=nonce,
+                trusted_provider_public_key_b64=signer.public_key_b64,
+                expected_provider_key_id=signer.key_id, now=now)
+
+    def test_freshness_requires_timezone_aware_core_time(self):
+        record = self.make_record()
+        signer = EphemeralEd25519TestSigner(key_id="provider-key")
+        envelope, _, nonce = self.make_freshness_proof(record, signer)
+        with self.assertRaisesRegex(ReferenceRejected, "timezone-aware"):
+            verify_reference_freshness(record, envelope,
+                expected_nonce=nonce,
+                trusted_provider_public_key_b64=signer.public_key_b64,
+                expected_provider_key_id=signer.key_id,
+                now=datetime(2026, 12, 21, 12, 0, 0))
 
 
 if __name__ == "__main__":
