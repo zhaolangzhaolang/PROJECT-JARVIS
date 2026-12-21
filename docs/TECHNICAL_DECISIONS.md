@@ -131,3 +131,16 @@
 - 限制最大 10,000 条记录和 96 MiB；拒绝空历史、错误类型、重复 JSON 键、非有限数、非规范载荷和链篡改。
 
 边界：该链仅证明提交的确切有序记录集合，不证明历史完整、作者身份、审查权限、可信时间、外部 custody 或 anti-rollback；更长历史不自动更权威，也不选择设备历史、不合并来源、不授权恢复。
+
+
+## 第 76 阶段：Decision Governance Audit Decision History Cross-Device Comparison V0.1
+
+新增 `jarvis_core/governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision_comparison.py`，对不同设备的第 75 阶段审查决定历史进行离线语义比较。
+
+- 先完整验证双方 decision history，并要求 stream ID 不同。
+- 逐代重放嵌入的审查记录，比较 decision、audit disposition、历史/比较数量、缺失 pair 数、人工审查标志及 rationale。
+- 忽略设备本地 stream ID、时间戳、reviewer label 和精确 payload 字节差异。
+- 输出 `IDENTICAL`、`LEFT_AHEAD`、`RIGHT_AHEAD` 或 `DIVERGENT`，并记录共同语义前缀长度。
+- 比较报告嵌入双方精确历史字节，离线 verifier 重新验证来源历史并精确重建报告。
+
+边界：语义相同不证明 reviewer 身份或决策权限；较长历史不自动权威或完整；不认证外部 custody、可信时间或 anti-rollback，不选择权威设备、不合并/修改历史、不授权或执行恢复。
