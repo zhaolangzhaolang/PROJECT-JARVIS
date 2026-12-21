@@ -67,7 +67,6 @@ def run_shard(tests_dir: Path, shard_count: int, shard_index: int) -> bool:
         test for test in _iter_tests(discovered)
         if _test_class_id(test) in selected_classes
     ]
-    selected_tests.sort(key=lambda test: test.id())
     suite = unittest.TestSuite(selected_tests)
 
     actual_count = _count_tests(suite)
