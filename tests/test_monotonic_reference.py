@@ -286,5 +286,80 @@ class MonotonicReferenceContractTests(unittest.TestCase):
                 now=datetime(2026, 12, 21, 12, 0, 0))
 
 
+
+    def make_read_proof(self, record, signer, *, nonce="r" * 48):
+        now = datetime(2026, 12, 21, 12, 0, 0, tzinfo=timezone.utc)
+        message = build_reference_read_statement(
+            "repo-instance", record, nonce=nonce,
+            issued_at=(now - timedelta(seconds=5)).isoformat(),
+            expires_at=(now + timedelta(seconds=20)).isoformat())
+        return signer.sign(REFERENCE_FRESHNESS_DOMAIN, message), now, nonce
+
+    def test_signed_absence_is_accepted_only_with_valid_provider_proof(self):
+        signer = EphemeralEd25519TestSigner(key_id="provider-key")
+        envelope, now, nonce = self.make_read_proof(None, signer)
+        self.assertIsNone(verify_reference_read_response(
+            None, envelope, requested_repository_instance_id="repo-instance",
+            expected_nonce=nonce, trusted_provider_public_key_b64=signer.public_key_b64,
+            expected_provider_key_id=signer.key_id, now=now))
+
+    def test_signed_present_response_binds_exact_record(self):
+        record = self.make_record(generation=3, head_sequence=2, head_digest=DIGEST)
+        signer = EphemeralEd25519TestSigner(key_id="provider-key")
+        envelope, now, nonce = self.make_read_proof(record, signer)
+        self.assertEqual(verify_reference_read_response(
+            record, envelope, requested_repository_instance_id="repo-instance",
+            expected_nonce=nonce, trusted_provider_public_key_b64=signer.public_key_b64,
+            expected_provider_key_id=signer.key_id, now=now), record)
+
+    def test_signed_absence_after_prior_observation_is_conflict(self):
+        previous = self.make_record()
+        signer = EphemeralEd25519TestSigner(key_id="provider-key")
+        envelope, now, nonce = self.make_read_proof(None, signer)
+        with self.assertRaisesRegex(ReferenceConflict, "lost"):
+            verify_reference_read_response(
+                None, envelope, requested_repository_instance_id="repo-instance",
+                expected_nonce=nonce, trusted_provider_public_key_b64=signer.public_key_b64,
+                expected_provider_key_id=signer.key_id, now=now,
+                previously_observed=previous)
+
+    def test_plain_absence_without_signed_envelope_is_rejected(self):
+        with self.assertRaises(ReferenceRejected):
+            verify_reference_read_response(
+                None, {}, requested_repository_instance_id="repo-instance",
+                expected_nonce="r" * 48, trusted_provider_public_key_b64="invalid",
+                expected_provider_key_id="provider-key",
+                now=datetime(2026, 12, 21, 12, 0, 0, tzinfo=timezone.utc))
+
+    def test_read_proof_rejects_wrong_nonce_and_untrusted_key(self):
+        signer = EphemeralEd25519TestSigner(key_id="provider-key")
+        envelope, now, nonce = self.make_read_proof(None, signer)
+        with self.assertRaisesRegex(ReferenceRejected, "nonce mismatch"):
+            verify_reference_read_response(
+                None, envelope, requested_repository_instance_id="repo-instance",
+                expected_nonce="x" * 48, trusted_provider_public_key_b64=signer.public_key_b64,
+                expected_provider_key_id=signer.key_id, now=now)
+        other = EphemeralEd25519TestSigner(key_id="provider-key")
+        with self.assertRaisesRegex(ReferenceRejected, "signature is invalid"):
+            verify_reference_read_response(
+                None, envelope, requested_repository_instance_id="repo-instance",
+                expected_nonce=nonce, trusted_provider_public_key_b64=other.public_key_b64,
+                expected_provider_key_id=other.key_id, now=now)
+
+    def test_read_proof_rejects_record_scope_mismatch(self):
+        record = self.make_record(repository_instance_id="another-repo")
+        with self.assertRaisesRegex(ReferenceRejected, "repository scope"):
+            build_reference_read_statement(
+                "repo-instance", record, nonce="r" * 48,
+                issued_at="2026-12-21T11:59:55+00:00",
+                expires_at="2026-12-21T12:00:20+00:00")
+
+    def test_read_proof_rejects_malformed_nonce_length(self):
+        with self.assertRaisesRegex(ReferenceRejected, "nonce"):
+            build_reference_read_statement(
+                "repo-instance", None, nonce="short",
+                issued_at="2026-12-21T11:59:55+00:00",
+                expires_at="2026-12-21T12:00:20+00:00")
+
 if __name__ == "__main__":
     unittest.main()
