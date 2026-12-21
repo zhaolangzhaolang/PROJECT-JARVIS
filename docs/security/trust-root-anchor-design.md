@@ -1163,3 +1163,33 @@ signature proves possession of the independently pinned provider key over
 the response, not that the provider's underlying state is honestly monotonic.
 No network client, credentials, production provider, or external service has
 been added or enabled.
+
+
+24.14 Signed present/absent monotonic-reference read responses
+
+The application contract now includes
+`build_reference_read_statement()` and
+`verify_reference_read_response()`. A provider read statement has an explicit
+`present` or `absent` status and binds the repository-instance ID, caller
+nonce, issue/expiry timestamps, and schema version. A present response also
+binds the exact record generation and canonical record digest. An absent
+response must contain null record-generation and record-digest fields.
+
+The caller must verify the signed envelope against an independently trusted
+provider public key and key ID before treating an absent response as evidence
+that the authority has not enrolled this repository. An unsigned transport
+`None`, timeout, unavailable provider, malformed response, or invalid
+signature is never equivalent to absence. A signed absence after this client
+has previously observed a record is rejected as a conflict rather than
+silently clearing local knowledge.
+
+Tests use only the ephemeral TEST-ONLY Ed25519 signer and cover signed
+absence, signed present records, prior-observation conflict, missing proof,
+wrong nonce, untrusted provider key, scope mismatch, and malformed nonce.
+This remains a local verification contract: it does not add a provider,
+transport authentication, nonce persistence/single-use enforcement, provider
+key lifecycle, disaster-recovery monotonicity, or replica consistency. The
+caller must generate an unpredictable nonce per read and consume it once.
+A valid signature proves that the pinned provider key signed the response; it
+does not prove that the provider's internal state survived rollback or
+disaster recovery.
