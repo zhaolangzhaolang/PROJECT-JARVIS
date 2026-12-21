@@ -960,3 +960,86 @@ class GovernanceAuditResolutionDecisionReconciliationTests(GovernanceAuditResolu
             build_governance_audit_resolution_decision_reconciliation([left, left])
         with self.assertRaises(GovernanceAuditResolutionDecisionReconciliationError):
             verify_governance_audit_resolution_decision_reconciliation(payload + b" ")
+
+
+from jarvis_core.sqlite_governance_decision_reconciliation_lifecycle import (
+    GovernanceDecisionReconciliationLifecycleError,
+    SQLiteGovernanceDecisionReconciliationLifecycleStore,
+)
+
+
+class GovernanceDecisionReconciliationLifecycleTests(
+    GovernanceAuditResolutionDecisionReconciliationTests
+):
+    def test_reconciliation_lifecycle_register_cas_reopen_and_audit(self):
+        left = self._decision_history(
+            "reconciliation-lifecycle-left.db", "recon-lifecycle-left",
+            "Reviewed the same supplied evidence.",
+        )
+        right = self._decision_history(
+            "reconciliation-lifecycle-right.db", "recon-lifecycle-right",
+            "Reviewed the same supplied evidence.",
+        )
+        reconciliation = build_governance_audit_resolution_decision_reconciliation(
+            [left, right]
+        )
+        path = Path(self.tmp.name) / "decision-reconciliation-lifecycle.db"
+        store = SQLiteGovernanceDecisionReconciliationLifecycleStore(path)
+        record = store.register(
+            reconciliation, created_at="2026-12-21T23:58:00+00:00"
+        )
+        self.assertEqual(record["state"], "pending_review")
+        self.assertEqual(record["state_version"], 1)
+        self.assertEqual(
+            store.register(reconciliation, created_at="2026-12-21T23:59:00+00:00"),
+            record,
+        )
+        reviewed = store.record_review(
+            record["reconciliation_digest"], expected_version=1,
+            decision="KEEP_HISTORIES_SEPARATE", reviewer_label="reviewer",
+            reviewed_at="2026-12-22T00:01:00+00:00",
+            note="Preserve all supplied histories pending independent review.",
+        )
+        self.assertEqual(reviewed["state"], "kept_separate")
+        self.assertEqual(reviewed["state_version"], 2)
+        self.assertTrue(store.verify_event_history(record["reconciliation_digest"]))
+        self.assertEqual(len(store.read_history(record["reconciliation_digest"])), 2)
+        store = SQLiteGovernanceDecisionReconciliationLifecycleStore(path)
+        self.assertTrue(store.audit(record["reconciliation_digest"])["history_valid"])
+        with self.assertRaises(GovernanceDecisionReconciliationLifecycleError):
+            store.record_review(
+                record["reconciliation_digest"], expected_version=1,
+                decision="ESCALATE", reviewer_label="reviewer",
+                reviewed_at="2026-12-22T00:02:00+00:00", note="Stale version.",
+            )
+
+    def test_reconciliation_lifecycle_terminal_close_and_input_validation(self):
+        left = self._decision_history(
+            "reconciliation-close-left.db", "recon-close-left", "Same decision."
+        )
+        right = self._decision_history(
+            "reconciliation-close-right.db", "recon-close-right", "Same decision."
+        )
+        payload = build_governance_audit_resolution_decision_reconciliation([left, right])
+        store = SQLiteGovernanceDecisionReconciliationLifecycleStore(
+            Path(self.tmp.name) / "decision-reconciliation-close.db"
+        )
+        record = store.register(payload, created_at="2026-12-22T00:03:00+00:00")
+        with self.assertRaises(ValueError):
+            store.record_review(
+                record["reconciliation_digest"], expected_version=True,
+                decision="CLOSE_WITHOUT_RESOLUTION", reviewer_label="reviewer",
+                reviewed_at="2026-12-22T00:04:00+00:00", note="Invalid bool version.",
+            )
+        closed = store.record_review(
+            record["reconciliation_digest"], expected_version=1,
+            decision="CLOSE_WITHOUT_RESOLUTION", reviewer_label="reviewer",
+            reviewed_at="2026-12-22T00:04:00+00:00", note="Close without resolution.",
+        )
+        self.assertEqual(closed["state"], "closed")
+        with self.assertRaises(GovernanceDecisionReconciliationLifecycleError):
+            store.record_review(
+                record["reconciliation_digest"], expected_version=2,
+                decision="ESCALATE", reviewer_label="reviewer",
+                reviewed_at="2026-12-22T00:05:00+00:00", note="Must remain terminal.",
+            )
