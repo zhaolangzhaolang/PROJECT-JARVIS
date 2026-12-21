@@ -2380,3 +2380,29 @@ authorization:
 - A consumer must independently authenticate the retained reference and
   independently assess backup provenance before any separately authorized
   recovery workflow.
+
+
+## 33. Offline inventory recovery decision verifier V0.1
+
+Added `jarvis_core/recovery_evidence_inventory_decision_verifier.py`.
+`build_inventory_recovery_decision_verification_report(payload)` imports the
+canonical decision bundle through its strict importer, replays its lifecycle
+audit from the included local/backup histories and external-reference assertion,
+and emits a deterministic verification report bound to the source bundle digest.
+
+The report verifier rebuilds the expected report from the original bundle bytes
+and requires exact equality. The report explicitly records that external
+reference authentication, recovery authorization, and recovery execution were
+not performed. Invalid/noncanonical bundle bytes fail closed with a typed
+verification error.
+
+This is offline consistency verification, not independent trust establishment:
+- It can replay only the histories and assertions included in the supplied
+  bundle; it cannot prove those histories are complete.
+- It does not authenticate the external expected head/generation or establish
+  freshness. The caller must independently authenticate and freshness-check
+  that reference.
+- Report and bundle digests are unkeyed and do not prove authorship, trusted
+  time, or protection against whole-bundle replacement.
+- It does not access a provider, consume a nonce, write a store, restore data,
+  authorize recovery, or execute recovery.
