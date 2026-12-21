@@ -145,6 +145,32 @@ def _decode_response(raw: str) -> ReferenceOperationStatusResponse:
     )
 
 
+def _validate_row_evidence(row, request: ReferenceOperationRequest) -> list[dict]:
+    """Validate the row's signed history and current signed projection together."""
+    if (
+        row["request_digest"] != request.request_digest
+        or row["request_json"] != canonical_json(_request_dict(request))
+    ):
+        raise ReferenceConflict("operation ID is bound to a different request")
+    history = _decode_json_list(row["verification_history_json"])
+    for entry in history:
+        historical_response = _decode_response(canonical_json(entry["response"]))
+        validate_operation_status_response(historical_response, request)
+    _validate_history_status_sequence(history)
+    current_envelope = (
+        _decode_json(row["verification_json"])
+        if row["verification_json"] is not None else None
+    )
+    if current_envelope is not None:
+        if not history or history[-1]["signature_envelope"] != current_envelope:
+            raise ValueError("current verification envelope is absent from history")
+        current_response = _decode_response(row["response_json"])
+        validate_operation_status_response(current_response, request)
+        if _response_payload(current_response) != canonical_json(history[-1]["response"]):
+            raise ValueError("current signed response does not match history tail")
+    return history
+
+
 class SQLiteMonotonicReferenceOperationLedger:
     """Durable local observation ledger; SQLite file is not an independent trust anchor."""
 
@@ -336,14 +362,13 @@ class SQLiteMonotonicReferenceOperationLedger:
         try:
             with closing(self._connect()) as conn:
                 row = conn.execute(
-                    "SELECT request_digest, request_json, verification_json "
-                    "FROM operation_ledger WHERE operation_id=?",
+                    "SELECT request_digest, request_json, response_json, verification_json, "
+                    "verification_history_json FROM operation_ledger WHERE operation_id=?",
                     (request.operation_id,),
                 ).fetchone()
                 if row is None:
                     return None
-                if row["request_digest"] != request.request_digest or row["request_json"] != canonical_json(_request_dict(request)):
-                    raise ReferenceConflict("operation ID is bound to a different request")
+                _validate_row_evidence(row, request)
                 if row["verification_json"] is None:
                     return None
                 value = _decode_json(row["verification_json"])
@@ -374,26 +399,7 @@ class SQLiteMonotonicReferenceOperationLedger:
                 ).fetchone()
                 if row is None:
                     return []
-                if row["request_digest"] != request.request_digest or row["request_json"] != canonical_json(_request_dict(request)):
-                    raise ReferenceConflict("operation ID is bound to a different request")
-                history = _decode_json_list(row["verification_history_json"])
-                for entry in history:
-                    historical_response = _decode_response(canonical_json(entry["response"]))
-                    validate_operation_status_response(historical_response, request)
-                _validate_history_status_sequence(history)
-                current_envelope = (
-                    _decode_json(row["verification_json"])
-                    if row["verification_json"] is not None else None
-                )
-                if current_envelope is not None:
-                    if not history or history[-1]["signature_envelope"] != current_envelope:
-                        raise ValueError("current verification envelope is absent from history")
-                    current_response = _decode_response(row["response_json"])
-                    if _response_payload(current_response) != canonical_json(
-                        history[-1]["response"]
-                    ):
-                        raise ValueError("current signed response does not match history tail")
-                return history
+                return _validate_row_evidence(row, request)
         except ReferenceConflict:
             raise
         except (sqlite3.Error, ValueError, TypeError) as exc:
@@ -408,13 +414,13 @@ class SQLiteMonotonicReferenceOperationLedger:
         try:
             with closing(self._connect()) as conn:
                 row = conn.execute(
-                    "SELECT request_digest, request_json, response_json FROM operation_ledger WHERE operation_id=?",
+                    "SELECT request_digest, request_json, response_json, verification_json, "
+                    "verification_history_json FROM operation_ledger WHERE operation_id=?",
                     (request.operation_id,),
                 ).fetchone()
                 if row is None:
                     return None
-                if row["request_digest"] != request.request_digest or row["request_json"] != canonical_json(_request_dict(request)):
-                    raise ReferenceConflict("operation ID is bound to a different request")
+                _validate_row_evidence(row, request)
                 response = _decode_response(row["response_json"])
                 return validate_operation_status_response(response, request)
         except ReferenceConflict:
