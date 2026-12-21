@@ -1029,3 +1029,88 @@ def export_retained_operation_status_audit_report(
     except (TypeError, ValueError) as exc:
         raise ReferenceRejected("audit history cannot be represented as canonical JSON") from exc
 
+
+
+def verify_retained_operation_status_audit_report(
+    request: ReferenceOperationRequest,
+    history: list[dict],
+    exported_report: dict,
+) -> bool:
+    """Verify an exported audit report against its request and retained snapshot.
+
+    This validates canonical digests, aggregate counts, ordering, and visible
+    per-entry projections. It deliberately does not repeat provider signature
+    verification or establish history completeness, freshness, or anti-rollback.
+    """
+    if not isinstance(request, ReferenceOperationRequest):
+        raise ReferenceRejected("operation request has an unsupported shape")
+    if not isinstance(history, list):
+        raise ReferenceRejected("retained history must be a list")
+    if not isinstance(exported_report, dict) or set(exported_report) != {
+        "schema_version", "request_digest", "history_digest", "total",
+        "verified", "rejected", "items", "report_digest",
+    }:
+        raise ReferenceRejected("exported audit report has an unsupported shape")
+    report = dict(exported_report)
+    report_digest = report.pop("report_digest")
+    if report.get("schema_version") != "0.1":
+        raise ReferenceRejected("unknown audit report schema version")
+    if report.get("request_digest") != request.request_digest:
+        raise ReferenceRejected("audit report request binding does not match")
+    try:
+        expected_history_digest = sha256_digest(canonical_json(history).encode("utf-8"))
+        if report.get("history_digest") != expected_history_digest:
+            raise ReferenceRejected("audit report history binding does not match")
+        if type(report_digest) is not str or report_digest != sha256_digest(
+            canonical_json(report).encode("utf-8")
+        ):
+            raise ReferenceRejected("audit report digest is invalid")
+        total = report.get("total")
+        verified = report.get("verified")
+        rejected = report.get("rejected")
+        items = report.get("items")
+        if any(type(value) is not int or value < 0 for value in (total, verified, rejected)):
+            raise ReferenceRejected("audit report counts must be non-negative integers")
+        if not isinstance(items, list) or total != len(history) or total != len(items):
+            raise ReferenceRejected("audit report item count is inconsistent")
+        if verified + rejected != total:
+            raise ReferenceRejected("audit report aggregate counts are inconsistent")
+        verified_items = 0
+        for index, (entry, item) in enumerate(zip(history, items)):
+            if not isinstance(item, dict) or set(item) != {
+                "index", "operation_id", "status", "key_id", "verified", "error",
+            }:
+                raise ReferenceRejected("audit report item has an unsupported shape")
+            if type(item["index"]) is not int or item["index"] != index:
+                raise ReferenceRejected("audit report item ordering is inconsistent")
+            if type(item["verified"]) is not bool:
+                raise ReferenceRejected("audit report verification flag is invalid")
+            if item["verified"]:
+                verified_items += 1
+                if item["error"] is not None:
+                    raise ReferenceRejected("verified audit item cannot contain an error")
+            elif not isinstance(item["error"], str) or not item["error"]:
+                raise ReferenceRejected("rejected audit item must contain an error category")
+            expected_operation_id = expected_status = expected_key_id = None
+            if isinstance(entry, dict) and set(entry) == {"response", "signature_envelope"}:
+                raw_response = entry["response"]
+                envelope = entry["signature_envelope"]
+                if isinstance(raw_response, dict) and set(raw_response) == {
+                    "operation_id", "request_digest", "status", "receipt", "resulting_record"
+                }:
+                    expected_operation_id = raw_response["operation_id"]
+                    expected_status = raw_response["status"]
+                if isinstance(envelope, dict) and set(envelope) == {
+                    "schema_version", "domain", "algorithm", "key_id",
+                    "key_fingerprint", "message_b64", "signature_b64",
+                }:
+                    expected_key_id = envelope["key_id"]
+            if (item["operation_id"], item["status"], item["key_id"]) != (
+                expected_operation_id, expected_status, expected_key_id
+            ):
+                raise ReferenceRejected("audit report item does not match retained history")
+        if verified_items != verified or total - verified_items != rejected:
+            raise ReferenceRejected("audit report aggregate counts do not match its items")
+        return True
+    except (TypeError, ValueError) as exc:
+        raise ReferenceRejected("audit report or history is not canonical JSON") from exc
