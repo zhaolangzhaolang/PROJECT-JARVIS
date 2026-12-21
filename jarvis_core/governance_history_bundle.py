@@ -163,7 +163,7 @@ def verify_governance_history_bundle(payload: bytes) -> dict:
         )
         verified.append({
             "stream_id": stream_id,
-            "generation": generation,
+            "generation": event["generation"],
             "event_digest": event["event_digest"],
             "governance_digest": report["governance_digest"],
             "source_count": len(source_payloads),
