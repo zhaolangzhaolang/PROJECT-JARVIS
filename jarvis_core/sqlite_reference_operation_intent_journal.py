@@ -79,8 +79,8 @@ def _decode_object(raw: str) -> dict:
         object_pairs_hook=pairs,
         parse_constant=lambda item: (_ for _ in ()).throw(ValueError(item)),
     )
-    if not isinstance(value, dict) or canonical_json(value) != raw:
-        raise ValueError("non-canonical JSON object")
+    if canonical_json(value) != raw:
+        raise ValueError("non-canonical JSON value")
     return value
 
 
@@ -305,7 +305,9 @@ class SQLiteReferenceOperationIntentJournal:
         """
         if not isinstance(operation_id, str) or not operation_id.strip():
             raise ValueError("operation_id must be non-empty")
-        if not isinstance(request_digest, str) or len(request_digest) != 71 or not request_digest.startswith("sha256:"):
+        if (not isinstance(request_digest, str) or len(request_digest) != 71
+                or not request_digest.startswith("sha256:")
+                or any(char not in "0123456789abcdef" for char in request_digest[7:])):
             raise ValueError("request_digest must be a SHA-256 digest")
         try:
             with closing(self._connect()) as conn:
