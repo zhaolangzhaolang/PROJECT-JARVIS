@@ -2,6 +2,7 @@
 import multiprocessing
 import os
 import sqlite3
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -505,6 +506,36 @@ journal.prepare(record)
         with self.assertRaisesRegex(JournalPinError, "differs from independently retained pin"):
             verify_rotation_journal_pin(self.journal, pin_store)
 
+
+    def test_coordinated_journal_and_pin_backup_restore_is_not_detectable_locally(self):
+        self.journal.prepare(self.record)
+        journal_head = self.journal.head()
+        pin_path = Path(self.temp.name) / "independent-pin.sqlite3"
+        pin_store = SQLiteRotationJournalPinStore(pin_path)
+        initial_pin = RotationJournalPin(journal_head.sequence, journal_head.digest)
+        pin_store.enroll(initial_pin)
+
+        # Preserve a mutually consistent old pair, then advance both files.
+        journal_backup = Path(self.temp.name) / "journal-old.sqlite3"
+        pin_backup = Path(self.temp.name) / "pin-old.sqlite3"
+        shutil.copyfile(self.path, journal_backup)
+        shutil.copyfile(pin_path, pin_backup)
+
+        self.journal.finalize(self.record.transition_id)
+        advanced_head = self.journal.head()
+        advanced_pin = RotationJournalPin(advanced_head.sequence, advanced_head.digest)
+        pin_store.advance(expected=initial_pin, new=advanced_pin)
+        self.assertEqual(pin_store.read(), advanced_pin)
+
+        # Restore both mutually consistent old copies. A purely local verifier
+        # has no surviving monotonic fact that distinguishes this from no advance.
+        shutil.copyfile(journal_backup, self.path)
+        shutil.copyfile(pin_backup, pin_path)
+        restored_journal = SQLiteEvidenceKeyRotationJournal(self.path)
+        restored_pin_store = SQLiteRotationJournalPinStore(pin_path)
+        self.assertEqual(restored_journal.head().sequence, initial_pin.sequence)
+        self.assertEqual(restored_pin_store.read(), initial_pin)
+        self.assertEqual(verify_rotation_journal_pin(restored_journal, restored_pin_store), initial_pin)
 
     def test_projection_identity_tampering_is_rejected(self):
         self.journal.prepare(self.record)
