@@ -1284,3 +1284,28 @@ nonce-bind status responses, persist operation-ID/request-digest/result
 mappings durably, and make lookup linearizable with enrollment and CAS.
 No operation ledger, status-query transport, or production provider is
 implemented by this change.
+
+
+24.18 Signed operation-status responses and timeout recovery
+
+The local contract now includes a dedicated
+JARVIS_EVIDENCE_MONOTONIC_REFERENCE_OPERATION_STATUS signature domain.
+A status statement binds the exact operation ID, canonical request digest,
+repository-instance scope, status enum, and (for COMMITTED) digests of both
+the receipt and resulting record. It also binds a caller-generated nonce and
+a short timezone-aware issue/expiry window. The verifier requires an
+independently pinned provider public key and key ID, verifies the Ed25519
+signature, enforces canonical JSON and exact fields, checks request and
+response binding, and then runs the existing local committed-receipt checks.
+
+The status domain is separate from read freshness and therefore cannot be
+replayed as a signed read response. Callers must generate an unpredictable
+nonce for every lookup and enforce single-use consumption. Tests use only
+the ephemeral TEST-ONLY signer and cover signed UNKNOWN and COMMITTED
+responses, nonce mismatch, untrusted keys, expiry, and substitution of a
+different local response.
+
+This is a verification contract, not a production provider. It does not add
+a network transport, provider authentication lifecycle, durable nonce
+consumption, durable idempotency ledger, linearizable remote status query,
+or proof that the provider's own state survives backup/restore rollback.
