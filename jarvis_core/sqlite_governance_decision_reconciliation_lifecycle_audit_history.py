@@ -1,4 +1,4 @@
-"""Local SQLite persistence for portable governance policy lifecycle audit history.
+"""Local SQLite persistence for portable decision reconciliation audit history.
 
 This is a local durability prototype, not an independent anti-rollback anchor.
 """
@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from datetime import datetime
 from contextlib import closing
 from pathlib import Path
 
@@ -27,8 +28,18 @@ def _digest(value: dict) -> str:
     return "sha256:" + sha256_digest(canonical_json(value).encode("utf-8"))
 
 
+def _valid_time(value: str) -> bool:
+    if not isinstance(value, str) or not value:
+        return False
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    return parsed.tzinfo is not None and parsed.utcoffset() is not None
+
+
 class SQLiteGovernanceDecisionReconciliationLifecycleAuditHistoryStore:
-    """Persist complete portable history snapshots with transactional generation CAS."""
+    """Persist verified portable audit histories with transactional generation CAS."""
 
     def __init__(self, path: str | Path, *, busy_timeout_ms: int = 5000):
         if type(busy_timeout_ms) is not int or busy_timeout_ms < 0:
@@ -92,8 +103,8 @@ class SQLiteGovernanceDecisionReconciliationLifecycleAuditHistoryStore:
         """Append exactly one generation; CAS and history-prefix checks run in one transaction."""
         if type(expected_generation) is not int or expected_generation < 0:
             raise ValueError("expected_generation must be a non-negative integer")
-        if not isinstance(updated_at, str) or not updated_at.strip():
-            raise ValueError("updated_at must be non-empty text")
+        if not _valid_time(updated_at):
+            raise ValueError("updated_at must be timezone-aware ISO-8601")
         try:
             verified = verify_governance_decision_reconciliation_lifecycle_audit_history(history_payload)
             decoded = json.loads(history_payload.decode("utf-8"))
@@ -213,7 +224,8 @@ class SQLiteGovernanceDecisionReconciliationLifecycleAuditHistoryStore:
                     or canonical_json(event) != row["event_json"]
                     or event["format"] != SQLITE_AUDIT_HISTORY_EVENT_FORMAT
                     or event["schema_version"] != SQLITE_AUDIT_HISTORY_SCHEMA_VERSION
-                    or event["stream_id"] != stream_id or event["sequence"] != sequence
+                     or event["stream_id"] != stream_id or event["sequence"] != sequence
+                    or not _valid_time(event["updated_at"])
                     or row["sequence"] != sequence or event["previous_store_event_digest"] != previous
                     or row["previous_event_digest"] != previous or _digest(
                         {key:value for key,value in event.items() if key != "event_digest"}
