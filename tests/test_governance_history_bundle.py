@@ -1,5 +1,4 @@
 import unittest
-from datetime import datetime
 from unittest.mock import patch
 
 from jarvis_core.provenance import canonical_json, sha256_digest
@@ -51,13 +50,13 @@ class GovernanceHistoryBundleTests(unittest.TestCase):
         self.assertTrue(result["source_report_replay_verified"])
         self.assertFalse(result["external_custody_authenticated"])
 
-    def test_rejects_event_tampering(self):
-        history = _fixture()
-        history[0]["event"]["overall_state"] = "QUARANTINED"
+    def test_rejects_outer_bundle_digest_tampering(self):
+        payload = build_governance_history_bundle(
+            _fixture(), {1: [b"source-bundle-bytes"]},
+        )
+        tampered = payload.replace(b"ACCEPTED_FOR_REVIEW", b"QUARANTINED____")
         with self.assertRaises(GovernanceHistoryVerificationError):
-            build_governance_history_bundle(
-                history, {1: [b"source-bundle-bytes"]},
-            )
+            verify_governance_history_bundle(tampered)
 
     def test_requires_source_bytes_for_every_generation(self):
         with self.assertRaises(GovernanceHistoryVerificationError):
