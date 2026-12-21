@@ -72,6 +72,31 @@ class RotationJournalPinTests(unittest.TestCase):
         self.assertEqual(adopted.digest, self.journal.head().digest)
         self.assertEqual(reconcile_rotation_journal_pin(self.journal, self.pin_store), adopted)
 
+    def test_reconciliation_retries_when_journal_changes_between_reads(self):
+        self.prepare()
+        prepared_events = self.journal.events()
+        self.journal.finalize("transition-1")
+        finalized_head = self.journal.head()
+        finalized_events = self.journal.events()
+
+        class RacingJournal:
+            def __init__(self):
+                self.event_reads = 0
+
+            def events(self):
+                self.event_reads += 1
+                if self.event_reads == 1:
+                    return prepared_events
+                return finalized_events
+
+            def head(self):
+                return finalized_head
+
+        adopted = reconcile_rotation_journal_pin(
+            RacingJournal(), self.pin_store)
+        self.assertEqual(adopted.sequence, finalized_head.sequence)
+        self.assertEqual(adopted.digest, finalized_head.digest)
+
     def test_recovery_rejects_multiple_unpinned_events_as_ambiguous(self):
         self.prepare()
         self.journal.finalize("transition-1")
