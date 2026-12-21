@@ -514,5 +514,78 @@ class MonotonicReferenceContractTests(unittest.TestCase):
         with self.assertRaises(ReferenceRejected):
             validate_operation_status_response(response, request)
 
-if __name__ == "__main__":
+
+    def test_signed_operation_status_unknown_is_bound_and_verified(self):
+        signer = EphemeralEd25519TestSigner(key_id="status-provider")
+        now = datetime(2026, 12, 21, 12, 0, 0, tzinfo=timezone.utc)
+        request = build_enrollment_request(self.make_record(), operation_id="signed-unknown")
+        response = ReferenceOperationStatusResponse(request.operation_id, request.request_digest, ReferenceOperationStatus.UNKNOWN)
+        nonce = "n" * 48
+        statement = build_reference_operation_status_statement(
+            request, response, nonce=nonce,
+            issued_at=(now - timedelta(seconds=5)).isoformat(),
+            expires_at=(now + timedelta(seconds=20)).isoformat())
+        envelope = signer.sign(REFERENCE_OPERATION_STATUS_DOMAIN, statement)
+        self.assertIs(verify_reference_operation_status_response(
+            response, request, envelope, expected_nonce=nonce,
+            trusted_provider_public_key_b64=signer.public_key_b64,
+            expected_provider_key_id=signer.key_id, now=now), response)
+
+    def test_signed_operation_status_committed_binds_receipt_and_record(self):
+        signer = EphemeralEd25519TestSigner(key_id="status-provider")
+        now = datetime(2026, 12, 21, 12, 0, 0, tzinfo=timezone.utc)
+        record = self.make_record()
+        request = build_enrollment_request(record, operation_id="signed-commit")
+        receipt = ReferenceReceipt(request.operation_id, "repo-instance", None, 1, reference_record_digest(record))
+        response = ReferenceOperationStatusResponse(request.operation_id, request.request_digest, ReferenceOperationStatus.COMMITTED, receipt, record)
+        nonce = "c" * 48
+        envelope = signer.sign(REFERENCE_OPERATION_STATUS_DOMAIN, build_reference_operation_status_statement(
+            request, response, nonce=nonce, issued_at=(now - timedelta(seconds=5)).isoformat(),
+            expires_at=(now + timedelta(seconds=20)).isoformat()))
+        self.assertIs(verify_reference_operation_status_response(
+            response, request, envelope, expected_nonce=nonce,
+            trusted_provider_public_key_b64=signer.public_key_b64,
+            expected_provider_key_id=signer.key_id, now=now), response)
+
+    def test_signed_operation_status_rejects_wrong_nonce_and_untrusted_key(self):
+        signer = EphemeralEd25519TestSigner(key_id="status-provider")
+        now = datetime(2026, 12, 21, 12, 0, 0, tzinfo=timezone.utc)
+        request = build_enrollment_request(self.make_record(), operation_id="signed-reject")
+        response = ReferenceOperationStatusResponse(request.operation_id, request.request_digest, ReferenceOperationStatus.NOT_SUBMITTED)
+        nonce = "x" * 48
+        envelope = signer.sign(REFERENCE_OPERATION_STATUS_DOMAIN, build_reference_operation_status_statement(
+            request, response, nonce=nonce, issued_at=(now - timedelta(seconds=5)).isoformat(),
+            expires_at=(now + timedelta(seconds=20)).isoformat()))
+        args = dict(expected_nonce=nonce, trusted_provider_public_key_b64=signer.public_key_b64,
+                    expected_provider_key_id=signer.key_id, now=now)
+        with self.assertRaises(ReferenceFreshnessRejected):
+            verify_reference_operation_status_response(response, request, envelope, **{**args, "expected_nonce": "y" * 48})
+        other = EphemeralEd25519TestSigner(key_id="other-provider")
+        with self.assertRaises(ReferenceAuthenticationRejected):
+            verify_reference_operation_status_response(response, request, envelope,
+                **{**args, "trusted_provider_public_key_b64": other.public_key_b64, "expected_provider_key_id": other.key_id})
+
+    def test_signed_operation_status_rejects_changed_response_and_expired_proof(self):
+        signer = EphemeralEd25519TestSigner(key_id="status-provider")
+        now = datetime(2026, 12, 21, 12, 0, 0, tzinfo=timezone.utc)
+        request = build_enrollment_request(self.make_record(), operation_id="signed-expired")
+        response = ReferenceOperationStatusResponse(request.operation_id, request.request_digest, ReferenceOperationStatus.UNKNOWN)
+        nonce = "z" * 48
+        envelope = signer.sign(REFERENCE_OPERATION_STATUS_DOMAIN, build_reference_operation_status_statement(
+            request, response, nonce=nonce, issued_at=(now - timedelta(seconds=90)).isoformat(),
+            expires_at=(now - timedelta(seconds=30)).isoformat()))
+        with self.assertRaises(ReferenceFreshnessRejected):
+            verify_reference_operation_status_response(response, request, envelope,
+                expected_nonce=nonce, trusted_provider_public_key_b64=signer.public_key_b64,
+                expected_provider_key_id=signer.key_id, now=now)
+        changed = ReferenceOperationStatusResponse(request.operation_id, request.request_digest, ReferenceOperationStatus.CONFLICT)
+        valid_env = signer.sign(REFERENCE_OPERATION_STATUS_DOMAIN, build_reference_operation_status_statement(
+            request, response, nonce=nonce, issued_at=(now - timedelta(seconds=5)).isoformat(),
+            expires_at=(now + timedelta(seconds=20)).isoformat()))
+        with self.assertRaises(ReferenceMalformedResponse):
+            verify_reference_operation_status_response(changed, request, valid_env,
+                expected_nonce=nonce, trusted_provider_public_key_b64=signer.public_key_b64,
+                expected_provider_key_id=signer.key_id, now=now)
+
+\nif __name__ == "__main__":
     unittest.main()
