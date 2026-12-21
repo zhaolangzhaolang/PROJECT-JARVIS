@@ -1390,3 +1390,17 @@ status. This retention improves auditability but does not make the local
 database tamper-proof: an attacker able to rewrite the SQLite file can alter
 or remove both the observation and its envelope. Expired proofs remain
 historical artifacts and must not be treated as fresh authorization.
+
+
+The SQLite operation ledger also retains an ordered local history of signed
+status observations. Each history entry binds the canonical response snapshot
+to the exact signature envelope received for that observation. Repeated
+verified observations are retained separately; an unverified local status
+update does not erase earlier signed evidence, and the current-envelope
+accessor returns no envelope when the current projection is not authenticated
+by a retained current signature. History reads validate canonical structure,
+request identity, response shape, and envelope fields. Cryptographic
+re-verification still requires the caller to supply the original nonce,
+verification time/window, and independently trusted provider key. This
+history is mutable local SQLite data, not append-only tamper evidence and not
+a substitute for an independently retained audit anchor.
