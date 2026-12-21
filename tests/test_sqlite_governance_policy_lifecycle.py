@@ -2033,3 +2033,85 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAud
             verify_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit(
                 report + b" "
             )
+
+
+from jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision import (
+    GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAuditDecisionError,
+    build_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision,
+    verify_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision,
+)
+
+
+class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAuditDecisionTests(
+    GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAuditTests
+):
+    def _decision_governance_audit(self, suffix, divergent=False):
+        left_decisions = ["ACKNOWLEDGE_FINDINGS", "REQUEST_MORE_EVIDENCE"]
+        right_decisions = (
+            ["ACKNOWLEDGE_FINDINGS", "KEEP_HISTORIES_SEPARATE"]
+            if divergent else left_decisions
+        )
+        left = self._decision_history_for_comparison(f"decision-record-audit-left-{suffix}", left_decisions)
+        right = self._decision_history_for_comparison(f"decision-record-audit-right-{suffix}", right_decisions)
+        comparison = build_governance_decision_reconciliation_lifecycle_audit_history_decision_comparison(
+            left, right
+        )
+        return build_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit(
+            [left, right], [comparison]
+        )
+
+    def test_decision_history_governance_audit_decision_binds_and_replays(self):
+        audit = self._decision_governance_audit("valid")
+        record = build_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision(
+            audit,
+            decision="RETAIN_DIVERGENT_HISTORIES",
+            reviewer_label="reviewer-a",
+            decided_at="2026-12-22T13:00:00+00:00",
+            rationale="Preserve the supplied histories pending independently authenticated custody evidence.",
+        )
+        verified = verify_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision(
+            record
+        )
+        self.assertTrue(verified["verified"])
+        self.assertEqual(verified["decision"], "RETAIN_DIVERGENT_HISTORIES")
+        self.assertEqual(verified["history_count"], 2)
+        self.assertFalse(verified["reviewer_identity_authenticated"])
+        self.assertFalse(verified["decision_authority_authenticated"])
+        self.assertFalse(verified["authoritative_history_selected"])
+        self.assertFalse(verified["recovery_authorized"])
+        self.assertFalse(verified["recovery_executed"])
+
+    def test_decision_history_governance_audit_decision_rejects_invalid_and_tampered(self):
+        audit = self._decision_governance_audit("invalid", divergent=True)
+        with self.assertRaises(
+            GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAuditDecisionError
+        ):
+            build_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision(
+                audit, decision="SELECT_AUTHORITATIVE_HISTORY", reviewer_label="reviewer",
+                decided_at="2026-12-22T13:00:00+00:00", rationale="Not permitted.",
+            )
+        with self.assertRaises(
+            GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAuditDecisionError
+        ):
+            build_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision(
+                audit, decision="ACKNOWLEDGE_FINDINGS", reviewer_label="reviewer",
+                decided_at="2026-12-22T13:00:00", rationale="Timezone required.",
+            )
+        record = build_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision(
+            audit, decision="REQUEST_MORE_EVIDENCE", reviewer_label="reviewer",
+            decided_at="2026-12-22T13:01:00+00:00",
+            rationale="Obtain independent custody and trusted-time evidence.",
+        )
+        with self.assertRaises(
+            GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAuditDecisionError
+        ):
+            verify_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision(
+                record + b" "
+            )
+        with self.assertRaises(
+            GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAuditDecisionError
+        ):
+            verify_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision(
+                record.replace(b'"decision":"REQUEST_MORE_EVIDENCE"',
+                               b'"decision":"ACKNOWLEDGE_FINDINGS"')
+            )
