@@ -10,6 +10,7 @@ from jarvis_core.evidence_signing import EphemeralEd25519TestSigner
 from jarvis_core.monotonic_reference import (
     MonotonicReference, ReferenceConflict, ReferenceOperationRequest,
     ReferenceOperationStatus, ReferenceOperationStatusResponse, ReferenceReceipt,
+    ReferenceFreshnessRejected, ReferenceAuthenticationRejected,
     build_enrollment_request, reference_record_digest,
     REFERENCE_OPERATION_STATUS_DOMAIN, build_reference_operation_status_statement,
 )
@@ -87,7 +88,7 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
             expires_at=(now + timedelta(seconds=20)).isoformat(),
         )
         envelope = signer.sign(REFERENCE_OPERATION_STATUS_DOMAIN, statement)
-        with self.assertRaises(Exception):
+        with self.assertRaises(ReferenceFreshnessRejected):
             self.ledger.put_verified_response(
                 self.request,
                 response,
@@ -95,6 +96,51 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
                 expected_nonce="b" * 48,
                 trusted_provider_public_key_b64=signer.public_key_b64,
                 expected_provider_key_id=signer.key_id,
+                now=now,
+            )
+        self.assertIsNone(self.ledger.get(self.request))
+
+
+    def test_put_verified_response_rejects_expired_proof_without_persisting(self):
+        signer = EphemeralEd25519TestSigner(key_id="provider-test")
+        now = datetime(2026, 12, 21, 12, 0, 0, tzinfo=timezone.utc)
+        response = self.response(ReferenceOperationStatus.UNKNOWN)
+        statement = build_reference_operation_status_statement(
+            self.request,
+            response,
+            nonce="e" * 48,
+            issued_at=(now - timedelta(minutes=2)).isoformat(),
+            expires_at=(now - timedelta(minutes=1)).isoformat(),
+        )
+        envelope = signer.sign(REFERENCE_OPERATION_STATUS_DOMAIN, statement)
+        with self.assertRaises(ReferenceFreshnessRejected):
+            self.ledger.put_verified_response(
+                self.request, response, envelope,
+                expected_nonce="e" * 48,
+                trusted_provider_public_key_b64=signer.public_key_b64,
+                expected_provider_key_id=signer.key_id,
+                now=now,
+            )
+        self.assertIsNone(self.ledger.get(self.request))
+
+    def test_put_verified_response_rejects_untrusted_key_without_persisting(self):
+        signer = EphemeralEd25519TestSigner(key_id="provider-test")
+        other_signer = EphemeralEd25519TestSigner(key_id="other-provider")
+        now = datetime(2026, 12, 21, 12, 0, 0, tzinfo=timezone.utc)
+        response = self.response(ReferenceOperationStatus.UNKNOWN)
+        nonce = "k" * 48
+        statement = build_reference_operation_status_statement(
+            self.request, response, nonce=nonce,
+            issued_at=(now - timedelta(seconds=5)).isoformat(),
+            expires_at=(now + timedelta(seconds=20)).isoformat(),
+        )
+        envelope = signer.sign(REFERENCE_OPERATION_STATUS_DOMAIN, statement)
+        with self.assertRaises(ReferenceAuthenticationRejected):
+            self.ledger.put_verified_response(
+                self.request, response, envelope,
+                expected_nonce=nonce,
+                trusted_provider_public_key_b64=other_signer.public_key_b64,
+                expected_provider_key_id=other_signer.key_id,
                 now=now,
             )
         self.assertIsNone(self.ledger.get(self.request))
