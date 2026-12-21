@@ -2350,3 +2350,33 @@ Backup comparison outcomes are explicitly distinguished as
 `BACKUP_BEHIND_EXPECTED`, `BACKUP_AHEAD_EXPECTED`, and
 `BACKUP_FORK_OR_REWRITE`, so a stale backup is not conflated with the local
 database status. These labels remain diagnostic classifications only.
+
+
+## 32. Inventory recovery decision bundle V0.1
+
+Added `jarvis_core/recovery_evidence_inventory_decision_bundle.py` to package
+the caller-supplied local lifecycle history, optional backup history, external
+expected head/generation assertion, and deterministic recovery-audit projection
+into one canonical decision bundle.
+
+The bundle builder recomputes the audit from the embedded inputs. The verifier
+recomputes that audit again, checks exact top-level and reference fields, and
+validates an unkeyed SHA-256 bundle digest. Export uses canonical UTF-8 JSON;
+import enforces a 2 MiB bound, strict UTF-8, duplicate-key rejection,
+NaN/Infinity rejection, exact schema, audit replay, digest verification, and
+byte-for-byte canonical serialization.
+
+The bundle is portable review evidence, not an authenticated recovery
+authorization:
+- The embedded expected head and generation are caller assertions. This module
+  does not authenticate their source or freshness.
+- The bundle digest is unkeyed and can be recomputed by an editor.
+- Embedded lifecycle histories remain subject to the limitations documented
+  above; the bundle cannot prove that supplied histories are complete.
+- Import verifies structure, internal consistency, and deterministic audit
+  replay only. It does not contact a provider, consume a nonce, restore a
+  database, mutate a lifecycle store, advance an external reference, or
+  authorize execution.
+- A consumer must independently authenticate the retained reference and
+  independently assess backup provenance before any separately authorized
+  recovery workflow.
