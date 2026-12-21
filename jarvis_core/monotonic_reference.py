@@ -726,3 +726,79 @@ def verify_reference_operation_status_response(
     if any(statement.get(key) != value for key, value in expected.items()):
         raise ReferenceMalformedResponse("signed status does not match the supplied response")
     return validate_operation_status_response(response, request)
+
+
+def verify_retained_reference_operation_status_observation(
+    response: ReferenceOperationStatusResponse,
+    request: ReferenceOperationRequest,
+    signature_envelope: dict[str, str], *,
+    trusted_provider_public_key_b64: str,
+    expected_provider_key_id: str,
+    max_validity_seconds: int = 300,
+) -> ReferenceOperationStatusResponse:
+    """Re-verify a retained signed observation without treating it as fresh.
+
+    This validates the historical Ed25519 signature, canonical statement,
+    request/response binding, nonce shape, and bounded signed validity window.
+    It deliberately does not compare that window with the current time and
+    does not prove nonce single-use. Callers must retain their nonce-consumption
+    record separately and must use the live verifier before authorizing action.
+    """
+    import json
+    from datetime import datetime, timedelta
+    from jarvis_core.evidence_signing import (
+        EvidenceSigningError, verify_evidence_signature,
+    )
+
+    if not isinstance(request, ReferenceOperationRequest):
+        raise ReferenceRejected("operation request has an unsupported shape")
+    if type(max_validity_seconds) is not int or not 1 <= max_validity_seconds <= 300:
+        raise ReferenceRejected("maximum retained validity must be between 1 and 300 seconds")
+    try:
+        message = verify_evidence_signature(
+            signature_envelope,
+            trusted_public_key_b64=trusted_provider_public_key_b64,
+            expected_domain=REFERENCE_OPERATION_STATUS_DOMAIN,
+            expected_key_id=expected_provider_key_id,
+        )
+    except EvidenceSigningError as exc:
+        raise ReferenceAuthenticationRejected(
+            "retained provider operation status signature is invalid"
+        ) from exc
+    try:
+        statement = json.loads(message.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError) as exc:
+        raise ReferenceMalformedResponse(
+            "retained operation status statement is not valid UTF-8 JSON"
+        ) from exc
+    required = {
+        "schema_version", "operation_id", "request_digest", "repository_instance_id",
+        "status", "receipt_digest", "resulting_record_digest", "nonce", "issued_at", "expires_at",
+    }
+    if not isinstance(statement, dict) or set(statement) != required:
+        raise ReferenceMalformedResponse("retained operation status statement fields are invalid")
+    if message != canonical_json(statement).encode("utf-8"):
+        raise ReferenceMalformedResponse("retained operation status statement is not canonical")
+    if statement["schema_version"] != "0.1":
+        raise ReferenceMalformedResponse("retained operation status schema is unsupported")
+    nonce = statement["nonce"]
+    if not isinstance(nonce, str) or not 32 <= len(nonce) <= 256:
+        raise ReferenceMalformedResponse("retained operation status nonce is malformed")
+    if not isinstance(statement["issued_at"], str) or not isinstance(statement["expires_at"], str):
+        raise ReferenceMalformedResponse("retained operation status timestamps must be strings")
+    try:
+        issued = datetime.fromisoformat(statement["issued_at"].replace("Z", "+00:00"))
+        expires = datetime.fromisoformat(statement["expires_at"].replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ReferenceMalformedResponse("retained operation status timestamps are invalid") from exc
+    if (issued.tzinfo is None or issued.utcoffset() is None
+            or expires.tzinfo is None or expires.utcoffset() is None):
+        raise ReferenceMalformedResponse("retained operation status timestamps require timezones")
+    if expires <= issued or expires - issued > timedelta(seconds=max_validity_seconds):
+        raise ReferenceMalformedResponse("retained operation status validity window is invalid")
+    if not isinstance(response, ReferenceOperationStatusResponse):
+        raise ReferenceRejected("operation status response has an unsupported shape")
+    expected = _operation_status_binding(request, response)
+    if any(statement.get(key) != value for key, value in expected.items()):
+        raise ReferenceConflict("retained signed observation does not bind the supplied response")
+    return validate_operation_status_response(response, request)
