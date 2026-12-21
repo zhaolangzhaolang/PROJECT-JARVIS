@@ -1,5 +1,10 @@
 name: JARVIS isolated contract tests
 
+# Keep the newest validation for each ref; superseded queued runs add no signal.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches: [main]
