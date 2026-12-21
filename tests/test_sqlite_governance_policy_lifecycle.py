@@ -1271,3 +1271,89 @@ class GovernanceDecisionReconciliationLifecycleAuditTests(
             build_governance_decision_reconciliation_lifecycle_audit(
                 [left, right], [comparison, comparison]
             )
+
+
+from jarvis_core.governance_decision_reconciliation_lifecycle_audit_history import (
+    GovernanceDecisionReconciliationLifecycleAuditHistoryError,
+    build_governance_decision_reconciliation_lifecycle_audit_history,
+    verify_governance_decision_reconciliation_lifecycle_audit_history,
+)
+
+
+class GovernanceDecisionReconciliationLifecycleAuditHistoryTests(
+    GovernanceDecisionReconciliationLifecycleAuditTests
+):
+    def _audit_history_report(self, suffix, *, reviewed=False):
+        left_history = self._decision_history(
+            f"audit-history-source-left-{suffix}.db",
+            f"audit-history-left-{suffix}", "Same decision.",
+        )
+        right_history = self._decision_history(
+            f"audit-history-source-right-{suffix}.db",
+            f"audit-history-right-{suffix}", "Same decision.",
+        )
+        reconciliation = build_governance_audit_resolution_decision_reconciliation(
+            [left_history, right_history]
+        )
+        left = self._reconciliation_bundle(
+            f"audit-history-device-left-{suffix}.db", reconciliation,
+            review=reviewed,
+        )
+        right = self._reconciliation_bundle(
+            f"audit-history-device-right-{suffix}.db", reconciliation,
+        )
+        comparison = build_governance_decision_reconciliation_lifecycle_comparison(
+            left, right
+        )
+        return build_governance_decision_reconciliation_lifecycle_audit(
+            [left, right], [comparison]
+        )
+
+    def test_portable_audit_history_generation_chain_and_replay(self):
+        first = self._audit_history_report("first")
+        second = self._audit_history_report("second", reviewed=True)
+        history = build_governance_decision_reconciliation_lifecycle_audit_history(
+            [first, second],
+            stream_id="decision-reconciliation-audit-stream",
+            created_at=[
+                "2026-12-22T01:00:00+00:00",
+                "2026-12-22T01:05:00+00:00",
+            ],
+        )
+        verified = verify_governance_decision_reconciliation_lifecycle_audit_history(
+            history
+        )
+        self.assertTrue(verified["verified"])
+        self.assertEqual(verified["entry_count"], 2)
+        self.assertEqual(
+            [item["generation"] for item in verified["entries"]], [1, 2]
+        )
+        self.assertEqual(
+            verified["entries"][0]["disposition"],
+            "CONSISTENT_WITH_SUPPLIED_EVIDENCE",
+        )
+        self.assertFalse(verified["external_custody_authenticated"])
+        self.assertFalse(verified["history_completeness_established"])
+
+    def test_portable_audit_history_rejects_bad_inputs_and_tampering(self):
+        first = self._audit_history_report("tamper-first")
+        second = self._audit_history_report("tamper-second")
+        with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryError):
+            build_governance_decision_reconciliation_lifecycle_audit_history(
+                [first, second], stream_id="stream", created_at=["not-a-time", "2026-12-22T01:00:00+00:00"]
+            )
+        history = build_governance_decision_reconciliation_lifecycle_audit_history(
+            [first, second], stream_id="stream",
+            created_at=[
+                "2026-12-22T01:00:00+00:00",
+                "2026-12-22T01:01:00+00:00",
+            ],
+        )
+        with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryError):
+            verify_governance_decision_reconciliation_lifecycle_audit_history(
+                history + b" "
+            )
+        with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryError):
+            verify_governance_decision_reconciliation_lifecycle_audit_history(
+                history.replace(b'"generation":2', b'"generation":3')
+            )
