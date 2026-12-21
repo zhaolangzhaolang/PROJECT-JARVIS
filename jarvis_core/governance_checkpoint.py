@@ -21,6 +21,9 @@ from jarvis_core.provenance import canonical_json, sha256_digest
 GOVERNANCE_CHECKPOINT_DOMAIN = "JARVIS_EVIDENCE_GOVERNANCE_HISTORY_CHECKPOINT"
 GOVERNANCE_CHECKPOINT_SCHEMA_VERSION = "0.1"
 _GOVERNANCE_CHECKPOINT_DIGEST_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
+# Existing governance event/report digests use the repository legacy helper,
+# which currently prefixes the already-prefixed sha256_digest result.
+_GOVERNANCE_EVIDENCE_DIGEST_RE = re.compile(r"^sha256:(?:sha256:)?[0-9a-f]{64}$")
 
 
 class GovernanceCheckpointError(ValueError):
@@ -132,7 +135,7 @@ def governance_checkpoint_statement_bytes(statement: dict) -> bytes:
         if type(head["generation"]) is not int or head["generation"] < 1:
             raise GovernanceCheckpointError("stream generation must be positive integer")
         for field in ("event_digest", "governance_digest"):
-            if not isinstance(head[field], str) or not _GOVERNANCE_CHECKPOINT_DIGEST_RE.fullmatch(head[field]):
+            if not isinstance(head[field], str) or not _GOVERNANCE_EVIDENCE_DIGEST_RE.fullmatch(head[field]):
                 raise GovernanceCheckpointError(f"{field} is invalid")
         normalized.append(head)
     if normalized != sorted(normalized, key=lambda item: item["stream_id"]):
