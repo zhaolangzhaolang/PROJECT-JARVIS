@@ -6,7 +6,8 @@ from jarvis_core.evidence_signing import EphemeralEd25519TestSigner
 
 from jarvis_core.monotonic_reference import (
     MonotonicReference, MonotonicReferenceProvider, ReferenceReceipt,
-    ReferenceConflict, ReferenceRejected, reference_record_digest,
+    ReferenceConflict, ReferenceRejected, ReferenceAuthenticationRejected,
+    ReferenceFreshnessRejected, ReferenceMalformedResponse, reference_record_digest,
     REFERENCE_FRESHNESS_DOMAIN, build_reference_freshness_statement,
     validate_reference_read, validate_reference_receipt,
     verify_reference_freshness, verify_reference_read_response,
@@ -205,7 +206,7 @@ class MonotonicReferenceContractTests(unittest.TestCase):
         record = self.make_record()
         signer = EphemeralEd25519TestSigner(key_id="provider-key")
         envelope, now, _ = self.make_freshness_proof(record, signer)
-        with self.assertRaisesRegex(ReferenceRejected, "nonce mismatch"):
+        with self.assertRaisesRegex(ReferenceFreshnessRejected, "nonce mismatch"):
             verify_reference_freshness(record, envelope,
                 expected_nonce="x" * 48,
                 trusted_provider_public_key_b64=signer.public_key_b64,
@@ -227,7 +228,7 @@ class MonotonicReferenceContractTests(unittest.TestCase):
         signer = EphemeralEd25519TestSigner(key_id="provider-key")
         other = EphemeralEd25519TestSigner(key_id="provider-key")
         envelope, now, nonce = self.make_freshness_proof(record, signer)
-        with self.assertRaisesRegex(ReferenceRejected, "signature is invalid"):
+        with self.assertRaisesRegex(ReferenceAuthenticationRejected, "signature is invalid"):
             verify_reference_freshness(record, envelope,
                 expected_nonce=nonce,
                 trusted_provider_public_key_b64=other.public_key_b64,
@@ -361,6 +362,22 @@ class MonotonicReferenceContractTests(unittest.TestCase):
                 "repo-instance", None, nonce="short",
                 issued_at="2026-12-21T11:59:55+00:00",
                 expires_at="2026-12-21T12:00:20+00:00")
+
+
+    def test_failure_categories_preserve_common_rejection_base(self):
+        self.assertTrue(issubclass(ReferenceAuthenticationRejected, ReferenceRejected))
+        self.assertTrue(issubclass(ReferenceFreshnessRejected, ReferenceRejected))
+        self.assertTrue(issubclass(ReferenceMalformedResponse, ReferenceRejected))
+
+    def test_malformed_signed_read_is_classified_separately(self):
+        signer = EphemeralEd25519TestSigner(key_id="provider-key")
+        envelope, now, nonce = self.make_read_proof(None, signer)
+        envelope["message_b64"] = "not-base64"
+        with self.assertRaises(ReferenceAuthenticationRejected):
+            verify_reference_read_response(
+                None, envelope, requested_repository_instance_id="repo-instance",
+                expected_nonce=nonce, trusted_provider_public_key_b64=signer.public_key_b64,
+                expected_provider_key_id=signer.key_id, now=now)
 
 if __name__ == "__main__":
     unittest.main()
