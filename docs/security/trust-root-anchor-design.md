@@ -1127,3 +1127,39 @@ same-generation content changes, identical same-generation reads, and a
 higher-generation candidate. These are local validation tests only; no
 provider, freshness token, network client, credential, or production
 integration has been added.
+
+24.13 Nonce-bound provider freshness proof verification
+
+The application contract now includes
+`build_reference_freshness_statement()` and
+`verify_reference_freshness()`. A provider freshness statement binds the
+repository-instance ID, reference generation, complete canonical record
+digest, caller-supplied nonce, issue time, expiry time, and schema version.
+The provider signs those exact canonical bytes under the dedicated
+`JARVIS_EVIDENCE_MONOTONIC_REFERENCE_FRESHNESS` domain.
+
+Verification requires the provider public key and key ID to be supplied from
+an independently trusted configuration; the response envelope cannot choose
+its own trust root. It verifies the Ed25519 signature using the existing
+evidence-signature verifier, then checks exact statement shape, canonical
+encoding, repository and record binding, nonce equality, timezone-aware
+validity timestamps, and a bounded validity window (at most 300 seconds).
+The default allowed window is 60 seconds. The caller must supply a
+Core-owned, timezone-aware current time.
+
+Contract tests use only the existing ephemeral TEST-ONLY Ed25519 signer and
+cover a valid proof, wrong nonce, changed record, untrusted provider key,
+expired proof, future issue time, overlong validity window, and naive
+verification clock. No provider key is enrolled or persisted by these tests.
+
+This verifier narrows replay opportunities but does not by itself provide a
+complete production freshness authority. The caller must generate a fresh,
+unpredictable nonce for each read and enforce single-use consumption; a
+reused nonce can permit replay within the validity window. The verifier does
+not authenticate transport, manage provider key lifecycle/revocation, persist
+nonce state, prove that the provider's own generation survived backup or
+disaster recovery, or establish multi-replica consistency. An authenticated
+signature proves possession of the independently pinned provider key over
+the response, not that the provider's underlying state is honestly monotonic.
+No network client, credentials, production provider, or external service has
+been added or enabled.
