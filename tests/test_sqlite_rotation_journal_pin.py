@@ -307,6 +307,22 @@ os._exit(74)
                 finally:
                     conn.close()
 
+    def test_existing_store_rejects_pin_table_shape_drift(self):
+        self.store.enroll(self.empty)
+        conn = sqlite3.connect(self.path)
+        try:
+            conn.execute("DROP TABLE rotation_journal_pin")
+            conn.execute(
+                "CREATE TABLE rotation_journal_pin(singleton INTEGER PRIMARY KEY, payload TEXT)")
+            conn.commit()
+        finally:
+            conn.close()
+
+        with self.assertRaisesRegex(
+                SQLiteRotationJournalPinStoreError,
+                "SQLite pin schema shape is invalid"):
+            self.store.read()
+
     def test_existing_store_rejects_schema_version_drift(self):
         self.store.enroll(self.empty)
         conn = sqlite3.connect(self.path)
