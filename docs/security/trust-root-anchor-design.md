@@ -1056,3 +1056,27 @@ Until a separately administered provider satisfies the contract and its
 recovery behavior is independently validated, PROJECT JARVIS must not claim
 production anti-rollback resistance or coordinated-backup rollback detection.
 
+
+
+24.10 Application-side provider contract skeleton (interface only)
+
+The repository now contains `jarvis_core/monotonic_reference.py`, which
+defines immutable `MonotonicReference` and `ReferenceReceipt` value objects,
+stable failure categories, and a runtime-checkable
+`MonotonicReferenceProvider` Protocol. The Protocol exposes only read,
+explicit enrollment, and generation-bound compare-and-swap operations.
+
+The value objects reject malformed repository/key identity, boolean or
+non-positive generations, invalid sequence numbers, malformed SHA-256
+digests, unsupported record versions, and receipts whose generation does
+not advance exactly once. The contract tests exercise these structural
+invariants and runtime Protocol conformance.
+
+This is deliberately an application boundary skeleton, not a provider
+adapter implementation. It does not authenticate transport, verify signed
+freshness tokens, persist state, enforce remote authorization, implement
+idempotency, or validate cryptographic checkpoint/rotation evidence. No
+network client, credentials, external service, hardware API, or production
+provider has been added. Those responsibilities remain explicit acceptance
+requirements from section 24.9 and must be implemented and independently
+tested before production use.
