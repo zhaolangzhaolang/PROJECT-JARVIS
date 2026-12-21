@@ -249,3 +249,16 @@
 - 输入和输出最大 96 MiB，并在嵌套验证前预检编码膨胀和元数据预算。
 
 边界：比较只覆盖调用方提交的两份清单。superset 不代表更新、更完整或更权威；无密钥摘要不认证来源、reviewer 身份、决定权限、可信时间、外部 custody 或 anti-rollback。该模块不合并清单、不选择权威设备、不修改 Bundle、不授权或执行恢复。
+
+
+## 第 85 阶段：Governance Review Record Bundle Inventory Comparison Decision Record V0.1
+
+新增 `jarvis_core/governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision.py`，为第 84 阶段跨设备审查记录 Bundle 清单比较生成独立、可移植的人工裁决记录。
+
+- 内嵌双方精确比较报告；离线验证时重放双方清单、每份审查 Bundle 和全部嵌套证据。
+- 绑定比较字节摘要、比较 disposition、共同/单边 Bundle 数量及人工复核标志。
+- 决策类别限定为确认发现、请求更多证据、保留双方清单、保持清单分离或无解决关闭审查。
+- reviewer label、理由和带时区时间作为调用方声明记录；验证拒绝重复 JSON 键、非有限数、错误字段、超限输入和非规范/篡改记录。
+- 元数据和嵌入大小在重放嵌套比较前预检；记录最大 96 MiB。
+
+边界：该记录不认证 reviewer 身份、决定权限或可信时间，不建立外部 custody、清单完整性或 anti-rollback。裁决不代表权威设备选择，不合并或修改 Bundle，不构成恢复授权，也不执行恢复。
