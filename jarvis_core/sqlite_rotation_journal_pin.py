@@ -92,6 +92,14 @@ class SQLiteRotationJournalPinStore(RotationJournalPinStore):
         finally:
             conn.close()
 
+    def _verify_schema(self, conn: sqlite3.Connection) -> None:
+        row = conn.execute(
+            "SELECT schema_version FROM rotation_journal_pin_meta WHERE singleton=1"
+        ).fetchone()
+        if row is None or row[0] != self.SCHEMA_VERSION:
+            raise SQLiteRotationJournalPinStoreError(
+                "unsupported SQLite pin schema version")
+
     @staticmethod
     def _decode(row) -> RotationJournalPin | None:
         if row is None:
@@ -105,6 +113,7 @@ class SQLiteRotationJournalPinStore(RotationJournalPinStore):
     def read(self) -> RotationJournalPin | None:
         conn = self._connect()
         try:
+            self._verify_schema(conn)
             row = conn.execute(
                 "SELECT sequence,digest FROM rotation_journal_pin WHERE singleton=1"
             ).fetchone()
@@ -121,6 +130,7 @@ class SQLiteRotationJournalPinStore(RotationJournalPinStore):
         try:
             try:
                 conn.execute("BEGIN IMMEDIATE")
+                self._verify_schema(conn)
                 if conn.execute(
                     "SELECT 1 FROM rotation_journal_pin WHERE singleton=1"
                 ).fetchone() is not None:
@@ -156,6 +166,7 @@ class SQLiteRotationJournalPinStore(RotationJournalPinStore):
         try:
             try:
                 conn.execute("BEGIN IMMEDIATE")
+                self._verify_schema(conn)
                 current = self._decode(conn.execute(
                     "SELECT sequence,digest FROM rotation_journal_pin WHERE singleton=1"
                 ).fetchone())
