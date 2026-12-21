@@ -16,6 +16,7 @@ from jarvis_core.monotonic_reference import (
     REFERENCE_OPERATION_STATUS_DOMAIN, build_reference_operation_status_statement,
     verify_retained_reference_operation_status_observation,
     audit_retained_reference_operation_status_history,
+    export_retained_operation_status_audit_report,
 )
 from jarvis_core.provenance import canonical_json
 from jarvis_core.sqlite_monotonic_reference_operation_ledger import (
@@ -1386,6 +1387,59 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
         )
         self.assertEqual((report.total, report.verified, report.rejected), (1, 0, 1))
         self.assertEqual(report.items[0].error, "ReferenceAuthenticationRejected")
+
+
+    def test_audit_report_export_is_deterministic_and_binds_history(self):
+        signer = EphemeralEd25519TestSigner(key_id="provider-export")
+        response = self.response(ReferenceOperationStatus.UNKNOWN)
+        statement = build_reference_operation_status_statement(
+            self.request, response, nonce="e" * 48,
+            issued_at="2026-12-21T10:00:00+00:00",
+            expires_at="2026-12-21T10:01:00+00:00",
+        )
+        envelope = signer.sign(REFERENCE_OPERATION_STATUS_DOMAIN, statement)
+        response_data = {
+            "operation_id": response.operation_id,
+            "request_digest": response.request_digest,
+            "status": response.status.value,
+            "receipt": None,
+            "resulting_record": None,
+        }
+        history = [{"response": response_data, "signature_envelope": envelope}]
+        report = audit_retained_reference_operation_status_history(
+            self.request, history,
+            trusted_provider_keys={signer.key_id: signer.public_key_b64},
+        )
+        exported = export_retained_operation_status_audit_report(
+            self.request, history, report,
+        )
+        repeated = export_retained_operation_status_audit_report(
+            self.request, history, report,
+        )
+        self.assertEqual(exported, repeated)
+        self.assertEqual(exported["schema_version"], "0.1")
+        self.assertEqual(exported["total"], 1)
+        self.assertEqual(exported["verified"], 1)
+        self.assertTrue(exported["report_digest"].startswith("sha256:"))
+        self.assertTrue(exported["history_digest"].startswith("sha256:"))
+        self.assertNotIn("public_key", json.dumps(exported))
+        changed_history = [dict(history[0])]
+        changed_history[0]["response"] = dict(response_data, status="UNKNOWN")
+        changed = export_retained_operation_status_audit_report(
+            self.request, changed_history, report,
+        )
+        self.assertNotEqual(exported["history_digest"], changed["history_digest"])
+
+    def test_audit_report_export_rejects_mismatched_report(self):
+        from jarvis_core.monotonic_reference import (
+            RetainedOperationStatusAuditReport, ReferenceRejected,
+        )
+        with self.assertRaises(ReferenceRejected):
+            export_retained_operation_status_audit_report(
+                self.request, [], RetainedOperationStatusAuditReport(
+                    total=1, verified=0, rejected=1, items=(),
+                ),
+            )
 
 
 if __name__ == "__main__":
