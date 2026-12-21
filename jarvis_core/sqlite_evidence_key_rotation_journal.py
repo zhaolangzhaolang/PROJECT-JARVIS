@@ -172,7 +172,47 @@ class SQLiteEvidenceKeyRotationJournal(EvidenceKeyRotationJournal):
         return RotationJournalEvent(sequence, record.transition_id, record.state,
                                     record, previous, digest)
 
+    @staticmethod
+    def _verify_schema(conn: sqlite3.Connection) -> None:
+        """Reject runtime schema drift before trusting journal projections."""
+        expected = {
+            "rotation_journal_meta": [
+                ("singleton", "INTEGER", 0, 1),
+                ("schema_version", "INTEGER", 1, 0),
+                ("head_sequence", "INTEGER", 1, 0),
+                ("head_digest", "TEXT", 0, 0),
+            ],
+            "rotation_journal_records": [
+                ("transition_id", "TEXT", 0, 1),
+                ("record_json", "TEXT", 1, 0),
+            ],
+            "rotation_journal_events": [
+                ("sequence", "INTEGER", 0, 1),
+                ("transition_id", "TEXT", 1, 0),
+                ("state", "TEXT", 1, 0),
+                ("record_json", "TEXT", 1, 0),
+                ("previous_digest", "TEXT", 0, 0),
+                ("event_digest", "TEXT", 1, 0),
+            ],
+        }
+        for table, columns in expected.items():
+            rows = conn.execute(f"PRAGMA table_info({table})").fetchall()
+            actual = [
+                (row["name"], str(row["type"]).upper(),
+                 int(row["notnull"]), int(row["pk"]))
+                for row in rows
+            ]
+            if actual != columns:
+                raise SQLiteEvidenceKeyRotationJournalError(
+                    f"SQLite journal schema shape mismatch: {table}")
+        meta_rows = conn.execute(
+            "SELECT singleton FROM rotation_journal_meta").fetchall()
+        if len(meta_rows) != 1 or meta_rows[0]["singleton"] != 1:
+            raise SQLiteEvidenceKeyRotationJournalError(
+                "SQLite journal metadata cardinality or singleton mismatch")
+
     def _verified_history(self, conn: sqlite3.Connection) -> tuple[list[RotationJournalEvent], dict[str, PendingRotation]]:
+        self._verify_schema(conn)
         events: list[RotationJournalEvent] = []
         latest: dict[str, PendingRotation] = {}
         previous = None
