@@ -327,3 +327,16 @@
 - 最大 96 MiB；输入编码体积在嵌套验证前预检。
 
 边界：外层及内部 SHA-256 均为无密钥摘要，不认证作者、reviewer 身份、裁决权限、可信时间、外部 custody、历史完整性或 anti-rollback。便携 Bundle 不选择权威历史、不合并证据、不授权或执行恢复。
+
+
+## 第 91 阶段：Governance Decision History Comparison Decision Bundle Inventory V0.1
+
+新增 `jarvis_core/governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison_decision_bundle_inventory.py`，为第 90 阶段便携裁决审查 Bundle 建立离线 Inventory。
+
+- 每份输入 Bundle 均通过第 90 阶段完整 verifier，递归验证审查记录、双方历史比较和嵌套证据。
+- 每个条目绑定精确 Bundle 字节 SHA-256、内部审查记录摘要、decision、reviewer label、比较 disposition 和人工审查标志。
+- 以精确 Bundle 摘要稳定排序，拒绝重复 Bundle；最多 32 份，整体最大 96 MiB。
+- Inventory 同时保存规范化清单和所有原始 Bundle 字节的 Base64 表示；Verifier 重放所有 Bundle 并精确重建清单。
+- 拒绝重复 JSON 键、非有限数、错误字段、非法 Base64、数量/体积超限和篡改。
+
+边界：Inventory 只覆盖调用方提交的精确 Bundle 集合。无密钥 SHA-256 不认证作者、reviewer 身份、决定权限、可信时间、外部 custody、完整性或 anti-rollback；成员关系不使任何决定或来源成为权威。模块不合并 Bundle、不选择权威 Inventory、不授权或执行恢复。
