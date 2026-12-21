@@ -179,6 +179,18 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
         with self.assertRaises(ReferenceConflict):
             self.ledger.get(changed_request)
 
+    def test_not_submitted_can_advance_directly_to_committed(self):
+        not_submitted = self.response(ReferenceOperationStatus.NOT_SUBMITTED)
+        receipt = ReferenceReceipt(
+            self.request.operation_id, self.record.repository_instance_id,
+            None, 1, reference_record_digest(self.record))
+        committed = ReferenceOperationStatusResponse(
+            self.request.operation_id, self.request.request_digest,
+            ReferenceOperationStatus.COMMITTED, receipt, self.record)
+        self.ledger.put(self.request, not_submitted)
+        self.ledger.put(self.request, committed)
+        self.assertEqual(self.ledger.get(self.request), committed)
+
     def test_unknown_can_be_resolved_to_committed_and_is_terminal(self):
         unknown = self.response(ReferenceOperationStatus.UNKNOWN)
         self.ledger.put(self.request, unknown)
