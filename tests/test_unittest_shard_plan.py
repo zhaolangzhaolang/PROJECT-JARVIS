@@ -216,9 +216,9 @@ class UnittestShardPlannerTests(unittest.TestCase):
             self._write(
                 root,
                 "test_slow.py",
-                "import time, unittest\\n"
-                "class Slow(unittest.TestCase):\\n"
-                " def test_slow(self): time.sleep(0.02)\\n",
+                "import time, unittest\n"
+                "class Slow(unittest.TestCase):\n"
+                " def test_slow(self): time.sleep(0.02)\n",
             )
             env = os.environ.copy()
             env["JARVIS_SLOW_TEST_SECONDS"] = "0.001"
@@ -251,9 +251,9 @@ class UnittestShardPlannerTests(unittest.TestCase):
             self._write(
                 root,
                 "test_stall.py",
-                "import time, unittest\\n"
-                "class Stall(unittest.TestCase):\\n"
-                " def test_stall(self): time.sleep(0.16)\\n",
+                "import time, unittest\n"
+                "class Stall(unittest.TestCase):\n"
+                " def test_stall(self): time.sleep(0.16)\n",
             )
             env = os.environ.copy()
             env["JARVIS_SLOW_TEST_SECONDS"] = "10"

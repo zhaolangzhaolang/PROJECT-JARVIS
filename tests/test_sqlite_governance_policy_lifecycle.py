@@ -3306,7 +3306,7 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInvento
 class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonDecisionHistoryComparisonTests(
     GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonDecisionHistoryTests
 ):
-    def _decision_history(self, *suffixes):
+    def _decision_bundle_history(self, *suffixes):
         bundles = [self._history_decision_bundle(suffix) for suffix in suffixes]
         return build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history(bundles)
 
@@ -3348,7 +3348,7 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInvento
         self.assertEqual(reordered["common_prefix_count"], 0)
 
     def test_decision_history_comparison_rejects_tampering_and_preflights_size(self):
-        history = self._decision_history("compare-tamper")
+        history = self._decision_bundle_history("compare-tamper")
         report = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison(history, history)
         with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonDecisionHistoryComparisonError):
             verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison(report + b" ")
@@ -3369,7 +3369,7 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInvento
     GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonDecisionHistoryComparisonTests
 ):
     def _history_comparison_fixture(self, suffix):
-        history = self._decision_history("decision-" + suffix)
+        history = self._decision_bundle_history("decision-" + suffix)
         return build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison(history, history)
 
     def test_history_comparison_decision_record_binds_and_replays_comparison(self):
@@ -3643,7 +3643,7 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInvento
 class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonDecisionRecordBundleTests(
     GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonDecisionRecordTests
 ):
-    def _decision_record_fixture(self, suffix):
+    def _phase94_decision_record_fixture(self, suffix):
         comparison = self._comparison_fixture("bundle-" + suffix)
         return build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_record(
             comparison, decision="RETAIN_BOTH_INVENTORIES", reviewer_label="reviewer-phase94",
@@ -3652,7 +3652,7 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInvento
         )
 
     def test_portable_decision_record_bundle_roundtrip_and_full_replay(self):
-        record = self._decision_record_fixture("roundtrip")
+        record = self._phase94_decision_record_fixture("roundtrip")
         bundle = export_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_record_bundle(record)
         imported = import_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_record_bundle(bundle)
         self.assertTrue(imported["imported"])
@@ -3673,7 +3673,7 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInvento
         self.assertFalse(verified["recovery_executed"])
 
     def test_portable_decision_record_bundle_import_is_transport_only(self):
-        record = self._decision_record_fixture("transport")
+        record = self._phase94_decision_record_fixture("transport")
         bundle = export_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_record_bundle(record)
         with patch(
             "jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_record_bundle.verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_record",
@@ -3686,7 +3686,7 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInvento
             verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_record_bundle(bundle)
 
     def test_portable_decision_record_bundle_rejects_tampering_and_noncanonical_payload(self):
-        record = self._decision_record_fixture("tamper")
+        record = self._phase94_decision_record_fixture("tamper")
         bundle = export_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_record_bundle(record)
         with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonDecisionRecordBundleError):
             import_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_record_bundle(bundle + b" ")
@@ -3717,7 +3717,7 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInvento
     GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonDecisionRecordBundleTests
 ):
     def _decision_record_bundle_fixture(self, suffix):
-        record = self._decision_record_fixture("inventory-" + suffix)
+        record = self._phase94_decision_record_fixture("inventory-" + suffix)
         return export_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_record_bundle(record)
 
     def test_decision_record_bundle_inventory_is_deterministic_and_replays(self):
