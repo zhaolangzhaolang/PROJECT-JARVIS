@@ -910,3 +910,28 @@ testing, supported-platform crash/flush validation, and an independently
 administered monotonic Pin provider. The local SQLite Pin is not wired into
 production runtime and must not be represented as production rollback
 resistance.
+
+24.7 SQLite Journal runtime schema and append-only guard validation
+
+The SQLite Journal adapter now validates its persisted schema during
+initialization and whenever it verifies journal history. Validation checks
+the expected columns, declared types, primary-key positions, and NOT NULL
+properties of the metadata, projection, and event tables. It also requires
+exactly one metadata singleton row and verifies that both append-only event
+triggers are present before trusting the journal state.
+
+The schema checks run inside the same SQLite transaction used to inspect the
+event history, projection, and materialized head. This prevents the adapter
+from accepting a schema shape that differs from the one assumed by its
+reader. Regression tests cover both an already-open adapter encountering
+runtime table-shape drift and a newly initialized adapter opening a database
+with a weakened table definition. A further test removes an append-only
+trigger while an adapter is open and verifies that subsequent history reads
+fail closed.
+
+These checks detect accidental or externally introduced schema/trigger
+drift at the adapter boundary. They do not make SQLite schema objects
+immutable against a privileged database editor, nor do they prevent an
+attacker with full database rewrite capability from replacing the database
+and recomputing its contents. The local Journal remains a persistence
+prototype, not an independent anti-rollback trust boundary.
