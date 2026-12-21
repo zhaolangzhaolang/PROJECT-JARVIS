@@ -2197,6 +2197,31 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAud
                 )
 
 
+    def test_decision_record_verifier_rejects_oversized_timestamp_before_audit_replay(self):
+        audit = self._decision_governance_audit("oversized-verify-time")
+        record = build_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision(
+            audit,
+            decision="ACKNOWLEDGE_FINDINGS",
+            reviewer_label="reviewer",
+            decided_at="2026-12-22T13:01:00+00:00",
+            rationale="Validate metadata before nested replay.",
+        )
+        malformed = record.replace(
+            b'"decided_at":"2026-12-22T13:01:00+00:00"',
+            b'"decided_at":"' + (b"2" * 65) + b'"',
+        )
+        with patch(
+            "jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision.verify_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit",
+            side_effect=AssertionError("nested audit replay must not start"),
+        ):
+            with self.assertRaises(
+                GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAuditDecisionError
+            ):
+                verify_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision(
+                    malformed
+                )
+
+
 from jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision_history import (
     GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAuditDecisionHistoryError,
     build_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision_history,
