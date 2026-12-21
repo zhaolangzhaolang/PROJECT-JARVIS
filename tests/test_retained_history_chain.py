@@ -72,6 +72,15 @@ class RetainedHistoryChainTests(unittest.TestCase):
     def test_empty_chain(self):
         self.assertTrue(verify_retained_history_chain([]))
 
+    def test_explicit_empty_pinned_head_rejects_nonempty_chain(self):
+        self.assertTrue(verify_retained_history_chain([], expected_head_digest=None))
+        with self.assertRaises(RetainedHistoryChainError):
+            verify_retained_history_chain(self.chain, expected_head_digest=None)
+
+    def test_malformed_pinned_head_is_rejected(self):
+        with self.assertRaises(RetainedHistoryChainError):
+            verify_retained_history_chain(self.chain, expected_head_digest="not-a-digest")
+
 
 if __name__ == "__main__":
     unittest.main()
