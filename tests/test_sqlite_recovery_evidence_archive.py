@@ -47,7 +47,9 @@ def test_archive_is_idempotent_for_same_evidence(tmp_path):
 def test_archive_rejects_pipeline_result_not_matching_inputs(tmp_path):
     bundle, snapshot = _inputs(tmp_path)
     result = run_recovery_evidence_verification_pipeline(bundle, snapshot)
-    other_dir = tmp_path / "other"\n    other_dir.mkdir()\n    other_bundle, _ = _inputs(other_dir)
+    other_dir = tmp_path / "other"
+    other_dir.mkdir()
+    other_bundle, _ = _inputs(other_dir)
     archive = SQLiteRecoveryEvidenceArchive(tmp_path / "archive.sqlite")
     with pytest.raises(ReferenceRejected):
         archive.archive(
