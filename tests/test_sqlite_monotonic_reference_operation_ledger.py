@@ -327,7 +327,16 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
             expected_provider_key_id=signer.key_id,
             now=now,
         )
-        self.ledger.put(self.request, self.response(ReferenceOperationStatus.COMMITTED))
+        committed = ReferenceOperationStatusResponse(
+            self.request.operation_id, self.request.request_digest,
+            ReferenceOperationStatus.COMMITTED,
+            ReferenceReceipt(
+                self.request.operation_id, self.record.repository_instance_id,
+                None, 1, reference_record_digest(self.record),
+            ),
+            self.record,
+        )
+        self.ledger.put(self.request, committed)
         history = self.ledger.get_verification_history(self.request)
         self.assertEqual(len(history), 1)
         self.assertEqual(
