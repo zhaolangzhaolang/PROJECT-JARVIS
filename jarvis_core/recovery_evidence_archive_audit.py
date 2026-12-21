@@ -6,7 +6,6 @@ cannot prove that the local archive contains every record ever written.
 """
 from __future__ import annotations
 
-import json
 from typing import Iterable
 
 from jarvis_core.provenance import canonical_json, sha256_digest
@@ -44,6 +43,8 @@ def audit_recovery_evidence_archive(
         if expected_correlation_ids is None:
             expected = None
         else:
+            if isinstance(expected_correlation_ids, (str, bytes)):
+                raise RecoveryEvidenceArchiveAuditError("expected inventory must be an iterable of IDs, not a string")
             expected_values = tuple(expected_correlation_ids)
             if any(not isinstance(item, str) or not item for item in expected_values):
                 raise RecoveryEvidenceArchiveAuditError("expected IDs must be non-empty strings")
