@@ -966,3 +966,93 @@ with an authenticated freshness and recovery policy. No such provider is
 currently implemented or enabled. Until then, the local adapters provide
 restart persistence and consistency checks only, not production rollback
 resistance.
+
+24.9 External monotonic reference provider contract (design only)
+
+The coordinated-backup test establishes the next architectural boundary: a
+production anti-rollback reference must not share the Journal/Pin backup,
+restore, host-administration, or filesystem trust domain. This section defines
+the minimum contract for evaluating such a provider. It does not implement,
+select, connect, or enable a remote service, hardware device, or cloud account.
+
+The provider is an authenticated monotonic state authority, not a generic
+key-value store. Its minimum logical record is scoped by a stable
+repository-instance identifier and contains:
+
+- a provider-owned monotonically increasing generation;
+- the exact Journal head sequence and digest (or the exact checkpoint digest
+  for the checkpoint-anchor use case);
+- the pinned signing key ID and canonical public-key fingerprint where key
+  pinning is part of the authority;
+- a schema/record version and provider-issued update time or freshness token;
+- an immutable operation identifier for idempotent retry and audit correlation.
+
+The required operations are deliberately narrow:
+
+1. Read the current record and return an authenticated response that binds the
+   repository-instance identifier, generation, and complete record contents.
+   An absent record must be distinguishable from an unavailable provider.
+2. Enroll an absent record exactly once, only after an explicit owner trust
+   decision. Enrollment must be atomic and must not silently replace an
+   existing record.
+3. Advance by compare-and-swap using the complete expected generation and
+   expected record identity. The provider must atomically reject stale writers,
+   generation reuse, and conflicting updates.
+4. Where key rotation is supported, hand off the key pin and evidence head in
+   one generation-bound operation. The provider stores the resulting pin; it
+   does not decide that old-key authorization, successor-key possession, or
+   transition-checkpoint signatures are valid. The trusted coordinator must
+   verify those proofs before requesting the handoff.
+5. Return a durable operation receipt so a caller recovering after a timeout
+   can distinguish an already-committed exact operation from a conflicting
+   operation. Retrying an identical operation ID and payload must be
+   idempotent; reusing an ID with different content must fail.
+
+Security and operational requirements:
+
+- Provider authentication must be mutually authenticated or otherwise bound
+  to a narrowly scoped owner/device identity. Authorization must restrict each
+  identity to its repository-instance namespace and permitted operations.
+- Responses must provide integrity and freshness. A cache, stale replica, or
+  restored provider backup must not be accepted as current merely because its
+  record is internally well-formed.
+- The provider's own generation must be monotonic across its supported backup,
+  restore, failover, and disaster-recovery procedures. If the provider cannot
+  establish that property after recovery, reads and writes must fail closed
+  until an independently authorized re-enrollment/recovery ceremony occurs.
+- Replicas must use a documented consistency model that prevents stale reads
+  from authorizing rollback or conflicting handoffs. Last-write-wins is not
+  acceptable for security state.
+- Unavailable, unauthorized, stale, malformed, or ambiguous responses must
+  never be interpreted as an empty store or as permission to continue.
+- The provider must expose auditable enrollment, advancement, rotation,
+  recovery, and administrative actions, without logging private keys,
+  bearer credentials, or other secrets.
+- Retention, deletion, owner/device loss, credential rotation, compromise,
+  provider migration, and disaster recovery must be specified before
+  production use. Provider operators and backup administrators are part of
+  the trust model and must be explicitly accounted for.
+
+The application-side adapter must validate the provider response, repository
+scope, generation transition, operation receipt, and expected prior state.
+The adapter must not accept a provider-supplied boolean such as
+`signature_verified` as a substitute for locally verifying the relevant
+cryptographic evidence with the independently pinned public key. Provider
+receipts establish the state mutation performed by the authority; they do not
+establish the semantic validity of the checkpoint or rotation proofs.
+
+Acceptance testing must include concurrent CAS writers, duplicate and
+conflicting idempotency keys, timeout after provider commit, stale replica
+reads, authorization failures, provider outage, malformed/tampered responses,
+provider failover, backup restoration, and attempted generation rollback.
+Tests must demonstrate that a provider recovery event cannot silently make an
+older generation current. These are future acceptance criteria, not tests
+already passed by this repository.
+
+No external monotonic reference provider or production adapter is currently
+implemented, configured, or enabled. The in-memory Pin/Anchor adapters remain
+TEST ONLY; the local SQLite Journal and Pin remain persistence prototypes.
+Until a separately administered provider satisfies the contract and its
+recovery behavior is independently validated, PROJECT JARVIS must not claim
+production anti-rollback resistance or coordinated-backup rollback detection.
+
