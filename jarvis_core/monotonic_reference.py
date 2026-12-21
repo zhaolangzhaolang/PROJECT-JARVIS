@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from enum import Enum
 from typing import Protocol, runtime_checkable
 
 from jarvis_core.provenance import canonical_json, sha256_digest
@@ -228,6 +229,56 @@ def validate_reference_receipt_for_request(
     if reference_record_digest(resulting_record) != request.resulting_record_digest:
         raise ReferenceRejected("resulting record differs from the operation request")
     return receipt
+
+
+
+class ReferenceOperationStatus(str, Enum):
+    """Local interpretation of an operation lookup; not provider-authenticated."""
+    NOT_SUBMITTED = "not_submitted"
+    COMMITTED = "committed"
+    CONFLICT = "conflict"
+    UNKNOWN = "unknown"
+
+
+@dataclass(frozen=True)
+class ReferenceOperationStatusResponse:
+    operation_id: str
+    request_digest: str
+    status: ReferenceOperationStatus
+    receipt: ReferenceReceipt | None = None
+    resulting_record: MonotonicReference | None = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.operation_id, str) or not self.operation_id.strip():
+            raise ValueError("operation_id must be non-empty")
+        if not isinstance(self.request_digest, str) or not _DIGEST_RE.fullmatch(self.request_digest):
+            raise ValueError("request_digest must be a SHA-256 digest")
+        if not isinstance(self.status, ReferenceOperationStatus):
+            raise ValueError("status must be a ReferenceOperationStatus")
+        if self.status == ReferenceOperationStatus.COMMITTED:
+            if not isinstance(self.receipt, ReferenceReceipt) or not isinstance(self.resulting_record, MonotonicReference):
+                raise ValueError("committed status requires receipt and resulting record")
+        elif self.receipt is not None or self.resulting_record is not None:
+            raise ValueError("non-committed status cannot carry commit evidence")
+
+
+def validate_operation_status_response(
+    response: ReferenceOperationStatusResponse, request: ReferenceOperationRequest,
+) -> ReferenceOperationStatusResponse:
+    """Check status lookup binding; caller must authenticate/freshness-check provider."""
+    if not isinstance(response, ReferenceOperationStatusResponse):
+        raise ReferenceMalformedResponse("operation status response has an unsupported shape")
+    if not isinstance(request, ReferenceOperationRequest):
+        raise ReferenceRejected("operation request has an unsupported shape")
+    if response.operation_id != request.operation_id:
+        raise ReferenceRejected("operation status ID mismatch")
+    if response.request_digest != request.request_digest:
+        raise ReferenceConflict("operation ID is associated with a different request")
+    if response.status == ReferenceOperationStatus.COMMITTED:
+        validate_reference_receipt_for_request(
+            response.receipt, request, resulting_record=response.resulting_record,
+        )
+    return response
 
 
 @runtime_checkable
