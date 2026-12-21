@@ -1566,3 +1566,112 @@ class SQLiteGovernanceDecisionReconciliationLifecycleAuditHistoryTests(
                     connection.execute(
                         "DELETE FROM governance_decision_reconciliation_audit_history_events"
                     )
+
+
+from jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_audit import (
+    GovernanceDecisionReconciliationLifecycleAuditHistoryGovernanceAuditError,
+    build_governance_decision_reconciliation_lifecycle_audit_history_governance_audit,
+    verify_governance_decision_reconciliation_lifecycle_audit_history_governance_audit,
+)
+
+
+class GovernanceDecisionReconciliationLifecycleAuditHistoryGovernanceAuditTests(
+    GovernanceDecisionReconciliationLifecycleAuditHistoryComparisonTests
+):
+    def _history_for_governance_audit(self, stream_id, audit_payloads, suffix):
+        return build_governance_decision_reconciliation_lifecycle_audit_history(
+            audit_payloads,
+            stream_id=stream_id,
+            created_at=[
+                f"2026-12-22T08:{index:02d}:00+00:00"
+                for index in range(len(audit_payloads))
+            ],
+        )
+
+    def test_history_governance_audit_requires_complete_pairwise_comparisons(self):
+        source_left = self._decision_history(
+            "history-governance-source-left.db", "history-governance-left", "Same."
+        )
+        source_right = self._decision_history(
+            "history-governance-source-right.db", "history-governance-right", "Same."
+        )
+        reconciliation = build_governance_audit_resolution_decision_reconciliation(
+            [source_left, source_right]
+        )
+        audit_one = self._audit_for_shared_reconciliation(
+            reconciliation, "history-governance-one"
+        )
+        audit_two = self._audit_for_shared_reconciliation(
+            reconciliation, "history-governance-two", left_review=True
+        )
+        left = self._history_for_governance_audit(
+            "history-governance-device-left", [audit_one, audit_two], "left"
+        )
+        right = self._history_for_governance_audit(
+            "history-governance-device-right", [audit_one, audit_two], "right"
+        )
+        comparison = build_governance_decision_reconciliation_lifecycle_audit_history_comparison(
+            left, right
+        )
+        report = build_governance_decision_reconciliation_lifecycle_audit_history_governance_audit(
+            [left, right], [comparison]
+        )
+        verified = verify_governance_decision_reconciliation_lifecycle_audit_history_governance_audit(
+            report
+        )
+        self.assertEqual(verified["disposition"], "CONSISTENT_WITH_SUPPLIED_EVIDENCE")
+        self.assertEqual(verified["history_count"], 2)
+        self.assertEqual(verified["comparison_count"], 1)
+        self.assertFalse(verified["authoritative_history_selected"])
+        incomplete = build_governance_decision_reconciliation_lifecycle_audit_history_governance_audit(
+            [left, right], []
+        )
+        self.assertEqual(
+            verify_governance_decision_reconciliation_lifecycle_audit_history_governance_audit(
+                incomplete
+            )["disposition"],
+            "INSUFFICIENT_COMPARISON_EVIDENCE",
+        )
+
+    def test_history_governance_audit_detects_divergence_and_rejects_tampering(self):
+        source_left = self._decision_history(
+            "history-governance-div-source-left.db", "history-governance-div-left", "Same."
+        )
+        source_right = self._decision_history(
+            "history-governance-div-source-right.db", "history-governance-div-right", "Same."
+        )
+        reconciliation = build_governance_audit_resolution_decision_reconciliation(
+            [source_left, source_right]
+        )
+        first = self._audit_for_shared_reconciliation(
+            reconciliation, "history-governance-div-first"
+        )
+        divergent = self._audit_for_shared_reconciliation(
+            reconciliation, "history-governance-div-second", left_review=True
+        )
+        left = self._history_for_governance_audit(
+            "history-governance-div-device-left", [first, first], "left"
+        )
+        right = self._history_for_governance_audit(
+            "history-governance-div-device-right", [first, divergent], "right"
+        )
+        comparison = build_governance_decision_reconciliation_lifecycle_audit_history_comparison(
+            left, right
+        )
+        report = build_governance_decision_reconciliation_lifecycle_audit_history_governance_audit(
+            [left, right], [comparison]
+        )
+        self.assertEqual(
+            verify_governance_decision_reconciliation_lifecycle_audit_history_governance_audit(
+                report
+            )["disposition"],
+            "DIVERGENCE_REQUIRES_HUMAN_REVIEW",
+        )
+        with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryGovernanceAuditError):
+            verify_governance_decision_reconciliation_lifecycle_audit_history_governance_audit(
+                report + b" "
+            )
+        with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryGovernanceAuditError):
+            build_governance_decision_reconciliation_lifecycle_audit_history_governance_audit(
+                [left, right], [comparison, comparison]
+            )
