@@ -1348,3 +1348,32 @@ regress to NOT_SUBMITTED; an earlier uncertain submission cannot be erased by
 a later absence claim. COMMITTED and CONFLICT remain terminal. These are local
 ledger consistency checks only and do not authenticate a provider or turn the
 SQLite file into an independent authority.
+
+
+### 24.20 Verify-before-persist operation-status entry point
+
+The SQLite operation ledger now exposes
+`put_verified_response(request, response, signature_envelope, ...)` as a
+convenience entry point that verifies a signed operation-status response
+before persisting the resulting local observation. Verification uses the
+caller-supplied provider public key and key ID, the dedicated operation-status
+signature domain, the exact canonical request/response binding, a
+caller-supplied nonce, and a bounded validity window. The method delegates
+persistence only after verification succeeds.
+
+Contract tests use the ephemeral Ed25519 test signer and confirm that valid
+responses are persisted while wrong-nonce, expired, and untrusted-key
+responses leave the ledger unchanged. This is test-only cryptographic
+verification; no production provider key, key lifecycle, transport
+authentication, remote provider, or durable nonce-consumption service is
+implemented.
+
+This method is not an unbypassable security boundary. The lower-level
+`put()` method remains available for recording caller-observed local
+responses and does not itself authenticate a provider signature. Callers
+that require authenticated provider observations must consistently use the
+verified entry point and enforce access to their own application interfaces.
+The ledger remains a local observation store, not a remote authority or an
+independent anti-rollback trust anchor. Callers remain responsible for
+obtaining the trusted key from an independent source and generating and
+consuming unpredictable single-use nonces.
