@@ -1914,3 +1914,21 @@ not resist full database-file rewrite, deletion, or restoration of an older
 backup. Independent anti-rollback retention remains unresolved. No production
 provider, executor, transport credentials, or automatic recovery behavior is
 introduced by this prototype.
+
+### Lifecycle event-history integrity checks
+
+The lifecycle verifier now validates the complete retained event sequence, not
+only individual event hashes. It requires exact canonical event fields,
+contiguous sequence and state-version values, previous-digest linkage,
+timezone-aware event timestamps, the initial registration event, permitted
+terminal transition types, and agreement between the final event and the
+current lifecycle row (state, version, and update timestamp). The verification
+read uses one SQLite snapshot transaction.
+
+Regression tests deliberately remove an event after dropping the ordinary
+append-only trigger, alter an event payload, and make the lifecycle state row
+disagree with its event history. These tests demonstrate detection of local
+inconsistency, not resistance to a coordinated rewrite of all rows and
+recomputed hashes. A fully rewritten SQLite file can still fabricate a
+self-consistent history; an independently retained head is still required for
+anti-rollback assurance.
