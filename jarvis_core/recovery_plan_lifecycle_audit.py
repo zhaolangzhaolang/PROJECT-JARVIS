@@ -10,7 +10,8 @@ from datetime import datetime
 from enum import Enum
 
 from jarvis_core.monotonic_reference import MonotonicReference
-from jarvis_core.recovery_plan_lifecycle_pin import recovery_plan_lifecycle_scope_id\nfrom jarvis_core.provenance import canonical_json, sha256_digest
+from jarvis_core.recovery_plan_lifecycle_pin import recovery_plan_lifecycle_scope_id
+from jarvis_core.provenance import canonical_json, sha256_digest
 from jarvis_core.retained_history_chain import (
     RetainedHistoryChainError, retained_history_chain_head,
     verify_retained_history_chain,
