@@ -109,11 +109,31 @@ def reconcile_rotation_journal_pin(journal, pin_store: RotationJournalPinStore) 
     """
     if not isinstance(pin_store, RotationJournalPinStore):
         raise JournalPinError("pin store does not implement the required protocol")
+    # The protocol exposes events() and head() as separate reads. A
+    # concurrent append can occur between them, so only reconcile a pair
+    # whose sequence and digest describe the same verified journal snapshot.
+    snapshot = None
     try:
-        events = journal.events()
-        head = journal.head()
+        for _ in range(3):
+            events = journal.events()
+            head = journal.head()
+            if head.sequence == 0:
+                if not events and head.digest is None:
+                    snapshot = (events, head)
+                    break
+            elif (
+                events
+                and events[-1].sequence == head.sequence
+                and events[-1].event_digest == head.digest
+            ):
+                snapshot = (events, head)
+                break
     except Exception as exc:
         raise JournalPinError("journal history verification failed") from exc
+    if snapshot is None:
+        raise JournalPinError(
+            "journal changed during pin reconciliation; retry recovery")
+    events, head = snapshot
     current = pin_store.read()
     if current is None:
         raise JournalPinError("journal pin is not enrolled")
