@@ -1448,6 +1448,7 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
 
 
     def test_audit_report_export_is_deterministic_and_binds_history(self):
+        from jarvis_core.monotonic_reference import ReferenceRejected
         signer = EphemeralEd25519TestSigner(key_id="provider-export")
         response = self.response(ReferenceOperationStatus.UNKNOWN)
         statement = build_reference_operation_status_statement(
