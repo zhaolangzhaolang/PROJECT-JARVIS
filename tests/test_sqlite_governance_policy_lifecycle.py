@@ -2180,6 +2180,23 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAud
             )
 
 
+    def test_decision_record_rejects_oversized_timestamp_before_audit_replay(self):
+        with patch(
+            "jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision.verify_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit",
+            side_effect=AssertionError("audit replay must not start"),
+        ):
+            with self.assertRaises(
+                GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAuditDecisionError
+            ):
+                build_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision(
+                    b"{}",
+                    decision="ACKNOWLEDGE_FINDINGS",
+                    reviewer_label="reviewer",
+                    decided_at="2" * 65,
+                    rationale="Timestamp length boundary.",
+                )
+
+
 from jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision_history import (
     GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAuditDecisionHistoryError,
     build_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision_history,
@@ -2277,6 +2294,17 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAud
                         "2026-12-22T17:02:00+00:00",
                     ],
                 )
+
+
+    def test_decision_history_rejects_oversized_timestamp(self):
+        with self.assertRaises(
+            GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAuditDecisionHistoryError
+        ):
+            build_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision_history(
+                [b"{}"],
+                stream_id="oversized-time",
+                created_at=["2" * 65],
+            )
 
 
 
