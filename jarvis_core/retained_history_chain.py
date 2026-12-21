@@ -92,6 +92,6 @@ def verify_retained_history_chain(
         if _digest(body) != digest:
             raise RetainedHistoryChainError("entry digest mismatch")
         previous_digest = digest
-    if expected_head_digest != previous_digest:
+    if expected_head_digest is not None and expected_head_digest != previous_digest:
         raise RetainedHistoryChainError("chain head does not match pinned head")
     return True
