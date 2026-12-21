@@ -139,7 +139,7 @@ class SQLiteMonotonicReferenceOperationLedger:
         request_json = canonical_json(_request_dict(request))
         response_json = _response_payload(response)
         try:
-            with self._connect() as conn:
+            with closing(self._connect()) as conn:
                 conn.execute("BEGIN IMMEDIATE")
                 row = conn.execute(
                     "SELECT request_digest, request_json, response_json FROM operation_ledger WHERE operation_id=?",
