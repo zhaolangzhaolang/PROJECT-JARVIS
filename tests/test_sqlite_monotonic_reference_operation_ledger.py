@@ -456,6 +456,80 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
         with self.assertRaises(SQLiteMonotonicReferenceOperationLedgerError):
             self.ledger.get_verification_history(self.request)
 
+
+    def test_verified_status_and_history_update_roll_back_atomically(self):
+        signer = EphemeralEd25519TestSigner(key_id="provider-test")
+        now = datetime(2026, 12, 21, 12, 0, 0, tzinfo=timezone.utc)
+        initial = self.response(ReferenceOperationStatus.UNKNOWN)
+        first_nonce = "s" * 48
+        first_statement = build_reference_operation_status_statement(
+            self.request, initial, nonce=first_nonce,
+            issued_at=(now - timedelta(seconds=5)).isoformat(),
+            expires_at=(now + timedelta(seconds=20)).isoformat(),
+        )
+        first_envelope = signer.sign(REFERENCE_OPERATION_STATUS_DOMAIN, first_statement)
+        self.ledger.put_verified_response(
+            self.request, initial, first_envelope,
+            expected_nonce=first_nonce,
+            trusted_provider_public_key_b64=signer.public_key_b64,
+            expected_provider_key_id=signer.key_id,
+            now=now,
+        )
+        committed = ReferenceOperationStatusResponse(
+            self.request.operation_id, self.request.request_digest,
+            ReferenceOperationStatus.COMMITTED,
+            ReferenceReceipt(
+                self.request.operation_id, self.record.repository_instance_id,
+                None, 1, reference_record_digest(self.record),
+            ),
+            self.record,
+        )
+        second_nonce = "t" * 48
+        second_statement = build_reference_operation_status_statement(
+            self.request, committed, nonce=second_nonce,
+            issued_at=(now - timedelta(seconds=5)).isoformat(),
+            expires_at=(now + timedelta(seconds=20)).isoformat(),
+        )
+        second_envelope = signer.sign(REFERENCE_OPERATION_STATUS_DOMAIN, second_statement)
+        conn = sqlite3.connect(self.path)
+        try:
+            conn.execute(
+                "CREATE TRIGGER reject_verified_update BEFORE UPDATE ON operation_ledger "
+                "BEGIN SELECT RAISE(ABORT, 'injected verified update failure'); END"
+            )
+        finally:
+            conn.close()
+        from jarvis_core.sqlite_monotonic_reference_operation_ledger import (
+            SQLiteMonotonicReferenceOperationLedgerError,
+        )
+        with self.assertRaises(SQLiteMonotonicReferenceOperationLedgerError):
+            self.ledger.put_verified_response(
+                self.request, committed, second_envelope,
+                expected_nonce=second_nonce,
+                trusted_provider_public_key_b64=signer.public_key_b64,
+                expected_provider_key_id=signer.key_id,
+                now=now,
+            )
+        self.assertEqual(self.ledger.get(self.request), initial)
+        self.assertEqual(
+            self.ledger.get_verification_envelope(self.request), first_envelope
+        )
+        self.assertEqual(
+            [item["signature_envelope"] for item in
+             self.ledger.get_verification_history(self.request)],
+            [first_envelope],
+        )
+        conn = sqlite3.connect(self.path)
+        try:
+            conn.execute("DROP TRIGGER reject_verified_update")
+        finally:
+            conn.close()
+        reopened = SQLiteMonotonicReferenceOperationLedger(self.path)
+        self.assertEqual(reopened.get(self.request), initial)
+        self.assertEqual(
+            reopened.get_verification_envelope(self.request), first_envelope
+        )
+
     def test_unknown_round_trips_after_reopen(self):
         response = self.response(ReferenceOperationStatus.UNKNOWN)
         self.ledger.put(self.request, response)
