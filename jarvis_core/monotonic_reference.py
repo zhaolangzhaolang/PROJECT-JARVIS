@@ -836,7 +836,7 @@ def audit_retained_reference_operation_status_history(
     trusted_provider_keys must come from an independently administered trust
     source and maps key IDs to canonical Ed25519 public-key Base64. The report
     audits the supplied snapshot; it does not prove completeness, freshness,
-    nonce uniqueness, or rollback resistance.
+    global or cross-process nonce single-use, or rollback resistance; repeated nonces are detected within this supplied batch.
     """
     from jarvis_core.evidence_signing import EvidenceSigningError
 
