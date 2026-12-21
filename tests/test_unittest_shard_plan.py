@@ -1,0 +1,106 @@
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+
+SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "plan_unittest_shards.py"
+
+
+class UnittestShardPlannerTests(unittest.TestCase):
+    def _write(self, root: Path, name: str, content: str) -> None:
+        (root / name).write_text(content, encoding="utf-8")
+
+    def _run(self, root: Path, *args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, str(SCRIPT), "--tests-dir", str(root), *args],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+
+    def test_plan_is_deterministic_and_covers_discovered_tests_once(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            self._write(
+                root,
+                "test_alpha.py",
+                "import unittest\n"
+                "class Alpha(unittest.TestCase):\n"
+                " def test_one(self): pass\n"
+                " def test_two(self): pass\n",
+            )
+            self._write(
+                root,
+                "test_beta.py",
+                "import unittest\n"
+                "class Beta(unittest.TestCase):\n"
+                " def test_hidden(self): pass\n"
+                " def test_selected(self): pass\n"
+                "def load_tests(loader, tests, pattern):\n"
+                " return unittest.TestSuite([Beta('test_selected')])\n",
+            )
+            self._write(
+                root,
+                "test_gamma.py",
+                "import unittest\n"
+                "class Gamma(unittest.TestCase):\n"
+                " def test_only(self): pass\n",
+            )
+
+            first = self._run(root, "--shards", "2", "--format", "json")
+            second = self._run(root, "--shards", "2", "--format", "json")
+            self.assertEqual(first.returncode, 0, first.stderr)
+            self.assertEqual(second.returncode, 0, second.stderr)
+            self.assertEqual(first.stdout, second.stdout)
+
+            plan = json.loads(first.stdout)
+            self.assertEqual(plan["total_modules"], 3)
+            self.assertEqual(plan["total_tests"], 4)
+            self.assertEqual(
+                sum(shard["test_count"] for shard in plan["shards"]), 4
+            )
+            modules = [
+                module
+                for shard in plan["shards"]
+                for module in shard["modules"]
+            ]
+            self.assertCountEqual(
+                modules, ["test_alpha", "test_beta", "test_gamma"]
+            )
+            self.assertEqual(len(modules), len(set(modules)))
+            beta_count = sum(
+                shard["module_test_counts"].get("test_beta", 0)
+                for shard in plan["shards"]
+            )
+            self.assertEqual(beta_count, 1)
+
+    def test_rejects_invalid_shard_count(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            self._write(
+                root,
+                "test_one.py",
+                "import unittest\n"
+                "class One(unittest.TestCase):\n"
+                " def test_one(self): pass\n",
+            )
+            result = self._run(root, "--shards", "2")
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("shard count must be between 1 and 1", result.stderr)
+
+    def test_discovery_errors_fail_closed(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            self._write(root, "test_broken.py", "raise RuntimeError('broken import')\n")
+            result = self._run(root, "--shards", "1")
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("unittest discovery reported errors", result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
