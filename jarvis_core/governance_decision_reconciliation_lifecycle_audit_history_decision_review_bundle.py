@@ -113,6 +113,24 @@ def verify_governance_decision_reconciliation_lifecycle_audit_history_decision_r
         verified = verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review(review_payload)
     except ValueError as exc:
         raise GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewBundleError("embedded review failed offline verification") from exc
+    try:
+        bundle = json.loads(
+            payload.decode("utf-8", errors="strict"),
+            object_pairs_hook=_reject_duplicate_keys,
+            parse_constant=_reject_constant,
+        )
+    except (UnicodeDecodeError, json.JSONDecodeError, ValueError, TypeError) as exc:
+        raise GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewBundleError(
+            "bundle metadata could not be re-read after import"
+        ) from exc
+    if (
+        bundle["comparison_disposition"] != verified["comparison_disposition"]
+        or bundle["human_review_required"] is not verified["human_review_required"]
+        or bundle["review_digest"] != _digest(review_payload)
+    ):
+        raise GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewBundleError(
+            "bundle summary metadata does not match verified review evidence"
+        )
     return {
         "verified": True,
         "review_digest": _digest(review_payload),
