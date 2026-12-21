@@ -81,6 +81,11 @@ def _decode_json_list(raw: str) -> list:
             raise ValueError("invalid verification history entry")
         if not isinstance(entry["response"], dict) or not isinstance(entry["signature_envelope"], dict):
             raise ValueError("invalid verification history entry shape")
+        if set(entry["signature_envelope"]) != {
+            "schema_version", "domain", "algorithm", "key_id",
+            "key_fingerprint", "message_b64", "signature_b64",
+        } or any(not isinstance(item, str) for item in entry["signature_envelope"].values()):
+            raise ValueError("invalid historical signature envelope")
     return value
 
 
@@ -337,7 +342,11 @@ class SQLiteMonotonicReferenceOperationLedger:
                     return []
                 if row["request_digest"] != request.request_digest or row["request_json"] != canonical_json(_request_dict(request)):
                     raise ReferenceConflict("operation ID is bound to a different request")
-                return _decode_json_list(row["verification_history_json"])
+                history = _decode_json_list(row["verification_history_json"])
+                for entry in history:
+                    historical_response = _decode_response(canonical_json(entry["response"]))
+                    validate_operation_status_response(historical_response, request)
+                return history
         except ReferenceConflict:
             raise
         except (sqlite3.Error, ValueError, TypeError) as exc:
