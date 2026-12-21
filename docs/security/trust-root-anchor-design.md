@@ -2176,3 +2176,38 @@ and report.
 The audit is strictly read-only. It does not call external providers, update
 the archive, consume nonces, change lifecycle state, authorize recovery, or
 execute any operation. Its results describe local evidence consistency only.
+
+
+## 27. Deterministic archive history chain and external inventory contract
+
+Added `jarvis_core/recovery_evidence_archive_chain.py`. It constructs a
+read-only, deterministic SHA-256 hash chain over all currently visible archive
+records, ordered by correlation ID. Each entry commits to a continuous
+sequence number, previous entry digest, and the record's correlation ID,
+plan/bundle/snapshot/report digests, disposition, and archived timestamp.
+The exported chain also commits to its entry count and head.
+
+The verifier checks exact schemas, contiguous sequence numbers, previous-link
+continuity, unique sorted correlation IDs, every entry digest, the final head,
+and the outer chain digest. Callers may additionally supply an independently
+retained expected head and/or expected correlation-ID inventory. The
+current-archive verifier rebuilds the chain from local rows and compares the
+complete canonical representation.
+
+Security boundary:
+- A self-contained chain detects accidental or partial edits, but an attacker
+  able to rewrite the whole SQLite archive can rebuild the entire chain.
+- Truncation is detectable only when the caller supplies a previously retained
+  expected head or an independently retained complete ID inventory.
+- The chain is deterministic over the current archive set, not a trusted
+  append-time chronology; correlation-ID ordering is intentional so rebuilds
+  are reproducible.
+- No external inventory provider, signature, trusted timestamp, key custody,
+  nonce management, or remote service is implemented.
+- Chain verification is read-only and never authorizes recovery execution.
+
+The external inventory contract is caller-owned: the caller must preserve the
+expected head and/or complete correlation-ID set outside the archive's
+administrative and backup boundary, authenticate that retained material
+independently, and pass it into verification. A missing inventory is not
+interpreted as proof that the archive is complete.
