@@ -2501,6 +2501,11 @@ from jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_deci
     build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory,
     verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory,
 )
+from jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_comparison import (
+    GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryComparisonError,
+    build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_comparison,
+    verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_comparison,
+)
 
 
 class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewTests(
@@ -2664,6 +2669,55 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInvento
         ):
             with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryError):
                 build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory([b"x" * 80])
+
+
+
+
+class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryComparisonTests(
+    GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryTests
+):
+    def test_inventory_comparison_detects_overlap_and_one_sided_membership(self):
+        first = self._inventory_bundle("comparison-first", ["REQUEST_MORE_EVIDENCE", "KEEP_HISTORIES_SEPARATE"])
+        second = self._inventory_bundle("comparison-second", ["REQUEST_MORE_EVIDENCE", "CLOSE_REVIEW_WITHOUT_RESOLUTION"])
+        third = self._inventory_bundle("comparison-third", ["ACKNOWLEDGE_FINDINGS", "RETAIN_DIVERGENT_HISTORIES"])
+        left = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory([first, second])
+        right = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory([second, third])
+        report = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_comparison(left, right)
+        verified = verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_comparison(report)
+        self.assertTrue(verified["verified"])
+        self.assertEqual(verified["disposition"], "OVERLAPPING_DIVERGENT")
+        self.assertEqual(verified["shared_bundle_count"], 1)
+        self.assertEqual(verified["left_only_bundle_count"], 1)
+        self.assertEqual(verified["right_only_bundle_count"], 1)
+        self.assertTrue(verified["human_review_required"])
+        self.assertFalse(verified["authoritative_inventory_selected"])
+        self.assertFalse(verified["inventories_merged"])
+
+    def test_inventory_comparison_classifies_superset_and_identical_membership(self):
+        first = self._inventory_bundle("comparison-subset-first", ["REQUEST_MORE_EVIDENCE", "KEEP_HISTORIES_SEPARATE"])
+        second = self._inventory_bundle("comparison-subset-second", ["ACKNOWLEDGE_FINDINGS", "RETAIN_DIVERGENT_HISTORIES"])
+        one = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory([first])
+        two = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory([first, second])
+        superset = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_comparison(one, two)
+        self.assertEqual(verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_comparison(superset)["disposition"], "RIGHT_SUPERSET")
+        same = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_comparison(one, one)
+        self.assertEqual(verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_comparison(same)["disposition"], "SAME_MEMBERSHIP")
+
+    def test_inventory_comparison_rejects_tampering_and_preflights_size(self):
+        bundle = self._inventory_bundle("comparison-strict", ["REQUEST_MORE_EVIDENCE", "KEEP_HISTORIES_SEPARATE"])
+        inventory = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory([bundle])
+        report = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_comparison(inventory, inventory)
+        with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryComparisonError):
+            verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_comparison(report + b" ")
+        with patch(
+            "jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_comparison.MAX_COMPARISON_BYTES",
+            100,
+        ), patch(
+            "jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_comparison.verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory",
+            side_effect=AssertionError("nested inventory verification must not start"),
+        ):
+            with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryComparisonError):
+                build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_comparison(b"x" * 80, b"y" * 80)
 
 
 

@@ -181,3 +181,16 @@
 - 限制最多 32 个 bundle、聚合输入及输出最大 96 MiB，并在嵌套验证前预检 Base64 扩展和元数据预算。
 
 边界：清单只覆盖调用方提交的证据集合，不证明集合完整、来源身份、可信时间、外部 custody 或 anti-rollback。成员被清单收录不意味着任何设备或审查记录具有权威性。该模块不合并 bundle、不选择权威历史、不授权或执行恢复。
+
+
+## 第 80 阶段：Governance Review Inventory Cross-Device Reconciliation V0.1
+
+新增 `jarvis_core/governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_comparison.py`，对两份设备提交的审查证据清单进行只读成员集合比较。
+
+- 双方清单先分别通过第 79 阶段完整 verifier，所有内嵌 bundle 也会被重放验证。
+- 以精确 bundle 字节摘要比较成员，输出 shared、left-only、right-only digest 清单和计数。
+- 分类为 `SAME_MEMBERSHIP`、`LEFT_SUPERSET`、`RIGHT_SUPERSET`、`OVERLAPPING_DIVERGENT` 或 `DISJOINT`。
+- 比较报告内嵌双方清单原始字节，离线 verifier 重新验证两侧并精确重建报告。
+- 输入和输出受 96 MiB 上限约束，并在嵌套验证前检查编码膨胀和元数据预算。
+
+边界：superset 只表示提交证据包的集合包含关系，不意味着更新、更完整或更权威。摘要不认证来源身份、可信时间、外部 custody、清单完整性或 anti-rollback。该模块不合并清单、不选择权威设备、不修改证据、不授权或执行恢复。
