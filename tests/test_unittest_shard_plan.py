@@ -139,6 +139,43 @@ class UnittestShardPlannerTests(unittest.TestCase):
             self.assertEqual(result.returncode, 2)
             self.assertIn("unittest discovery reported errors", result.stderr)
 
+    def test_runner_executes_only_its_planned_shard(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            repository = Path(temporary) / "checkout"
+            root = repository / "tests"
+            root.mkdir(parents=True)
+            self._write(
+                root,
+                "test_alpha.py",
+                "import unittest\\n"
+                "class Alpha(unittest.TestCase):\\n"
+                " def test_one(self): pass\\n"
+                " def test_two(self): pass\\n",
+            )
+            self._write(
+                root,
+                "test_beta.py",
+                "import unittest\\n"
+                "class Beta(unittest.TestCase):\\n"
+                " def test_three(self): pass\\n",
+            )
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPT.parent / "run_unittest_shard.py"),
+                    "--tests-dir", str(root),
+                    "--shards", "2",
+                    "--shard-index", "0",
+                ],
+                check=False,
+                capture_output=True,
+                text=True,
+                cwd=repository.parent,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            self.assertIn("Running shard 1/2:", result.stdout)
+            self.assertIn("Ran 2 tests", result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
