@@ -42,9 +42,13 @@ class InventoryEvidenceGovernanceTests(unittest.TestCase):
         self.assertFalse(report["sources"][0]["retention_reference_authenticated"])
         self.assertFalse(report["recovery_authorized"])
         self.assertFalse(report["recovery_executed"])
-        self.assertTrue(verify_inventory_recovery_evidence_governance(
-            [b"payload-0"], report,
-        ))
+        with patch.object(
+            governance, "import_inventory_recovery_decision_bundle",
+            return_value=_bundle(1),
+        ):
+            self.assertTrue(verify_inventory_recovery_evidence_governance(
+                [b"payload-0"], report,
+            ))
 
     def test_missing_reference_is_insufficient_trust(self):
         report = self._run([_bundle(1, local_status="REFERENCE_UNAVAILABLE")])
@@ -70,9 +74,13 @@ class InventoryEvidenceGovernanceTests(unittest.TestCase):
         report = self._run([_bundle(1)])
         altered = dict(report)
         altered["overall_state"] = QUARANTINED
-        self.assertFalse(verify_inventory_recovery_evidence_governance(
-            [b"payload-0"], altered,
-        ))
+        with patch.object(
+            governance, "import_inventory_recovery_decision_bundle",
+            return_value=_bundle(1),
+        ):
+            self.assertFalse(verify_inventory_recovery_evidence_governance(
+                [b"payload-0"], altered,
+            ))
 
 
 if __name__ == "__main__":
