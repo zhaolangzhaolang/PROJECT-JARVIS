@@ -294,7 +294,7 @@ def verify_reference_freshness(
     if not isinstance(expected_nonce, str) or not 32 <= len(expected_nonce) <= 256:
         raise ReferenceRejected("expected freshness nonce is invalid")
     if statement["nonce"] != expected_nonce:
-        raise ReferenceRejected("provider freshness nonce mismatch")
+        raise ReferenceFreshnessRejected("provider freshness nonce mismatch")
     if not isinstance(statement["issued_at"], str) or not isinstance(statement["expires_at"], str):
         raise ReferenceMalformedResponse("provider read timestamps must be strings")
     try:
