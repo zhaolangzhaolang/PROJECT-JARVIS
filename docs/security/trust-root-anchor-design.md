@@ -2673,3 +2673,32 @@ A successful result means only that the supplied history and checkpoint
 cryptographically/structurally agree relative to the trust inputs supplied by
 the caller. The caller remains responsible for independently authenticating
 the public-key pin, scope identity, and retained prior checkpoint digest.
+
+
+## 42. Read-only governance checkpoint Anchor audit V0.1
+
+Added `jarvis_core/governance_anchor_audit.py` as a read-only diagnostic
+for a proposed signed governance checkpoint against a caller-supplied
+`CheckpointAnchor` snapshot.
+
+The audit validates the anchor's canonical Ed25519 public-key encoding and
+uses the existing signed-checkpoint verifier to check key identity, signature,
+scope, history bundle binding, and linkage to the retained checkpoint digest.
+It can optionally compare a second supplied anchor snapshot and report a
+snapshot conflict without selecting either copy.
+
+Dispositions distinguish:
+- `CONSISTENT_WITH_SUPPLIED_ANCHOR`: candidate verifies relative to the
+  supplied anchor and no supplied peer conflict was observed.
+- `ANCHOR_MISMATCH`: the candidate does not extend the supplied retained head,
+  scope differs, or a supplied peer snapshot conflicts.
+- `INVALID_CHECKPOINT`: the signed candidate fails structural, signature, or
+  evidence binding validation.
+- `INSUFFICIENT_ANCHOR`: no anchor snapshot was supplied.
+
+This is not an independent anchor service. The caller-supplied anchor and peer
+snapshot are not authenticated or freshness-checked by this module. A matching
+snapshot does not establish independent retention or rollback resistance.
+The audit does not advance an anchor, choose an authoritative peer, authorize
+recovery, restore data, or execute actions. The existing in-memory anchor
+adapter remains TEST ONLY.
