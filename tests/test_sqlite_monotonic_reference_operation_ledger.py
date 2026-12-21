@@ -42,6 +42,11 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
         with self.assertRaises(SQLiteMonotonicReferenceOperationLedgerError):
             SQLiteMonotonicReferenceOperationLedger(self.path)
 
+    def test_get_rejects_invalid_request_shape_with_typed_error(self):
+        from jarvis_core.monotonic_reference import ReferenceRejected
+        with self.assertRaises(ReferenceRejected):
+            self.ledger.get(None)
+
     def test_unknown_round_trips_after_reopen(self):
         response = self.response(ReferenceOperationStatus.UNKNOWN)
         self.ledger.put(self.request, response)
