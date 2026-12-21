@@ -34,6 +34,14 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
         return ReferenceOperationStatusResponse(
             self.request.operation_id, self.request.request_digest, status)
 
+    def test_startup_fails_closed_on_corrupted_database_file(self):
+        self.path.write_bytes(b"not a valid sqlite database")
+        from jarvis_core.sqlite_monotonic_reference_operation_ledger import (
+            SQLiteMonotonicReferenceOperationLedgerError,
+        )
+        with self.assertRaises(SQLiteMonotonicReferenceOperationLedgerError):
+            SQLiteMonotonicReferenceOperationLedger(self.path)
+
     def test_unknown_round_trips_after_reopen(self):
         response = self.response(ReferenceOperationStatus.UNKNOWN)
         self.ledger.put(self.request, response)
