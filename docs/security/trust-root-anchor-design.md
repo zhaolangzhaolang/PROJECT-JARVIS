@@ -1776,3 +1776,31 @@ the verified observation through the existing signed-status ledger, and
 coordinate local evidence retention. The local phase remains a conservative
 workflow marker, not proof that a request reached the provider. This does not
 yet provide an end-to-end atomic remote/local commit or crash-safe executor.
+
+
+### Verified status reconciliation and replay after local commit
+
+Added `persist_verified_operation_observation` as a local-only reconciliation
+boundary. It accepts only an intent already durably marked
+`submission_attempted`, verifies the provider status signature, freshness,
+nonce, key identity, and exact request binding through the existing recovery
+verifier, then persists the response only through
+`SQLiteMonotonicReferenceOperationLedger.put_verified_response`. It does not
+use the ledger's unverified `put` method and makes no provider calls.
+
+The critical crash window is after the observation-ledger transaction commits
+but before the caller receives/records its acknowledgement. Replaying the same
+response and exact signature envelope is now idempotent: the ledger does not
+append a duplicate history entry for an identical retained envelope. A new
+freshly signed observation can still be appended as a distinct observation.
+The integration test closes and reopens the ledger, replays the same signed
+observation, and confirms the retained history contains exactly one entry.
+Tampered signatures and intents lacking the durable attempt marker are
+rejected without writing an observation.
+
+This narrows one local crash window but does not create a distributed
+transaction between the intent journal and observation ledger. A process may
+still crash between independently committed databases; recovery must re-query
+the provider using the same operation ID and a fresh single-use nonce, then
+reconcile the newly verified response. The local databases remain subject to
+coordinated rollback/deletion and are not independent anti-rollback anchors.
