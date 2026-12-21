@@ -32,6 +32,12 @@ from jarvis_core.sqlite_governance_policy_lifecycle_audit_history import (
     SQLiteGovernancePolicyLifecycleAuditHistoryError,
     SQLiteGovernancePolicyLifecycleAuditHistoryStore,
 )
+from jarvis_core.governance_policy_lifecycle_audit_reconciliation import (
+    GovernancePolicyLifecycleAuditReconciliationError,
+    build_governance_policy_lifecycle_audit_reconciliation,
+    verify_governance_policy_lifecycle_audit_reconciliation,
+)
+
 
 from jarvis_core.sqlite_governance_policy_lifecycle import (
     GovernancePolicyLifecycleError, SQLiteGovernancePolicyLifecycleStore,
@@ -315,3 +321,51 @@ class SQLiteGovernancePolicyLifecycleAuditHistoryTests(GovernancePolicyLifecycle
         )
         with self.assertRaises(SQLiteGovernancePolicyLifecycleAuditHistoryError):
             store.append(replacement, expected_generation=1, updated_at="2026-12-21T21:23:00+00:00")
+
+
+
+class GovernancePolicyLifecycleAuditReconciliationTests(GovernancePolicyLifecycleTests):
+    def _history(self, stream_id, count, state="pending_review"):
+        record = self.store.register(self.payload, created_at="2026-12-21T21:00:00+00:00")
+        if state == "reviewed":
+            self.store.transition(
+                record["decision_digest"], expected_version=1, target_state="reviewed",
+                occurred_at="2026-12-21T21:10:00+00:00", actor="reviewer",
+                note="Review state for cross-device reconciliation test.",
+            )
+        bundle = build_governance_policy_lifecycle_bundle(self.store, record["decision_digest"])
+        audit = build_governance_policy_lifecycle_audit([bundle])
+        return build_governance_policy_lifecycle_audit_history(
+            [audit] * count, stream_id=stream_id,
+            created_at=[f"2026-12-21T21:{i:02d}:00+00:00" for i in range(1, count + 1)],
+        )
+
+    def test_cross_device_audit_histories_identical_despite_local_stream_ids(self):
+        left = self._history("device-a", 2)
+        right = self._history("device-b", 2)
+        result = verify_governance_policy_lifecycle_audit_reconciliation(
+            build_governance_policy_lifecycle_audit_reconciliation(left, right)
+        )
+        self.assertEqual(result["disposition"], "IDENTICAL")
+        self.assertTrue(result["same_decision_scope"])
+        self.assertEqual(result["common_prefix_generations"], 2)
+        self.assertFalse(result["authoritative_device_selected"])
+
+    def test_cross_device_audit_history_progression(self):
+        left = self._history("device-a", 1)
+        right = self._history("device-b", 2)
+        result = verify_governance_policy_lifecycle_audit_reconciliation(
+            build_governance_policy_lifecycle_audit_reconciliation(left, right)
+        )
+        self.assertEqual(result["disposition"], "RIGHT_AHEAD")
+        self.assertEqual(result["common_prefix_generations"], 1)
+        self.assertFalse(result["automatic_merge_performed"])
+
+    def test_cross_device_audit_history_divergence_and_tampering(self):
+        left = self._history("device-a", 2)
+        right = self._history("device-b", 2, state="reviewed")
+        report = build_governance_policy_lifecycle_audit_reconciliation(left, right)
+        result = verify_governance_policy_lifecycle_audit_reconciliation(report)
+        self.assertEqual(result["disposition"], "DIVERGENT")
+        with self.assertRaises(GovernancePolicyLifecycleAuditReconciliationError):
+            verify_governance_policy_lifecycle_audit_reconciliation(report + b" ")
