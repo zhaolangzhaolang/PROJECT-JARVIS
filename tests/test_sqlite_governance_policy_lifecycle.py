@@ -815,3 +815,64 @@ class GovernanceAuditResolutionDecisionTests(GovernanceAuditResolutionLifecycleA
         payload = build_governance_audit_resolution_decision(**args)
         with self.assertRaises(GovernanceAuditResolutionDecisionError):
             verify_governance_audit_resolution_decision(payload + b" ")
+
+
+
+from jarvis_core.governance_audit_resolution_decision_history import (
+    GovernanceAuditResolutionDecisionHistoryError,
+    build_governance_audit_resolution_decision_history,
+    verify_governance_audit_resolution_decision_history,
+)
+
+
+class GovernanceAuditResolutionDecisionHistoryTests(GovernanceAuditResolutionDecisionTests):
+    def test_portable_decision_history_replays_order_and_chain(self):
+        workflow = self._workflow()
+        store = SQLiteGovernanceAuditResolutionLifecycleStore(
+            Path(self.tmp.name) / "decision-history.db"
+        )
+        record = store.register(workflow, created_at="2026-12-21T23:40:00+00:00")
+        bundle = build_governance_audit_resolution_lifecycle_bundle(
+            store, record["workflow_digest"]
+        )
+        comparison = build_governance_audit_resolution_lifecycle_audit([bundle])
+        decision = build_governance_audit_resolution_decision(
+            comparison, decision="ACKNOWLEDGE_FINDINGS",
+            reviewer_label="history reviewer",
+            decided_at="2026-12-21T23:41:00+00:00",
+            rationale="Reviewed this exact supplied lifecycle audit.",
+        )
+        history = build_governance_audit_resolution_decision_history(
+            [decision, decision], stream_id="device-a",
+            created_at="2026-12-21T23:42:00+00:00",
+        )
+        verified = verify_governance_audit_resolution_decision_history(history)
+        self.assertTrue(verified["verified"])
+        self.assertEqual(verified["generation_count"], 2)
+        self.assertEqual(verified["decisions"], ["ACKNOWLEDGE_FINDINGS"] * 2)
+        self.assertFalse(verified["history_completeness_established"])
+
+    def test_portable_decision_history_rejects_tampering_and_bad_scope(self):
+        workflow = self._workflow()
+        store = SQLiteGovernanceAuditResolutionLifecycleStore(
+            Path(self.tmp.name) / "decision-history-invalid.db"
+        )
+        record = store.register(workflow, created_at="2026-12-21T23:50:00+00:00")
+        bundle = build_governance_audit_resolution_lifecycle_bundle(
+            store, record["workflow_digest"]
+        )
+        audit = build_governance_audit_resolution_lifecycle_audit([bundle])
+        decision = build_governance_audit_resolution_decision(
+            audit, decision="KEEP_HISTORIES_SEPARATE", reviewer_label="reviewer",
+            decided_at="2026-12-21T23:51:00+00:00",
+            rationale="Keep supplied histories separate pending independent custody.",
+        )
+        with self.assertRaises(GovernanceAuditResolutionDecisionHistoryError):
+            build_governance_audit_resolution_decision_history(
+                [decision], stream_id=" ", created_at="2026-12-21T23:52:00+00:00"
+            )
+        history = build_governance_audit_resolution_decision_history(
+            [decision], stream_id="device-b", created_at="2026-12-21T23:52:00+00:00"
+        )
+        with self.assertRaises(GovernanceAuditResolutionDecisionHistoryError):
+            verify_governance_audit_resolution_decision_history(history + b" ")
