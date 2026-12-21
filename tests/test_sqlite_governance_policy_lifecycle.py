@@ -56,6 +56,12 @@ from jarvis_core.governance_audit_resolution_lifecycle_bundle import (
     build_governance_audit_resolution_lifecycle_bundle,
     verify_governance_audit_resolution_lifecycle_bundle,
 )
+from jarvis_core.governance_audit_resolution_lifecycle_comparison import (
+    GovernanceAuditResolutionLifecycleComparisonError,
+    build_governance_audit_resolution_lifecycle_comparison,
+    verify_governance_audit_resolution_lifecycle_comparison,
+)
+
 
 
 
@@ -577,3 +583,94 @@ class GovernanceAuditResolutionLifecycleBundleTests(
         )
         with self.assertRaises(GovernanceAuditResolutionLifecycleBundleError):
             verify_governance_audit_resolution_lifecycle_bundle(payload + b" ")
+
+
+
+class GovernanceAuditResolutionLifecycleComparisonTests(
+    GovernanceAuditResolutionLifecycleBundleTests
+):
+    def test_cross_device_review_lifecycle_identical_ignores_local_ids(self):
+        workflow = self._workflow()
+        left_store = SQLiteGovernanceAuditResolutionLifecycleStore(
+            Path(self.tmp.name) / "resolution-left.db"
+        )
+        right_store = SQLiteGovernanceAuditResolutionLifecycleStore(
+            Path(self.tmp.name) / "resolution-right.db"
+        )
+        left = left_store.register(workflow, created_at="2026-12-21T22:50:00+00:00")
+        right = right_store.register(workflow, created_at="2026-12-21T22:50:00+00:00")
+        self.assertNotEqual(left["lifecycle_id"], right["lifecycle_id"])
+        left_bundle = build_governance_audit_resolution_lifecycle_bundle(
+            left_store, left["workflow_digest"]
+        )
+        right_bundle = build_governance_audit_resolution_lifecycle_bundle(
+            right_store, right["workflow_digest"]
+        )
+        result = verify_governance_audit_resolution_lifecycle_comparison(
+            build_governance_audit_resolution_lifecycle_comparison(left_bundle, right_bundle)
+        )
+        self.assertEqual(result["disposition"], "IDENTICAL")
+        self.assertTrue(result["same_workflow_scope"])
+        self.assertFalse(result["authoritative_device_selected"])
+
+    def test_cross_device_review_lifecycle_progression_and_divergence(self):
+        workflow = self._workflow()
+        left_store = SQLiteGovernanceAuditResolutionLifecycleStore(
+            Path(self.tmp.name) / "resolution-progress-left.db"
+        )
+        right_store = SQLiteGovernanceAuditResolutionLifecycleStore(
+            Path(self.tmp.name) / "resolution-progress-right.db"
+        )
+        left = left_store.register(workflow, created_at="2026-12-21T22:51:00+00:00")
+        right = right_store.register(workflow, created_at="2026-12-21T22:51:00+00:00")
+        left_store.record_review(
+            left["workflow_digest"], expected_version=1, decision="KEEP_SEPARATE",
+            reviewer_label="reviewer", reviewed_at="2026-12-21T22:52:00+00:00",
+            note="Preserve both.",
+        )
+        left_bundle = build_governance_audit_resolution_lifecycle_bundle(
+            left_store, left["workflow_digest"]
+        )
+        right_bundle = build_governance_audit_resolution_lifecycle_bundle(
+            right_store, right["workflow_digest"]
+        )
+        result = verify_governance_audit_resolution_lifecycle_comparison(
+            build_governance_audit_resolution_lifecycle_comparison(left_bundle, right_bundle)
+        )
+        self.assertEqual(result["disposition"], "LEFT_AHEAD")
+        self.assertEqual(result["common_prefix_events"], 1)
+        right_store.record_review(
+            right["workflow_digest"], expected_version=1, decision="ESCALATE",
+            reviewer_label="other-reviewer", reviewed_at="2026-12-21T22:52:00+00:00",
+            note="Escalate separately.",
+        )
+        right_bundle = build_governance_audit_resolution_lifecycle_bundle(
+            right_store, right["workflow_digest"]
+        )
+        divergent = verify_governance_audit_resolution_lifecycle_comparison(
+            build_governance_audit_resolution_lifecycle_comparison(left_bundle, right_bundle)
+        )
+        self.assertEqual(divergent["disposition"], "DIVERGENT")
+
+    def test_cross_device_review_lifecycle_scope_mismatch_and_tampering(self):
+        workflow = self._workflow()
+        store_a = SQLiteGovernanceAuditResolutionLifecycleStore(
+            Path(self.tmp.name) / "resolution-scope-a.db"
+        )
+        store_b = SQLiteGovernanceAuditResolutionLifecycleStore(
+            Path(self.tmp.name) / "resolution-scope-b.db"
+        )
+        a = store_a.register(workflow, created_at="2026-12-21T22:53:00+00:00")
+        other_workflow = build_governance_audit_history_resolution_workflow(
+            self._history("different-left", 1), self._history("different-right", 1)
+        )
+        b = store_b.register(other_workflow, created_at="2026-12-21T22:53:00+00:00")
+        left_bundle = build_governance_audit_resolution_lifecycle_bundle(store_a, a["workflow_digest"])
+        right_bundle = build_governance_audit_resolution_lifecycle_bundle(store_b, b["workflow_digest"])
+        comparison = build_governance_audit_resolution_lifecycle_comparison(left_bundle, right_bundle)
+        self.assertEqual(
+            verify_governance_audit_resolution_lifecycle_comparison(comparison)["disposition"],
+            "INCOMPARABLE_SCOPE",
+        )
+        with self.assertRaises(GovernanceAuditResolutionLifecycleComparisonError):
+            verify_governance_audit_resolution_lifecycle_comparison(comparison + b" ")
