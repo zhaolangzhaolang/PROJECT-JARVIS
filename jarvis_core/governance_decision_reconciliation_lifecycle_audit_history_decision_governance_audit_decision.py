@@ -61,7 +61,7 @@ def _validate_fields(decision, reviewer_label, decided_at, rationale):
         raise GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAuditDecisionError(
             "rationale must be non-empty and bounded"
         )
-    if not isinstance(decided_at, str) or not decided_at:
+    if not isinstance(decided_at, str) or not decided_at or len(decided_at) > 64:
         raise GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAuditDecisionError(
             "decision timestamp must be timezone-aware ISO-8601"
         )
