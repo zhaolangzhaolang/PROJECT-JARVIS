@@ -6,7 +6,7 @@ import json
 
 from jarvis_core.provenance import canonical_json, sha256_digest
 from jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory import (
-    verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_record_bundle_inventory,
+    verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory,
 )
 
 COMPARISON_FORMAT = "jarvis-governance-decision-record-bundle-inventory-comparison"
@@ -44,7 +44,7 @@ def _reject_constant(value):
 
 
 def _verified_inventory(payload: bytes) -> dict:
-    verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_record_bundle_inventory(payload)
+    verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory(payload)
     value = json.loads(payload.decode("utf-8"))
     return value
 
