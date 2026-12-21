@@ -175,17 +175,17 @@ class UnittestShardPlannerTests(unittest.TestCase):
             self._write(
                 root,
                 "test_alpha.py",
-                "import unittest\\n"
-                "class Alpha(unittest.TestCase):\\n"
-                " def test_one(self): pass\\n"
-                " def test_two(self): pass\\n",
+                "import unittest\n"
+                "class Alpha(unittest.TestCase):\n"
+                " def test_one(self): pass\n"
+                " def test_two(self): pass\n",
             )
             self._write(
                 root,
                 "test_beta.py",
-                "import unittest\\n"
-                "class Beta(unittest.TestCase):\\n"
-                " def test_three(self): pass\\n",
+                "import unittest\n"
+                "class Beta(unittest.TestCase):\n"
+                " def test_three(self): pass\n",
             )
             result = subprocess.run(
                 [
