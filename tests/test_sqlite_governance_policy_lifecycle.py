@@ -47,6 +47,11 @@ from jarvis_core.governance_audit_history_resolution_workflow import (
     build_governance_audit_history_resolution_workflow,
     verify_governance_audit_history_resolution_workflow,
 )
+from jarvis_core.sqlite_governance_audit_resolution_lifecycle import (
+    GovernanceAuditResolutionLifecycleError,
+    SQLiteGovernanceAuditResolutionLifecycleStore,
+)
+
 
 
 
@@ -462,3 +467,70 @@ class GovernanceAuditHistoryResolutionWorkflowTests(
         workflow = build_governance_audit_history_resolution_workflow(left, right)
         with self.assertRaises(GovernanceAuditHistoryResolutionWorkflowError):
             verify_governance_audit_history_resolution_workflow(workflow + b" ")
+
+
+
+class GovernanceAuditResolutionLifecycleTests(
+    GovernanceAuditHistoryResolutionWorkflowTests
+):
+    def _workflow(self):
+        left = self._history("review-life-left", 1)
+        right = self._history("review-life-right", 1)
+        return build_governance_audit_history_resolution_workflow(left, right)
+
+    def test_review_lifecycle_register_cas_reopen_and_audit(self):
+        path = Path(self.tmp.name) / "resolution-lifecycle.db"
+        store = SQLiteGovernanceAuditResolutionLifecycleStore(path)
+        workflow = self._workflow()
+        record = store.register(workflow, created_at="2026-12-21T22:10:00+00:00")
+        self.assertEqual(record["state"], "pending_review")
+        self.assertEqual(record["state_version"], 1)
+        repeated = store.register(workflow, created_at="2026-12-21T22:11:00+00:00")
+        self.assertEqual(repeated["lifecycle_id"], record["lifecycle_id"])
+        with self.assertRaises(GovernanceAuditResolutionLifecycleError):
+            store.record_review(
+                record["workflow_digest"], expected_version=0, decision="KEEP_SEPARATE",
+                reviewer_label="reviewer", reviewed_at="2026-12-21T22:12:00+00:00",
+                note="CAS must reject stale version.",
+            )
+        saved = store.record_review(
+            record["workflow_digest"], expected_version=1, decision="REQUEST_MORE_EVIDENCE",
+            reviewer_label="reviewer", reviewed_at="2026-12-21T22:13:00+00:00",
+            note="Need independently retained anchor evidence.",
+        )
+        self.assertEqual(saved["state"], "needs_evidence")
+        self.assertEqual(saved["state_version"], 2)
+        store.record_review(
+            record["workflow_digest"], expected_version=2, decision="ESCALATE",
+            reviewer_label="second-reviewer", reviewed_at="2026-12-21T22:14:00+00:00",
+            note="Escalate for separate trust review.",
+        )
+        reopened = SQLiteGovernanceAuditResolutionLifecycleStore(path)
+        self.assertTrue(reopened.verify_event_history(record["workflow_digest"]))
+        self.assertEqual(len(reopened.read_history(record["workflow_digest"])), 3)
+        self.assertTrue(reopened.audit(record["workflow_digest"])["history_valid"])
+
+    def test_review_lifecycle_closed_is_terminal_and_rejects_invalid_review(self):
+        store = SQLiteGovernanceAuditResolutionLifecycleStore(
+            Path(self.tmp.name) / "resolution-terminal.db"
+        )
+        record = store.register(self._workflow(), created_at="2026-12-21T22:20:00+00:00")
+        with self.assertRaises(ValueError):
+            store.record_review(
+                record["workflow_digest"], expected_version=1, decision="ACKNOWLEDGE",
+                reviewer_label="reviewer", reviewed_at="2026-12-21T22:21:00",
+                note="Naive timestamp must fail.",
+            )
+        closed = store.record_review(
+            record["workflow_digest"], expected_version=1,
+            decision="CLOSE_WITHOUT_RESOLUTION", reviewer_label="reviewer",
+            reviewed_at="2026-12-21T22:22:00+00:00", note="Close without resolution.",
+        )
+        self.assertEqual(closed["state"], "closed")
+        with self.assertRaises(GovernanceAuditResolutionLifecycleError):
+            store.record_review(
+                record["workflow_digest"], expected_version=2, decision="ACKNOWLEDGE",
+                reviewer_label="reviewer", reviewed_at="2026-12-21T22:23:00+00:00",
+                note="Closed lifecycle must not reopen.",
+            )
+        self.assertTrue(store.audit(record["workflow_digest"])["history_valid"])
