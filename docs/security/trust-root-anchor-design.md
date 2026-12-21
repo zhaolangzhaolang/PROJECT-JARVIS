@@ -1680,3 +1680,34 @@ has pinned an empty chain; omitting the argument means no external pin was
 provided. This distinction prevents an empty-chain pin from silently acting
 as an unpinned structural check.
 
+
+### Pure retained-history external pin advance planner
+
+Added `plan_retained_history_pin_advance(reference, chain_export, operation_id)`
+as a pure planning step between local SQLite export and a future external
+provider adapter. The SQLite export now includes the repository instance ID.
+The planner validates the export schema and scope, verifies the complete local
+hash chain and its declared head, then checks that the externally pinned
+sequence/digest is an exact prefix of the exported chain. It rejects a local
+history that is behind the pin, a fork at the pinned sequence, a substituted
+head, malformed chain data, and repository scope mismatch.
+
+If the local chain already equals the external pin, the planner returns
+`None`. If the local chain extends the pin, it returns the exact expected
+reference, generation+1 replacement record, and canonical compare-and-swap
+request bound to the supplied operation ID. It preserves the existing
+repository identity and anchor key identity. The planner performs no provider
+call, network access, credential handling, SQLite write, or external state
+change.
+
+This does not yet implement a complete crash-safe coordinator. The caller
+must obtain a fresh provider-authenticated reference before planning, retain
+the operation ID and exact request durably before submission, and use the same
+ID/request to query or retry after timeout. A provider must enforce
+idempotency and atomic CAS. A successful signed receipt/status must be
+independently verified before the caller treats the external pin as advanced.
+The planner does not verify provider signatures, freshness, local history
+signature validity, or independent key trust; those remain separate required
+checks. In particular, never accept a locally cached reference as a substitute
+for a fresh authenticated read when authorizing a pin advance.
+
