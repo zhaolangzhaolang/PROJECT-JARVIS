@@ -148,3 +148,41 @@ class MonotonicReferenceProvider(Protocol):
         self, *, expected: MonotonicReference, replacement: MonotonicReference,
         operation_id: str,
     ) -> ReferenceReceipt: ...
+
+def validate_reference_read(
+    result: MonotonicReference | None, *,
+    requested_repository_instance_id: str,
+    previously_observed: MonotonicReference | None = None,
+) -> MonotonicReference | None:
+    """Validate a read result against scope and locally observed monotonicity.
+
+    A higher generation is returned only as a candidate observation. Without
+    an authenticated freshness proof, this function cannot establish that it
+    is the authority's current state or reject a replayed higher-generation
+    response from an old provider snapshot.
+    """
+    if (not isinstance(requested_repository_instance_id, str)
+            or not requested_repository_instance_id.strip()):
+        raise ReferenceRejected("requested repository scope must be non-empty")
+    if previously_observed is not None:
+        if not isinstance(previously_observed, MonotonicReference):
+            raise ReferenceRejected("previously observed reference has an unsupported shape")
+        if previously_observed.repository_instance_id != requested_repository_instance_id:
+            raise ReferenceRejected("previously observed repository scope mismatch")
+    if result is None:
+        if previously_observed is not None:
+            raise ReferenceConflict("provider read lost a previously observed reference")
+        return None
+    if not isinstance(result, MonotonicReference):
+        raise ReferenceRejected("provider read has an unsupported shape")
+    if result.repository_instance_id != requested_repository_instance_id:
+        raise ReferenceRejected("provider read repository scope mismatch")
+    if previously_observed is None:
+        return result
+    if result.generation < previously_observed.generation:
+        raise ReferenceConflict("provider read generation moved backwards")
+    if result.generation == previously_observed.generation:
+        if reference_record_digest(result) != reference_record_digest(previously_observed):
+            raise ReferenceConflict("provider read changed contents without advancing generation")
+        return result
+    return result
