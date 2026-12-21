@@ -245,8 +245,10 @@ class SQLiteGovernancePolicyLifecycleStore:
             final["state"] == record["state"] and final["state_version"] == record["state_version"]
             and final["occurred_at"] == record["updated_at"]
             and final["actor"] == record["actor"] and final["note"] == record["note"]
-            and ((record["state"] == "pending_review" and len(rows) == 1)
-                 or (record["state"] != "pending_review" and len(rows) == 2))
+            and ((len(rows) == 1 and record["state"] in {"pending_review", "quarantined"}
+                  and final["event_type"] == "registered")
+                 or (len(rows) == 2 and record["state"] in {"reviewed", "quarantined", "dismissed"}
+                     and final["event_type"] == record["state"]))
         )
 
     def read_history(self, decision_digest: str):
