@@ -90,3 +90,19 @@
 - Windows Credential Manager / CNG / DPAPI 与 Linux Secret Service / TPM 等候选的可用性、保护级别和恢复语义需逐平台研究，不能仅凭 API 名称假定等价。
 - 需要决定 checkpoint 的独立备份介质、恢复流程、多设备一致性与密钥轮换授权。
 
+
+
+## 第 73 阶段：Decision History Governance Audit V0.1
+
+新增 `jarvis_core/governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit.py`，对多设备便携式 Decision History 与其 pairwise comparison 生成可离线重放的治理审计报告。
+
+- 每份输入历史先由既有 verifier 完整重放，清单绑定精确 history digest、stream ID、generation count 与 history head。
+- 每份比较报告必须由既有跨设备 verifier 重放，并且嵌入的左右历史字节必须与清单中的原始字节完全一致。
+- 只有清单内不同历史组成的预期 pair 才可比较；拒绝自比较、清单外比较和重复 pair。
+- 只有所有不同历史 pair 均有比较证据，才允许报告 `CONSISTENT_WITH_SUPPLIED_EVIDENCE`；缺少 pair 时报告 `INSUFFICIENT_COMPARISON_EVIDENCE`。
+- 语义分歧报告 `DIVERGENCE_REQUIRES_HUMAN_REVIEW`；共同前缀上的单边进展报告 `PROGRESSION_REQUIRES_HUMAN_REVIEW`。
+- 报告嵌入原始历史与比较 payload，使用严格 JSON、重复键/非有限数拒绝和确定性重放验证。
+
+边界：该模块只审计调用方提供的离线证据，不认证 reviewer 身份或裁决权限，不建立可信时间、外部 custody、历史完整性或 anti-rollback；不选择权威历史、不合并或修改来源、不授权或执行恢复。更长的决策历史不代表更权威。
+
+同时加固第 69 阶段 Audit History Governance Audit：拒绝自比较/非预期 pair，并对输入 payload 列表执行严格类型检查，避免无关比较污染完整性判断。
