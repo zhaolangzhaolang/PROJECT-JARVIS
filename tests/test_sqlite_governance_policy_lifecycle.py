@@ -1477,3 +1477,91 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryComparisonTests(
             verify_governance_decision_reconciliation_lifecycle_audit_history_comparison(
                 report + b" "
             )
+
+
+from jarvis_core.sqlite_governance_decision_reconciliation_lifecycle_audit_history import (
+    SQLiteGovernanceDecisionReconciliationLifecycleAuditHistoryError,
+    SQLiteGovernanceDecisionReconciliationLifecycleAuditHistoryStore,
+)
+
+
+class SQLiteGovernanceDecisionReconciliationLifecycleAuditHistoryTests(
+    GovernanceDecisionReconciliationLifecycleAuditHistoryComparisonTests
+):
+    def test_sqlite_audit_history_append_cas_reopen_and_audit(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "decision-reconciliation-audit-history.db"
+            first = self._audit_history_report("sqlite-first")
+            second = self._audit_history_report("sqlite-second", reviewed=True)
+            history_one = build_governance_decision_reconciliation_lifecycle_audit_history(
+                [first], stream_id="sqlite-audit-stream",
+                created_at=["2026-12-22T06:00:00+00:00"],
+            )
+            history_two = build_governance_decision_reconciliation_lifecycle_audit_history(
+                [first, second], stream_id="sqlite-audit-stream",
+                created_at=[
+                    "2026-12-22T06:00:00+00:00",
+                    "2026-12-22T06:05:00+00:00",
+                ],
+            )
+            store = SQLiteGovernanceDecisionReconciliationLifecycleAuditHistoryStore(path)
+            first_result = store.append(
+                history_one, expected_generation=0,
+                updated_at="2026-12-22T06:01:00+00:00",
+            )
+            self.assertEqual(first_result["generation"], 1)
+            with self.assertRaises(SQLiteGovernanceDecisionReconciliationLifecycleAuditHistoryError):
+                store.append(
+                    history_two, expected_generation=0,
+                    updated_at="2026-12-22T06:06:00+00:00",
+                )
+            second_result = store.append(
+                history_two, expected_generation=1,
+                updated_at="2026-12-22T06:06:00+00:00",
+            )
+            self.assertEqual(second_result["generation"], 2)
+            self.assertTrue(store.verify_event_history("sqlite-audit-stream"))
+            store = SQLiteGovernanceDecisionReconciliationLifecycleAuditHistoryStore(path)
+            record = store.get("sqlite-audit-stream")
+            self.assertEqual(record["generation"], 2)
+            self.assertEqual(record["history_payload"], history_two)
+            self.assertTrue(store.audit("sqlite-audit-stream")["history_valid"])
+            self.assertTrue(store.read_history("sqlite-audit-stream")["verified"])
+
+    def test_sqlite_audit_history_rejects_non_prefix_and_protects_event_rows(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "decision-reconciliation-audit-history.db"
+            first = self._audit_history_report("sqlite-prefix-original")
+            alternate = self._audit_history_report("sqlite-prefix-alternate")
+            second = self._audit_history_report("sqlite-prefix-second")
+            original = build_governance_decision_reconciliation_lifecycle_audit_history(
+                [first], stream_id="prefix-stream",
+                created_at=["2026-12-22T07:00:00+00:00"],
+            )
+            replacement = build_governance_decision_reconciliation_lifecycle_audit_history(
+                [alternate, second], stream_id="prefix-stream",
+                created_at=[
+                    "2026-12-22T07:00:00+00:00",
+                    "2026-12-22T07:05:00+00:00",
+                ],
+            )
+            store = SQLiteGovernanceDecisionReconciliationLifecycleAuditHistoryStore(path)
+            store.append(
+                original, expected_generation=0,
+                updated_at="2026-12-22T07:01:00+00:00",
+            )
+            with self.assertRaises(SQLiteGovernanceDecisionReconciliationLifecycleAuditHistoryError):
+                store.append(
+                    replacement, expected_generation=1,
+                    updated_at="2026-12-22T07:06:00+00:00",
+                )
+            with sqlite3.connect(path) as connection:
+                with self.assertRaises(sqlite3.IntegrityError):
+                    connection.execute(
+                        "UPDATE governance_decision_reconciliation_audit_history_events "
+                        "SET event_digest='tampered'"
+                    )
+                with self.assertRaises(sqlite3.IntegrityError):
+                    connection.execute(
+                        "DELETE FROM governance_decision_reconciliation_audit_history_events"
+                    )
