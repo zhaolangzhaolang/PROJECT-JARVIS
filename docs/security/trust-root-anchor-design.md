@@ -1100,3 +1100,30 @@ freshness proof. A structurally correct receipt can still be fabricated by an
 untrusted party. Production use still requires authenticated transport,
 freshness-bound authority responses, remote atomicity, durable idempotency,
 and independent verification of checkpoint signatures and rotation proofs.
+
+24.12 Local monotonic-reference read consistency validation
+
+The application contract now includes `validate_reference_read()`. It checks
+that a read result is scoped to the requested repository instance and compares
+it with a previously observed local record when one is available. It rejects
+a result whose generation moves backwards, rejects a missing record after a
+record was previously observed, and rejects changed contents that reuse the
+same generation. An explicitly absent record is represented by `None` only
+when no prior observation exists; provider failures must remain typed errors
+such as `ReferenceUnavailable`, never be converted into absence.
+
+A higher-generation result is returned as a candidate observation. This local
+comparison does not authenticate the provider, prove response freshness, or
+establish that the result is the authority's current state. In particular, a
+stale or restored provider could replay an internally valid higher-generation
+record. The contract therefore does not treat a generation increase as an
+anti-replay proof or as permission to advance a Journal Pin or Checkpoint
+Anchor. Production use still requires an authenticated, freshness-bound
+provider response and independently validated authority recovery semantics.
+
+Contract tests cover explicit absence, disappearance after prior observation,
+cross-repository scope, prior-observation scope, generation rollback,
+same-generation content changes, identical same-generation reads, and a
+higher-generation candidate. These are local validation tests only; no
+provider, freshness token, network client, credential, or production
+integration has been added.
