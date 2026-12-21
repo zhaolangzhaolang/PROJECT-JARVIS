@@ -969,6 +969,9 @@ from jarvis_core.sqlite_governance_decision_reconciliation_lifecycle import (
     GovernanceDecisionReconciliationLifecycleError,
     SQLiteGovernanceDecisionReconciliationLifecycleStore,
 )
+from jarvis_core.governance_audit_resolution_decision_reconciliation import (
+    verify_governance_audit_resolution_decision_reconciliation,
+)
 
 
 class GovernanceDecisionReconciliationLifecycleTests(
@@ -1015,6 +1018,48 @@ class GovernanceDecisionReconciliationLifecycleTests(
                 decision="ESCALATE", reviewer_label="reviewer",
                 reviewed_at="2026-12-22T00:02:00+00:00", note="Stale version.",
             )
+
+    def _registered_reconciliation_for_read_tests(self, prefix):
+        left = self._decision_history(
+            f"{prefix}-left.db", f"{prefix}-left", "Same supplied decision."
+        )
+        right = self._decision_history(
+            f"{prefix}-right.db", f"{prefix}-right", "Same supplied decision."
+        )
+        payload = build_governance_audit_resolution_decision_reconciliation(
+            [left, right]
+        )
+        store = SQLiteGovernanceDecisionReconciliationLifecycleStore(
+            Path(self.tmp.name) / f"{prefix}-lifecycle.db"
+        )
+        record = store.register(
+            payload, created_at="2026-12-22T00:02:00+00:00"
+        )
+        return store, record
+
+    def test_read_history_verifies_embedded_reconciliation_once(self):
+        store, record = self._registered_reconciliation_for_read_tests(
+            "read-history-single-validation"
+        )
+        with patch(
+            "jarvis_core.sqlite_governance_decision_reconciliation_lifecycle.verify_governance_audit_resolution_decision_reconciliation",
+            wraps=verify_governance_audit_resolution_decision_reconciliation,
+        ) as verify:
+            events = store.read_history(record["reconciliation_digest"])
+        self.assertEqual(len(events), 1)
+        self.assertEqual(verify.call_count, 1)
+
+    def test_audit_verifies_embedded_reconciliation_once(self):
+        store, record = self._registered_reconciliation_for_read_tests(
+            "audit-single-validation"
+        )
+        with patch(
+            "jarvis_core.sqlite_governance_decision_reconciliation_lifecycle.verify_governance_audit_resolution_decision_reconciliation",
+            wraps=verify_governance_audit_resolution_decision_reconciliation,
+        ) as verify:
+            result = store.audit(record["reconciliation_digest"])
+        self.assertTrue(result["history_valid"])
+        self.assertEqual(verify.call_count, 1)
 
     def test_reconciliation_lifecycle_terminal_close_and_input_validation(self):
         left = self._decision_history(
