@@ -158,6 +158,36 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
         self.assertEqual(count, 0)
         reopened = SQLiteMonotonicReferenceOperationLedger(self.path)
         self.assertIsNone(reopened.get(self.request))
+    def test_rejects_unexpected_schema_trigger(self):
+        conn = sqlite3.connect(self.path)
+        try:
+            conn.execute(
+                "CREATE TRIGGER unexpected_ledger_trigger "
+                "AFTER INSERT ON operation_ledger BEGIN SELECT 1; END"
+            )
+        finally:
+            conn.close()
+        from jarvis_core.sqlite_monotonic_reference_operation_ledger import (
+            SQLiteMonotonicReferenceOperationLedgerError,
+        )
+        with self.assertRaises(SQLiteMonotonicReferenceOperationLedgerError):
+            SQLiteMonotonicReferenceOperationLedger(self.path)
+
+    def test_rejects_unexpected_schema_index(self):
+        conn = sqlite3.connect(self.path)
+        try:
+            conn.execute(
+                "CREATE INDEX unexpected_ledger_index "
+                "ON operation_ledger(request_digest)"
+            )
+        finally:
+            conn.close()
+        from jarvis_core.sqlite_monotonic_reference_operation_ledger import (
+            SQLiteMonotonicReferenceOperationLedgerError,
+        )
+        with self.assertRaises(SQLiteMonotonicReferenceOperationLedgerError):
+            SQLiteMonotonicReferenceOperationLedger(self.path)
+
     def test_unknown_is_not_converted_to_not_submitted(self):
         unknown = self.response(ReferenceOperationStatus.UNKNOWN)
         self.ledger.put(self.request, unknown)
