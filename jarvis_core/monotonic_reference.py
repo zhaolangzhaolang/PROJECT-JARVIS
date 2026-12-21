@@ -142,15 +142,107 @@ def validate_reference_receipt(
     return receipt
 
 
+
+@dataclass(frozen=True)
+class ReferenceOperationRequest:
+    """Canonical local binding for one enrollment or CAS operation."""
+    operation_id: str
+    operation: str
+    repository_instance_id: str
+    prior_generation: int | None
+    expected_record_digest: str | None
+    resulting_record_digest: str
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.operation_id, str) or not self.operation_id.strip():
+            raise ValueError("operation_id must be non-empty")
+        if self.operation not in {"enroll", "compare_and_swap"}:
+            raise ValueError("unsupported reference operation")
+        if not isinstance(self.repository_instance_id, str) or not self.repository_instance_id.strip():
+            raise ValueError("repository_instance_id must be non-empty")
+        if self.operation == "enroll":
+            if self.prior_generation is not None or self.expected_record_digest is not None:
+                raise ValueError("enrollment must have no prior record")
+        else:
+            if type(self.prior_generation) is not int or self.prior_generation < 1:
+                raise ValueError("CAS prior_generation must be positive")
+            if not isinstance(self.expected_record_digest, str) or not _DIGEST_RE.fullmatch(self.expected_record_digest):
+                raise ValueError("CAS expected_record_digest must be a SHA-256 digest")
+        if not isinstance(self.resulting_record_digest, str) or not _DIGEST_RE.fullmatch(self.resulting_record_digest):
+            raise ValueError("resulting_record_digest must be a SHA-256 digest")
+
+    @property
+    def request_digest(self) -> str:
+        payload = {
+            "schema_version": "0.1", "operation_id": self.operation_id,
+            "operation": self.operation, "repository_instance_id": self.repository_instance_id,
+            "prior_generation": self.prior_generation,
+            "expected_record_digest": self.expected_record_digest,
+            "resulting_record_digest": self.resulting_record_digest,
+        }
+        return sha256_digest(canonical_json(payload).encode("utf-8"))
+
+
+def build_enrollment_request(initial_record: MonotonicReference, *, operation_id: str) -> ReferenceOperationRequest:
+    if not isinstance(initial_record, MonotonicReference) or initial_record.generation != 1:
+        raise ReferenceRejected("enrollment requires an initial generation-one record")
+    return ReferenceOperationRequest(
+        operation_id=operation_id, operation="enroll",
+        repository_instance_id=initial_record.repository_instance_id,
+        prior_generation=None, expected_record_digest=None,
+        resulting_record_digest=reference_record_digest(initial_record),
+    )
+
+
+def build_compare_and_swap_request(
+    expected: MonotonicReference, replacement: MonotonicReference, *, operation_id: str,
+) -> ReferenceOperationRequest:
+    if not isinstance(expected, MonotonicReference) or not isinstance(replacement, MonotonicReference):
+        raise ReferenceRejected("CAS requires expected and replacement records")
+    if expected.repository_instance_id != replacement.repository_instance_id:
+        raise ReferenceRejected("CAS repository scope mismatch")
+    if replacement.generation != expected.generation + 1:
+        raise ReferenceRejected("CAS replacement must advance generation exactly once")
+    return ReferenceOperationRequest(
+        operation_id=operation_id, operation="compare_and_swap",
+        repository_instance_id=expected.repository_instance_id,
+        prior_generation=expected.generation,
+        expected_record_digest=reference_record_digest(expected),
+        resulting_record_digest=reference_record_digest(replacement),
+    )
+
+
+def validate_reference_receipt_for_request(
+    receipt: ReferenceReceipt, request: ReferenceOperationRequest, *,
+    resulting_record: MonotonicReference,
+) -> ReferenceReceipt:
+    """Bind a receipt to the exact request; does not authenticate the provider."""
+    if not isinstance(request, ReferenceOperationRequest):
+        raise ReferenceRejected("operation request has an unsupported shape")
+    validate_reference_receipt(
+        receipt, operation_id=request.operation_id,
+        expected_repository_instance_id=request.repository_instance_id,
+        prior_generation=request.prior_generation,
+        resulting_record=resulting_record,
+    )
+    if reference_record_digest(resulting_record) != request.resulting_record_digest:
+        raise ReferenceRejected("resulting record differs from the operation request")
+    return receipt
+
+
 @runtime_checkable
 class MonotonicReferenceProvider(Protocol):
     """Authenticated authority contract; implementations must enforce atomic CAS.
 
-    Implementations must distinguish an absent record from provider failure,
-    authenticate and freshness-bind every response, scope operations to the
-    repository instance, and make retries with an identical operation ID and
-    payload idempotent. A provider receipt does not validate checkpoint
-    signatures or transition proofs; the Core must verify those independently.
+    Implementations must distinguish absence from failure, authenticate and
+    freshness-bind responses, and scope operations to the repository instance.
+    Retries with the same operation ID and canonical request digest must be
+    idempotent; reuse with changed content must conflict. A timeout leaves
+    commit status unknown: query or retry the same operation ID and exact
+    request, never mint a new ID for the same intent. Enrollment is atomic
+    and one-time; CAS binds the complete expected record and exact replacement.
+    Receipts do not validate checkpoint or transition proofs; Core verifies
+    those independently.
     """
 
     def read(self, *, repository_instance_id: str) -> MonotonicReference | None: ...
