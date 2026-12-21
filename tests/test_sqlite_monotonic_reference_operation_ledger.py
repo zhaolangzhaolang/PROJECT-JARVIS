@@ -7,7 +7,7 @@ from pathlib import Path
 
 from jarvis_core.monotonic_reference import (
     MonotonicReference, ReferenceConflict, ReferenceOperationRequest,
-    ReferenceOperationStatus, ReferenceOperationStatusResponse,
+    ReferenceOperationStatus, ReferenceOperationStatusResponse, ReferenceReceipt,
     build_enrollment_request, reference_record_digest,
 )
 from jarvis_core.sqlite_monotonic_reference_operation_ledger import (
@@ -196,10 +196,7 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
             self.request.operation_id,
             self.request.request_digest,
             ReferenceOperationStatus.COMMITTED,
-            __import__(
-                "jarvis_core.monotonic_reference",
-                fromlist=["ReferenceReceipt"],
-            ).ReferenceReceipt(
+            ReferenceReceipt(
                 self.request.operation_id,
                 self.record.repository_instance_id,
                 None,
