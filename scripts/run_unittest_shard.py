@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import faulthandler
+import os
 import sys
 import time
 import unittest
@@ -22,6 +24,12 @@ class ProgressTextTestResult(unittest.TextTestResult):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self._started_at: dict[unittest.TestCase, float] = {}
+        try:
+            self._slow_test_seconds = float(os.environ.get("JARVIS_SLOW_TEST_SECONDS", "60"))
+        except ValueError as exc:
+            raise ValueError("JARVIS_SLOW_TEST_SECONDS must be a positive number") from exc
+        if self._slow_test_seconds <= 0:
+            raise ValueError("JARVIS_SLOW_TEST_SECONDS must be a positive number")
 
     def startTest(self, test):
         self._started_at[test] = time.monotonic()
@@ -32,9 +40,13 @@ class ProgressTextTestResult(unittest.TextTestResult):
     def stopTest(self, test):
         started = self._started_at.pop(test, None)
         if started is not None:
-            self.stream.writeln(
-                f"END {test.id()} ({time.monotonic() - started:.3f}s)"
-            )
+            elapsed = time.monotonic() - started
+            self.stream.writeln(f"END {test.id()} ({elapsed:.3f}s)")
+            if elapsed >= self._slow_test_seconds:
+                self.stream.writeln(
+                    f"SLOW_TEST {test.id()} elapsed={elapsed:.3f}s "
+                    f"threshold={self._slow_test_seconds:.3f}s"
+                )
             self.stream.flush()
         super().stopTest(test)
 
@@ -80,8 +92,24 @@ def run_shard(tests_dir: Path, shard_count: int, shard_index: int) -> bool:
         f"{actual_count} tests across {len(shard['test_classes'])} classes "
         f"and {len(shard['modules'])} modules"
     )
-    result = ProgressTextTestRunner(verbosity=0).run(suite)
-    return result.wasSuccessful()
+    # Periodic all-thread snapshots make a stalled test diagnosable from CI logs.
+    # The CI job timeout remains the hard stop; this timer only emits evidence.
+    try:
+        dump_interval = float(os.environ.get("JARVIS_STACK_DUMP_SECONDS", "180"))
+    except ValueError as exc:
+        raise ValueError("JARVIS_STACK_DUMP_SECONDS must be a positive number") from exc
+    if dump_interval <= 0:
+        raise ValueError("JARVIS_STACK_DUMP_SECONDS must be a positive number")
+
+    faulthandler.enable(file=sys.stderr, all_threads=True)
+    faulthandler.dump_traceback_later(
+        dump_interval, repeat=True, file=sys.stderr, exit=False
+    )
+    try:
+        result = ProgressTextTestRunner(verbosity=0).run(suite)
+        return result.wasSuccessful()
+    finally:
+        faulthandler.cancel_dump_traceback_later()
 
 
 def main(argv: list[str] | None = None) -> int:
