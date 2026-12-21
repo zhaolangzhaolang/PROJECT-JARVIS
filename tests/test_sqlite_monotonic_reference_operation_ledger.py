@@ -188,6 +188,40 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
         with self.assertRaises(SQLiteMonotonicReferenceOperationLedgerError):
             SQLiteMonotonicReferenceOperationLedger(self.path)
 
+    def test_rejects_unexpected_schema_table(self):
+        conn = sqlite3.connect(self.path)
+        try:
+            conn.execute("CREATE TABLE unexpected_data (value TEXT)")
+        finally:
+            conn.close()
+        from jarvis_core.sqlite_monotonic_reference_operation_ledger import (
+            SQLiteMonotonicReferenceOperationLedgerError,
+        )
+        with self.assertRaises(SQLiteMonotonicReferenceOperationLedgerError):
+            SQLiteMonotonicReferenceOperationLedger(self.path)
+
+    def test_rejects_unexpected_schema_view(self):
+        conn = sqlite3.connect(self.path)
+        try:
+            conn.execute(
+                "CREATE VIEW unexpected_view AS "
+                "SELECT operation_id FROM operation_ledger"
+            )
+        finally:
+            conn.close()
+        from jarvis_core.sqlite_monotonic_reference_operation_ledger import (
+            SQLiteMonotonicReferenceOperationLedgerError,
+        )
+        with self.assertRaises(SQLiteMonotonicReferenceOperationLedgerError):
+            SQLiteMonotonicReferenceOperationLedger(self.path)
+
+    def test_not_submitted_can_advance_after_exact_request_is_submitted(self):
+        not_submitted = self.response(ReferenceOperationStatus.NOT_SUBMITTED)
+        unknown = self.response(ReferenceOperationStatus.UNKNOWN)
+        self.ledger.put(self.request, not_submitted)
+        self.ledger.put(self.request, unknown)
+        self.assertEqual(self.ledger.get(self.request), unknown)
+
     def test_unknown_is_not_converted_to_not_submitted(self):
         unknown = self.response(ReferenceOperationStatus.UNKNOWN)
         self.ledger.put(self.request, unknown)
