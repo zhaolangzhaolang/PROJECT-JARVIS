@@ -206,6 +206,21 @@ class SQLiteEvidenceKeyRotationJournal(EvidenceKeyRotationJournal):
             if actual != columns:
                 raise SQLiteEvidenceKeyRotationJournalError(
                     f"SQLite journal schema shape mismatch: {table}")
+        required_triggers = {
+            "rotation_journal_events_no_update",
+            "rotation_journal_events_no_delete",
+        }
+        trigger_rows = conn.execute(
+            "SELECT name, tbl_name FROM sqlite_master WHERE type='trigger'"
+        ).fetchall()
+        actual_triggers = {
+            row["name"] for row in trigger_rows
+            if row["tbl_name"] == "rotation_journal_events"
+        }
+        if not required_triggers.issubset(actual_triggers):
+            raise SQLiteEvidenceKeyRotationJournalError(
+                "SQLite journal append-only trigger missing")
+
         meta_rows = conn.execute(
             "SELECT singleton FROM rotation_journal_meta").fetchall()
         if len(meta_rows) != 1 or meta_rows[0]["singleton"] != 1:
