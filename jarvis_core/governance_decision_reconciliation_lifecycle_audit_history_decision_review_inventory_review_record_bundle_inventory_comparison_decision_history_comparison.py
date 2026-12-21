@@ -203,6 +203,10 @@ def verify_governance_decision_reconciliation_lifecycle_audit_history_decision_r
         ) from exc
     return {
         "verified": True,
+        "left_history_digest": rebuilt_value["left_history_digest"],
+        "right_history_digest": rebuilt_value["right_history_digest"],
+        "left_history_head_digest": rebuilt_value["left_history_head_digest"],
+        "right_history_head_digest": rebuilt_value["right_history_head_digest"],
         "disposition": rebuilt_value["disposition"],
         "left_entry_count": rebuilt_value["left_entry_count"],
         "right_entry_count": rebuilt_value["right_entry_count"],

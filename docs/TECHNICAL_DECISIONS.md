@@ -302,3 +302,16 @@
 - 输入和输出最大 96 MiB，并在嵌套历史验证前预检输入体积和 Base64 膨胀。
 
 边界：比较只覆盖调用方提供的两份历史。前缀关系不证明真实时间先后、更新、完整性或权威性；共享成员不证明共享可信来源或 custody。无密钥摘要不能防止整份历史替换、截断或回滚。该模块不选择权威设备/历史、不合并历史、不授权或执行恢复。
+
+
+## 第 89 阶段：Governance Decision History Comparison Decision Record V0.1
+
+新增 `jarvis_core/governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison_decision.py`，为第 88 阶段跨设备裁决历史比较提供独立的人工审查记录。
+
+- 内嵌双方精确比较报告字节，并绑定报告摘要、两侧历史摘要、比较 disposition、历史数量、共同前缀及共享/独有成员计数。
+- 决策类别限定为确认分歧、请求更多证据、保留双方历史、保持历史分离或无解决关闭审查。
+- 记录调用方提供的 reviewer label、带时区时间和理由；限制字段长度并严格验证决策枚举。
+- 离线验证时重放双方历史及所有嵌套证据，重新计算比较并精确重建裁决记录。
+- 拒绝重复 JSON 键、非有限数、错误字段、无时区时间、非法决定、超限输入及篡改记录；最大 96 MiB，并在嵌套验证前预检体积。
+
+边界：reviewer label、时间、决定和理由均为调用方声明，不认证身份、权限或可信时间，也不建立外部 custody、历史完整性或 anti-rollback。裁决不选择权威历史、不合并或修改证据、不授权或执行恢复。

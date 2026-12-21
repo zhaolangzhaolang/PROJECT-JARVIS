@@ -2549,6 +2549,11 @@ from jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_deci
     build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison,
     verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison,
 )
+from jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison_decision import (
+    GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonDecisionHistoryComparisonDecisionError,
+    build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison_decision,
+    verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison_decision,
+)
 
 
 class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewTests(
@@ -3236,6 +3241,75 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInvento
         ):
             with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonDecisionHistoryComparisonError):
                 build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison(b"x" * 80, b"y" * 80)
+
+
+
+
+class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonDecisionHistoryComparisonDecisionTests(
+    GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonDecisionHistoryComparisonTests
+):
+    def _history_comparison_fixture(self, suffix):
+        history = self._decision_history("decision-" + suffix)
+        return build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison(history, history)
+
+    def test_history_comparison_decision_record_binds_and_replays_comparison(self):
+        comparison = self._history_comparison_fixture("valid")
+        record = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison_decision(
+            comparison,
+            decision="ACKNOWLEDGE_DIVERGENCE",
+            reviewer_label="offline-reviewer",
+            decided_at="2026-12-21T09:00:00+00:00",
+            rationale="Both submitted histories were reviewed; no authority is inferred.",
+        )
+        verified = verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison_decision(record)
+        self.assertTrue(verified["verified"])
+        self.assertEqual(verified["decision"], "ACKNOWLEDGE_DIVERGENCE")
+        self.assertEqual(verified["comparison_disposition"], "IDENTICAL_HISTORY")
+        self.assertFalse(verified["reviewer_identity_authenticated"])
+        self.assertFalse(verified["decision_authority_authenticated"])
+        self.assertFalse(verified["authoritative_history_selected"])
+        self.assertFalse(verified["histories_merged"])
+        self.assertFalse(verified["recovery_authorized"])
+
+    def test_history_comparison_decision_record_rejects_invalid_fields_and_tampering(self):
+        comparison = self._history_comparison_fixture("tamper")
+        with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonDecisionHistoryComparisonDecisionError):
+            build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison_decision(
+                comparison,
+                decision="SELECT_AUTHORITATIVE_HISTORY",
+                reviewer_label="reviewer",
+                decided_at="2026-12-21T09:00:00+00:00",
+                rationale="Invalid decision must be rejected.",
+            )
+        record = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison_decision(
+            comparison,
+            decision="KEEP_HISTORIES_SEPARATE",
+            reviewer_label="reviewer",
+            decided_at="2026-12-21T09:00:00+00:00",
+            rationale="Keep both evidence histories separate pending independent review.",
+        )
+        changed = record.replace(b'"reviewer_label":"reviewer"', b'"reviewer_label":"forged"', 1)
+        with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonDecisionHistoryComparisonDecisionError):
+            verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison_decision(changed)
+
+    def test_history_comparison_decision_record_requires_timezone_and_bounded_rationale(self):
+        comparison = self._history_comparison_fixture("bounds")
+        with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonDecisionHistoryComparisonDecisionError):
+            build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison_decision(
+                comparison,
+                decision="REQUEST_MORE_EVIDENCE",
+                reviewer_label="reviewer",
+                decided_at="2026-12-21T09:00:00",
+                rationale="Need independent custody evidence.",
+            )
+        with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonDecisionHistoryComparisonDecisionError):
+            build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison_decision(
+                comparison,
+                decision="REQUEST_MORE_EVIDENCE",
+                reviewer_label="reviewer",
+                decided_at="2026-12-21T09:00:00+00:00",
+                rationale=" ",
+            )
 
 
 
