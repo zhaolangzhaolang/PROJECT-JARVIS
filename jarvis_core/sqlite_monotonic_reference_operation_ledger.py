@@ -12,7 +12,7 @@ from contextlib import closing
 from pathlib import Path
 
 from jarvis_core.monotonic_reference import (
-    MonotonicReference, ReferenceConflict, ReferenceOperationRequest,
+    MonotonicReference, ReferenceConflict, ReferenceOperationRequest, ReferenceRejected,
     ReferenceOperationStatus, ReferenceOperationStatusResponse, ReferenceReceipt,
     reference_record_digest, validate_operation_status_response,
 )
@@ -220,6 +220,8 @@ class SQLiteMonotonicReferenceOperationLedger:
 
     def get(self, request: ReferenceOperationRequest) -> ReferenceOperationStatusResponse | None:
         """Return a locally recorded observation, never an authoritative remote status."""
+        if not isinstance(request, ReferenceOperationRequest):
+            raise ReferenceRejected("operation request has an unsupported shape")
         try:
             with closing(self._connect()) as conn:
                 row = conn.execute(
