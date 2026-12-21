@@ -2293,7 +2293,7 @@ def load_tests(loader, standard_tests, pattern):
                 continue
             test_class = type(item)
             method_name = getattr(item, "_testMethodName", None)
-            if method_name in test_class.__dict__:
+            if test_class.__module__ != __name__ or method_name in test_class.__dict__:
                 selected.addTest(item)
 
     collect(standard_tests)
