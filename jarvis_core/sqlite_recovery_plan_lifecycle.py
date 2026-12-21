@@ -273,32 +273,85 @@ class SQLiteRecoveryPlanLifecycleStore:
         )
 
     def verify_event_history(self, plan_digest: str) -> bool:
-        record = self.get(plan_digest)
-        if record is None:
+        """Verify the complete local event sequence and its agreement with state.
+
+        This detects missing/reordered/edited retained events relative to the
+        current SQLite rows. It cannot detect a coordinated rewrite of every
+        row, trigger, and digest, nor restoration of an older database image.
+        """
+        import json
+
+        try:
+            with closing(self._connect()) as conn:
+                conn.execute("BEGIN")
+                state = conn.execute(
+                    "SELECT * FROM recovery_plan_lifecycle WHERE plan_digest=?",
+                    (plan_digest,),
+                ).fetchone()
+                if state is None:
+                    conn.rollback()
+                    return False
+                record = self._record(state)
+                rows = conn.execute(
+                    "SELECT sequence, previous_event_digest, event_json, event_digest "
+                    "FROM recovery_plan_lifecycle_events WHERE lifecycle_id=? ORDER BY sequence",
+                    (record.lifecycle_id,),
+                ).fetchall()
+                conn.commit()
+        except (sqlite3.Error, RecoveryPlanLifecycleError, ValueError, TypeError):
             return False
-        with closing(self._connect()) as conn:
-            rows = conn.execute(
-                "SELECT sequence, previous_event_digest, event_json, event_digest "
-                "FROM recovery_plan_lifecycle_events WHERE lifecycle_id=? ORDER BY sequence",
-                (record.lifecycle_id,),
-            ).fetchall()
+
         previous = None
+        final_payload = None
         for expected_sequence, row in enumerate(rows, start=1):
             try:
-                import json
                 payload = json.loads(row["event_json"])
                 if (
                     not isinstance(payload, dict)
-                    or payload.get("sequence") != expected_sequence
-                    or payload.get("previous_event_digest") != previous
+                    or set(payload) != {
+                        "lifecycle_id", "sequence", "previous_event_digest",
+                        "event_type", "plan_digest", "state_version", "occurred_at",
+                    }
+                    or canonical_json(payload) != row["event_json"]
+                    or type(payload["sequence"]) is not int
+                    or payload["sequence"] != expected_sequence
+                    or type(payload["state_version"]) is not int
+                    or payload["state_version"] != expected_sequence
+                    or payload["lifecycle_id"] != record.lifecycle_id
+                    or payload["plan_digest"] != plan_digest
+                    or payload["previous_event_digest"] != previous
                     or row["sequence"] != expected_sequence
                     or row["previous_event_digest"] != previous
+                    or not isinstance(payload["occurred_at"], str)
+                    or _timestamp(payload["occurred_at"]) != payload["occurred_at"]
                     or _event_digest(payload) != row["event_digest"]
-                    or payload.get("lifecycle_id") != record.lifecycle_id
-                    or payload.get("plan_digest") != plan_digest
                 ):
                     return False
-            except (TypeError, ValueError):
+                expected_type = (
+                    "registered" if expected_sequence == 1
+                    else payload["event_type"]
+                )
+                if payload["event_type"] != expected_type:
+                    return False
+                if expected_sequence == 1 and payload["event_type"] != "registered":
+                    return False
+                if expected_sequence > 1 and payload["event_type"] not in {
+                    RecoveryPlanLifecycleState.CONSUMED.value,
+                    RecoveryPlanLifecycleState.INVALIDATED.value,
+                }:
+                    return False
+                previous = row["event_digest"]
+                final_payload = payload
+            except (TypeError, ValueError, KeyError):
                 return False
-            previous = row["event_digest"]
-        return bool(rows) and len(rows) == record.state_version
+
+        if not rows or len(rows) != record.state_version or final_payload is None:
+            return False
+        return (
+            final_payload["state_version"] == record.state_version
+            and final_payload["event_type"] == record.state.value
+            and final_payload["occurred_at"] == record.updated_at
+            and rows[0]["sequence"] == 1
+            and record.state_version in (1, 2)
+            and (record.state is RecoveryPlanLifecycleState.REGISTERED) == (record.state_version == 1)
+        )
