@@ -12,6 +12,8 @@ from concurrent.futures import ThreadPoolExecutor
 from jarvis_core.evidence_key_rotation_journal import (
     PendingRotation, RotationJournalError, RotationJournalState, _event_digest,
 )
+from jarvis_core.rotation_journal_pin import JournalPinError, RotationJournalPin, verify_rotation_journal_pin
+from jarvis_core.sqlite_rotation_journal_pin import SQLiteRotationJournalPinStore
 from jarvis_core.sqlite_evidence_key_rotation_journal import (
     SQLiteEvidenceKeyRotationJournal, SQLiteEvidenceKeyRotationJournalError,
 )
@@ -457,7 +459,282 @@ journal.prepare(record)
         with self.assertRaisesRegex(RotationJournalError, "PREPARED may transition only"):
             self.journal.events()
 
-    def test_projection_identity_tampering_is_rejected(self):
+    def test_independent_pin_detects_fully_rehashed_journal_rewrite(self):
+        self.journal.prepare(self.record)
+        original_head = self.journal.head()
+        pin_path = Path(self.temp.name) / "independent-pin.sqlite3"
+        pin_store = SQLiteRotationJournalPinStore(pin_path)
+        pin_store.enroll(RotationJournalPin(original_head.sequence, original_head.digest))
+
+        # Model an editor with full write access to the journal database:
+        # rewrite the event payload, recompute its hash, projection and head.
+        forged = PendingRotation(**{
+            **self.record.__dict__,
+            "new_key_id": "rewritten-key",
+            "new_key_fingerprint": "sha256:" + "e" * 64,
+        })
+        forged_digest = _event_digest(
+            1, forged.transition_id, forged.state, forged, None)
+        conn = sqlite3.connect(self.path)
+        try:
+            conn.execute(
+                "UPDATE rotation_journal_events SET record_json=?,event_digest=? "
+                "WHERE sequence=1",
+                (self.journal._record_json(forged), forged_digest),
+            )
+            conn.execute(
+                "UPDATE rotation_journal_records SET record_json=? WHERE transition_id=?",
+                (self.journal._record_json(forged), forged.transition_id),
+            )
+            conn.execute(
+                "UPDATE rotation_journal_meta SET head_digest=? WHERE singleton=1",
+                (forged_digest,),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        # A local hash chain cannot authenticate itself against a privileged
+        # rewrite: its internally consistent replacement history is readable.
+        self.assertEqual(self.journal.read(self.record.transition_id), forged)
+        # The separately retained pin still commits to the original head.
+        with self.assertRaisesRegex(JournalPinError, "differs from independently retained pin"):
+            verify_rotation_journal_pin(self.journal, pin_store)
+
+
+        self.journal.prepare(self.record)
+        forged = PendingRotation(**{
+            **self.record.__dict__,
+            "new_key_id": "substituted-projection-key",
+            "new_key_fingerprint": "sha256:" + "e" * 64,
+        })
+        conn = sqlite3.connect(self.path)
+        try:
+            conn.execute(
+                "UPDATE rotation_journal_records SET record_json=? WHERE transition_id=?",
+                (self.journal._record_json(forged), self.record.transition_id),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        with self.assertRaisesRegex(
+                RotationJournalError, "projection or head"):
+            self.journal.read(self.record.transition_id)
+
+    def test_orphan_projection_record_is_rejected(self):
+        self.journal.prepare(self.record)
+        orphan = PendingRotation(**{
+            **self.record.__dict__,
+            "transition_id": "orphan-transition",
+            "new_key_id": "orphan-key",
+            "new_key_fingerprint": "sha256:" + "e" * 64,
+            "transition_checkpoint_digest": "sha256:" + "f" * 64,
+        })
+        conn = sqlite3.connect(self.path)
+        try:
+            conn.execute(
+                "INSERT INTO rotation_journal_records(transition_id,record_json) VALUES(?,?)",
+                (orphan.transition_id, self.journal._record_json(orphan)),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        with self.assertRaisesRegex(
+                RotationJournalError, "projection or head"):
+            self.journal.read(self.record.transition_id)
+
+    def test_missing_projection_record_is_rejected(self):
+        self.journal.prepare(self.record)
+        conn = sqlite3.connect(self.path)
+        try:
+            conn.execute(
+                "DELETE FROM rotation_journal_records WHERE transition_id=?",
+                (self.record.transition_id,),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        with self.assertRaisesRegex(
+                RotationJournalError, "projection or head"):
+            self.journal.read(self.record.transition_id)
+
+    def test_reads_validate_projection_from_a_consistent_snapshot(self):
+        self.journal.prepare(self.record)
+        self.assertEqual(self.journal.read(self.record.transition_id), self.record)
+        self.assertEqual(self.journal.head().sequence, 1)
+        self.assertEqual(len(self.journal.events()), 1)
+
+    def test_corrupt_database_file_fails_closed_with_journal_error(self):
+        self.journal.prepare(self.record)
+        self.path.write_bytes(b"not a valid SQLite database")
+
+        with self.assertRaisesRegex(
+                SQLiteEvidenceKeyRotationJournalError,
+                "SQLite journal initialization failed"):
+            SQLiteEvidenceKeyRotationJournal(self.path)
+
+    def test_read_only_database_initialization_fails_closed(self):
+        self.journal.prepare(self.record)
+        before = self.journal.head()
+        original_connect = sqlite3.connect
+
+        def connect_read_only(_path, *, timeout, isolation_level):
+            uri = self.path.resolve().as_uri() + "?mode=ro"
+            return original_connect(uri, timeout=timeout,
+                                    isolation_level=isolation_level, uri=True)
+
+        from unittest.mock import patch
+        with patch(
+                "jarvis_core.sqlite_evidence_key_rotation_journal.sqlite3.connect",
+                side_effect=connect_read_only):
+            with self.assertRaisesRegex(
+                    SQLiteEvidenceKeyRotationJournalError,
+                    "SQLite journal initialization failed"):
+                SQLiteEvidenceKeyRotationJournal(self.path)
+
+        self.assertEqual(self.journal.head(), before)
+        self.assertEqual(self.journal.read(self.record.transition_id), self.record)
+
+    def test_parent_path_permission_or_type_failure_is_normalized(self):
+        blocking_file = Path(self.temp.name) / "not-a-directory"
+        blocking_file.write_text("occupied", encoding="utf-8")
+        invalid_database_path = blocking_file / "rotation-journal.sqlite3"
+
+        with self.assertRaisesRegex(
+                SQLiteEvidenceKeyRotationJournalError,
+                "SQLite journal initialization failed"):
+            SQLiteEvidenceKeyRotationJournal(invalid_database_path)
+
+        self.assertEqual(blocking_file.read_text(encoding="utf-8"), "occupied")
+
+    def test_database_path_that_is_a_directory_fails_closed(self):
+        directory_path = Path(self.temp.name) / "database-directory"
+        directory_path.mkdir()
+
+        with self.assertRaisesRegex(
+                SQLiteEvidenceKeyRotationJournalError,
+                "SQLite journal initialization failed"):
+            SQLiteEvidenceKeyRotationJournal(directory_path)
+
+        self.assertTrue(directory_path.is_dir())
+        self.assertEqual(list(directory_path.iterdir()), [])
+
+    def test_relative_database_path_is_stable_after_working_directory_change(self):
+        original_cwd = Path.cwd()
+        with tempfile.TemporaryDirectory() as first_dir, tempfile.TemporaryDirectory() as second_dir:
+            try:
+                os.chdir(first_dir)
+                relative_path = Path("state") / "rotation-journal.sqlite3"
+                journal = SQLiteEvidenceKeyRotationJournal(relative_path)
+                pinned_path = Path(journal.path)
+                self.assertTrue(pinned_path.is_absolute())
+
+                os.chdir(second_dir)
+                journal.prepare(self.record)
+                self.assertEqual(journal.read(self.record.transition_id), self.record)
+                self.assertTrue(pinned_path.is_file())
+                self.assertFalse((Path(second_dir) / relative_path).exists())
+            finally:
+                os.chdir(original_cwd)
+
+    def test_symlink_database_path_resolves_to_same_journal(self):
+        alias = Path(self.temp.name) / "rotation-journal-alias.sqlite3"
+        try:
+            alias.symlink_to(self.path)
+        except (NotImplementedError, OSError) as exc:
+            self.skipTest(f"filesystem symlink creation unavailable: {exc}")
+
+        aliased_journal = SQLiteEvidenceKeyRotationJournal(alias)
+        aliased_journal.prepare(self.record)
+
+        self.assertEqual(self.journal.read(self.record.transition_id), self.record)
+        self.assertEqual(self.journal.head(), aliased_journal.head())
+        self.assertTrue(alias.is_symlink())
+        self.assertTrue(self.path.is_file())
+
+    def test_existing_instance_rejects_runtime_schema_shape_drift(self):
+        conn = sqlite3.connect(self.path)
+        try:
+            conn.execute("DROP TABLE rotation_journal_records")
+            conn.execute("""CREATE TABLE rotation_journal_records(
+                transition_id TEXT PRIMARY KEY,
+                record_json BLOB NOT NULL
+            )""")
+            conn.commit()
+        finally:
+            conn.close()
+
+        with self.assertRaisesRegex(RotationJournalError, "schema shape mismatch"):
+            self.journal.read(self.record.transition_id)
+
+    def test_initialization_rejects_existing_schema_shape_drift(self):
+        conn = sqlite3.connect(self.path)
+        try:
+            conn.execute("DROP TABLE rotation_journal_records")
+            conn.execute("""CREATE TABLE rotation_journal_records(
+                transition_id TEXT PRIMARY KEY,
+                record_json BLOB NOT NULL
+            )""")
+            conn.commit()
+        finally:
+            conn.close()
+
+        with self.assertRaisesRegex(RotationJournalError, "schema shape mismatch"):
+            SQLiteEvidenceKeyRotationJournal(self.path)
+
+    def test_existing_instance_rejects_missing_append_only_trigger(self):
+        conn = sqlite3.connect(self.path)
+        try:
+            conn.execute("DROP TRIGGER rotation_journal_events_no_delete")
+            conn.commit()
+        finally:
+            conn.close()
+
+        with self.assertRaisesRegex(RotationJournalError, "append-only trigger missing"):
+            self.journal.events()
+
+    def test_existing_instance_rejects_weakened_append_only_trigger(self):
+        conn = sqlite3.connect(self.path)
+        try:
+            conn.execute("DROP TRIGGER rotation_journal_events_no_update")
+            conn.execute("""CREATE TRIGGER rotation_journal_events_no_update
+                BEFORE UPDATE ON rotation_journal_events BEGIN SELECT 1; END""")
+            conn.commit()
+        finally:
+            conn.close()
+
+        with self.assertRaisesRegex(
+                RotationJournalError, "append-only trigger definition mismatch"):
+            self.journal.events()
+
+    def test_initialization_rejects_weakened_append_only_trigger(self):
+        conn = sqlite3.connect(self.path)
+        try:
+            conn.execute("DROP TRIGGER rotation_journal_events_no_delete")
+            conn.execute("""CREATE TRIGGER rotation_journal_events_no_delete
+                BEFORE DELETE ON rotation_journal_events BEGIN SELECT 1; END""")
+            conn.commit()
+        finally:
+            conn.close()
+
+        with self.assertRaisesRegex(
+                RotationJournalError, "append-only trigger definition mismatch"):
+            SQLiteEvidenceKeyRotationJournal(self.path)
+
+    def test_schema_version_mismatch_fails_closed(self):
+        conn = sqlite3.connect(self.path)
+        try:
+            conn.execute("UPDATE rotation_journal_meta SET schema_version=99")
+            conn.commit()
+        finally:
+            conn.close()
+        with self.assertRaisesRegex(RotationJournalError, "schema version"):
+            SQLiteEvidenceKeyRotationJournal(self.path)
+
+
+if __name__ == "__main__":
+    unittest.main()
+
         self.journal.prepare(self.record)
         forged = PendingRotation(**{
             **self.record.__dict__,
