@@ -134,8 +134,13 @@ def verify_inventory_lifecycle_transition(previous: dict, current: dict) -> bool
         return False
 
 
-def audit_inventory_lifecycle_history(records: list[dict]) -> dict:
-    """Return a deterministic read-only audit of a caller-supplied ordered history."""
+def audit_inventory_lifecycle_history(
+    records: list[dict],
+    *,
+    expected_head_digest: str | None = None,
+    expected_generation: int | None = None,
+) -> dict:
+    """Audit ordered history and optionally compare it to a caller-retained head/generation."""
     if not isinstance(records, list):
         raise TypeError("records must be a list")
     verified = []
@@ -154,6 +159,17 @@ def audit_inventory_lifecycle_history(records: list[dict]) -> dict:
             continue
         verified.append(record["lifecycle_digest"])
         previous = record
+    actual_head = None if previous is None else previous["lifecycle_digest"]
+    actual_generation = None if previous is None else previous["generation"]
+    if expected_head_digest is not None and (
+        not _valid_digest(expected_head_digest) or actual_head != expected_head_digest
+    ):
+        errors.append({"index": None, "reason": "EXPECTED_HEAD_MISMATCH"})
+    if expected_generation is not None and (
+        type(expected_generation) is not int or expected_generation < 1
+        or actual_generation != expected_generation
+    ):
+        errors.append({"index": None, "reason": "EXPECTED_GENERATION_MISMATCH"})
     return {
         "format": "jarvis-recovery-evidence-archive-inventory-lifecycle-audit",
         "schema_version": LIFECYCLE_SCHEMA_VERSION,
@@ -162,7 +178,8 @@ def audit_inventory_lifecycle_history(records: list[dict]) -> dict:
         "rejected_count": len(errors),
         "verified_lifecycle_digests": verified,
         "errors": errors,
-        "head_digest": None if previous is None else previous["lifecycle_digest"],
+        "head_digest": actual_head,
+        "generation": actual_generation,
         "complete": bool(records) and not errors and len(verified) == len(records),
         "limitations": [
             "history completeness depends on caller-supplied ordered records",
