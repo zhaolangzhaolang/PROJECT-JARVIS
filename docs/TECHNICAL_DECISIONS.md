@@ -404,3 +404,10 @@
 - 最大 96 MiB；嵌套验证前预检输入和 Base64 体积，拒绝重复 JSON 键、非有限值、非法/非规范 Base64、错误字段、超限和篡改。
 
 边界：子集关系不证明时间先后、更新、完整性或权威性；共享摘要只证明字节相同，不认证来源、reviewer、可信时间或外部 custody。无密钥 SHA-256 不防止整个 Inventory 被替换、截断或回滚。本模块不选择权威 Inventory、不合并证据、不授权或执行恢复。
+
+
+## CI 修复：Lifecycle Audit 紧凑比较引用 V0.2
+
+第 65 阶段 Lifecycle Governance Audit 新版输出使用 schema `0.2`：只保存一次原始 Bundle 字节；比较清单保存比较摘要、左右 Bundle digest、disposition 和共同前缀计数。Verifier 根据精确 Bundle 引用重新构建每份 pairwise comparison，并完整重放后精确比较规范报告。这样避免 Audit 同时重复保存 Bundle 原文与已嵌入相同 Bundle 的 Comparison 原文，降低多层证据嵌套造成的指数级字节膨胀。
+
+Verifier 继续接受并完整重放旧 schema `0.1`（其中包含原始 comparison payload），以保持既有便携证据可读。该优化不改变审查结论、授权边界或信任假设；SHA-256 仍不认证作者、可信时间、外部 custody 或 anti-rollback。

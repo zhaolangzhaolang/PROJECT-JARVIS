@@ -1213,6 +1213,10 @@ class GovernanceDecisionReconciliationLifecycleAuditTests(
             [left, right], [comparison]
         )
         result = verify_governance_decision_reconciliation_lifecycle_audit(report)
+        raw_audit = json.loads(report.decode("utf-8"))
+        self.assertEqual(raw_audit["schema_version"], "0.2")
+        self.assertNotIn("comparison_payloads_b64", raw_audit)
+        self.assertEqual(len(raw_audit["comparison_inventory"]), 1)
         self.assertEqual(result["disposition"], "CONSISTENT_WITH_SUPPLIED_EVIDENCE")
         self.assertEqual(result["bundle_count"], 2)
         self.assertEqual(result["comparison_count"], 1)
