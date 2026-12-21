@@ -18,6 +18,11 @@ from jarvis_core.governance_policy_lifecycle_comparison import (
     build_governance_policy_lifecycle_comparison,
     verify_governance_policy_lifecycle_comparison,
 )
+from jarvis_core.governance_policy_lifecycle_audit import (
+    GovernancePolicyLifecycleAuditError,
+    build_governance_policy_lifecycle_audit,
+    verify_governance_policy_lifecycle_audit,
+)
 from jarvis_core.sqlite_governance_policy_lifecycle import (
     GovernancePolicyLifecycleError, SQLiteGovernancePolicyLifecycleStore,
 )
@@ -168,3 +173,50 @@ class GovernancePolicyLifecycleComparisonTests(GovernancePolicyLifecycleTests):
         report = build_governance_policy_lifecycle_comparison(bundle, bundle)
         with self.assertRaises(GovernancePolicyLifecycleComparisonError):
             verify_governance_policy_lifecycle_comparison(report + b" ")
+
+
+
+class GovernancePolicyLifecycleAuditTests(GovernancePolicyLifecycleTests):
+    def test_audit_progression_requires_review(self):
+        left = self.store.register(
+            self.payload, created_at="2026-12-21T21:00:00+00:00", actor="reviewer"
+        )
+        left_bundle = build_governance_policy_lifecycle_bundle(
+            self.store, left["decision_digest"]
+        )
+        peer = SQLiteGovernancePolicyLifecycleStore(Path(self.tmp.name) / "peer-audit.db")
+        right = peer.register(
+            self.payload, created_at="2026-12-21T21:00:00+00:00", actor="reviewer"
+        )
+        peer.transition(
+            right["decision_digest"], expected_version=1, target_state="reviewed",
+            occurred_at="2026-12-21T21:10:00+00:00", actor="human-reviewer",
+            note="Reviewed; not an execution authorization.",
+        )
+        right_bundle = build_governance_policy_lifecycle_bundle(
+            peer, right["decision_digest"]
+        )
+        comparison = build_governance_policy_lifecycle_comparison(left_bundle, right_bundle)
+        audit = build_governance_policy_lifecycle_audit(
+            [left_bundle, right_bundle], [comparison]
+        )
+        result = verify_governance_policy_lifecycle_audit(audit)
+        self.assertEqual(result["disposition"], "PROGRESSION_REQUIRES_REVIEW")
+        self.assertTrue(result["human_review_recorded"])
+        self.assertFalse(result["authoritative_device_selected"])
+        self.assertFalse(result["recovery_authorized"])
+
+    def test_audit_rejects_comparison_outside_inventory(self):
+        record = self.store.register(self.payload, created_at="2026-12-21T21:00:00+00:00")
+        bundle = build_governance_policy_lifecycle_bundle(self.store, record["decision_digest"])
+        other = bundle + b" "
+        comparison = build_governance_policy_lifecycle_comparison(bundle, bundle)
+        with self.assertRaises(GovernancePolicyLifecycleAuditError):
+            build_governance_policy_lifecycle_audit([bundle], [comparison])
+
+    def test_audit_tampering_rejected(self):
+        record = self.store.register(self.payload, created_at="2026-12-21T21:00:00+00:00")
+        bundle = build_governance_policy_lifecycle_bundle(self.store, record["decision_digest"])
+        audit = build_governance_policy_lifecycle_audit([bundle])
+        with self.assertRaises(GovernancePolicyLifecycleAuditError):
+            verify_governance_policy_lifecycle_audit(audit + b" ")
