@@ -1257,3 +1257,30 @@ provider, transport authentication, or server-side idempotency enforcement.
 A locally computed request digest does not prove that a provider persisted
 it, and a receipt remains unauthenticated unless independently verified by
 the future provider response protocol.
+
+
+24.17 Operation status and timeout recovery state model (local contract)
+
+The local application contract now defines ReferenceOperationStatus with four
+states: NOT_SUBMITTED, COMMITTED, CONFLICT, and UNKNOWN. A
+ReferenceOperationStatusResponse binds every lookup result to both the
+original operation ID and canonical request digest. COMMITTED requires a
+receipt and resulting record, and validation checks that both match the
+original request. Non-committed states must not carry commit evidence.
+Reusing an operation ID with a different request digest is a conflict.
+
+Timeouts must be treated as UNKNOWN until an authenticated, fresh status
+response resolves the outcome. UNKNOWN is not permission to create a new
+operation ID. NOT_SUBMITTED may permit retry only with the same operation ID
+and byte-for-byte equivalent canonical request. COMMITTED is accepted only
+after the returned receipt and complete resulting record match the request.
+CONFLICT is terminal for that exact request attempt and requires a fresh
+higher-level decision; it must not be silently retried as a new operation.
+
+These response dataclasses and validators perform local shape and binding
+checks only. They do not authenticate the provider, prove response freshness,
+or prove that NOT_SUBMITTED is authoritative. A future adapter must sign and
+nonce-bind status responses, persist operation-ID/request-digest/result
+mappings durably, and make lookup linearizable with enrollment and CAS.
+No operation ledger, status-query transport, or production provider is
+implemented by this change.
