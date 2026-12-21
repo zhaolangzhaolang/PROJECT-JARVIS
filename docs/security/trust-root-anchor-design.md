@@ -1339,3 +1339,12 @@ of its own SQLite file, is not an independent monotonic trust anchor, and
 does not establish production durability across filesystems or devices.
 No remote provider, transport, credentials, or external service is
 implemented or enabled by this prototype.
+
+Status transition rules are monotonic for the same canonical request:
+NOT_SUBMITTED may advance to UNKNOWN when that exact request is subsequently
+submitted or retried, and may advance directly to a verified terminal result.
+UNKNOWN may remain UNKNOWN or advance to COMMITTED / CONFLICT, but must never
+regress to NOT_SUBMITTED; an earlier uncertain submission cannot be erased by
+a later absence claim. COMMITTED and CONFLICT remain terminal. These are local
+ledger consistency checks only and do not authenticate a provider or turn the
+SQLite file into an independent authority.
