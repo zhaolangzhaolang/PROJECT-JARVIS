@@ -82,6 +82,7 @@ def _validate_event_history(events, snapshot):
             raise GovernanceDecisionReconciliationLifecycleBundleError("event chain or binding invalid")
         if index == 1:
             if (event["event_type"] != "registered" or event["state"] != "pending_review"
+                    or event["occurred_at"] != snapshot["created_at"]
                     or event["decision"] is not None or event["reviewer_label"] is not None
                     or event["note"] is not None):
                 raise GovernanceDecisionReconciliationLifecycleBundleError("initial event invalid")
