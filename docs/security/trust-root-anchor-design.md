@@ -2150,3 +2150,29 @@ Tests cover exact-input replay, process-style close/reopen verification,
 idempotent insertion, mismatched result rejection, append-only trigger
 behavior, and digest corruption detection when a trigger is deliberately
 bypassed.
+
+
+## 26. Read-only archive integrity audit and report
+
+Added `jarvis_core/recovery_evidence_archive_audit.py` as a read-only audit
+layer over the local recovery-evidence archive. It enumerates locally visible
+correlation IDs, reads each record, checks stored payload digests through the
+archive reader, and replays the complete Bundle/Snapshot/Report verification
+pipeline. The deterministic report records each visible item, its digest
+projection, replay disposition, counts, and explicit limitations.
+
+Callers may optionally supply an expected correlation-ID inventory retained
+outside the archive. The audit reports missing and unexpected IDs relative to
+that inventory. This is the only current mechanism in this layer for detecting
+omissions: without an independently retained inventory or pinned prior report,
+a deleted local row is indistinguishable from a record that never existed.
+
+The report has a canonical unkeyed digest. The verifier recomputes the current
+audit and compares the complete report, so stale reports and locally modified
+report projections are rejected. This does not authenticate the inventory,
+provide trusted time, or protect against coordinated rewriting of the archive
+and report.
+
+The audit is strictly read-only. It does not call external providers, update
+the archive, consume nonces, change lifecycle state, authorize recovery, or
+execute any operation. Its results describe local evidence consistency only.
