@@ -82,6 +82,7 @@ class GovernanceCheckpointTests(unittest.TestCase):
             expected_key_id=self.signer.key_id,
             expected_previous_checkpoint_digest=None,
             expected_scope_id="repository-installation-001",
+            history_bundle_payload=self.payload,
         )
         self.assertTrue(verified["checkpoint_digest"].startswith("sha256:"))
 
@@ -91,6 +92,7 @@ class GovernanceCheckpointTests(unittest.TestCase):
         checkpoint = create_signed_governance_checkpoint(self._statement(), self.service)
         result = verify_and_advance_governance_checkpoint(
             checkpoint, anchor, expected_scope_id="repository-installation-001",
+            history_bundle_payload=self.payload,
         )
         self.assertEqual(anchor.read().checkpoint_digest, result["checkpoint_digest"])
         self.assertEqual(result["anchor_generation"], 1)
@@ -102,6 +104,7 @@ class GovernanceCheckpointTests(unittest.TestCase):
         with self.assertRaisesRegex(GovernanceCheckpointError, "scope mismatch"):
             verify_and_advance_governance_checkpoint(
                 checkpoint, anchor, expected_scope_id="another-scope",
+                history_bundle_payload=self.payload,
             )
         self.assertIsNone(anchor.read().checkpoint_digest)
 
@@ -114,6 +117,7 @@ class GovernanceCheckpointTests(unittest.TestCase):
         with self.assertRaisesRegex(GovernanceCheckpointError, "independently retained"):
             verify_and_advance_governance_checkpoint(
                 checkpoint, anchor, expected_scope_id="repository-installation-001",
+                history_bundle_payload=self.payload,
             )
         self.assertEqual(anchor.read(), before)
 
@@ -127,6 +131,21 @@ class GovernanceCheckpointTests(unittest.TestCase):
                 expected_key_id=self.signer.key_id,
                 expected_previous_checkpoint_digest=None,
                 expected_scope_id="changed-scope",
+                history_bundle_payload=self.payload,
+            )
+
+
+    def test_checkpoint_rejects_different_history_payload(self):
+        statement = self._statement()
+        checkpoint = create_signed_governance_checkpoint(statement, self.service)
+        with self.assertRaisesRegex(GovernanceCheckpointError, "bundle digest"):
+            verify_signed_governance_checkpoint(
+                checkpoint,
+                trusted_public_key_b64=self.signer.public_key_b64,
+                expected_key_id=self.signer.key_id,
+                expected_previous_checkpoint_digest=None,
+                expected_scope_id="repository-installation-001",
+                history_bundle_payload=self.payload + b"tampered",
             )
 
     def test_unverified_history_is_rejected_before_checkpoint_creation(self):
