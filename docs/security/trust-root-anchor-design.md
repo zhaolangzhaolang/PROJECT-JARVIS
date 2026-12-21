@@ -2019,3 +2019,32 @@ external reference is fresh/authentic, or that a snapshot is authorized for
 execution. The digest is unkeyed, not a signature or trusted timestamp. No
 provider, network, nonce store, automatic recovery, or lifecycle execution is
 implemented or enabled.
+
+
+### Unified recovery lifecycle evidence verification engine
+
+Added `jarvis_core/recovery_lifecycle_verifier.py` as a read-only entry point
+for imported lifecycle evidence snapshots. It delegates strict snapshot
+parsing and digest checks to the snapshot importer, which also validates the
+embedded recovery-plan bundle, lifecycle/event-chain agreement, and recomputed
+pin-audit projection. The engine then emits a typed disposition:
+
+- `INVALID_EVIDENCE`: malformed or internally inconsistent package.
+- `LOCAL_EVIDENCE_VALID_PIN_MATCHED`: local chain agrees with supplied pin.
+- `LOCAL_EVIDENCE_VALID_PIN_ADVANCE_CANDIDATE`: local chain extends supplied pin.
+- `LOCAL_EVIDENCE_VALID_ENROLLMENT_CANDIDATE`: caller asserted authenticated
+  absence; a separate enrollment decision may be considered.
+- `LOCAL_EVIDENCE_VALID_PIN_UNVERIFIED`: no authenticated absence or pin
+  observation was supplied.
+- `LOCAL_EVIDENCE_VALID_PIN_CONFLICT`: pin is ahead, forked, or scoped to a
+  different lifecycle; automatic advancement must stop.
+
+The report deliberately sets `pin_authenticated_by_engine=False` for every
+outcome. A structurally consistent `MonotonicReference` is still caller-
+supplied data: this engine does not verify a provider signature, transport
+identity, nonce single-use, freshness, or authority. Even the
+`ENROLLMENT_CANDIDATE` disposition only records the caller's
+`absence_authenticated` assertion; it is not proof that the assertion is
+true. The verifier performs no Provider call, database write, nonce
+consumption, lifecycle transition, or recovery execution. A valid report is
+not execution authorization and does not provide SQLite rollback resistance.
