@@ -2476,3 +2476,48 @@ This is evidence coordination only:
   anti-rollback protection.
 - The reconciler never selects a preferred source, mutates stores, restores
   data, advances an external reference, authorizes, or executes recovery.
+
+
+## 36. Inventory recovery evidence governance V0.1
+
+Added `jarvis_core/recovery_evidence_inventory_governance.py` as a read-only
+governance classification layer over one or more canonical decision bundles.
+Each bundle is strictly imported and its audit projection replayed. When
+multiple bundles are supplied, the existing reconciliation engine is also
+recomputed and its result contributes to the aggregate state.
+
+Per-source governance states:
+- `ACCEPTED_FOR_REVIEW`: the local history matches the supplied expected
+  generation/head assertion. This is explicitly not cryptographic acceptance
+  or a trusted status.
+- `REVIEW_REQUIRED`: the local history is ahead of or behind the supplied
+  assertion, or another review disposition applies.
+- `QUARANTINED`: local history is invalid, out of scope, or conflicts with
+  the supplied same-generation reference.
+- `INSUFFICIENT_TRUST`: no usable expected reference is supplied, so freshness
+  cannot be assessed.
+
+Optional backup history receives its own diagnostic state. Aggregate policy
+uses conservative precedence: quarantine, insufficient trust, review, then
+accepted-for-review. Cross-repository sets are marked incomparable when no
+higher-priority source integrity issue supersedes that classification.
+
+The report includes explicit policy-action index lists, but these are
+diagnostic routing suggestions only. It sets
+`retention_policy=NO_AUTOMATIC_RETENTION_OR_DELETION` and
+`supersession_policy=NO_AUTOMATIC_SUPERSESSION`; source records have empty
+`supersedes` and `superseded_by` lists. The verifier rebuilds the complete
+report from the original ordered payloads and requires exact equality.
+
+Security boundary:
+- `ACCEPTED_FOR_REVIEW` means only that the supplied local history matches a
+  caller assertion. The assertion is not authenticated and freshness is not
+  established by this module.
+- The input set may be incomplete; absent sources cannot be discovered without
+  an independently authenticated inventory of expected sources.
+- All bundle/report digests remain unkeyed. They do not prove authorship,
+  trusted time, backup custody, or anti-rollback.
+- No automatic evidence promotion to trusted, retention, deletion,
+  supersession, restore, authorization, provider call, or execution occurs.
+- A separate policy authority and authenticated evidence custody contract
+  would be required before these diagnostic states could drive enforcement.
