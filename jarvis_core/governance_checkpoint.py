@@ -78,7 +78,7 @@ def build_governance_checkpoint_statement(
         "checkpoint_id": checkpoint_id,
         "scope_id": scope_id,
         "created_at": created_at,
-        "history_bundle_digest": "sha256:" + sha256_digest(history_bundle_payload),
+        "history_bundle_digest": sha256_digest(history_bundle_payload),
         "stream_heads": heads,
         "previous_checkpoint_digest": previous_checkpoint_digest,
         "canonicalization": "jarvis-canonical-json-v1",
@@ -180,7 +180,7 @@ def verify_signed_governance_checkpoint(
         raise
     if verified_message != message:
         raise GovernanceCheckpointError("signature does not bind the canonical statement")
-    digest = "sha256:" + sha256_digest(canonical_json(checkpoint).encode("utf-8"))
+    digest = sha256_digest(canonical_json(checkpoint).encode("utf-8"))
     return {"statement": statement, "checkpoint_digest": digest}
 
 
