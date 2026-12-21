@@ -1988,3 +1988,34 @@ or fork result must stop automatic progression and be reviewed. This layer
 does not make SQLite rollback-resistant: its assurance depends on a genuinely
 independent, durable, authenticated external pin, and no production provider
 is implemented or enabled.
+
+
+### Canonical recovery lifecycle evidence snapshot
+
+Added `jarvis_core/recovery_lifecycle_evidence_snapshot.py` to assemble a
+read-only evidence package containing the canonical recovery-plan bundle,
+lifecycle identity/state/version/timestamps, the locally verified full event
+chain and head, the caller-supplied external reference projection (if any),
+the explicit absence-attestation flag, and the derived pin-audit report.
+The snapshot is canonical UTF-8 JSON with duplicate-key rejection on import,
+strict nested bundle validation, exact field sets, a 2 MiB size bound, and an
+unkeyed SHA-256 corruption digest.
+
+Import rechecks the embedded recovery-plan bundle, verifies that lifecycle
+identity and state fields agree with the exported event history, and
+recomputes the pin-audit projection from the supplied reference and absence
+flag. A modified audit result therefore cannot be made internally consistent
+merely by recomputing the outer digest. The importer still cannot authenticate
+the external reference or prove that the caller's absence-attestation flag is
+truthful; those claims must be verified before snapshot construction and
+remain provenance assertions in this prototype.
+
+`verify_recovery_lifecycle_snapshot_against_current()` rebuilds the snapshot
+from the current lifecycle store and caller-supplied reference context, then
+compares the resulting digest. It detects changed local lifecycle state,
+event history, or supplied pin context relative to the snapshot. It does not
+prove that the local SQLite store is complete or rollback-resistant, that an
+external reference is fresh/authentic, or that a snapshot is authorized for
+execution. The digest is unkeyed, not a signature or trusted timestamp. No
+provider, network, nonce store, automatic recovery, or lifecycle execution is
+implemented or enabled.
