@@ -1641,5 +1641,51 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
         ))
 
 
+    def test_middle_history_deletion_is_not_detectable_by_local_sqlite_alone(self):
+        signer = EphemeralEd25519TestSigner(key_id="provider-history-gap")
+        now = datetime.now(timezone.utc)
+        response = self.response(ReferenceOperationStatus.UNKNOWN)
+        for index, nonce in enumerate(("h" * 48, "i" * 48, "j" * 48)):
+            issued = now - timedelta(seconds=5-index)
+            statement = build_reference_operation_status_statement(
+                self.request, response, nonce=nonce,
+                issued_at=issued.isoformat(),
+                expires_at=(now + timedelta(seconds=30)).isoformat(),
+            )
+            envelope = signer.sign(REFERENCE_OPERATION_STATUS_DOMAIN, statement)
+            self.ledger.put_verified_response(
+                self.request, response, envelope,
+                expected_nonce=nonce,
+                trusted_provider_public_key_b64=signer.public_key_b64,
+                expected_provider_key_id=signer.key_id,
+                now=now,
+            )
+
+        with sqlite3.connect(self.path) as conn:
+            raw = conn.execute(
+                "SELECT verification_history_json FROM operation_ledger WHERE operation_id=?",
+                (self.request.operation_id,),
+            ).fetchone()[0]
+            history = json.loads(raw)
+            self.assertEqual(len(history), 3)
+            del history[1]
+            conn.execute(
+                "UPDATE operation_ledger SET verification_history_json=? WHERE operation_id=?",
+                (canonical_json(history), self.request.operation_id),
+            )
+
+        reopened = SQLiteMonotonicReferenceOperationLedger(self.path)
+        retained = reopened.get_verification_history(self.request)
+        # Each surviving signature is valid and the current signed projection
+        # still matches the final entry. Without an independently retained
+        # sequence/head, local validation cannot infer the missing middle item.
+        self.assertEqual(len(retained), 2)
+        audit = audit_retained_reference_operation_status_history(
+            self.request, retained,
+            trusted_provider_keys={signer.key_id: signer.public_key_b64},
+        )
+        self.assertEqual((audit.total, audit.verified, audit.rejected), (2, 2, 0))
+
+
 if __name__ == "__main__":
     unittest.main()
