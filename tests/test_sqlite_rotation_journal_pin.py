@@ -387,7 +387,11 @@ os._exit(74)
         self.store.enroll(self.empty)
         conn = sqlite3.connect(self.path)
         try:
-            conn.execute("DELETE FROM rotation_journal_pin")
+            conn.execute("DROP TABLE rotation_journal_pin")
+            # Remove the CHECK constraint to model a structurally weakened DB.
+            conn.execute(
+                "CREATE TABLE rotation_journal_pin("
+                "singleton INTEGER PRIMARY KEY, sequence INTEGER NOT NULL, digest TEXT)")
             conn.execute("INSERT INTO rotation_journal_pin VALUES(2,0,NULL)")
             conn.commit()
         finally:
