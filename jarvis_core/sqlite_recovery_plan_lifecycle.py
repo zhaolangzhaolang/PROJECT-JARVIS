@@ -327,12 +327,6 @@ class SQLiteRecoveryPlanLifecycleStore:
                     or _event_digest(payload) != row["event_digest"]
                 ):
                     return False
-                expected_type = (
-                    "registered" if expected_sequence == 1
-                    else payload["event_type"]
-                )
-                if payload["event_type"] != expected_type:
-                    return False
                 if expected_sequence == 1 and payload["event_type"] != "registered":
                     return False
                 if expected_sequence > 1 and payload["event_type"] not in {
@@ -352,6 +346,7 @@ class SQLiteRecoveryPlanLifecycleStore:
             and final_payload["event_type"] == record.state.value
             and final_payload["occurred_at"] == record.updated_at
             and rows[0]["sequence"] == 1
+            and json.loads(rows[0]["event_json"])["occurred_at"] == record.registered_at
             and record.state_version in (1, 2)
             and (record.state is RecoveryPlanLifecycleState.REGISTERED) == (record.state_version == 1)
         )
