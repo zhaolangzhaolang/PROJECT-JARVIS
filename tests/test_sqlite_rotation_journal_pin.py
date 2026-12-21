@@ -307,6 +307,25 @@ os._exit(74)
                 finally:
                     conn.close()
 
+    def test_existing_store_rejects_schema_version_drift(self):
+        self.store.enroll(self.empty)
+        conn = sqlite3.connect(self.path)
+        try:
+            conn.execute(
+                "UPDATE rotation_journal_pin_meta SET schema_version=999 WHERE singleton=1")
+            conn.commit()
+        finally:
+            conn.close()
+
+        with self.assertRaisesRegex(
+                SQLiteRotationJournalPinStoreError,
+                "unsupported SQLite pin schema version"):
+            self.store.read()
+        with self.assertRaisesRegex(
+                SQLiteRotationJournalPinStoreError,
+                "unsupported SQLite pin schema version"):
+            self.store.advance(expected=self.empty, new=self.first)
+
     def test_invalid_pin_cannot_be_enrolled(self):
         with self.assertRaises(JournalPinError):
             self.store.enroll("not-a-pin")
