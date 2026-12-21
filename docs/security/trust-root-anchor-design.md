@@ -1659,8 +1659,10 @@ history through the existing row-integrity checks, then deterministically
 wraps each retained observation in the standalone sequence-bound hash chain.
 The returned export contains schema version, operation ID, canonical request
 digest, chain entries, and the resulting head digest. Contract tests confirm
-that the export is stable across a SQLite close/reopen and that an externally
-retained head detects truncation of the exported chain.
+that the export is stable across a SQLite close/reopen, that an externally
+retained head detects truncation of the exported chain, and that deleting a
+middle observation then rebuilding the chain produces a different head that
+fails comparison with the independently retained original head.
 
 This is a read-only export adapter: it adds no SQLite column, table, migration,
 or write path, and does not change existing database compatibility. The
