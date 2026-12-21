@@ -2967,3 +2967,21 @@ and unkeyed hashes do not prevent whole-file rewrite, deletion, or backup
 rollback. The store does not select an authoritative device, merge histories,
 modify source evidence, advance an Anchor, authorize recovery, call providers,
 or execute actions.
+
+
+## 55. Portable Governance Audit Resolution Lifecycle Bundle V0.1
+
+Added `jarvis_core/governance_audit_resolution_lifecycle_bundle.py`.
+A lifecycle can now be exported with the exact original resolution workflow,
+current lifecycle snapshot, and complete ordered review-event chain. The
+offline verifier replays the embedded source workflow, validates event
+schemas and sequence/hash links, checks terminal-close semantics, binds the
+final event to the snapshot, verifies the bundle digest, and requires
+canonical JSON. Verification does not require SQLite.
+
+The bundle is portable evidence of the locally recorded review lifecycle,
+not authenticated reviewer approval. Reviewer labels, caller timestamps,
+external custody, trusted time, and history completeness remain unverified.
+Unkeyed digests do not prevent whole-bundle replacement or rollback. The
+exporter and verifier do not select authoritative devices, merge histories,
+modify stores, advance Anchors, authorize recovery, or execute actions.
