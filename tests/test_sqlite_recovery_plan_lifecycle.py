@@ -1,4 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
+import sqlite3
 
 import pytest
 
@@ -127,3 +128,57 @@ def test_malformed_bundle_cannot_be_registered(tmp_path):
     store = SQLiteRecoveryPlanLifecycleStore(tmp_path / "lifecycle.sqlite")
     with pytest.raises(Exception):
         store.register(b'{"not":"a recovery plan"}')
+
+
+
+def test_event_history_rejects_deleted_event_even_after_trigger_removal(tmp_path):
+    bundle = _bundle(tmp_path)
+    path = tmp_path / "lifecycle.sqlite"
+    store = SQLiteRecoveryPlanLifecycleStore(path)
+    registered = store.register(bundle)
+    store.consume(
+        registered.plan_digest, expected_version=1,
+        current_plan_digest=registered.plan_digest,
+    )
+    with sqlite3.connect(path) as conn:
+        conn.execute("DROP TRIGGER lifecycle_events_no_delete")
+        conn.execute(
+            "DELETE FROM recovery_plan_lifecycle_events WHERE lifecycle_id=? AND sequence=1",
+            (registered.lifecycle_id,),
+        )
+    assert not SQLiteRecoveryPlanLifecycleStore(path).verify_event_history(
+        registered.plan_digest,
+    )
+
+
+def test_event_history_rejects_state_snapshot_divergence(tmp_path):
+    bundle = _bundle(tmp_path)
+    path = tmp_path / "lifecycle.sqlite"
+    store = SQLiteRecoveryPlanLifecycleStore(path)
+    registered = store.register(bundle)
+    with sqlite3.connect(path) as conn:
+        conn.execute(
+            "UPDATE recovery_plan_lifecycle SET state='consumed', state_version=2 "
+            "WHERE plan_digest=?",
+            (registered.plan_digest,),
+        )
+    assert not SQLiteRecoveryPlanLifecycleStore(path).verify_event_history(
+        registered.plan_digest,
+    )
+
+
+def test_event_history_rejects_noncanonical_or_modified_event_payload(tmp_path):
+    bundle = _bundle(tmp_path)
+    path = tmp_path / "lifecycle.sqlite"
+    store = SQLiteRecoveryPlanLifecycleStore(path)
+    registered = store.register(bundle)
+    with sqlite3.connect(path) as conn:
+        conn.execute("DROP TRIGGER lifecycle_events_no_update")
+        conn.execute(
+            "UPDATE recovery_plan_lifecycle_events SET event_json=? "
+            "WHERE lifecycle_id=? AND sequence=1",
+            ('{"event_type":"registered"}', registered.lifecycle_id),
+        )
+    assert not SQLiteRecoveryPlanLifecycleStore(path).verify_event_history(
+        registered.plan_digest,
+    )
