@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import faulthandler
+import math
 import os
 import sys
 import time
@@ -28,7 +29,7 @@ class ProgressTextTestResult(unittest.TextTestResult):
             self._slow_test_seconds = float(os.environ.get("JARVIS_SLOW_TEST_SECONDS", "60"))
         except ValueError as exc:
             raise ValueError("JARVIS_SLOW_TEST_SECONDS must be a positive number") from exc
-        if self._slow_test_seconds <= 0:
+        if not math.isfinite(self._slow_test_seconds) or self._slow_test_seconds <= 0:
             raise ValueError("JARVIS_SLOW_TEST_SECONDS must be a positive number")
 
     def startTest(self, test):
@@ -98,7 +99,7 @@ def run_shard(tests_dir: Path, shard_count: int, shard_index: int) -> bool:
         dump_interval = float(os.environ.get("JARVIS_STACK_DUMP_SECONDS", "180"))
     except ValueError as exc:
         raise ValueError("JARVIS_STACK_DUMP_SECONDS must be a positive number") from exc
-    if dump_interval <= 0:
+    if not math.isfinite(dump_interval) or dump_interval <= 0:
         raise ValueError("JARVIS_STACK_DUMP_SECONDS must be a positive number")
 
     faulthandler.enable(file=sys.stderr, all_threads=True)

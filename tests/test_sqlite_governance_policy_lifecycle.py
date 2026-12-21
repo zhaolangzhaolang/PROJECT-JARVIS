@@ -1,3 +1,4 @@
+import ast
 import json
 import sqlite3
 import tempfile
@@ -3764,6 +3765,40 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInvento
         ):
             with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryDecisionRecordComparisonError):
                 build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory([b"x" * 80])
+
+
+
+
+class GovernanceLifecycleTestStructureTests(unittest.TestCase):
+    def test_testcase_class_names_and_private_fixture_helpers_are_unique(self):
+        source = Path(__file__).read_text(encoding="utf-8")
+        module = ast.parse(source, filename=__file__)
+        classes = [node for node in module.body if isinstance(node, ast.ClassDef)]
+        names = [node.name for node in classes]
+        duplicate_classes = sorted(
+            name for name in set(names) if names.count(name) > 1
+        )
+        self.assertEqual(duplicate_classes, [], "duplicate TestCase class names shadow earlier phases")
+
+        helper_owners = {}
+        for test_class in classes:
+            for member in test_class.body:
+                if (
+                    isinstance(member, (ast.FunctionDef, ast.AsyncFunctionDef))
+                    and member.name.startswith("_")
+                    and not member.name.startswith("__")
+                ):
+                    helper_owners.setdefault(member.name, []).append(test_class.name)
+        duplicate_helpers = {
+            name: owners
+            for name, owners in helper_owners.items()
+            if len(owners) > 1
+        }
+        self.assertEqual(
+            duplicate_helpers,
+            {},
+            "private fixture helpers must be phase-specific to avoid inherited dynamic-dispatch cycles",
+        )
 
 
 
