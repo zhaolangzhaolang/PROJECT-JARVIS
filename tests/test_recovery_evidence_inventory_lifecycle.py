@@ -89,3 +89,23 @@ def test_inventory_lifecycle_audit_rejects_missing_generation(tmp_path):
     report = audit_inventory_lifecycle_history([second])
     assert report["complete"] is False
     assert report["errors"] == [{"index": 0, "reason": "MISSING_INITIAL_GENERATION"}]
+
+
+def test_inventory_lifecycle_audit_detects_truncated_tail_with_external_head(tmp_path):
+    archive = SQLiteRecoveryEvidenceArchive(tmp_path / "archive.sqlite")
+    _add_record(archive, tmp_path, "one", "2026-12-21T15:00:00+00:00")
+    first = build_inventory_lifecycle_record(_inventory(archive), generation=1)
+    _add_record(archive, tmp_path, "two", "2026-12-21T15:01:00+00:00")
+    second = build_inventory_lifecycle_record(
+        _inventory(archive), generation=2,
+        previous_lifecycle_digest=first["lifecycle_digest"],
+    )
+    truncated = audit_inventory_lifecycle_history(
+        [first],
+        expected_head_digest=second["lifecycle_digest"],
+        expected_generation=2,
+    )
+    assert truncated["complete"] is False
+    assert {item["reason"] for item in truncated["errors"]} == {
+        "EXPECTED_HEAD_MISMATCH", "EXPECTED_GENERATION_MISMATCH",
+    }
