@@ -5,6 +5,7 @@ from jarvis_core.recovery_evidence_inventory_lifecycle import (
     _digest,
 )
 from jarvis_core.recovery_evidence_inventory_recovery import (
+    BACKUP_BEHIND_EXPECTED,
     FORK_OR_REWRITE,
     HEALTHY,
     LOCAL_AHEAD_EXPECTED,
@@ -62,6 +63,15 @@ def test_recovery_audit_classifies_healthy_and_backup_ahead(tmp_path):
     assert report["local_status"] == HEALTHY
     assert report["backup_status"] == HEALTHY
     assert report["recovery_executed"] is False
+
+    stale_backup = audit_inventory_lifecycle_recovery(
+        [first, second],
+        repository_instance_id="recovery-audit-repo",
+        expected_head_digest=second["lifecycle_digest"],
+        expected_generation=2,
+        backup_records=[first],
+    )
+    assert stale_backup["backup_status"] == BACKUP_BEHIND_EXPECTED
 
 
 def test_recovery_audit_classifies_local_rollback_and_backup_candidate(tmp_path):
