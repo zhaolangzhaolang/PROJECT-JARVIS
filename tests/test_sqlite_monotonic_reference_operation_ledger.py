@@ -190,6 +190,34 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
             )
         self.assertIsNone(self.ledger.get(self.request))
 
+
+    def test_verified_not_submitted_cannot_overwrite_prior_unknown_observation(self):
+        self.ledger.put(
+            self.request, self.response(ReferenceOperationStatus.UNKNOWN)
+        )
+        signer = EphemeralEd25519TestSigner(key_id="provider-test")
+        now = datetime(2026, 12, 21, 12, 0, 0, tzinfo=timezone.utc)
+        response = self.response(ReferenceOperationStatus.NOT_SUBMITTED)
+        nonce = "r" * 48
+        statement = build_reference_operation_status_statement(
+            self.request, response, nonce=nonce,
+            issued_at=(now - timedelta(seconds=5)).isoformat(),
+            expires_at=(now + timedelta(seconds=20)).isoformat(),
+        )
+        envelope = signer.sign(REFERENCE_OPERATION_STATUS_DOMAIN, statement)
+        with self.assertRaises(ReferenceConflict):
+            self.ledger.put_verified_response(
+                self.request, response, envelope,
+                expected_nonce=nonce,
+                trusted_provider_public_key_b64=signer.public_key_b64,
+                expected_provider_key_id=signer.key_id,
+                now=now,
+            )
+        self.assertEqual(
+            self.ledger.get(self.request).status,
+            ReferenceOperationStatus.UNKNOWN,
+        )
+
     def test_unknown_round_trips_after_reopen(self):
         response = self.response(ReferenceOperationStatus.UNKNOWN)
         self.ledger.put(self.request, response)
