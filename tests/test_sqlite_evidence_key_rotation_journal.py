@@ -457,6 +457,26 @@ journal.prepare(record)
         with self.assertRaisesRegex(RotationJournalError, "PREPARED may transition only"):
             self.journal.events()
 
+    def test_projection_identity_tampering_is_rejected(self):
+        self.journal.prepare(self.record)
+        forged = PendingRotation(**{
+            **self.record.__dict__,
+            "new_key_id": "substituted-projection-key",
+            "new_key_fingerprint": "sha256:" + "e" * 64,
+        })
+        conn = sqlite3.connect(self.path)
+        try:
+            conn.execute(
+                "UPDATE rotation_journal_records SET record_json=? WHERE transition_id=?",
+                (self.journal._record_json(forged), self.record.transition_id),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        with self.assertRaisesRegex(
+                RotationJournalError, "projection or head"):
+            self.journal.read(self.record.transition_id)
+
     def test_orphan_projection_record_is_rejected(self):
         self.journal.prepare(self.record)
         orphan = PendingRotation(**{
