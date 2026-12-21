@@ -2763,3 +2763,26 @@ Added `jarvis_core/sqlite_governance_policy_lifecycle.py`, a local SQLite ledger
 The lifecycle starts in `pending_review`, or `quarantined` when the policy disposition explicitly requires quarantine. A human may record one terminal transition: `reviewed`, `quarantined`, or `dismissed`. Every transition requires an expected state version, timezone-aware caller timestamp, actor label, and non-empty review note. State changes and append-only hash-chain events are committed in one SQLite transaction.
 
 The read-only audit verifies each event's canonical encoding, sequence, previous digest, event digest, state version, and final snapshot binding. The store does not infer approval from `reviewed`; it does not authorize or execute recovery, choose a source, mutate evidence, or advance an Anchor. Actor labels and timestamps are caller-supplied and unauthenticated. SQLite triggers and unkeyed hashes do not prevent whole-file replacement, deletion, or backup rollback; this is a local prototype, not an independent trust anchor or production retention service.
+
+
+## 46. Governance Policy Lifecycle Evidence Export V0.1
+
+Added `jarvis_core/governance_policy_lifecycle_bundle.py`. The exporter packages
+the exact verified policy-decision bytes, current lifecycle snapshot, ordered
+lifecycle events, event-chain head, and deterministic audit projection into a
+canonical portable JSON bundle. The offline verifier replays the embedded
+policy decision, checks lifecycle event sequence and hash linkage, validates
+the initial registration and optional single terminal transition, and binds
+the final event to the exported snapshot.
+
+The importer rejects duplicate JSON keys, non-finite values, unknown or
+missing fields, non-canonical encoding, oversized payloads, invalid embedded
+policy decisions, and inconsistent event/snapshot bindings. This is a
+read-only evidence export and verifier: it does not access SQLite during
+verification, call a provider, advance an Anchor, select a source, authorize
+recovery, restore data, or execute actions.
+
+The bundle digest and event digests are unkeyed SHA-256 values. Exported
+history represents only the locally visible records at export time; it does
+not establish completeness, external custody, trusted time, actor identity,
+or rollback resistance. The SQLite lifecycle store remains a local prototype.
