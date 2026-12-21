@@ -123,7 +123,16 @@ class SQLiteGovernancePolicyLifecycleAuditHistoryStore:
                         raise SQLiteGovernancePolicyLifecycleAuditHistoryError(
                             "new history does not preserve exact stored prefix"
                         )
-                    previous_head = row["head_event_digest"]
+                    previous_event = conn.execute(
+                        """SELECT event_digest FROM governance_policy_audit_history_events
+                           WHERE stream_id=? ORDER BY sequence DESC LIMIT 1""",
+                        (stream_id,),
+                    ).fetchone()
+                    if previous_event is None:
+                        raise SQLiteGovernancePolicyLifecycleAuditHistoryError(
+                            "stored history event chain is missing"
+                        )
+                    previous_head = previous_event["event_digest"]
                 else:
                     if decoded["entries"][0]["generation"] != 1:
                         raise SQLiteGovernancePolicyLifecycleAuditHistoryError("initial history must start at generation one")
