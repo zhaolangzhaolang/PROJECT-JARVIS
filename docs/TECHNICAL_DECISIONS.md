@@ -365,3 +365,16 @@
 - 拒绝重复 JSON 键、非有限值、错误字段、非法决定、无时区时间、非法 Base64、超限输入和篡改；最大 96 MiB，并在嵌套验证前预检大小。
 
 边界：reviewer label、决定、理由和时间均为调用方声明；不认证审查者身份、权限或可信时间。SHA-256 无密钥，不提供外部 custody、完整性或 anti-rollback 保证。审查记录不选择权威 Inventory、不合并或修改证据、不授权或执行恢复。
+
+
+## 第 94 阶段：Governance Decision Review Inventory Comparison Decision Record Portable Bundle V0.1
+
+新增 `jarvis_core/governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_record_bundle.py`，为第 93 阶段 Decision Record 提供便携传输封装。
+
+- 导出前完整验证审查记录、跨设备比较、双方 Inventory 和所有嵌套 Bundle 证据。
+- 保留审查记录精确原始字节，并绑定外层字节摘要、内部记录摘要、decision、reviewer label、时间、disposition、双方 Inventory 摘要及成员数量。
+- Import 严格验证传输Envelope：格式/schema、精确字段、重复 JSON 键、非有限值、Base64、摘要、体积限制及规范 JSON；Import 明确不验证嵌套审查记录。
+- 独立 Bundle Verifier 重新验证嵌套 Decision Record 和完整比较证据，并重建外层 Bundle 元数据，要求精确字节一致。
+- 最大 96 MiB；导出前对 Base64 扩展和元数据开销进行大小预检。
+
+边界：无密钥 SHA-256 不认证作者、reviewer 身份、决定权限、可信时间、外部 custody、完整性或 anti-rollback。Import 成功仅代表传输封装通过验证；必须调用完整 Bundle Verifier 才能确认嵌套证据。该 Bundle 不选择权威 Inventory、不合并、不授权或执行恢复。
