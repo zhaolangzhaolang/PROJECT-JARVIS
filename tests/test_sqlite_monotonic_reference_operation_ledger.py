@@ -2,6 +2,7 @@ import json
 import sqlite3
 import tempfile
 import unittest
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
@@ -1661,18 +1662,19 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
                 now=now,
             )
 
-        with sqlite3.connect(self.path) as conn:
-            raw = conn.execute(
-                "SELECT verification_history_json FROM operation_ledger WHERE operation_id=?",
-                (self.request.operation_id,),
-            ).fetchone()[0]
-            history = json.loads(raw)
-            self.assertEqual(len(history), 3)
-            del history[1]
-            conn.execute(
-                "UPDATE operation_ledger SET verification_history_json=? WHERE operation_id=?",
-                (canonical_json(history), self.request.operation_id),
-            )
+        with closing(sqlite3.connect(self.path)) as conn:
+            with conn:
+                raw = conn.execute(
+                    "SELECT verification_history_json FROM operation_ledger WHERE operation_id=?",
+                    (self.request.operation_id,),
+                ).fetchone()[0]
+                history = json.loads(raw)
+                self.assertEqual(len(history), 3)
+                del history[1]
+                conn.execute(
+                    "UPDATE operation_ledger SET verification_history_json=? WHERE operation_id=?",
+                    (canonical_json(history), self.request.operation_id),
+                )
 
         reopened = SQLiteMonotonicReferenceOperationLedger(self.path)
         retained = reopened.get_verification_history(self.request)
