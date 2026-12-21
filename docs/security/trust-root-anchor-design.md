@@ -1080,3 +1080,23 @@ network client, credentials, external service, hardware API, or production
 provider has been added. Those responsibilities remain explicit acceptance
 requirements from section 24.9 and must be implemented and independently
 tested before production use.
+
+
+24.11 Local provider receipt binding validation
+
+The application contract now includes `reference_record_digest()` and
+`validate_reference_receipt()`. The digest covers every field of the
+versioned reference record using the Core canonical JSON function. Receipt
+validation binds the operation ID, repository-instance scope, prior and
+resulting generations, and exact resulting record digest to the caller's
+request.
+
+Contract tests cover valid binding and rejection of mismatched operation IDs,
+cross-repository scope, wrong prior generation, altered resulting records,
+and result records that escape the requested repository scope.
+
+This is local consistency validation, not provider authentication or
+freshness proof. A structurally correct receipt can still be fabricated by an
+untrusted party. Production use still requires authenticated transport,
+freshness-bound authority responses, remote atomicity, durable idempotency,
+and independent verification of checkpoint signatures and rotation proofs.
