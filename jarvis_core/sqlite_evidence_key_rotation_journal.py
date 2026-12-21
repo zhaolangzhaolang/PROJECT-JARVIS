@@ -104,6 +104,7 @@ class SQLiteEvidenceKeyRotationJournal(EvidenceKeyRotationJournal):
                 # read-only database appear writable during initialization.
                 conn.execute("""UPDATE rotation_journal_meta
                     SET schema_version=schema_version WHERE singleton=1""")
+                self._verify_schema(conn)
                 conn.commit()
             except Exception:
                 if conn.in_transaction:
