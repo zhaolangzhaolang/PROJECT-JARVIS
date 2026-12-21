@@ -2035,6 +2035,26 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAud
             )
 
 
+    def test_decision_governance_audit_rejects_aggregate_input_over_limit(self):
+        left = self._decision_history_for_comparison(
+            "aggregate-limit-left", ["ACKNOWLEDGE_FINDINGS"]
+        )
+        right = self._decision_history_for_comparison(
+            "aggregate-limit-right", ["ACKNOWLEDGE_FINDINGS"]
+        )
+        with patch(
+            "jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit.MAX_AUDIT_BYTES",
+            1,
+        ):
+            with self.assertRaises(
+                GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAuditError
+            ):
+                build_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit(
+                    [left, right], []
+                )
+
+
+
 from jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision import (
     GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAuditDecisionError,
     build_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision,
@@ -2274,6 +2294,26 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAud
             build_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision_comparison(
                 left, left
             )
+
+
+    def test_cross_device_decision_history_rejects_aggregate_input_over_limit(self):
+        left = self._governance_audit_decision_history(
+            "aggregate-limit-compare-left", ["ACKNOWLEDGE_FINDINGS"]
+        )
+        right = self._governance_audit_decision_history(
+            "aggregate-limit-compare-right", ["ACKNOWLEDGE_FINDINGS"]
+        )
+        with patch(
+            "jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision_comparison.MAX_COMPARISON_BYTES",
+            1,
+        ):
+            with self.assertRaises(
+                GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionGovernanceAuditDecisionComparisonError
+            ):
+                build_governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision_comparison(
+                    left, right
+                )
+
 
 def load_tests(loader, standard_tests, pattern):
     """Avoid re-running concrete parent TestCase methods in helper subclasses.
