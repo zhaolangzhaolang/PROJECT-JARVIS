@@ -2584,3 +2584,33 @@ history is the complete or latest history: an attacker able to replace the
 entire portable bundle can recompute its unkeyed digests. A future independent
 signed checkpoint and authenticated retention boundary remain necessary for
 rollback/fork detection.
+
+
+## 39. Portable governance history comparison V0.1
+
+Added `jarvis_core/governance_history_comparison.py` as a read-only comparator
+for two portable governance history bundles. Both inputs are independently
+verified first, including their event chains and replay of each governance
+report against the original source decision-bundle bytes embedded in that
+history.
+
+The comparison is performed per stream and includes both event/report
+digests and the digests of the original source payloads. It classifies each
+stream as:
+- `IDENTICAL`: all supplied generations match.
+- `LEFT_AHEAD` / `RIGHT_AHEAD`: one supplied history is an exact prefix of
+  the other.
+- `DIVERGENT`: a generation differs, including a changed source evidence
+  payload, or multiple streams imply conflicting directions.
+- `INCOMPARABLE`: a stream exists in only one supplied bundle.
+
+The report binds the exact input bundle bytes with unkeyed SHA-256 digests and
+explicitly leaves external custody authentication, freshness, completeness,
+source selection, recovery authorization, and execution false.
+
+This comparison cannot establish which history is authoritative or latest.
+A longer history is not automatically more trustworthy, and a common prefix
+does not prove that either supplied bundle contains every generation. An
+independent authenticated checkpoint/retention source is still required for
+anti-rollback and fork decisions. The comparator does not select a source,
+mutate stores, restore data, or execute recovery.
