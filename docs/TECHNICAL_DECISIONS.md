@@ -411,3 +411,12 @@
 第 65 阶段 Lifecycle Governance Audit 新版输出使用 schema `0.2`：只保存一次原始 Bundle 字节；比较清单保存比较摘要、左右 Bundle digest、disposition 和共同前缀计数。Verifier 根据精确 Bundle 引用重新构建每份 pairwise comparison，并完整重放后精确比较规范报告。这样避免 Audit 同时重复保存 Bundle 原文与已嵌入相同 Bundle 的 Comparison 原文，降低多层证据嵌套造成的指数级字节膨胀。
 
 Verifier 继续接受并完整重放旧 schema `0.1`（其中包含原始 comparison payload），以保持既有便携证据可读。该优化不改变审查结论、授权边界或信任假设；SHA-256 仍不认证作者、可信时间、外部 custody 或 anti-rollback。
+
+
+### PR #3 follow-up — bounded pairwise audit replay
+
+- Schema 0.2 comparison reconstruction is now lazy: exact bundle references are resolved once, then each pairwise comparison is rebuilt and verified as the audit builder consumes it.
+- The audit builder retains only compact comparison metadata and bounded pair identifiers; it does not retain all reconstructed comparison payloads at once.
+- The comparison inventory count is preflighted against the 32-bundle maximum (496 pairs), and the iterator must yield exactly the declared count.
+- Legacy schema 0.1 remains list-based and continues to replay its embedded comparison payloads for compatibility.
+- This reduces transient memory amplification; it does not add source authentication, trusted time, external custody, or anti-rollback guarantees.

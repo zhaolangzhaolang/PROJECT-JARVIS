@@ -1186,6 +1186,7 @@ class GovernanceDecisionReconciliationLifecycleComparisonTests(
 
 from jarvis_core.governance_decision_reconciliation_lifecycle_audit import (
     GovernanceDecisionReconciliationLifecycleAuditError,
+    _reconstruct_comparisons,
     build_governance_decision_reconciliation_lifecycle_audit,
     verify_governance_decision_reconciliation_lifecycle_audit,
 )
@@ -1217,6 +1218,11 @@ class GovernanceDecisionReconciliationLifecycleAuditTests(
         self.assertEqual(raw_audit["schema_version"], "0.2")
         self.assertNotIn("comparison_payloads_b64", raw_audit)
         self.assertEqual(len(raw_audit["comparison_inventory"]), 1)
+        replay = _reconstruct_comparisons(
+            [left, right], raw_audit["comparison_inventory"]
+        )
+        self.assertTrue(hasattr(replay, "__next__"))
+        self.assertEqual(next(replay), comparison)
         self.assertEqual(result["disposition"], "CONSISTENT_WITH_SUPPLIED_EVIDENCE")
         self.assertEqual(result["bundle_count"], 2)
         self.assertEqual(result["comparison_count"], 1)

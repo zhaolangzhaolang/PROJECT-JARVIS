@@ -46,11 +46,24 @@ def _reject_constant(_value):
     )
 
 
-def _build(bundle_payloads, comparison_payloads, *, schema_version):
+def _build(
+    bundle_payloads, comparison_payloads, *, schema_version, comparison_count=None
+):
+    max_comparisons = MAX_INVENTORY * (MAX_INVENTORY - 1) // 2
     if (not isinstance(bundle_payloads, list) or not 2 <= len(bundle_payloads) <= MAX_INVENTORY
-            or not isinstance(comparison_payloads, list)
-            or len(comparison_payloads) > MAX_INVENTORY * (MAX_INVENTORY - 1) // 2):
+            or isinstance(comparison_count, bool) or not isinstance(comparison_count, int)
+            or not 0 <= comparison_count <= max_comparisons):
         raise GovernanceDecisionReconciliationLifecycleAuditError("inventory size/type invalid")
+    if schema_version == LEGACY_AUDIT_SCHEMA_VERSION:
+        if not isinstance(comparison_payloads, list) or len(comparison_payloads) != comparison_count:
+            raise GovernanceDecisionReconciliationLifecycleAuditError("legacy comparison inventory invalid")
+    else:
+        try:
+            comparison_payloads = iter(comparison_payloads)
+        except TypeError as exc:
+            raise GovernanceDecisionReconciliationLifecycleAuditError(
+                "comparison payloads must be iterable"
+            ) from exc
     inventory = {}
     records = []
     for payload in bundle_payloads:
@@ -76,7 +89,13 @@ def _build(bundle_payloads, comparison_payloads, *, schema_version):
     seen_pairs = set()
     comparisons = []
     dispositions = []
+    observed_comparisons = 0
     for payload in comparison_payloads:
+        observed_comparisons += 1
+        if observed_comparisons > comparison_count:
+            raise GovernanceDecisionReconciliationLifecycleAuditError(
+                "comparison inventory contains too many entries"
+            )
         verified = verify_governance_decision_reconciliation_lifecycle_comparison(payload)
         raw = json.loads(payload.decode("utf-8"))
         left_digest, right_digest = raw["left_bundle_digest"], raw["right_bundle_digest"]
@@ -109,6 +128,10 @@ def _build(bundle_payloads, comparison_payloads, *, schema_version):
             "common_prefix_events": verified["common_prefix_events"],
         })
         dispositions.append(verified["disposition"])
+    if observed_comparisons != comparison_count:
+        raise GovernanceDecisionReconciliationLifecycleAuditError(
+            "comparison inventory count mismatch"
+        )
     comparisons.sort(key=lambda item: (
         min(item["left_bundle_digest"], item["right_bundle_digest"]),
         max(item["left_bundle_digest"], item["right_bundle_digest"]),
@@ -167,9 +190,17 @@ def build_governance_decision_reconciliation_lifecycle_audit(
 ) -> bytes:
     """Build a compact audit; comparisons are represented by replayable bundle references."""
     try:
+        if not isinstance(bundle_payloads, list) or (
+            comparison_payloads is not None and not isinstance(comparison_payloads, list)
+        ):
+            raise GovernanceDecisionReconciliationLifecycleAuditError(
+                "audit inputs must be lists"
+            )
+        comparison_payloads = comparison_payloads if comparison_payloads is not None else []
         report = _build(
-            bundle_payloads, comparison_payloads or [],
+            bundle_payloads, comparison_payloads,
             schema_version=AUDIT_SCHEMA_VERSION,
+            comparison_count=len(comparison_payloads),
         )
         payload = canonical_json(report).encode("utf-8")
     except (TypeError, ValueError) as exc:
@@ -212,28 +243,27 @@ def _reconstruct_comparisons(bundle_payloads, comparison_inventory):
             bundle_payload
         )
         payload_by_digest[verified["bundle_digest"]] = bundle_payload
-    comparisons = []
-    for item in comparison_inventory:
-        if not isinstance(item, dict) or set(item) != {
-            "comparison_digest", "left_bundle_digest", "right_bundle_digest",
-            "disposition", "common_prefix_events",
-        }:
-            raise GovernanceDecisionReconciliationLifecycleAuditError(
-                "comparison inventory entry schema mismatch"
-            )
-        left_digest = item["left_bundle_digest"]
-        right_digest = item["right_bundle_digest"]
-        if left_digest not in payload_by_digest or right_digest not in payload_by_digest:
-            raise GovernanceDecisionReconciliationLifecycleAuditError(
-                "comparison references bundle outside supplied inventory"
-            )
-        comparisons.append(
-            build_governance_decision_reconciliation_lifecycle_comparison(
+
+    def iter_comparisons():
+        for item in comparison_inventory:
+            if not isinstance(item, dict) or set(item) != {
+                "comparison_digest", "left_bundle_digest", "right_bundle_digest",
+                "disposition", "common_prefix_events",
+            }:
+                raise GovernanceDecisionReconciliationLifecycleAuditError(
+                    "comparison inventory entry schema mismatch"
+                )
+            left_digest = item["left_bundle_digest"]
+            right_digest = item["right_bundle_digest"]
+            if left_digest not in payload_by_digest or right_digest not in payload_by_digest:
+                raise GovernanceDecisionReconciliationLifecycleAuditError(
+                    "comparison references bundle outside supplied inventory"
+                )
+            yield build_governance_decision_reconciliation_lifecycle_comparison(
                 payload_by_digest[left_digest], payload_by_digest[right_digest]
             )
-        )
-    return comparisons
 
+    return iter_comparisons()
 
 def verify_governance_decision_reconciliation_lifecycle_audit(payload: bytes) -> dict:
     """Replay bundles and reconstruct pairwise comparisons from their exact references."""
@@ -280,9 +310,13 @@ def verify_governance_decision_reconciliation_lifecycle_audit(payload: bytes) ->
                 raise GovernanceDecisionReconciliationLifecycleAuditError(
                     "audit schema mismatch"
                 )
-            comparisons = _reconstruct_comparisons(
-                bundles, value["comparison_inventory"]
-            )
+            comparison_inventory = value["comparison_inventory"]
+            if (not isinstance(comparison_inventory, list)
+                    or len(comparison_inventory) > MAX_INVENTORY * (MAX_INVENTORY - 1) // 2):
+                raise GovernanceDecisionReconciliationLifecycleAuditError(
+                    "comparison inventory size/type invalid"
+                )
+            comparisons = _reconstruct_comparisons(bundles, comparison_inventory)
         else:
             raise GovernanceDecisionReconciliationLifecycleAuditError(
                 "unsupported audit format"
@@ -292,7 +326,13 @@ def verify_governance_decision_reconciliation_lifecycle_audit(payload: bytes) ->
                 "unsupported audit format"
             )
         rebuilt = canonical_json(
-            _build(bundles, comparisons, schema_version=schema_version)
+            _build(
+                bundles, comparisons, schema_version=schema_version,
+                comparison_count=(
+                    len(comparisons) if schema_version == LEGACY_AUDIT_SCHEMA_VERSION
+                    else len(value["comparison_inventory"])
+                ),
+            )
         ).encode("utf-8")
         if rebuilt != payload:
             raise GovernanceDecisionReconciliationLifecycleAuditError(
