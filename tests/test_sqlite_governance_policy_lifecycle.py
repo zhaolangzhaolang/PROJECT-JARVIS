@@ -3443,13 +3443,13 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInvento
 class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonTests(
     GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonDecisionHistoryComparisonDecisionBundleInventoryTests
 ):
-    def _inventory_fixture(self, suffixes):
+    def _decision_bundle_inventory_fixture(self, suffixes):
         bundles = [self._portable_decision_bundle_fixture("compare-" + suffix) for suffix in suffixes]
         return build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison_decision_bundle_inventory(bundles)
 
     def test_decision_review_inventory_comparison_classifies_membership_and_replays(self):
-        left = self._inventory_fixture(["shared", "left-only"])
-        right = self._inventory_fixture(["shared", "right-only"])
+        left = self._decision_bundle_inventory_fixture(["shared", "left-only"])
+        right = self._decision_bundle_inventory_fixture(["shared", "right-only"])
         comparison = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_decision_record_comparison(left, right)
         verified = verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_decision_record_comparison(comparison)
         self.assertTrue(verified["verified"])
@@ -3473,8 +3473,8 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInvento
         self.assertFalse(identical["human_review_required"])
 
     def test_decision_review_inventory_comparison_rejects_tampering_and_invalid_inputs(self):
-        left = self._inventory_fixture(["tamper-left"])
-        right = self._inventory_fixture(["tamper-right"])
+        left = self._decision_bundle_inventory_fixture(["tamper-left"])
+        right = self._decision_bundle_inventory_fixture(["tamper-right"])
         comparison = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_decision_record_comparison(left, right)
         changed = comparison.replace(b'"left_bundle_count":1', b'"left_bundle_count":2', 1)
         with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryDecisionRecordComparisonError):
