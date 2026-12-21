@@ -364,8 +364,8 @@ class SQLiteMonotonicReferenceOperationLedger:
                     if not history or history[-1]["signature_envelope"] != current_envelope:
                         raise ValueError("current verification envelope is absent from history")
                     current_response = _decode_response(row["response_json"])
-                    if canonical_json(_response_payload(current_response)) != canonical_json(
-                        canonical_json(history[-1]["response"])
+                    if _response_payload(current_response) != canonical_json(
+                        history[-1]["response"]
                     ):
                         raise ValueError("current signed response does not match history tail")
                 return history
