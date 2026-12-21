@@ -294,7 +294,9 @@ class SQLiteMonotonicReferenceOperationLedger:
                     )
                     history = _decode_json_list(row["verification_history_json"])
                     if previous == response:
-                        if verification_json is not None:
+                        # Replaying the exact already-retained signed observation is
+                        # idempotent; do not duplicate it in the append-ordered history.
+                        if verification_json is not None and verification_json != row["verification_json"]:
                             history.append({"response": json.loads(response_json),
                                             "signature_envelope": _decode_json(verification_json)})
                             conn.execute(
