@@ -7,6 +7,8 @@ from jarvis_core.monotonic_reference import (
     MonotonicReference,
     ReferenceOperationStatus,
     ReferenceOperationStatusResponse,
+    ReferenceReceipt,
+    reference_record_digest,
     REFERENCE_OPERATION_STATUS_DOMAIN,
     build_compare_and_swap_request,
     build_reference_operation_status_statement,
@@ -55,11 +57,28 @@ def _intent(tmp_path, *, attempted):
 
 def _signed_status(intent, status):
     signer = EphemeralEd25519TestSigner(key_id="provider-status-key")
-    response = ReferenceOperationStatusResponse(
-        operation_id=intent.request.operation_id,
-        request_digest=intent.request.request_digest,
-        status=status,
-    )
+    if status is ReferenceOperationStatus.COMMITTED:
+        resulting = intent.replacement_reference
+        receipt = ReferenceReceipt(
+            operation_id=intent.request.operation_id,
+            repository_instance_id=intent.request.repository_instance_id,
+            prior_generation=intent.request.prior_generation,
+            resulting_generation=resulting.generation,
+            resulting_record_digest=reference_record_digest(resulting),
+        )
+        response = ReferenceOperationStatusResponse(
+            operation_id=intent.request.operation_id,
+            request_digest=intent.request.request_digest,
+            status=status,
+            receipt=receipt,
+            resulting_record=resulting,
+        )
+    else:
+        response = ReferenceOperationStatusResponse(
+            operation_id=intent.request.operation_id,
+            request_digest=intent.request.request_digest,
+            status=status,
+        )
     nonce = "n" * 48
     now = datetime(2026, 12, 21, 12, 1, tzinfo=timezone.utc)
     statement = build_reference_operation_status_statement(
