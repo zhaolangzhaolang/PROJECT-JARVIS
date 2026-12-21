@@ -3211,3 +3211,21 @@ supplied; external custody, completeness, authorship, and anti-rollback are
 not established. A longer history is not presumed authoritative. No database,
 provider, device selection, merge, restore, recovery authorization, or
 execution is involved.
+
+
+## 67. Governance Decision Reconciliation Lifecycle Audit History Cross-Device Comparison V0.1
+
+Added `jarvis_core/governance_decision_reconciliation_lifecycle_audit_history_comparison.py`.
+The comparator independently verifies both portable audit-history bundles and
+replays every embedded audit report. It derives generation-level semantic
+projections from reconciliation scope, lifecycle states and versions,
+pairwise dispositions, and comparison-prefix lengths. Device-local stream IDs,
+timestamps, lifecycle IDs, and raw local bundle digests are not treated as
+semantic identity.
+
+Outcomes are `IDENTICAL`, `LEFT_AHEAD`, `RIGHT_AHEAD`, `DIVERGENT`, and
+`INCOMPARABLE_SCOPE`. The report embeds both exact source history payloads
+and is rebuilt by the offline verifier. It is read-only and does not select an
+authoritative history, merge or modify records, or authorize or execute
+recovery. A longer history is not presumed authoritative; external custody,
+trusted time, completeness, and anti-rollback remain unestablished.
