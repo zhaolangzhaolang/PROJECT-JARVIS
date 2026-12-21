@@ -350,3 +350,39 @@ class SQLiteRecoveryPlanLifecycleStore:
             and record.state_version in (1, 2)
             and (record.state is RecoveryPlanLifecycleState.REGISTERED) == (record.state_version == 1)
         )
+
+
+    def export_event_history_chain(self, plan_digest: str) -> dict:
+        """Export a verified lifecycle event chain for caller-managed external pinning."""
+        import json
+        from jarvis_core.retained_history_chain import build_retained_history_chain, retained_history_chain_head
+
+        if not self.verify_event_history(plan_digest):
+            raise RecoveryPlanLifecycleError("lifecycle event history failed verification")
+        try:
+            with closing(self._connect()) as conn:
+                conn.execute("BEGIN")
+                state = conn.execute(
+                    "SELECT lifecycle_id, plan_digest, state, state_version, registered_at, updated_at "
+                    "FROM recovery_plan_lifecycle WHERE plan_digest=?", (plan_digest,),
+                ).fetchone()
+                if state is None:
+                    conn.rollback()
+                    raise RecoveryPlanLifecycleError("unknown lifecycle plan digest")
+                rows = conn.execute(
+                    "SELECT event_json FROM recovery_plan_lifecycle_events WHERE lifecycle_id=? ORDER BY sequence",
+                    (state["lifecycle_id"],),
+                ).fetchall()
+                conn.commit()
+            chain = build_retained_history_chain([json.loads(row["event_json"]) for row in rows])
+            return {
+                "schema_version": "0.1", "plan_digest": state["plan_digest"],
+                "lifecycle_id": state["lifecycle_id"], "state": state["state"],
+                "state_version": state["state_version"], "registered_at": state["registered_at"],
+                "updated_at": state["updated_at"], "chain": chain,
+                "head_digest": retained_history_chain_head(chain),
+            }
+        except (sqlite3.Error, OSError, ValueError, TypeError) as exc:
+            if isinstance(exc, RecoveryPlanLifecycleError):
+                raise
+            raise RecoveryPlanLifecycleError("lifecycle chain export failed") from exc
