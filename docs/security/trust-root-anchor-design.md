@@ -3134,3 +3134,19 @@ to select a source or recover data. Local SQLite, triggers, and unkeyed hashes
 do not protect against whole-file rewrite, deletion, or backup rollback.
 No provider, external anchor, merge, restore, recovery authorization, or
 execution is implemented.
+
+
+## 63. Portable Governance Decision Reconciliation Review Lifecycle Bundle V0.1
+
+Added `jarvis_core/governance_decision_reconciliation_lifecycle_bundle.py`.
+The exporter packages the exact portable reconciliation bytes, lifecycle
+snapshot, and ordered local review-event chain. The offline verifier replays
+the embedded reconciliation, verifies the event sequence and previous-digest
+links, validates registration/review transitions and terminal closure, binds
+the final event to the snapshot, and checks the canonical bundle digest.
+
+This is an evidence portability and replay format, not an independent trust
+anchor. Reviewer identity, authority, and trusted time remain unauthenticated;
+external custody, history completeness, and anti-rollback are not established.
+The verifier uses no SQLite, provider, or external service and performs no
+merge, source selection, restore, recovery authorization, or execution.
