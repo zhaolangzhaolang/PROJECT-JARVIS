@@ -62,6 +62,24 @@ class SQLiteRotationJournalPinStoreTests(unittest.TestCase):
             self.store.advance(expected=self.empty, new=self.second)
         self.assertEqual(self.store.read(), self.first)
 
+    def test_read_uses_explicit_snapshot_transaction(self):
+        self.store.enroll(self.empty)
+        connection = sqlite3.connect(
+            self.path, isolation_level=None)
+        statements = []
+        connection.set_trace_callback(statements.append)
+        original_connect = self.store._connect
+        self.store._connect = lambda: connection
+        try:
+            self.assertEqual(self.store.read(), self.empty)
+        finally:
+            self.store._connect = original_connect
+
+        normalized = [statement.strip().upper() for statement in statements]
+        self.assertIn("BEGIN", normalized)
+        self.assertIn("COMMIT", normalized)
+        self.assertLess(normalized.index("BEGIN"), normalized.index("COMMIT"))
+
     def test_unenrolled_store_cannot_advance(self):
         with self.assertRaisesRegex(JournalPinError, "not enrolled"):
             self.store.advance(expected=self.empty, new=self.first)
