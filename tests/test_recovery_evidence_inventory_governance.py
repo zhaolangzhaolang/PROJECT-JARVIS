@@ -2,7 +2,8 @@ from jarvis_core.recovery_evidence_inventory_decision_bundle import (
     build_inventory_recovery_decision_bundle,
     export_inventory_recovery_decision_bundle,
 )
-from jarvis_core.recovery_evidence_inventory_lifecycle import _digest\nfrom jarvis_core.recovery_evidence_inventory_governance import (
+from jarvis_core.recovery_evidence_inventory_lifecycle import _digest
+from jarvis_core.recovery_evidence_inventory_governance import (
     ACCEPTED_FOR_REVIEW,
     INCOMPARABLE,
     INSUFFICIENT_TRUST,
