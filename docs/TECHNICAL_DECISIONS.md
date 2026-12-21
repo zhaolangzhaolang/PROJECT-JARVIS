@@ -220,3 +220,16 @@
 - 最大 96 MiB，并在嵌套验证前预检 Base64 扩展和元数据预算。
 
 边界：无密钥 SHA-256 不认证作者、审查者身份、裁决权限、可信时间、外部 custody、历史完整性或 anti-rollback。Import 只验证传输封装，不能代替完整离线 verifier。该 bundle 不选择权威清单、不合并或修改证据、不授权或执行恢复。
+
+
+## 第 83 阶段：Governance Review Record Bundle Inventory V0.1
+
+新增 `jarvis_core/governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory.py`，将多份第 82 阶段便携审查记录 Bundle 组织为可移植、可离线验证的清单。
+
+- 每个成员必须先通过第 82 阶段 bundle verifier，验证审查记录、跨设备比较、双方清单及所有嵌套证据。
+- 清单记录精确 bundle 摘要、review record 摘要、审查决定、比较 disposition 和人工复核标志。
+- 清单嵌入每个 Bundle 的原始字节；验证时重放所有成员并精确重建规范清单。
+- 拒绝重复 Bundle，按精确 Bundle digest 排序，确保输入顺序不影响结果。
+- 限制最多 32 个 Bundle、聚合输入及输出最大 96 MiB，并在嵌套验证前预检 Base64 扩展和元数据预算。
+
+边界：清单只代表调用方提交的成员集合，不证明审查者身份、决定权限、可信时间、外部 custody、集合完整性或 anti-rollback。收录不使任何审查决定或来源成为权威。模块不合并 Bundle、不选择权威清单、不授权或执行恢复。

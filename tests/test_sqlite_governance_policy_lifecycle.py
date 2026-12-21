@@ -2518,6 +2518,11 @@ from jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_deci
     import_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle,
     verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle,
 )
+from jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory import (
+    GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryError,
+    build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory,
+    verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory,
+)
 
 
 class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewTests(
@@ -2845,6 +2850,55 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInvento
         ):
             with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleError):
                 export_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle(b"x" * 80)
+
+
+
+
+class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryTests(
+    GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleTests
+):
+    def _review_record_bundle_inventory_item(self, suffix, decision="REQUEST_MORE_EVIDENCE"):
+        comparison = self._inventory_review_comparison()
+        record = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record(
+            comparison, decision=decision, reviewer_label=f"inventory-reviewer-{suffix}",
+            decided_at="2026-12-21T14:30:00+08:00",
+            rationale="Preserve the supplied inventories and request additional evidence.",
+        )
+        return export_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle(record)
+
+    def test_review_record_bundle_inventory_replays_all_bundles_and_is_order_independent(self):
+        first = self._review_record_bundle_inventory_item("one")
+        second = self._review_record_bundle_inventory_item("two", "KEEP_INVENTORIES_SEPARATE")
+        manifest = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory([first, second])
+        reversed_manifest = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory([second, first])
+        self.assertEqual(manifest, reversed_manifest)
+        verified = verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory(manifest)
+        self.assertTrue(verified["verified"])
+        self.assertEqual(verified["bundle_count"], 2)
+        self.assertTrue(verified["any_human_review_required"])
+        self.assertTrue(verified["all_bundles_offline_verified"])
+        self.assertFalse(verified["authoritative_inventory_selected"])
+        self.assertFalse(verified["bundles_merged"])
+        self.assertFalse(verified["recovery_authorized"])
+
+    def test_review_record_bundle_inventory_rejects_duplicates_and_tampering(self):
+        bundle = self._review_record_bundle_inventory_item("duplicate")
+        with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryError):
+            build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory([bundle, bundle])
+        manifest = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory([bundle])
+        with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryError):
+            verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory(manifest + b" ")
+
+    def test_review_record_bundle_inventory_size_preflight_precedes_nested_verification(self):
+        with patch(
+            "jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory.MAX_INVENTORY_BYTES",
+            100,
+        ), patch(
+            "jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory.verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle",
+            side_effect=AssertionError("nested bundle verification must not start"),
+        ):
+            with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryError):
+                build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory([b"x" * 80])
 
 
 
