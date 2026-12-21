@@ -72,6 +72,18 @@ def _decode_json(raw: str) -> dict:
     return value
 
 
+def _decode_json_list(raw: str) -> list:
+    value = json.loads(raw, parse_constant=lambda item: (_ for _ in ()).throw(ValueError(item)))
+    if not isinstance(value, list) or canonical_json(value) != raw:
+        raise ValueError("non-canonical JSON list")
+    for entry in value:
+        if not isinstance(entry, dict) or set(entry) != {"response", "signature_envelope"}:
+            raise ValueError("invalid verification history entry")
+        if not isinstance(entry["response"], dict) or not isinstance(entry["signature_envelope"], dict):
+            raise ValueError("invalid verification history entry shape")
+    return value
+
+
 def _response_payload(response: ReferenceOperationStatusResponse) -> str:
     return canonical_json({
         "operation_id": response.operation_id,
@@ -137,14 +149,16 @@ class SQLiteMonotonicReferenceOperationLedger:
                 request_digest TEXT NOT NULL,
                 request_json TEXT NOT NULL,
                 response_json TEXT NOT NULL,
-                verification_json TEXT
+                verification_json TEXT,
+                verification_history_json TEXT NOT NULL
             )""")
             columns = conn.execute("PRAGMA table_info(operation_ledger)").fetchall()
             expected = [("operation_id", "TEXT", 1, 1),
                         ("request_digest", "TEXT", 1, 0),
                         ("request_json", "TEXT", 1, 0),
                         ("response_json", "TEXT", 1, 0),
-                        ("verification_json", "TEXT", 0, 0)]
+                        ("verification_json", "TEXT", 0, 0),
+                        ("verification_history_json", "TEXT", 1, 0)]
             actual = [(r["name"], r["type"].upper(), r["notnull"], r["pk"]) for r in columns]
             if actual != expected:
                 raise SQLiteMonotonicReferenceOperationLedgerError("ledger schema mismatch")
@@ -190,15 +204,20 @@ class SQLiteMonotonicReferenceOperationLedger:
             with closing(self._connect()) as conn:
                 conn.execute("BEGIN IMMEDIATE")
                 row = conn.execute(
-                    "SELECT request_digest, request_json, response_json, verification_json "
-                    "FROM operation_ledger WHERE operation_id=?",
+                    "SELECT request_digest, request_json, response_json, verification_json, "
+                    "verification_history_json FROM operation_ledger WHERE operation_id=?",
                     (request.operation_id,),
                 ).fetchone()
                 if row is None:
                     conn.execute(
-                        "INSERT INTO operation_ledger VALUES (?, ?, ?, ?, ?)",
+                        history = []
+                    if verification_json is not None:
+                        history.append({"response": json.loads(response_json),
+                                        "signature_envelope": _decode_json(verification_json)})
+                    conn.execute(
+                        "INSERT INTO operation_ledger VALUES (?, ?, ?, ?, ?, ?)",
                         (request.operation_id, request.request_digest, request_json,
-                         response_json, verification_json),
+                         response_json, verification_json, canonical_json(history)),
                     )
                 else:
                     if row["request_digest"] != request.request_digest or row["request_json"] != request_json:
@@ -206,11 +225,14 @@ class SQLiteMonotonicReferenceOperationLedger:
                     previous = validate_operation_status_response(
                         _decode_response(row["response_json"]), request
                     )
+                    history = _decode_json_list(row["verification_history_json"])
                     if previous == response:
-                        if verification_json is not None and row["verification_json"] is None:
+                        if verification_json is not None:
+                            history.append({"response": json.loads(response_json),
+                                            "signature_envelope": _decode_json(verification_json)})
                             conn.execute(
-                                "UPDATE operation_ledger SET verification_json=? WHERE operation_id=?",
-                                (verification_json, request.operation_id),
+                                "UPDATE operation_ledger SET verification_json=?, verification_history_json=? WHERE operation_id=?",
+                                (verification_json, canonical_json(history), request.operation_id),
                             )
                         conn.execute("COMMIT")
                         return previous
@@ -223,10 +245,13 @@ class SQLiteMonotonicReferenceOperationLedger:
                         raise ReferenceConflict(
                             "unknown operation status cannot regress to not-submitted"
                         )
+                    if verification_json is not None:
+                        history.append({"response": json.loads(response_json),
+                                        "signature_envelope": _decode_json(verification_json)})
                     conn.execute(
-                        "UPDATE operation_ledger SET response_json=?, verification_json=? "
+                        "UPDATE operation_ledger SET response_json=?, verification_json=?, verification_history_json=? "
                         "WHERE operation_id=?",
-                        (response_json, verification_json, request.operation_id),
+                        (response_json, verification_json, canonical_json(history), request.operation_id),
                     )
                 conn.execute("COMMIT")
                 return response
@@ -295,6 +320,29 @@ class SQLiteMonotonicReferenceOperationLedger:
         except (sqlite3.Error, ValueError, TypeError) as exc:
             raise SQLiteMonotonicReferenceOperationLedgerError(
                 "ledger verification evidence read failed"
+            ) from exc
+
+    def get_verification_history(self, request: ReferenceOperationRequest) -> list[dict]:
+        """Return retained signed status observations in append order."""
+        if not isinstance(request, ReferenceOperationRequest):
+            raise ReferenceRejected("operation request has an unsupported shape")
+        try:
+            with closing(self._connect()) as conn:
+                row = conn.execute(
+                    "SELECT request_digest, request_json, verification_history_json "
+                    "FROM operation_ledger WHERE operation_id=?",
+                    (request.operation_id,),
+                ).fetchone()
+                if row is None:
+                    return []
+                if row["request_digest"] != request.request_digest or row["request_json"] != canonical_json(_request_dict(request)):
+                    raise ReferenceConflict("operation ID is bound to a different request")
+                return _decode_json_list(row["verification_history_json"])
+        except ReferenceConflict:
+            raise
+        except (sqlite3.Error, ValueError, TypeError) as exc:
+            raise SQLiteMonotonicReferenceOperationLedgerError(
+                "ledger verification history read failed"
             ) from exc
 
     def get(self, request: ReferenceOperationRequest) -> ReferenceOperationStatusResponse | None:
