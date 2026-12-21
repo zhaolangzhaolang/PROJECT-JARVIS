@@ -934,7 +934,7 @@ def audit_retained_reference_operation_status_history(
             items.append(RetainedOperationStatusAuditItem(
                 index, operation_id, status, key_id, True, None
             ))
-        except (ReferenceRejected, EvidenceSigningError, KeyError, TypeError, ValueError) as exc:
+        except (ReferenceRejected, ReferenceConflict, EvidenceSigningError, KeyError, TypeError, ValueError) as exc:
             items.append(RetainedOperationStatusAuditItem(
                 index, operation_id, status, key_id, False, type(exc).__name__
             ))
