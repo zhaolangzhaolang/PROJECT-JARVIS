@@ -190,6 +190,13 @@ class SQLiteMonotonicReferenceOperationLedger:
                         return previous
                     if previous.status in {ReferenceOperationStatus.COMMITTED, ReferenceOperationStatus.CONFLICT}:
                         raise ReferenceConflict("terminal operation status cannot be replaced")
+                    if (
+                        previous.status is ReferenceOperationStatus.UNKNOWN
+                        and response.status is ReferenceOperationStatus.NOT_SUBMITTED
+                    ):
+                        raise ReferenceConflict(
+                            "unknown operation status cannot regress to not-submitted"
+                        )
                     conn.execute(
                         "UPDATE operation_ledger SET response_json=? WHERE operation_id=?",
                         (response_json, request.operation_id),
