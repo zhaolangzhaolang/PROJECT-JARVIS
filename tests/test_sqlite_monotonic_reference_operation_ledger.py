@@ -49,6 +49,7 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
                 "UPDATE operation_ledger SET response_json=? WHERE operation_id=?",
                 ('{ "operation_id": "op-1" }', self.request.operation_id),
             )
+            conn.commit()
         finally:
             conn.close()
         from jarvis_core.sqlite_monotonic_reference_operation_ledger import (
@@ -70,6 +71,7 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
                     self.request.operation_id,
                 ),
             )
+            conn.commit()
         finally:
             conn.close()
         from jarvis_core.sqlite_monotonic_reference_operation_ledger import (
@@ -88,6 +90,7 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
                 "UPDATE operation_ledger SET request_json=? WHERE operation_id=?",
                 ('{"operation_id":"tampered"}', self.request.operation_id),
             )
+            conn.commit()
         finally:
             conn.close()
         with self.assertRaises(ReferenceConflict):
