@@ -33,6 +33,23 @@ def _required_text(value: object, field: str) -> str:
     return value
 
 
+
+def _verified_stream_heads(history_bundle_payload: bytes) -> list[dict]:
+    try:
+        verification = verify_governance_history_bundle(history_bundle_payload)
+    except (TypeError, ValueError) as exc:
+        raise GovernanceCheckpointError("history bundle failed offline verification") from exc
+    heads_by_stream = {}
+    for entry in verification["verified_entries"]:
+        heads_by_stream[entry["stream_id"]] = {
+            "stream_id": entry["stream_id"],
+            "generation": entry["generation"],
+            "event_digest": entry["event_digest"],
+            "governance_digest": entry["governance_digest"],
+        }
+    return [heads_by_stream[key] for key in sorted(heads_by_stream)]
+
+
 def build_governance_checkpoint_statement(
     *, checkpoint_id: str, scope_id: str, created_at: str,
     history_bundle_payload: bytes, previous_checkpoint_digest: str | None,
@@ -53,19 +70,7 @@ def build_governance_checkpoint_statement(
     ):
         raise GovernanceCheckpointError("previous checkpoint digest is invalid")
 
-    try:
-        verification = verify_governance_history_bundle(history_bundle_payload)
-    except (TypeError, ValueError) as exc:
-        raise GovernanceCheckpointError("history bundle failed offline verification") from exc
-    heads_by_stream = {}
-    for entry in verification["verified_entries"]:
-        heads_by_stream[entry["stream_id"]] = {
-            "stream_id": entry["stream_id"],
-            "generation": entry["generation"],
-            "event_digest": entry["event_digest"],
-            "governance_digest": entry["governance_digest"],
-        }
-    heads = [heads_by_stream[key] for key in sorted(heads_by_stream)]
+    heads = _verified_stream_heads(history_bundle_payload)
     if not heads:
         raise GovernanceCheckpointError("verified history contains no stream heads")
     return {
@@ -148,13 +153,18 @@ def create_signed_governance_checkpoint(
 def verify_signed_governance_checkpoint(
     checkpoint: dict, *, trusted_public_key_b64: str, expected_key_id: str,
     expected_previous_checkpoint_digest: str | None,
-    expected_scope_id: str,
+    expected_scope_id: str, history_bundle_payload: bytes,
 ) -> dict:
     if not isinstance(checkpoint, dict) or set(checkpoint) != {"statement", "signature"}:
         raise GovernanceCheckpointError("signed checkpoint envelope schema mismatch")
     statement = checkpoint["statement"]
     signature = checkpoint["signature"]
     message = governance_checkpoint_statement_bytes(statement)
+    supplied_bundle_digest = "sha256:" + sha256_digest(history_bundle_payload)
+    if statement["history_bundle_digest"] != supplied_bundle_digest:
+        raise GovernanceCheckpointError("history bundle digest does not match signed checkpoint")
+    if statement["stream_heads"] != _verified_stream_heads(history_bundle_payload):
+        raise GovernanceCheckpointError("verified history heads do not match signed checkpoint")
     if statement["scope_id"] != expected_scope_id:
         raise GovernanceCheckpointError("checkpoint scope mismatch")
     if statement["previous_checkpoint_digest"] != expected_previous_checkpoint_digest:
@@ -176,6 +186,7 @@ def verify_signed_governance_checkpoint(
 
 def verify_and_advance_governance_checkpoint(
     checkpoint: dict, anchor_store: CheckpointAnchorStore, *, expected_scope_id: str,
+    history_bundle_payload: bytes,
 ) -> dict:
     """Verify with an independently provisioned key pin, then CAS-advance the injected anchor."""
     anchor = anchor_store.read()
@@ -187,6 +198,7 @@ def verify_and_advance_governance_checkpoint(
         expected_key_id=anchor.key_id,
         expected_previous_checkpoint_digest=anchor.checkpoint_digest,
         expected_scope_id=expected_scope_id,
+        history_bundle_payload=history_bundle_payload,
     )
     updated = anchor_store.advance(
         expected_digest=anchor.checkpoint_digest,
