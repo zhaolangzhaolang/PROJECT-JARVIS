@@ -123,6 +123,11 @@ class SQLiteMonotonicReferenceOperationLedger:
 
     def _initialize(self):
         with closing(self._connect()) as conn:
+            integrity = conn.execute("PRAGMA quick_check(1)").fetchone()
+            if integrity is None or integrity[0] != "ok":
+                raise SQLiteMonotonicReferenceOperationLedgerError(
+                    "ledger SQLite integrity check failed"
+                )
             conn.execute("""CREATE TABLE IF NOT EXISTS operation_ledger (
                 operation_id TEXT NOT NULL PRIMARY KEY,
                 request_digest TEXT NOT NULL,
