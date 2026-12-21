@@ -2440,3 +2440,39 @@ Security boundary:
 - Backup history comparison does not establish backup custody or provenance.
 - The comparator does not call a provider, consume nonces, write stores,
   restore data, advance references, authorize recovery, or execute actions.
+
+
+## 35. Multi-source inventory recovery evidence reconciliation V0.1
+
+Added `jarvis_core/recovery_evidence_inventory_reconciliation.py`. The
+reconciler accepts at least two canonical decision-bundle payloads, strictly
+imports each bundle, replays each embedded audit through the offline verifier,
+and compares every pair. It produces a deterministic report containing source
+bundle digests, per-source audit projections, pairwise comparison reports, and
+a consolidated disposition.
+
+Consolidated dispositions:
+- `RECONCILED`: supplied histories compare identically.
+- `REVIEW_REQUIRED`: histories differ by progression/regression and need
+  provenance review.
+- `QUARANTINE_REQUIRED`: a divergent/invalid history or external-reference
+  assertion conflict requires isolation from automated recovery decisions.
+- `INCOMPARABLE`: repository instance scopes differ.
+
+The report explicitly records `source_selection=NOT_PERFORMED`,
+`backup_preference=NOT_INFERRED`, `external_reference_authenticated=False`,
+`recovery_authorized=False`, and `recovery_executed=False`. Its verifier
+recomputes the entire reconciliation from the original ordered payload list
+and requires exact equality.
+
+This is evidence coordination only:
+- Pairwise comparisons are over the supplied bundle set; missing bundles cannot
+  be discovered without an independently retained inventory of expected
+  sources.
+- Equal external reference assertions do not authenticate the reference or
+  prove freshness. The caller must independently authenticate the source.
+- Backup histories are compared but backup custody/provenance is not proven.
+- Unkeyed digests do not establish authorship, trusted time, or whole-set
+  anti-rollback protection.
+- The reconciler never selects a preferred source, mutates stores, restores
+  data, advances an external reference, authorizes, or executes recovery.
