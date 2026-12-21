@@ -13,6 +13,8 @@ from jarvis_core.monotonic_reference import (
     validate_reference_read, validate_reference_receipt,
     verify_reference_freshness, verify_reference_read_response,
     build_reference_read_statement,
+    build_enrollment_request, build_compare_and_swap_request,
+    validate_reference_receipt_for_request,
 )
 
 DIGEST = "sha256:" + "a" * 64
@@ -403,6 +405,57 @@ class MonotonicReferenceContractTests(unittest.TestCase):
                 expected_nonce="r" * 48,
                 trusted_provider_public_key_b64=signer.public_key_b64,
                 expected_provider_key_id=signer.key_id, now=now)
+
+
+    def test_enrollment_request_binds_exact_generation_one_record(self):
+        initial = self.make_record(generation=1)
+        request = build_enrollment_request(initial, operation_id="enroll-1")
+        self.assertEqual(request.operation, "enroll")
+        self.assertIsNone(request.prior_generation)
+        self.assertIsNone(request.expected_record_digest)
+        self.assertEqual(request.resulting_record_digest, reference_record_digest(initial))
+
+    def test_enrollment_request_rejects_non_initial_generation(self):
+        with self.assertRaises(ReferenceRejected):
+            build_enrollment_request(self.make_record(generation=2), operation_id="enroll-2")
+
+    def test_cas_request_binds_complete_expected_and_replacement_records(self):
+        expected = self.make_record(generation=4)
+        replacement = self.make_record(generation=5, head_sequence=3, head_digest=DIGEST)
+        request = build_compare_and_swap_request(expected, replacement, operation_id="cas-1")
+        self.assertEqual(request.prior_generation, 4)
+        self.assertEqual(request.expected_record_digest, reference_record_digest(expected))
+        self.assertEqual(request.resulting_record_digest, reference_record_digest(replacement))
+
+    def test_cas_request_rejects_scope_and_generation_mismatch(self):
+        expected = self.make_record(generation=4)
+        with self.assertRaises(ReferenceRejected):
+            build_compare_and_swap_request(expected,
+                self.make_record(repository_instance_id="other", generation=5), operation_id="cas-2")
+        with self.assertRaises(ReferenceRejected):
+            build_compare_and_swap_request(expected, self.make_record(generation=6), operation_id="cas-3")
+
+    def test_operation_idempotency_digest_changes_with_request_content(self):
+        expected = self.make_record(generation=4)
+        replacement = self.make_record(generation=5, head_sequence=3, head_digest=DIGEST)
+        first = build_compare_and_swap_request(expected, replacement, operation_id="same-id")
+        same = build_compare_and_swap_request(expected, replacement, operation_id="same-id")
+        changed = build_compare_and_swap_request(expected,
+            self.make_record(generation=5, head_sequence=4, head_digest=DIGEST), operation_id="same-id")
+        self.assertEqual(first.request_digest, same.request_digest)
+        self.assertNotEqual(first.request_digest, changed.request_digest)
+
+    def test_receipt_validation_binds_exact_operation_request(self):
+        expected = self.make_record(generation=4)
+        replacement = self.make_record(generation=5, head_sequence=3, head_digest=DIGEST)
+        request = build_compare_and_swap_request(expected, replacement, operation_id="cas-4")
+        receipt = ReferenceReceipt("cas-4", "repo-instance", 4, 5,
+                                   reference_record_digest(replacement))
+        self.assertIs(validate_reference_receipt_for_request(
+            receipt, request, resulting_record=replacement), receipt)
+        altered = self.make_record(generation=5, head_sequence=8, head_digest=DIGEST)
+        with self.assertRaises(ReferenceRejected):
+            validate_reference_receipt_for_request(receipt, request, resulting_record=altered)
 
 if __name__ == "__main__":
     unittest.main()
