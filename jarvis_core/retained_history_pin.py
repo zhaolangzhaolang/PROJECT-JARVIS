@@ -106,7 +106,7 @@ def plan_retained_history_pin_advance(
         raise ReferenceConflict("local retained history is behind the external pin")
     if reference.head_sequence == 0:
         if reference.head_digest is not None:
-            raise ReferenceConflict("generation-zero chain position must have an empty head")
+            raise ReferenceConflict("empty chain position must have an empty head")
     elif chain[reference.head_sequence - 1]["entry_digest"] != reference.head_digest:
         raise ReferenceConflict("local retained history does not extend the external pin")
 
