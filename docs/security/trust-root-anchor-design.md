@@ -2556,3 +2556,31 @@ Limitations:
 - A future production design needs authenticated policy identity, externally
   retained signed checkpoints, independent anti-rollback storage, and explicit
   retention/appeal rules before governance outcomes can enforce actions.
+
+
+## 38. Portable governance history verification V0.1
+
+Added `jarvis_core/governance_history_bundle.py` to package an ordered
+governance event history together with the original decision-bundle payload
+bytes associated with each generation. The portable format is canonical JSON,
+strictly bounded, rejects duplicate keys/non-finite values, and carries an
+unkeyed outer digest.
+
+The offline verifier checks:
+- Exact bundle and event schemas, canonical encoding, and outer digest.
+- Per-stream generation continuity and previous-event digest linkage.
+- Event digest and event-to-report state/digest binding.
+- Replays each governance report against the exact source decision-bundle
+  bytes included for that generation, using the existing governance verifier.
+
+The result explicitly reports that external custody authentication, freshness,
+and history completeness have not been established. It does not access SQLite
+or an external provider, authenticate a checkpoint, select a preferred history,
+restore data, authorize recovery, or execute any action.
+
+This closes a local evidence gap only when the caller supplies the original
+source bytes for every history generation. It cannot prove that the supplied
+history is the complete or latest history: an attacker able to replace the
+entire portable bundle can recompute its unkeyed digests. A future independent
+signed checkpoint and authenticated retention boundary remain necessary for
+rollback/fork detection.
