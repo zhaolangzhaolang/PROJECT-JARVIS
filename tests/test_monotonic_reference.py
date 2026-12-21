@@ -1,0 +1,71 @@
+"""Contract-shape tests for the monotonic reference provider boundary."""
+import unittest
+
+from jarvis_core.monotonic_reference import (
+    MonotonicReference, MonotonicReferenceProvider, ReferenceReceipt,
+)
+
+
+DIGEST = "sha256:" + "a" * 64
+
+
+class FakeProvider:
+    def read(self, *, repository_instance_id):
+        return None
+
+    def enroll(self, *, repository_instance_id, initial_record, operation_id):
+        return ReferenceReceipt(operation_id, repository_instance_id, None, 1, DIGEST)
+
+    def compare_and_swap(self, *, expected, replacement, operation_id):
+        return ReferenceReceipt(operation_id, expected.repository_instance_id,
+                                expected.generation, replacement.generation, DIGEST)
+
+
+class MonotonicReferenceContractTests(unittest.TestCase):
+    def make_record(self, **changes):
+        values = dict(repository_instance_id="repo-instance", generation=1,
+                      head_sequence=0, head_digest=None, key_id="evidence-key",
+                      key_fingerprint="sha256:" + "b" * 64)
+        values.update(changes)
+        return MonotonicReference(**values)
+
+    def test_protocol_is_runtime_checkable(self):
+        self.assertIsInstance(FakeProvider(), MonotonicReferenceProvider)
+
+    def test_valid_record(self):
+        self.assertEqual(self.make_record().generation, 1)
+
+    def test_rejects_boolean_or_nonpositive_generation(self):
+        for value in (True, False, 0, -1, 1.0, "1"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                self.make_record(generation=value)
+
+    def test_rejects_invalid_sequence(self):
+        for value in (True, -1, 1.5, "1"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                self.make_record(head_sequence=value)
+
+    def test_rejects_malformed_digest(self):
+        with self.assertRaisesRegex(ValueError, "head_digest"):
+            self.make_record(head_digest="not-a-digest")
+
+    def test_rejects_empty_repository_or_key_identity(self):
+        for field in ("repository_instance_id", "key_id", "key_fingerprint"):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                self.make_record(**{field: " "})
+
+    def test_receipt_requires_exact_generation_increment(self):
+        with self.assertRaisesRegex(ValueError, "generation transition"):
+            ReferenceReceipt("op-1", "repo-instance", 4, 6, DIGEST)
+
+    def test_enrollment_receipt_starts_at_generation_one(self):
+        receipt = ReferenceReceipt("op-1", "repo-instance", None, 1, DIGEST)
+        self.assertEqual(receipt.resulting_generation, 1)
+
+    def test_cas_receipt_advances_exactly_one_generation(self):
+        receipt = ReferenceReceipt("op-2", "repo-instance", 7, 8, DIGEST)
+        self.assertEqual(receipt.prior_generation, 7)
+
+
+if __name__ == "__main__":
+    unittest.main()
