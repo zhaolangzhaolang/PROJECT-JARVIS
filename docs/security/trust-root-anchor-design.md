@@ -1581,3 +1581,19 @@ caller must separately run the retained-history cryptographic auditor with
 independently trusted provider keys. Because the report digest is unkeyed and
 the history is caller-supplied, this does not prove snapshot completeness,
 authenticity, trusted time, or resistance to coordinated local rollback.
+
+### SQLite retained-history audit round trip
+
+An end-to-end contract test now writes multiple signed operation-status
+observations to the SQLite ledger, closes and reopens the ledger, reads the
+retained history, re-runs the batch cryptographic audit with an independently
+supplied test trust key, exports the audit report, and verifies that report
+against the reopened history. The test uses distinct nonces and a valid
+NOT_SUBMITTED/UNKNOWN-to-COMMITTED forward progression (UNKNOWN to COMMITTED).
+
+This verifies the implemented local persistence/read/audit/export path across
+a process-style reopen. It does not simulate power-loss durability on every
+filesystem, establish independent nonce consumption, prove that no earlier
+history was deleted, or protect against coordinated restoration or rewriting
+of the SQLite file. The ledger remains a local observation prototype rather
+than an independent monotonic authority.
