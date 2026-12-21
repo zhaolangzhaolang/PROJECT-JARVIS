@@ -1509,3 +1509,21 @@ rewrite the source history and regenerate the report can replace both. Tests
 cover deterministic output, history-digest sensitivity, omission of raw
 public-key material, and rejection of inconsistent report counts.
 
+
+
+
+### Duplicate nonce detection in retained-history batch audits
+
+The batch audit now detects nonce reuse within the exact history snapshot being
+audited. It extracts the nonce only after independently verifying the
+observation's signature and canonical request/response binding, then compares
+SHA-256 fingerprints so the report does not expose raw nonce values. The first
+valid observation using a nonce can pass; subsequent valid observations using
+the same nonce are rejected as malformed for this batch audit.
+
+This is a bounded consistency check over the supplied list only. It does not
+prove global or cross-process single use, detect reuse in history omitted from
+the snapshot, or provide durable nonce-consumption state. Live callers must
+still generate unpredictable nonces and consume them in an independently
+maintained single-use store. The batch audit remains a historical integrity
+tool, not a freshness or authorization decision.
