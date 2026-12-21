@@ -157,12 +157,22 @@ def verify_governance_decision_reconciliation_lifecycle_audit_history_decision_r
             raise GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryError(
                 "unsupported inventory format or schema"
             )
-        if not isinstance(value["bundle_payloads_b64"], list):
+        encoded_bundles = value["bundle_payloads_b64"]
+        if (
+            not isinstance(encoded_bundles, list)
+            or not 1 <= len(encoded_bundles) <= MAX_BUNDLES
+            or not all(isinstance(item, str) for item in encoded_bundles)
+        ):
             raise GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryError(
-                "embedded bundle payloads must be a list"
+                "embedded bundle count or payload types invalid"
+            )
+        encoded_size = sum(len(item) for item in encoded_bundles)
+        if encoded_size > MAX_INVENTORY_BYTES:
+            raise GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryError(
+                "embedded Base64 inventory exceeds size limit"
             )
         bundle_payloads = [
-            base64.b64decode(item, validate=True) for item in value["bundle_payloads_b64"]
+            base64.b64decode(item, validate=True) for item in encoded_bundles
         ]
         rebuilt = canonical_json(_build(bundle_payloads)).encode("utf-8")
         if rebuilt != payload:

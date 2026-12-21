@@ -2889,6 +2889,29 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInvento
         with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryError):
             verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory(manifest + b" ")
 
+    def test_review_record_bundle_inventory_rejects_excess_member_count_before_nested_verification(self):
+        payload = json.dumps({
+            "format": "jarvis-governance-inventory-review-record-bundle-inventory",
+            "schema_version": "0.1",
+            "bundle_count": 33,
+            "bundle_inventory": [],
+            "bundle_payloads_b64": ["eA=="] * 33,
+            "all_bundles_offline_verified": True,
+            "any_human_review_required": False,
+            "authoritative_inventory_selected": False,
+            "bundles_merged": False,
+            "recovery_authorized": False,
+            "recovery_executed": False,
+            "limitations": [],
+            "inventory_digest": "sha256:" + "0" * 64,
+        }, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        with patch(
+            "jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory.verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle",
+            side_effect=AssertionError("nested bundle verification must not start"),
+        ):
+            with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryError):
+                verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory(payload)
+
     def test_review_record_bundle_inventory_size_preflight_precedes_nested_verification(self):
         with patch(
             "jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory.MAX_INVENTORY_BYTES",
