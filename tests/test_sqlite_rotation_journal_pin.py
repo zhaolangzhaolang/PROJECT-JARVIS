@@ -81,6 +81,32 @@ class SQLiteRotationJournalPinStoreTests(unittest.TestCase):
         self.assertIn("COMMIT", normalized)
         self.assertLess(normalized.index("BEGIN"), normalized.index("COMMIT"))
 
+    def test_read_rolls_back_snapshot_when_row_decoding_fails(self):
+        self.store.enroll(self.empty)
+        connection = sqlite3.connect(
+            self.path, isolation_level=None)
+        connection.row_factory = sqlite3.Row
+        statements = []
+        connection.set_trace_callback(statements.append)
+        original_connect = self.store._connect
+        original_decode = self.store._decode
+        self.store._connect = lambda: connection
+        self.store._decode = lambda row: (_ for _ in ()).throw(
+            ValueError("injected decode failure"))
+        try:
+            with self.assertRaisesRegex(ValueError, "injected decode failure"):
+                self.store.read()
+        finally:
+            self.store._connect = original_connect
+            self.store._decode = original_decode
+
+        normalized = [statement.strip().upper() for statement in statements]
+        self.assertIn("BEGIN", normalized)
+        self.assertIn("ROLLBACK", normalized)
+        self.assertNotIn("COMMIT", normalized)
+        self.assertFalse(connection.in_transaction)
+        connection.close()
+
     def test_unenrolled_store_cannot_advance(self):
         with self.assertRaisesRegex(JournalPinError, "not enrolled"):
             self.store.advance(expected=self.empty, new=self.first)
