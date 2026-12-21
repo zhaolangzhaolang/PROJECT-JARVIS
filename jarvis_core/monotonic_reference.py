@@ -593,3 +593,136 @@ def verify_reference_read_response(
         record, requested_repository_instance_id=requested_repository_instance_id,
         previously_observed=previously_observed,
     )
+
+
+REFERENCE_OPERATION_STATUS_DOMAIN = "JARVIS_EVIDENCE_MONOTONIC_REFERENCE_OPERATION_STATUS"
+
+
+def _operation_status_binding(
+    request: ReferenceOperationRequest,
+    response: ReferenceOperationStatusResponse,
+) -> dict:
+    validate_operation_status_response(response, request)
+    return {
+        "schema_version": "0.1",
+        "operation_id": request.operation_id,
+        "request_digest": request.request_digest,
+        "repository_instance_id": request.repository_instance_id,
+        "status": response.status.value,
+        "receipt_digest": (
+            sha256_digest(canonical_json({
+                "operation_id": response.receipt.operation_id,
+                "repository_instance_id": response.receipt.repository_instance_id,
+                "prior_generation": response.receipt.prior_generation,
+                "resulting_generation": response.receipt.resulting_generation,
+                "resulting_record_digest": response.receipt.resulting_record_digest,
+            }).encode("utf-8")) if response.receipt is not None else None
+        ),
+        "resulting_record_digest": (
+            reference_record_digest(response.resulting_record)
+            if response.resulting_record is not None else None
+        ),
+    }
+
+
+def build_reference_operation_status_statement(
+    request: ReferenceOperationRequest,
+    response: ReferenceOperationStatusResponse, *,
+    nonce: str, issued_at: str, expires_at: str,
+) -> bytes:
+    """Build canonical signed bytes binding a status result to one exact request."""
+    if not isinstance(request, ReferenceOperationRequest):
+        raise ReferenceRejected("operation request has an unsupported shape")
+    if not isinstance(nonce, str) or not 32 <= len(nonce) <= 256:
+        raise ReferenceRejected("operation status nonce must contain 32 to 256 characters")
+    from datetime import datetime
+    parsed = []
+    for label, value in (("issued_at", issued_at), ("expires_at", expires_at)):
+        if not isinstance(value, str):
+            raise ReferenceRejected(f"{label} must be a timezone-aware ISO-8601 string")
+        try:
+            stamp = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise ReferenceRejected(f"{label} is invalid") from exc
+        if stamp.tzinfo is None or stamp.utcoffset() is None:
+            raise ReferenceRejected(f"{label} must include a timezone")
+        parsed.append(stamp)
+    if parsed[1] <= parsed[0]:
+        raise ReferenceRejected("operation status expiry must follow issue time")
+    statement = _operation_status_binding(request, response)
+    statement.update({"nonce": nonce, "issued_at": issued_at, "expires_at": expires_at})
+    return canonical_json(statement).encode("utf-8")
+
+
+def verify_reference_operation_status_response(
+    response: ReferenceOperationStatusResponse,
+    request: ReferenceOperationRequest,
+    signature_envelope: dict[str, str], *,
+    expected_nonce: str, trusted_provider_public_key_b64: str,
+    expected_provider_key_id: str, now: "datetime",
+    max_validity_seconds: int = 60,
+) -> ReferenceOperationStatusResponse:
+    """Authenticate and freshness-bind a status response to its exact operation.
+
+    The caller must generate an unpredictable nonce per lookup and enforce
+    single use. This verifies the provider signature and local response binding;
+    it does not provide a durable operation ledger or remote linearizability.
+    """
+    from datetime import datetime, timedelta, timezone
+    from jarvis_core.evidence_signing import EvidenceSigningError, verify_evidence_signature
+    if not isinstance(now, datetime) or now.tzinfo is None or now.utcoffset() is None:
+        raise ReferenceRejected("verification time must be timezone-aware")
+    if not isinstance(expected_nonce, str) or not 32 <= len(expected_nonce) <= 256:
+        raise ReferenceRejected("expected operation status nonce is invalid")
+    if type(max_validity_seconds) is not int or not 1 <= max_validity_seconds <= 300:
+        raise ReferenceRejected("maximum operation status validity must be between 1 and 300 seconds")
+    try:
+        message = verify_evidence_signature(
+            signature_envelope, trusted_public_key_b64=trusted_provider_public_key_b64,
+            expected_domain=REFERENCE_OPERATION_STATUS_DOMAIN,
+            expected_key_id=expected_provider_key_id,
+        )
+    except EvidenceSigningError as exc:
+        raise ReferenceAuthenticationRejected("provider operation status signature is invalid") from exc
+    import json
+    try:
+        statement = json.loads(message.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError) as exc:
+        raise ReferenceMalformedResponse("operation status statement is not valid UTF-8 JSON") from exc
+    required = {
+        "schema_version", "operation_id", "request_digest", "repository_instance_id",
+        "status", "receipt_digest", "resulting_record_digest", "nonce", "issued_at", "expires_at",
+    }
+    if not isinstance(statement, dict) or set(statement) != required:
+        raise ReferenceMalformedResponse("operation status statement fields are invalid")
+    if message != canonical_json(statement).encode("utf-8"):
+        raise ReferenceMalformedResponse("operation status statement is not canonical")
+    if statement["schema_version"] != "0.1":
+        raise ReferenceMalformedResponse("operation status schema is unsupported")
+    if not isinstance(statement["nonce"], str) or statement["nonce"] != expected_nonce:
+        raise ReferenceFreshnessRejected("operation status nonce mismatch")
+    if not isinstance(statement["issued_at"], str) or not isinstance(statement["expires_at"], str):
+        raise ReferenceMalformedResponse("operation status timestamps must be strings")
+    try:
+        issued = datetime.fromisoformat(statement["issued_at"].replace("Z", "+00:00"))
+        expires = datetime.fromisoformat(statement["expires_at"].replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ReferenceMalformedResponse("operation status timestamps are invalid") from exc
+    if issued.tzinfo is None or issued.utcoffset() is None or expires.tzinfo is None or expires.utcoffset() is None:
+        raise ReferenceMalformedResponse("operation status timestamps require timezones")
+    issued, expires, current = issued.astimezone(timezone.utc), expires.astimezone(timezone.utc), now.astimezone(timezone.utc)
+    if expires <= issued or expires - issued > timedelta(seconds=max_validity_seconds) or issued > current or current > expires:
+        raise ReferenceFreshnessRejected("operation status proof is outside its validity window")
+    if not isinstance(request, ReferenceOperationRequest):
+        raise ReferenceRejected("operation request has an unsupported shape")
+    if statement["operation_id"] != request.operation_id or statement["request_digest"] != request.request_digest:
+        raise ReferenceConflict("signed operation status does not bind the exact request")
+    if statement["repository_instance_id"] != request.repository_instance_id:
+        raise ReferenceRejected("signed operation status repository scope mismatch")
+    try:
+        expected = _operation_status_binding(request, response)
+    except (ReferenceRejected, ReferenceConflict, ReferenceMalformedResponse):
+        raise
+    if any(statement.get(key) != value for key, value in expected.items()):
+        raise ReferenceMalformedResponse("signed status does not match the supplied response")
+    return validate_operation_status_response(response, request)
