@@ -3,7 +3,8 @@ import unittest
 
 from jarvis_core.monotonic_reference import (
     MonotonicReference, MonotonicReferenceProvider, ReferenceReceipt,
-    ReferenceRejected, reference_record_digest, validate_reference_receipt,
+    ReferenceConflict, ReferenceRejected, reference_record_digest,
+    validate_reference_read, validate_reference_receipt,
 )
 
 DIGEST = "sha256:" + "a" * 64
@@ -120,6 +121,59 @@ class MonotonicReferenceContractTests(unittest.TestCase):
             validate_reference_receipt(receipt, operation_id="op-1",
                 expected_repository_instance_id="repo-instance",
                 prior_generation=None, resulting_record=record)
+
+
+    def test_read_accepts_explicitly_unenrolled_state(self):
+        self.assertIsNone(validate_reference_read(
+            None, requested_repository_instance_id="repo-instance"))
+
+    def test_read_rejects_absence_after_reference_was_observed(self):
+        previous = self.make_record()
+        with self.assertRaisesRegex(ReferenceConflict, "lost"):
+            validate_reference_read(None,
+                requested_repository_instance_id="repo-instance",
+                previously_observed=previous)
+
+    def test_read_rejects_cross_repository_result(self):
+        with self.assertRaisesRegex(ReferenceRejected, "repository scope"):
+            validate_reference_read(self.make_record(repository_instance_id="other"),
+                requested_repository_instance_id="repo-instance")
+
+    def test_read_rejects_previous_observation_from_another_repository(self):
+        with self.assertRaisesRegex(ReferenceRejected, "previously observed"):
+            validate_reference_read(self.make_record(),
+                requested_repository_instance_id="repo-instance",
+                previously_observed=self.make_record(repository_instance_id="other"))
+
+    def test_read_rejects_generation_rollback(self):
+        previous = self.make_record(generation=3)
+        result = self.make_record(generation=2)
+        with self.assertRaisesRegex(ReferenceConflict, "backwards"):
+            validate_reference_read(result,
+                requested_repository_instance_id="repo-instance",
+                previously_observed=previous)
+
+    def test_read_rejects_same_generation_with_different_contents(self):
+        previous = self.make_record(generation=4)
+        result = self.make_record(generation=4, head_sequence=1, head_digest=DIGEST)
+        with self.assertRaisesRegex(ReferenceConflict, "without advancing"):
+            validate_reference_read(result,
+                requested_repository_instance_id="repo-instance",
+                previously_observed=previous)
+
+    def test_read_accepts_identical_same_generation(self):
+        previous = self.make_record(generation=4)
+        result = self.make_record(generation=4)
+        self.assertEqual(validate_reference_read(result,
+            requested_repository_instance_id="repo-instance",
+            previously_observed=previous), previous)
+
+    def test_read_returns_higher_generation_as_candidate(self):
+        previous = self.make_record(generation=4)
+        result = self.make_record(generation=5, head_sequence=2, head_digest=DIGEST)
+        self.assertEqual(validate_reference_read(result,
+            requested_repository_instance_id="repo-instance",
+            previously_observed=previous), result)
 
 
 if __name__ == "__main__":
