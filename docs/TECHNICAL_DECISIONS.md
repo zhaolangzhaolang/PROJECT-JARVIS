@@ -106,3 +106,16 @@
 边界：该模块只审计调用方提供的离线证据，不认证 reviewer 身份或裁决权限，不建立可信时间、外部 custody、历史完整性或 anti-rollback；不选择权威历史、不合并或修改来源、不授权或执行恢复。更长的决策历史不代表更权威。
 
 同时加固第 69 阶段 Audit History Governance Audit：拒绝自比较/非预期 pair，并对输入 payload 列表执行严格类型检查，避免无关比较污染完整性判断。
+
+
+## 第 74 阶段：Decision History Governance Audit Decision Record V0.1
+
+新增 `jarvis_core/governance_decision_reconciliation_lifecycle_audit_history_decision_governance_audit_decision.py`，为第 73 阶段跨设备决策历史治理审计生成独立、可离线验证的人工审查记录。
+
+- 内嵌完整治理审计 payload，并在验证时重新执行审计重放。
+- 绑定 audit digest、disposition、历史数量、比较数量、缺失 pair 数量及是否需要人工审查。
+- 决策类别限定为确认发现、请求更多证据、保留分歧历史、保持历史分离、无解决关闭审查；不提供“选择权威历史”等操作。
+- reviewer label、理由和带时区时间均作为调用方声明记录；严格校验字段、重复 JSON 键、非有限数、规范 JSON 和摘要。
+- 离线 verifier 重建全部绑定字段并精确比较记录，拒绝篡改或非规范载荷。
+
+边界：记录不认证审查者身份、裁决权限或可信时间；不建立外部 custody、历史完整性或 anti-rollback；不选择/合并/修改历史，不授权或执行恢复。记录中的决定只是可重放的审查陈述，不是系统执行许可。
