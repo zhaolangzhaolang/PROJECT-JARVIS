@@ -852,6 +852,7 @@ def audit_retained_reference_operation_status_history(
         raise ReferenceRejected("trusted provider key map has an invalid shape")
 
     items = []
+    seen_nonce_fingerprints: set[str] = set()
     for index, entry in enumerate(history):
         operation_id = None
         status = None
@@ -898,6 +899,21 @@ def audit_retained_reference_operation_status_history(
                 expected_provider_key_id=key_id,
                 max_validity_seconds=max_validity_seconds,
             )
+            # Only inspect the nonce after the signature and statement binding
+            # have been verified. Store a digest, never the nonce itself.
+            from jarvis_core.evidence_signing import verify_evidence_signature
+            import json
+            signed_message = verify_evidence_signature(
+                envelope,
+                trusted_public_key_b64=trusted_provider_keys[key_id],
+                expected_domain=REFERENCE_OPERATION_STATUS_DOMAIN,
+                expected_key_id=key_id,
+            )
+            signed_statement = json.loads(signed_message.decode("utf-8"))
+            nonce_fingerprint = sha256_digest(signed_statement["nonce"].encode("utf-8"))
+            if nonce_fingerprint in seen_nonce_fingerprints:
+                raise ReferenceMalformedResponse("duplicate nonce in supplied audit batch")
+            seen_nonce_fingerprints.add(nonce_fingerprint)
             items.append(RetainedOperationStatusAuditItem(
                 index, operation_id, status, key_id, True, None
             ))
