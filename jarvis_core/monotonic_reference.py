@@ -297,6 +297,8 @@ def verify_reference_freshness(
         raise ReferenceFreshnessRejected("provider freshness nonce mismatch")
     if not isinstance(statement["issued_at"], str) or not isinstance(statement["expires_at"], str):
         raise ReferenceMalformedResponse("provider read timestamps must be strings")
+    if not isinstance(statement["issued_at"], str) or not isinstance(statement["expires_at"], str):
+        raise ReferenceMalformedResponse("provider read timestamps must be strings")
     try:
         issued_at = datetime.fromisoformat(statement["issued_at"].replace("Z", "+00:00"))
         expires_at = datetime.fromisoformat(statement["expires_at"].replace("Z", "+00:00"))
@@ -402,10 +404,15 @@ def verify_reference_read_response(
         raise ReferenceRejected("provider read statement is not canonical")
     if statement["schema_version"] != "0.1":
         raise ReferenceMalformedResponse("provider read schema is unsupported")
-    if statement["repository_instance_id"] != requested_repository_instance_id:
+    if (not isinstance(statement["repository_instance_id"], str)
+            or statement["repository_instance_id"] != requested_repository_instance_id):
         raise ReferenceRejected("provider read repository scope mismatch")
+    if not isinstance(statement["nonce"], str):
+        raise ReferenceMalformedResponse("provider read nonce is malformed")
     if statement["nonce"] != expected_nonce:
         raise ReferenceFreshnessRejected("provider read nonce mismatch")
+    if not isinstance(statement["status"], str):
+        raise ReferenceMalformedResponse("provider read status is malformed")
     if statement["status"] == "absent":
         if record is not None or statement["record_generation"] is not None or statement["record_digest"] is not None:
             raise ReferenceRejected("signed absence response contains record data")
