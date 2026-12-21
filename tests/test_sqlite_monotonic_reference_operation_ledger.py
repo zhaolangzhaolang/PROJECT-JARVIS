@@ -1,14 +1,17 @@
 import sqlite3
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 from pathlib import Path
 
+from jarvis_core.evidence_signing import EphemeralEd25519TestSigner
 from jarvis_core.monotonic_reference import (
     MonotonicReference, ReferenceConflict, ReferenceOperationRequest,
     ReferenceOperationStatus, ReferenceOperationStatusResponse, ReferenceReceipt,
     build_enrollment_request, reference_record_digest,
+    REFERENCE_OPERATION_STATUS_DOMAIN, build_reference_operation_status_statement,
 )
 from jarvis_core.sqlite_monotonic_reference_operation_ledger import (
     SQLiteMonotonicReferenceOperationLedger,
@@ -46,6 +49,55 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
         from jarvis_core.monotonic_reference import ReferenceRejected
         with self.assertRaises(ReferenceRejected):
             self.ledger.get(None)
+
+    def test_put_verified_response_authenticates_before_persisting(self):
+        signer = EphemeralEd25519TestSigner(key_id="provider-test")
+        now = datetime(2026, 12, 21, 12, 0, 0, tzinfo=timezone.utc)
+        response = self.response(ReferenceOperationStatus.UNKNOWN)
+        nonce = "v" * 48
+        statement = build_reference_operation_status_statement(
+            self.request,
+            response,
+            nonce=nonce,
+            issued_at=(now - timedelta(seconds=5)).isoformat(),
+            expires_at=(now + timedelta(seconds=20)).isoformat(),
+        )
+        envelope = signer.sign(REFERENCE_OPERATION_STATUS_DOMAIN, statement)
+        stored = self.ledger.put_verified_response(
+            self.request,
+            response,
+            envelope,
+            expected_nonce=nonce,
+            trusted_provider_public_key_b64=signer.public_key_b64,
+            expected_provider_key_id=signer.key_id,
+            now=now,
+        )
+        self.assertEqual(stored, response)
+        self.assertEqual(self.ledger.get(self.request), response)
+
+    def test_put_verified_response_rejects_wrong_nonce_without_persisting(self):
+        signer = EphemeralEd25519TestSigner(key_id="provider-test")
+        now = datetime(2026, 12, 21, 12, 0, 0, tzinfo=timezone.utc)
+        response = self.response(ReferenceOperationStatus.UNKNOWN)
+        statement = build_reference_operation_status_statement(
+            self.request,
+            response,
+            nonce="a" * 48,
+            issued_at=(now - timedelta(seconds=5)).isoformat(),
+            expires_at=(now + timedelta(seconds=20)).isoformat(),
+        )
+        envelope = signer.sign(REFERENCE_OPERATION_STATUS_DOMAIN, statement)
+        with self.assertRaises(Exception):
+            self.ledger.put_verified_response(
+                self.request,
+                response,
+                envelope,
+                expected_nonce="b" * 48,
+                trusted_provider_public_key_b64=signer.public_key_b64,
+                expected_provider_key_id=signer.key_id,
+                now=now,
+            )
+        self.assertIsNone(self.ledger.get(self.request))
 
     def test_unknown_round_trips_after_reopen(self):
         response = self.response(ReferenceOperationStatus.UNKNOWN)
