@@ -962,6 +962,10 @@ def export_retained_operation_status_audit_report(
         raise ReferenceRejected("retained history must be a list")
     if not isinstance(report, RetainedOperationStatusAuditReport):
         raise ReferenceRejected("audit report has an unsupported shape")
+    if any(type(value) is not int or value < 0 for value in (
+        report.total, report.verified, report.rejected
+    )):
+        raise ReferenceRejected("audit report counts must be non-negative integers")
     if report.total != len(history) or report.total != len(report.items):
         raise ReferenceRejected("audit report does not describe the supplied history")
     if report.verified != sum(1 for item in report.items if item.verified):
@@ -971,6 +975,34 @@ def export_retained_operation_status_audit_report(
     for index, item in enumerate(report.items):
         if not isinstance(item, RetainedOperationStatusAuditItem) or item.index != index:
             raise ReferenceRejected("audit report item ordering is inconsistent")
+        if type(item.verified) is not bool:
+            raise ReferenceRejected("audit report verification flag is invalid")
+        if item.verified:
+            if item.error is not None:
+                raise ReferenceRejected("verified audit item cannot contain an error")
+        elif not isinstance(item.error, str) or not item.error:
+            raise ReferenceRejected("rejected audit item must contain an error category")
+        entry = history[index]
+        expected_operation_id = None
+        expected_status = None
+        expected_key_id = None
+        if isinstance(entry, dict) and set(entry) == {"response", "signature_envelope"}:
+            raw_response = entry["response"]
+            envelope = entry["signature_envelope"]
+            if isinstance(raw_response, dict) and set(raw_response) == {
+                "operation_id", "request_digest", "status", "receipt", "resulting_record"
+            }:
+                expected_operation_id = raw_response["operation_id"]
+                expected_status = raw_response["status"]
+            if isinstance(envelope, dict) and set(envelope) == {
+                "schema_version", "domain", "algorithm", "key_id",
+                "key_fingerprint", "message_b64", "signature_b64",
+            }:
+                expected_key_id = envelope["key_id"]
+        if (item.operation_id, item.status, item.key_id) != (
+            expected_operation_id, expected_status, expected_key_id
+        ):
+            raise ReferenceRejected("audit report item does not match its history entry")
     try:
         history_bytes = canonical_json(history).encode("utf-8")
         body = {
