@@ -76,6 +76,13 @@ class GovernanceHistoryComparisonTests(unittest.TestCase):
         report = compare_governance_history_bundles(left, right)
         self.assertEqual(report["disposition"], INCOMPARABLE)
 
+
+    def test_source_payload_change_is_detected(self):
+        left = _history(["ACCEPTED_FOR_REVIEW"])
+        right = _history(["ACCEPTED_FOR_REVIEW"], source_prefix=b"other-source")
+        report = compare_governance_history_bundles(left, right)
+        self.assertEqual(report["disposition"], DIVERGENT)
+
     def test_invalid_bundle_is_rejected(self):
         with self.assertRaises(ValueError):
             compare_governance_history_bundles(b"{}", b"{}")
