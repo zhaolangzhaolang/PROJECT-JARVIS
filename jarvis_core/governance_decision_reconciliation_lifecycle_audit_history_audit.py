@@ -79,6 +79,10 @@ def _build(history_payloads, comparison_payloads):
                 "comparison does not embed the exact inventory payload bytes"
             )
         pair = tuple(sorted((left_digest, right_digest)))
+        if pair not in expected_pairs:
+            raise GovernanceDecisionReconciliationLifecycleAuditHistoryGovernanceAuditError(
+                "comparison is self-referential or does not match an expected history pair"
+            )
         if pair in seen_pairs:
             raise GovernanceDecisionReconciliationLifecycleAuditHistoryGovernanceAuditError(
                 "duplicate pairwise comparison"
@@ -141,8 +145,18 @@ def build_governance_decision_reconciliation_lifecycle_audit_history_governance_
     history_payloads: list[bytes], comparison_payloads: list[bytes] | None = None
 ) -> bytes:
     """Audit a bounded history inventory and require all pairwise comparisons for consistency."""
+    if comparison_payloads is None:
+        comparison_payloads = []
+    if not isinstance(history_payloads, list) or not all(isinstance(item, bytes) for item in history_payloads):
+        raise GovernanceDecisionReconciliationLifecycleAuditHistoryGovernanceAuditError(
+            "history payloads must be a list of bytes"
+        )
+    if not isinstance(comparison_payloads, list) or not all(isinstance(item, bytes) for item in comparison_payloads):
+        raise GovernanceDecisionReconciliationLifecycleAuditHistoryGovernanceAuditError(
+            "comparison payloads must be a list of bytes"
+        )
     try:
-        payload = canonical_json(_build(history_payloads, comparison_payloads or [])).encode("utf-8")
+        payload = canonical_json(_build(history_payloads, comparison_payloads)).encode("utf-8")
     except (TypeError, ValueError) as exc:
         if isinstance(exc, GovernanceDecisionReconciliationLifecycleAuditHistoryGovernanceAuditError):
             raise
