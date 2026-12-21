@@ -15,6 +15,8 @@ from jarvis_core.monotonic_reference import (
     build_reference_read_statement,
     build_enrollment_request, build_compare_and_swap_request,
     validate_reference_receipt_for_request,
+    ReferenceOperationStatus, ReferenceOperationStatusResponse,
+    validate_operation_status_response,
 )
 
 DIGEST = "sha256:" + "a" * 64
@@ -456,6 +458,61 @@ class MonotonicReferenceContractTests(unittest.TestCase):
         altered = self.make_record(generation=5, head_sequence=8, head_digest=DIGEST)
         with self.assertRaises(ReferenceRejected):
             validate_reference_receipt_for_request(receipt, request, resulting_record=altered)
+
+
+    def test_operation_status_unknown_and_not_submitted_bind_same_request(self):
+        request = build_enrollment_request(self.make_record(), operation_id="enroll-status")
+        for status in (ReferenceOperationStatus.UNKNOWN, ReferenceOperationStatus.NOT_SUBMITTED):
+            response = ReferenceOperationStatusResponse(
+                request.operation_id, request.request_digest, status)
+            self.assertIs(validate_operation_status_response(response, request), response)
+
+    def test_operation_status_committed_requires_exact_receipt_and_record(self):
+        record = self.make_record()
+        request = build_enrollment_request(record, operation_id="enroll-committed")
+        receipt = ReferenceReceipt("enroll-committed", "repo-instance", None, 1,
+                                   reference_record_digest(record))
+        response = ReferenceOperationStatusResponse(
+            request.operation_id, request.request_digest,
+            ReferenceOperationStatus.COMMITTED, receipt, record)
+        self.assertIs(validate_operation_status_response(response, request), response)
+
+    def test_operation_status_rejects_reused_id_with_changed_request(self):
+        record = self.make_record()
+        request = build_enrollment_request(record, operation_id="same-operation")
+        changed_record = self.make_record(key_id="different-key")
+        changed = build_enrollment_request(changed_record, operation_id="same-operation")
+        response = ReferenceOperationStatusResponse(
+            request.operation_id, request.request_digest, ReferenceOperationStatus.UNKNOWN)
+        with self.assertRaises(ReferenceConflict):
+            validate_operation_status_response(response, changed)
+
+    def test_operation_status_rejects_wrong_operation_id(self):
+        request = build_enrollment_request(self.make_record(), operation_id="expected-id")
+        response = ReferenceOperationStatusResponse(
+            "other-id", request.request_digest, ReferenceOperationStatus.UNKNOWN)
+        with self.assertRaises(ReferenceRejected):
+            validate_operation_status_response(response, request)
+
+    def test_operation_status_rejects_commit_evidence_for_unknown_state(self):
+        record = self.make_record()
+        receipt = ReferenceReceipt("enroll-state", "repo-instance", None, 1,
+                                   reference_record_digest(record))
+        with self.assertRaises(ValueError):
+            ReferenceOperationStatusResponse(
+                "enroll-state", DIGEST, ReferenceOperationStatus.UNKNOWN, receipt, record)
+
+    def test_operation_status_committed_rejects_receipt_for_different_result(self):
+        record = self.make_record()
+        request = build_enrollment_request(record, operation_id="enroll-wrong-result")
+        altered = self.make_record(key_id="other-key")
+        receipt = ReferenceReceipt("enroll-wrong-result", "repo-instance", None, 1,
+                                   reference_record_digest(altered))
+        response = ReferenceOperationStatusResponse(
+            request.operation_id, request.request_digest,
+            ReferenceOperationStatus.COMMITTED, receipt, altered)
+        with self.assertRaises(ReferenceRejected):
+            validate_operation_status_response(response, request)
 
 if __name__ == "__main__":
     unittest.main()
