@@ -109,17 +109,20 @@ class SQLiteMonotonicReferenceOperationLedger:
     def _connect(self):
         conn = sqlite3.connect(self.path, timeout=self.busy_timeout_ms / 1000,
                                isolation_level=None)
-        conn.row_factory = sqlite3.Row
-        conn.execute(f"PRAGMA busy_timeout={self.busy_timeout_ms}")
-        conn.execute("PRAGMA synchronous=FULL")
-        journal_mode = conn.execute("PRAGMA journal_mode=DELETE").fetchone()[0]
-        synchronous = conn.execute("PRAGMA synchronous").fetchone()[0]
-        if str(journal_mode).lower() != "delete" or synchronous != 2:
+        try:
+            conn.row_factory = sqlite3.Row
+            conn.execute(f"PRAGMA busy_timeout={self.busy_timeout_ms}")
+            conn.execute("PRAGMA synchronous=FULL")
+            journal_mode = conn.execute("PRAGMA journal_mode=DELETE").fetchone()[0]
+            synchronous = conn.execute("PRAGMA synchronous").fetchone()[0]
+            if str(journal_mode).lower() != "delete" or synchronous != 2:
+                raise SQLiteMonotonicReferenceOperationLedgerError(
+                    "ledger SQLite durability settings are unavailable"
+                )
+            return conn
+        except BaseException:
             conn.close()
-            raise SQLiteMonotonicReferenceOperationLedgerError(
-                "ledger SQLite durability settings are unavailable"
-            )
-        return conn
+            raise
 
     def _initialize(self):
         with closing(self._connect()) as conn:
