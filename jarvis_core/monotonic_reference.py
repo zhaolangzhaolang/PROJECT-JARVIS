@@ -275,7 +275,7 @@ def verify_reference_freshness(
         raise ReferenceRejected("provider freshness generation mismatch")
     if statement["record_digest"] != reference_record_digest(record):
         raise ReferenceRejected("provider freshness does not bind the exact record")
-    if not isinstance(expected_nonce, str) or len(expected_nonce) < 32:
+    if not isinstance(expected_nonce, str) or not 32 <= len(expected_nonce) <= 256:
         raise ReferenceRejected("expected freshness nonce is invalid")
     if statement["nonce"] != expected_nonce:
         raise ReferenceRejected("provider freshness nonce mismatch")
@@ -296,3 +296,126 @@ def verify_reference_freshness(
     if issued > current or current > expires:
         raise ReferenceRejected("provider freshness proof is not currently valid")
     return record
+
+
+def build_reference_read_statement(
+    repository_instance_id: str, record: MonotonicReference | None, *,
+    nonce: str, issued_at: str, expires_at: str,
+) -> bytes:
+    """Build a signed present/absent read statement; absence is explicit."""
+    if not isinstance(repository_instance_id, str) or not repository_instance_id.strip():
+        raise ReferenceRejected("repository scope must be non-empty")
+    if record is not None and (
+        not isinstance(record, MonotonicReference)
+        or record.repository_instance_id != repository_instance_id
+    ):
+        raise ReferenceRejected("read record repository scope mismatch")
+    if not isinstance(nonce, str) or not 32 <= len(nonce) <= 256:
+        raise ReferenceRejected("read nonce must contain 32 to 256 characters")
+    from datetime import datetime
+    parsed = []
+    for label, value in (("issued_at", issued_at), ("expires_at", expires_at)):
+        if not isinstance(value, str):
+            raise ReferenceRejected(f"{label} must be an ISO-8601 timestamp")
+        try:
+            timestamp = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise ReferenceRejected(f"{label} must be an ISO-8601 timestamp") from exc
+        if timestamp.tzinfo is None or timestamp.utcoffset() is None:
+            raise ReferenceRejected(f"{label} must include a timezone")
+        parsed.append(timestamp)
+    if parsed[1] <= parsed[0]:
+        raise ReferenceRejected("read expiry must be after issue time")
+    statement = {
+        "schema_version": "0.1",
+        "status": "present" if record is not None else "absent",
+        "repository_instance_id": repository_instance_id,
+        "record_generation": record.generation if record is not None else None,
+        "record_digest": reference_record_digest(record) if record is not None else None,
+        "nonce": nonce,
+        "issued_at": issued_at,
+        "expires_at": expires_at,
+    }
+    return canonical_json(statement).encode("utf-8")
+
+
+def verify_reference_read_response(
+    record: MonotonicReference | None, signature_envelope: dict[str, str], *,
+    requested_repository_instance_id: str, expected_nonce: str,
+    trusted_provider_public_key_b64: str, expected_provider_key_id: str,
+    now: "datetime", previously_observed: MonotonicReference | None = None,
+    max_validity_seconds: int = 60,
+) -> MonotonicReference | None:
+    """Verify signed present/absent response before accepting its read result.
+
+    A plain provider None is never proof of absence: callers must supply the
+    signed envelope. The caller owns unpredictable nonce generation and
+    single-use consumption.
+    """
+    from datetime import datetime, timedelta, timezone
+    from jarvis_core.evidence_signing import EvidenceSigningError, verify_evidence_signature
+    if not isinstance(now, datetime) or now.tzinfo is None or now.utcoffset() is None:
+        raise ReferenceRejected("verification time must be timezone-aware")
+    if not isinstance(expected_nonce, str) or not 32 <= len(expected_nonce) <= 256:
+        raise ReferenceRejected("expected read nonce is invalid")
+    if type(max_validity_seconds) is not int or not 1 <= max_validity_seconds <= 300:
+        raise ReferenceRejected("maximum read validity must be between 1 and 300 seconds")
+    try:
+        message = verify_evidence_signature(
+            signature_envelope,
+            trusted_public_key_b64=trusted_provider_public_key_b64,
+            expected_domain=REFERENCE_FRESHNESS_DOMAIN,
+            expected_key_id=expected_provider_key_id,
+        )
+    except EvidenceSigningError as exc:
+        raise ReferenceRejected("provider read signature is invalid") from exc
+    try:
+        import json
+        statement = json.loads(message.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError) as exc:
+        raise ReferenceRejected("provider read statement is not valid UTF-8 JSON") from exc
+    required = {
+        "schema_version", "status", "repository_instance_id",
+        "record_generation", "record_digest", "nonce", "issued_at", "expires_at",
+    }
+    if not isinstance(statement, dict) or set(statement) != required:
+        raise ReferenceRejected("provider read statement fields are invalid")
+    if message != canonical_json(statement).encode("utf-8"):
+        raise ReferenceRejected("provider read statement is not canonical")
+    if statement["schema_version"] != "0.1":
+        raise ReferenceRejected("provider read schema is unsupported")
+    if statement["repository_instance_id"] != requested_repository_instance_id:
+        raise ReferenceRejected("provider read repository scope mismatch")
+    if statement["nonce"] != expected_nonce:
+        raise ReferenceRejected("provider read nonce mismatch")
+    if statement["status"] == "absent":
+        if record is not None or statement["record_generation"] is not None or statement["record_digest"] is not None:
+            raise ReferenceRejected("signed absence response contains record data")
+    elif statement["status"] == "present":
+        if not isinstance(record, MonotonicReference):
+            raise ReferenceRejected("signed present response has no reference record")
+        if (statement["record_generation"] != record.generation
+                or statement["record_digest"] != reference_record_digest(record)):
+            raise ReferenceRejected("provider read does not bind the exact record")
+    else:
+        raise ReferenceRejected("provider read status is invalid")
+    try:
+        issued_at = datetime.fromisoformat(statement["issued_at"].replace("Z", "+00:00"))
+        expires_at = datetime.fromisoformat(statement["expires_at"].replace("Z", "+00:00"))
+    except (AttributeError, TypeError, ValueError) as exc:
+        raise ReferenceRejected("provider read timestamps are invalid") from exc
+    if issued_at.tzinfo is None or issued_at.utcoffset() is None or expires_at.tzinfo is None or expires_at.utcoffset() is None:
+        raise ReferenceRejected("provider read timestamps require timezones")
+    issued, expires, current = (
+        issued_at.astimezone(timezone.utc), expires_at.astimezone(timezone.utc),
+        now.astimezone(timezone.utc),
+    )
+    if expires <= issued or expires - issued > timedelta(seconds=max_validity_seconds):
+        raise ReferenceRejected("provider read validity window is invalid")
+    if issued > current or current > expires:
+        raise ReferenceRejected("provider read proof is not currently valid")
+    # A signed absence is still a conflict if this client previously observed a record.
+    return validate_reference_read(
+        record, requested_repository_instance_id=requested_repository_instance_id,
+        previously_observed=previously_observed,
+    )
