@@ -1595,7 +1595,7 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
             verify_retained_operation_status_audit_report,
         )
         signer = EphemeralEd25519TestSigner(key_id="provider-persisted-audit")
-        now = datetime(2026, 12, 21, 12, 0, 0, tzinfo=timezone.utc)
+        now = datetime.now(timezone.utc)
         responses = [
             self.response(ReferenceOperationStatus.UNKNOWN),
             ReferenceOperationStatusResponse(
