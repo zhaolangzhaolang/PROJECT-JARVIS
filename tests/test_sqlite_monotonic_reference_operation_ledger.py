@@ -344,6 +344,43 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
         )
         self.assertIsNone(self.ledger.get_verification_envelope(self.request))
 
+
+    def test_verification_history_rejects_tampered_response_binding(self):
+        signer = EphemeralEd25519TestSigner(key_id="provider-test")
+        now = datetime(2026, 12, 21, 12, 0, 0, tzinfo=timezone.utc)
+        response = self.response(ReferenceOperationStatus.UNKNOWN)
+        nonce = "z" * 48
+        statement = build_reference_operation_status_statement(
+            self.request, response, nonce=nonce,
+            issued_at=(now - timedelta(seconds=5)).isoformat(),
+            expires_at=(now + timedelta(seconds=20)).isoformat(),
+        )
+        envelope = signer.sign(REFERENCE_OPERATION_STATUS_DOMAIN, statement)
+        self.ledger.put_verified_response(
+            self.request, response, envelope,
+            expected_nonce=nonce,
+            trusted_provider_public_key_b64=signer.public_key_b64,
+            expected_provider_key_id=signer.key_id,
+            now=now,
+        )
+        conn = sqlite3.connect(self.path)
+        try:
+            conn.execute(
+                "UPDATE operation_ledger SET verification_history_json=? "
+                "WHERE operation_id=?",
+                ('[{"response":{"operation_id":"other","request_digest":"bad",'
+                 '"status":"UNKNOWN","receipt":null,"resulting_record":null},'
+                 '"signature_envelope":{}}]', self.request.operation_id),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        from jarvis_core.sqlite_monotonic_reference_operation_ledger import (
+            SQLiteMonotonicReferenceOperationLedgerError,
+        )
+        with self.assertRaises((ReferenceConflict, SQLiteMonotonicReferenceOperationLedgerError)):
+            self.ledger.get_verification_history(self.request)
+
     def test_unknown_round_trips_after_reopen(self):
         response = self.response(ReferenceOperationStatus.UNKNOWN)
         self.ledger.put(self.request, response)
