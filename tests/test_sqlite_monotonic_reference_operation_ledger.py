@@ -245,6 +245,25 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
         )
         self.assertNotEqual(stored.status, ReferenceOperationStatus.UNKNOWN)
 
+    def test_write_lock_timeout_fails_closed_without_partial_record(self):
+        from jarvis_core.sqlite_monotonic_reference_operation_ledger import (
+            SQLiteMonotonicReferenceOperationLedgerError,
+        )
+        zero_wait_ledger = SQLiteMonotonicReferenceOperationLedger(
+            self.path, busy_timeout_ms=0
+        )
+        blocker = sqlite3.connect(self.path, isolation_level=None)
+        try:
+            blocker.execute("BEGIN IMMEDIATE")
+            with self.assertRaises(SQLiteMonotonicReferenceOperationLedgerError):
+                zero_wait_ledger.put(
+                    self.request, self.response(ReferenceOperationStatus.UNKNOWN)
+                )
+        finally:
+            blocker.execute("ROLLBACK")
+            blocker.close()
+        self.assertIsNone(self.ledger.get(self.request))
+
     def test_insert_failure_rolls_back_without_partial_record(self):
         conn = sqlite3.connect(self.path)
         try:
