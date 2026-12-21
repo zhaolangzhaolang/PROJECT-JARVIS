@@ -1424,7 +1424,7 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
         self.assertTrue(exported["history_digest"].startswith("sha256:"))
         self.assertNotIn("public_key", json.dumps(exported))
         changed_history = [dict(history[0])]
-        changed_history[0]["response"] = dict(response_data, status="UNKNOWN")
+        changed_history[0]["response"] = dict(response_data, operation_id="different-operation")
         changed = export_retained_operation_status_audit_report(
             self.request, changed_history, report,
         )
