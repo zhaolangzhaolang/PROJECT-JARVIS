@@ -144,6 +144,16 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
         with self.assertRaises(SQLiteMonotonicReferenceOperationLedgerError):
             self.ledger.get(self.request)
 
+    def test_rejected_response_is_not_persisted(self):
+        invalid = ReferenceOperationStatusResponse(
+            self.request.operation_id,
+            "sha256:" + "0" * 64,
+            ReferenceOperationStatus.UNKNOWN,
+        )
+        with self.assertRaises(ReferenceConflict):
+            self.ledger.put(self.request, invalid)
+        self.assertIsNone(self.ledger.get(self.request))
+
     def test_same_operation_and_response_is_idempotent(self):
         response = self.response(ReferenceOperationStatus.UNKNOWN)
         self.ledger.put(self.request, response)
