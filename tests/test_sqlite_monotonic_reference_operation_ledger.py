@@ -239,6 +239,34 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
         with self.assertRaises(ReferenceConflict):
             self.ledger.put(self.request, unknown)
 
+    def test_rejected_terminal_replacement_releases_sqlite_write_lock(self):
+        committed = ReferenceOperationStatusResponse(
+            self.request.operation_id,
+            self.request.request_digest,
+            ReferenceOperationStatus.COMMITTED,
+            ReferenceReceipt(
+                self.request.operation_id,
+                self.record.repository_instance_id,
+                None,
+                1,
+                reference_record_digest(self.record),
+            ),
+            self.record,
+        )
+        self.ledger.put(self.request, committed)
+        with self.assertRaises(ReferenceConflict):
+            self.ledger.put(
+                self.request, self.response(ReferenceOperationStatus.UNKNOWN)
+            )
+        # A rejected write must not leave BEGIN IMMEDIATE held by a leaked transaction.
+        probe = sqlite3.connect(self.path, timeout=0, isolation_level=None)
+        try:
+            probe.execute("BEGIN IMMEDIATE")
+            probe.execute("ROLLBACK")
+        finally:
+            probe.close()
+        self.assertEqual(self.ledger.get(self.request), committed)
+
     def test_unknown_can_be_resolved_to_conflict_and_is_terminal(self):
         unknown = self.response(ReferenceOperationStatus.UNKNOWN)
         conflict = self.response(ReferenceOperationStatus.CONFLICT)
