@@ -1364,6 +1364,37 @@ class SQLiteMonotonicReferenceOperationLedgerTests(unittest.TestCase):
         self.assertFalse(report.items[1].verified)
         self.assertEqual(report.items[1].error, "ReferenceAuthenticationRejected")
 
+    def test_batch_audit_rejects_status_regression_across_signed_observations(self):
+        signer = EphemeralEd25519TestSigner(key_id="provider-status-history")
+        entries = []
+        for status, nonce in (
+            (ReferenceOperationStatus.UNKNOWN, "r" * 48),
+            (ReferenceOperationStatus.NOT_SUBMITTED, "s" * 48),
+        ):
+            response = self.response(status)
+            statement = build_reference_operation_status_statement(
+                self.request, response, nonce=nonce,
+                issued_at="2026-12-21T10:00:00+00:00",
+                expires_at="2026-12-21T10:01:00+00:00",
+            )
+            envelope = signer.sign(REFERENCE_OPERATION_STATUS_DOMAIN, statement)
+            response_data = {
+                "operation_id": response.operation_id,
+                "request_digest": response.request_digest,
+                "status": response.status.value,
+                "receipt": None,
+                "resulting_record": None,
+            }
+            entries.append({"response": response_data, "signature_envelope": envelope})
+        report = audit_retained_reference_operation_status_history(
+            self.request, entries,
+            trusted_provider_keys={signer.key_id: signer.public_key_b64},
+        )
+        self.assertEqual((report.total, report.verified, report.rejected), (2, 1, 1))
+        self.assertTrue(report.items[0].verified)
+        self.assertFalse(report.items[1].verified)
+        self.assertEqual(report.items[1].error, "ReferenceConflict")
+
     def test_batch_audit_rejects_reused_nonce_after_signature_verification(self):
         signer = EphemeralEd25519TestSigner(key_id="provider-duplicate-nonce")
         response = self.response(ReferenceOperationStatus.UNKNOWN)
