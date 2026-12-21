@@ -1545,3 +1545,23 @@ that provider timestamps define a globally authoritative order, or that
 omitted observations do not exist. Invalid entries do not advance the local
 transition state. This remains historical consistency auditing, not live
 provider authorization or a production monotonicity authority.
+
+
+
+### Audit report projection binding
+
+The deterministic audit-report exporter now checks each report item's
+operation ID, observed status, and provider key ID against the corresponding
+retained history entry's visible response/envelope projection. It also
+requires strict non-negative integer aggregate counts, a boolean verification
+flag, and mutually consistent verified/error fields. This prevents a report
+object for one history snapshot from being reused to describe a modified
+snapshot or a forged per-entry projection.
+
+This is a structural consistency check, not a re-run of cryptographic
+verification. The exporter still relies on the caller to pass the report
+produced by the batch auditor for the same immutable snapshot; it does not
+authenticate provider keys, prove history completeness, or anchor the report
+against local database rollback. The report digest remains an unkeyed
+integrity checksum. Tests cover changed-history reuse and forged item
+projections.
