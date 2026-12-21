@@ -2582,9 +2582,9 @@ from jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_deci
     verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_record_bundle,
 )
 from jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_record_bundle_inventory import (
-    GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonDecisionRecordBundleInventoryError,
-    build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_record_bundle_inventory,
-    verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_record_bundle_inventory,
+    GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryDecisionRecordComparisonError,
+    build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_decision_record_comparison,
+    verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_decision_record_comparison,
 )
 
 
@@ -3635,10 +3635,10 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInvento
     def test_decision_record_bundle_inventory_is_deterministic_and_replays(self):
         first = self._decision_record_bundle_fixture("first")
         second = self._decision_record_bundle_fixture("second")
-        inventory = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_record_bundle_inventory([second, first])
-        reversed_inventory = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_record_bundle_inventory([first, second])
+        inventory = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory([second, first])
+        reversed_inventory = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory([first, second])
         self.assertEqual(inventory, reversed_inventory)
-        verified = verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_record_bundle_inventory(inventory)
+        verified = verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory(inventory)
         self.assertTrue(verified["verified"])
         self.assertEqual(verified["bundle_count"], 2)
         self.assertTrue(verified["all_bundles_offline_verified"])
@@ -3649,22 +3649,22 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInvento
 
     def test_decision_record_bundle_inventory_rejects_duplicates_and_bad_inputs(self):
         bundle = self._decision_record_bundle_fixture("duplicate")
-        with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonDecisionRecordBundleInventoryError):
-            build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_record_bundle_inventory([bundle, bundle])
-        with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonDecisionRecordBundleInventoryError):
-            build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_record_bundle_inventory([])
-        with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonDecisionRecordBundleInventoryError):
-            build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_record_bundle_inventory([b"not-a-valid-bundle"])
+        with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryDecisionRecordComparisonError):
+            build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory([bundle, bundle])
+        with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryDecisionRecordComparisonError):
+            build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory([])
+        with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryDecisionRecordComparisonError):
+            build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory([b"not-a-valid-bundle"])
 
     def test_decision_record_bundle_inventory_rejects_tampering_and_duplicate_json_keys(self):
         bundle = self._decision_record_bundle_fixture("tamper")
-        inventory = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_record_bundle_inventory([bundle])
+        inventory = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory([bundle])
         changed = inventory.replace(b'"bundle_count":1', b'"bundle_count":2', 1)
-        with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonDecisionRecordBundleInventoryError):
-            verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_record_bundle_inventory(changed)
+        with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryDecisionRecordComparisonError):
+            verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory(changed)
         duplicate_key = inventory.replace(b'{"all_bundles_offline_verified":', b'{"all_bundles_offline_verified":false,"all_bundles_offline_verified":', 1)
-        with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonDecisionRecordBundleInventoryError):
-            verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_record_bundle_inventory(duplicate_key)
+        with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryDecisionRecordComparisonError):
+            verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory(duplicate_key)
 
     def test_decision_record_bundle_inventory_preflights_aggregate_size_before_nested_replay(self):
         with patch(
@@ -3674,8 +3674,8 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInvento
             "jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_record_bundle_inventory.verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_record_bundle",
             side_effect=AssertionError("nested bundle verifier must not run"),
         ):
-            with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonDecisionRecordBundleInventoryError):
-                build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_record_bundle_inventory([b"x" * 80])
+            with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryDecisionRecordComparisonError):
+                build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory([b"x" * 80])
 
 
 
@@ -3711,13 +3711,13 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInvento
         first = self._decision_record_bundle_fixture("compare-" + suffix + "-first")
         second = self._decision_record_bundle_fixture("compare-" + suffix + "-second")
         third = self._decision_record_bundle_fixture("compare-" + suffix + "-third")
-        build = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_record_bundle_inventory
+        build = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory
         return build([first, second]), build([second, third]), build([first, second, third])
 
     def test_cross_device_inventory_comparison_classifies_membership_and_replays(self):
         left, right, superset = self._cross_device_inventory_pair("membership")
-        compare = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison
-        verify = verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison
+        compare = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_decision_record_comparison
+        verify = verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_decision_record_comparison
         report = compare(left, right)
         result = verify(report)
         self.assertTrue(result["verified"])
@@ -3735,17 +3735,17 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInvento
 
     def test_cross_device_inventory_comparison_detects_disjoint_and_manifest_difference(self):
         left, right, _ = self._cross_device_inventory_pair("other")
-        build_inventory = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_record_bundle_inventory
+        build_inventory = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory
         disjoint = build_inventory([self._decision_record_bundle_fixture("disjoint-a")])
         disjoint_right = build_inventory([self._decision_record_bundle_fixture("disjoint-b")])
-        compare = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison
-        verify = verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison
+        compare = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_decision_record_comparison
+        verify = verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_decision_record_comparison
         self.assertEqual(verify(compare(disjoint, disjoint_right))["disposition"], "DISJOINT_INVENTORIES")
 
     def test_cross_device_inventory_comparison_rejects_tampering_and_bad_inputs(self):
         left, right, _ = self._cross_device_inventory_pair("tamper")
-        compare = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison
-        verify = verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison
+        compare = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_decision_record_comparison
+        verify = verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_decision_record_comparison
         report = compare(left, right)
         with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryDecisionRecordComparisonError):
             verify(report + b" ")
@@ -3760,7 +3760,7 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInvento
             "jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_record_bundle_inventory.MAX_COMPARISON_BYTES",
             100,
         ), patch(
-            "jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_record_bundle_inventory.verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_record_bundle_inventory",
+            "jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_record_bundle_inventory.verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory",
             side_effect=AssertionError("nested inventory verifier must not run"),
         ):
             with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryDecisionRecordComparisonError):
