@@ -2344,3 +2344,9 @@ reference and validate any backup provenance. A locally valid hash chain does
 not prove complete history, authorship, trusted time, or anti-rollback. If both
 local and backup copies are restored or rewritten together, only an independent
 retained reference can expose the discrepancy.
+
+
+Backup comparison outcomes are explicitly distinguished as
+`BACKUP_BEHIND_EXPECTED`, `BACKUP_AHEAD_EXPECTED`, and
+`BACKUP_FORK_OR_REWRITE`, so a stale backup is not conflated with the local
+database status. These labels remain diagnostic classifications only.
