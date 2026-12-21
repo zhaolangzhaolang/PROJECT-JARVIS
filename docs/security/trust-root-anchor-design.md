@@ -2985,3 +2985,23 @@ external custody, trusted time, and history completeness remain unverified.
 Unkeyed digests do not prevent whole-bundle replacement or rollback. The
 exporter and verifier do not select authoritative devices, merge histories,
 modify stores, advance Anchors, authorize recovery, or execute actions.
+
+
+## 56. Governance Audit Resolution Lifecycle Cross-Device Comparison V0.1
+
+Added `jarvis_core/governance_audit_resolution_lifecycle_comparison.py`.
+The comparison accepts two independently verified portable lifecycle bundles,
+replays both source workflows and event chains, then compares ordered review
+events while excluding device-local lifecycle IDs from semantic equality.
+The exact workflow digest defines comparison scope; differing workflow
+digests are classified as `INCOMPARABLE_SCOPE`.
+
+For a shared scope, outcomes are `IDENTICAL`, `LEFT_AHEAD`, `RIGHT_AHEAD`,
+or `DIVERGENT`, with the common semantic event prefix. The deterministic
+comparison embeds both exact input bundles and can be replayed offline.
+Tests cover identical histories with different local IDs, progression,
+divergence, scope mismatch, and tampering.
+
+This is read-only comparison only. It does not select an authoritative device,
+merge review histories, resolve conflicts, modify either store, authenticate
+reviewer identity or trusted time, authorize recovery, or execute actions.
