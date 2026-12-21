@@ -589,5 +589,6 @@ class MonotonicReferenceContractTests(unittest.TestCase):
                 expected_nonce=nonce, trusted_provider_public_key_b64=signer.public_key_b64,
                 expected_provider_key_id=signer.key_id, now=now)
 
-\nif __name__ == "__main__":
+
+if __name__ == "__main__":
     unittest.main()
