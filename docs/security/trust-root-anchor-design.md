@@ -3229,3 +3229,23 @@ and is rebuilt by the offline verifier. It is read-only and does not select an
 authoritative history, merge or modify records, or authorize or execute
 recovery. A longer history is not presumed authoritative; external custody,
 trusted time, completeness, and anti-rollback remain unestablished.
+
+
+## 68. SQLite Governance Decision Reconciliation Lifecycle Audit History Persistence V0.1
+
+Added `jarvis_core/sqlite_governance_decision_reconciliation_lifecycle_audit_history.py`.
+The local SQLite store accepts only a fully replay-verified portable audit
+history. Each append must add exactly one generation and preserve the exact
+previous portable event prefix. A per-stream expected-generation CAS, snapshot
+update, and local store-event append are committed in one `BEGIN IMMEDIATE`
+transaction. The store uses SQLite `synchronous=FULL`, DELETE journaling,
+integrity checks, and append-only UPDATE/DELETE triggers for its event table.
+
+Read APIs replay the portable history, bind the snapshot to the local event
+head, and verify the complete local event sequence after close/reopen. This
+remains a local durability prototype: an actor able to replace, delete, or
+restore the entire SQLite file can defeat the local chain and triggers.
+Unkeyed hashes and append-only triggers are not an independent anti-rollback
+anchor. Caller timestamps are not trusted time. The store does not provide
+external custody, select authoritative devices, merge histories, or authorize
+or execute recovery.
