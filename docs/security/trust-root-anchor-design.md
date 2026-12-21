@@ -2726,3 +2726,31 @@ replacement of the complete report and all embedded inputs. The caller-
 supplied Anchor and peer snapshots remain unauthenticated and freshness is not
 established. The report does not advance an Anchor, select a source, authorize
 recovery, restore data, call a provider, or execute actions.
+
+
+## 44. Governance Trust Policy Engine V0.1
+
+Added `jarvis_core/governance_trust_policy.py`. The policy engine accepts only
+a portable Governance Trust Verification Report that successfully replays
+through `verify_governance_trust_report`. It then maps the verified
+projections to deterministic routing outcomes:
+
+- `MANUAL_REVIEW_REQUIRED`: history and checkpoint are consistent relative
+  to the supplied pin and the supplied Anchor audit is consistent.
+- `INSUFFICIENT_TRUST`: required checkpoint/Anchor trust evidence is absent.
+- `QUARANTINE_REQUIRED`: supplied histories or Anchor snapshots conflict,
+  or the verified projection is otherwise inconsistent/unrecognized.
+
+The portable policy decision embeds the exact report bytes, report digest,
+verification projection, policy version, decision, limitations, and an
+unkeyed decision digest. Its verifier strictly parses canonical JSON and
+rebuilds the policy decision from the embedded report bytes.
+
+These are routing recommendations only. `MANUAL_REVIEW_REQUIRED` is not
+approval, `QUARANTINE_REQUIRED` does not move or delete evidence, and
+`INSUFFICIENT_TRUST` does not initiate enrollment. The engine never selects
+an authoritative source, advances an Anchor, authorizes recovery, restores
+data, calls a provider, or executes an action. Caller-supplied Anchor
+provenance/freshness and independent retention remain outside this module.
+The unkeyed digest cannot authenticate authorship or prevent complete
+replacement of the decision bundle.
