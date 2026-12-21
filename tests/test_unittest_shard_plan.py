@@ -15,15 +15,18 @@ class UnittestShardPlannerTests(unittest.TestCase):
     def _write(self, root: Path, name: str, content: str) -> None:
         (root / name).write_text(content, encoding="utf-8")
 
-    def _run(self, root: Path, *args: str) -> subprocess.CompletedProcess[str]:
-        outside = root.parent / "outside-working-directory"
-        outside.mkdir(exist_ok=True)
+    def _run(
+        self, root: Path, *args: str, cwd: Path | None = None
+    ) -> subprocess.CompletedProcess[str]:
+        if cwd is None:
+            cwd = root.parent / "outside-working-directory"
+        cwd.mkdir(parents=True, exist_ok=True)
         return subprocess.run(
             [sys.executable, str(SCRIPT), "--tests-dir", str(root), *args],
             check=False,
             capture_output=True,
             text=True,
-            cwd=outside,
+            cwd=cwd,
         )
 
     def test_plan_is_deterministic_and_covers_discovered_tests_once(self):
@@ -99,8 +102,17 @@ class UnittestShardPlannerTests(unittest.TestCase):
                 "class ImportRepo(unittest.TestCase):\\n"
                 " def test_value(self): self.assertEqual(jarvis_core.VALUE, 7)\\n",
             )
-            result = self._run(root, "--shards", "1", "--format", "json")
+            outside_checkout = repository.parent / "outside-working-directory"
+            result = self._run(
+                root, "--shards", "1", "--format", "json", cwd=outside_checkout
+            )
             self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertNotEqual(
+                outside_checkout.resolve(), repository.resolve()
+            )
+            self.assertNotIn(
+                str(repository.resolve()), str(outside_checkout.resolve())
+            )
             plan = json.loads(result.stdout)
             self.assertEqual(plan["total_modules"], 1)
             self.assertEqual(plan["total_tests"], 1)
