@@ -2533,6 +2533,12 @@ from jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_deci
     build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision,
     verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision,
 )
+from jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_bundle import (
+    GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonDecisionBundleError,
+    export_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_bundle,
+    import_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_bundle,
+    verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_bundle,
+)
 
 
 class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewTests(
@@ -3051,6 +3057,57 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInvento
                     b"x" * 80, decision="ACKNOWLEDGE_FINDINGS", reviewer_label="reviewer",
                     decided_at="2026-12-21T15:00:00+08:00", rationale="Review completed.",
                 )
+
+
+
+
+class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonDecisionBundleTests(
+    GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonDecisionTests
+):
+    def _comparison_decision_record_fixture(self, suffix):
+        comparison = self._review_bundle_inventory_comparison()
+        return build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision(
+            comparison, decision="RETAIN_BOTH_INVENTORIES", reviewer_label=f"reviewer-{suffix}",
+            decided_at="2026-12-21T15:00:00+08:00",
+            rationale="Retain both inventories pending independent provenance.",
+        )
+
+    def test_comparison_decision_bundle_roundtrip_and_offline_verification(self):
+        record = self._comparison_decision_record_fixture("bundle")
+        bundle = export_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_bundle(record)
+        self.assertEqual(import_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_bundle(bundle), record)
+        verified = verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_bundle(bundle)
+        self.assertTrue(verified["verified"])
+        self.assertEqual(verified["decision"], "RETAIN_BOTH_INVENTORIES")
+        self.assertEqual(verified["comparison_disposition"], "OVERLAPPING_DIVERGENT")
+        self.assertTrue(verified["human_review_required"])
+        self.assertFalse(verified["reviewer_identity_authenticated"])
+        self.assertFalse(verified["decision_authority_authenticated"])
+        self.assertFalse(verified["authoritative_inventory_selected"])
+        self.assertFalse(verified["inventories_merged"])
+        self.assertFalse(verified["recovery_authorized"])
+
+    def test_comparison_decision_bundle_rejects_duplicate_keys_tampering_and_noncanonical_json(self):
+        record = self._comparison_decision_record_fixture("strict")
+        bundle = export_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_bundle(record)
+        with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonDecisionBundleError):
+            import_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_bundle(bundle + b" ")
+        with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonDecisionBundleError):
+            import_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_bundle(b'{"format":"x","format":"y"}')
+        tampered = bundle.replace(b"RETAIN_BOTH_INVENTORIES", b"KEEP_INVENTORIES_SEPARATE")
+        with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonDecisionBundleError):
+            verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_bundle(tampered)
+
+    def test_comparison_decision_bundle_export_preflights_size_before_nested_replay(self):
+        with patch(
+            "jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_bundle.MAX_BUNDLE_BYTES",
+            100,
+        ), patch(
+            "jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_bundle.verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision",
+            side_effect=AssertionError("nested decision record replay must not start"),
+        ):
+            with self.assertRaises(GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonDecisionBundleError):
+                export_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_bundle(b"x" * 80)
 
 
 

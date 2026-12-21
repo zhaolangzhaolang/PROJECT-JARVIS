@@ -262,3 +262,16 @@
 - 元数据和嵌入大小在重放嵌套比较前预检；记录最大 96 MiB。
 
 边界：该记录不认证 reviewer 身份、决定权限或可信时间，不建立外部 custody、清单完整性或 anti-rollback。裁决不代表权威设备选择，不合并或修改 Bundle，不构成恢复授权，也不执行恢复。
+
+
+## 第 86 阶段：Governance Review Record Bundle Inventory Comparison Decision Export Bundle V0.1
+
+新增 `jarvis_core/governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_bundle.py`，为第 85 阶段人工裁决记录提供标准化便携导出、导入和离线验证。
+
+- 导出前完整验证裁决记录及其跨设备比较、双方清单、每份审查 Bundle 和全部嵌套证据。
+- Bundle 封装裁决记录精确字节、SHA-256 摘要、决定、比较 disposition、人工复核标志及裁决记录内容摘要。
+- Import 严格校验 UTF-8/JSON、重复键、非有限数、Base64、摘要、字段类型和规范 JSON，并返回原始裁决记录字节。
+- 独立 Bundle verifier 重新播放完整裁决记录，并将外层决定、比较状态、摘要和安全标志与已验证记录逐项绑定。
+- 最大 96 MiB，并在嵌套验证前预检 Base64 扩展和元数据预算。
+
+边界：无密钥 SHA-256 不认证作者、reviewer 身份、裁决权限、可信时间、外部 custody、清单完整性或 anti-rollback。Import 只验证传输封装，不能代替完整离线 verifier。该 Bundle 不选择权威设备或清单、不合并或修改证据、不授权或执行恢复。
