@@ -243,5 +243,40 @@ class UnittestShardPlannerTests(unittest.TestCase):
 
 
 
+    def test_runner_emits_periodic_stack_dump_for_a_stalled_test(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            repository = Path(temporary) / "checkout"
+            root = repository / "tests"
+            root.mkdir(parents=True)
+            self._write(
+                root,
+                "test_stall.py",
+                "import time, unittest\\n"
+                "class Stall(unittest.TestCase):\\n"
+                " def test_stall(self): time.sleep(0.16)\\n",
+            )
+            env = os.environ.copy()
+            env["JARVIS_SLOW_TEST_SECONDS"] = "10"
+            env["JARVIS_STACK_DUMP_SECONDS"] = "0.05"
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPT.parent / "run_unittest_shard.py"),
+                    "--tests-dir", str(root),
+                    "--shards", "1",
+                    "--shard-index", "0",
+                ],
+                check=False,
+                capture_output=True,
+                text=True,
+                cwd=repository.parent,
+                env=env,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            self.assertIn("Timeout (0:00:00.050000)!", result.stderr)
+            self.assertIn("test_stall", result.stderr)
+
+
+
 if __name__ == "__main__":
     unittest.main()
