@@ -92,6 +92,7 @@ class InferenceRequestBuilderTests(unittest.TestCase):
             replace(envelope, request=replace(envelope.request, request_id="other")),
             replace(envelope, request=replace(envelope.request, deadline="2026-12-20T12:30:00Z")),
             replace(envelope, request=replace(envelope.request, max_output_bytes=1024)),
+            replace(envelope, request=replace(envelope.request, messages=())),
             replace(envelope, route=replace(envelope.route, provider_id="other")),
             replace(envelope, route=replace(envelope.route, model_id="other")),
             replace(envelope, route=replace(envelope.route, config_revision=99)),
