@@ -1,4 +1,4 @@
-"""Bounded, process-local conversation sessions owned by the JARVIS Core.
+"""Bounded, process-local conversation session state for JARVIS Core.
 
 A turn is staged before inference and committed only after Core validates the
 assistant response. Failed turns can be aborted; partial turns never enter history.
