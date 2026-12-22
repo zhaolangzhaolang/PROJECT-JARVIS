@@ -42,6 +42,10 @@ class ConversationSessionTests(unittest.TestCase):
         with self.assertRaisesRegex(ConversationSessionError, "TOKEN_INVALID"):
             session.commit_turn("other", "No")
         session.abort_turn(turn.turn_id)
+        replacement = session.begin_turn("Replacement")
+        with self.assertRaisesRegex(ConversationSessionError, "TOKEN_INVALID"):
+            session.commit_turn(turn.turn_id, "Stale response")
+        session.abort_turn(replacement.turn_id)
         self.assertEqual(session.snapshot.revision, 0)
         self.assertEqual(session.history_messages(), ())
 

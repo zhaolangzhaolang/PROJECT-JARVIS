@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import threading
+import secrets
 
 from .inference_request_builder import UntrustedInferenceMessage
 
@@ -84,7 +85,7 @@ class ConversationSession:
             user_bytes = len(user_content.encode("utf-8"))
             if current_bytes + user_bytes > self._max_input_bytes:
                 raise ConversationSessionError("SESSION_INPUT_LIMIT_REACHED")
-            turn_id = f"{self._session_id}:{self._revision + 1}"
+            turn_id = f"{self._session_id}:{self._revision + 1}:{secrets.token_urlsafe(24)}"
             messages = tuple(self._history) + (
                 UntrustedInferenceMessage("user", user_content),
             )
