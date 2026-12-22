@@ -35,7 +35,9 @@ from jarvis_core.supervisor import CoreSupervisor, SupervisorResult
 from jarvis_core.supervisor_session import CoreSessionSupervisor
 from jarvis_core.trusted_launch import LaunchState, TrustedLaunchCoordinator
 from jarvis_core.trusted_process_session import TrustedProcessSession
-from jarvis_core.conversation_session import ConversationSession, ConversationSessionError
+from jarvis_core.conversation_session import (
+    ConversationSession, ConversationSessionError, ConversationSnapshot,
+)
 from jarvis_core.provider_registry import ProviderRegistry
 from jarvis_core.provider_config_store import (
     PersistedProviderSnapshot, SQLiteProviderConfigStore,
@@ -688,7 +690,7 @@ class CoreRuntimeComposition:
             except Exception as exc:
                 raise RuntimeCompositionError("RUNTIME_PROVIDER_REGISTRATION_FAILED") from exc
 
-    def create_conversation_session(self, session_id: str) -> ConversationSession:
+    def create_conversation_session(self, session_id: str) -> ConversationSnapshot:
         """Create one bounded in-memory conversation after Core readiness."""
         with self._lock:
             if self._readiness.snapshot.state is not CoreState.READY:
@@ -704,17 +706,19 @@ class CoreRuntimeComposition:
             except (TypeError, ValueError):
                 raise RuntimeCompositionError("RUNTIME_CONVERSATION_SESSION_INVALID") from None
             self._conversation_sessions[session_id] = session
-            return session
+            return session.snapshot
 
-    def conversation_session(self, session_id: str) -> ConversationSession:
-        """Return a Core-owned session by its exact local identifier."""
+    def conversation_session(self, session_id: str) -> ConversationSnapshot:
+        """Return an immutable snapshot without exposing mutable session state."""
+        if not isinstance(session_id, str):
+            raise RuntimeCompositionError("RUNTIME_CONVERSATION_SESSION_ID_INVALID")
         with self._lock:
             if self._readiness.snapshot.state is not CoreState.READY:
                 raise RuntimeCompositionError("RUNTIME_CORE_NOT_READY")
             session = self._conversation_sessions.get(session_id)
             if session is None:
                 raise RuntimeCompositionError("RUNTIME_CONVERSATION_SESSION_NOT_FOUND")
-            return session
+            return session.snapshot
 
     def run_conversation_turn(
         self,
@@ -733,7 +737,14 @@ class CoreRuntimeComposition:
         The response schema must contain a string field named answer.
         Failed inference or response extraction aborts the staged user turn.
         """
-        session = self.conversation_session(session_id)
+        if not isinstance(session_id, str):
+            raise RuntimeCompositionError("RUNTIME_CONVERSATION_SESSION_ID_INVALID")
+        with self._lock:
+            if self._readiness.snapshot.state is not CoreState.READY:
+                raise RuntimeCompositionError("RUNTIME_CORE_NOT_READY")
+            session = self._conversation_sessions.get(session_id)
+        if session is None:
+            raise RuntimeCompositionError("RUNTIME_CONVERSATION_SESSION_NOT_FOUND")
         try:
             turn = session.begin_turn(user_message)
         except ConversationSessionError as exc:
