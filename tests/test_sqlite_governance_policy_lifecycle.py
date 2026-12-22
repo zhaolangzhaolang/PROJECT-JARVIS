@@ -1704,7 +1704,10 @@ class SQLiteGovernanceDecisionReconciliationLifecycleAuditHistoryTests(
 
 
 from jarvis_core.governance_decision_reconciliation_lifecycle_audit_history_audit import (
+    AUDIT_SCHEMA_VERSION,
+    LEGACY_AUDIT_SCHEMA_VERSION,
     GovernanceDecisionReconciliationLifecycleAuditHistoryGovernanceAuditError,
+    _build as _build_governance_audit_history,
     build_governance_decision_reconciliation_lifecycle_audit_history_governance_audit,
     verify_governance_decision_reconciliation_lifecycle_audit_history_governance_audit,
 )
@@ -1751,8 +1754,20 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryGovernanceAuditTests(
         report = build_governance_decision_reconciliation_lifecycle_audit_history_governance_audit(
             [left, right], [comparison]
         )
+        raw_audit = json.loads(report.decode("utf-8"))
+        self.assertEqual(raw_audit["schema_version"], AUDIT_SCHEMA_VERSION)
+        self.assertNotIn("comparison_payloads_b64", raw_audit)
         verified = verify_governance_decision_reconciliation_lifecycle_audit_history_governance_audit(
             report
+        )
+        legacy = canonical_json(_build_governance_audit_history(
+            [left, right], [comparison],
+            schema_version=LEGACY_AUDIT_SCHEMA_VERSION,
+        )).encode("utf-8")
+        self.assertTrue(
+            verify_governance_decision_reconciliation_lifecycle_audit_history_governance_audit(
+                legacy
+            )["verified"]
         )
         self.assertEqual(verified["disposition"], "CONSISTENT_WITH_SUPPLIED_EVIDENCE")
         self.assertEqual(verified["history_count"], 2)
@@ -3564,13 +3579,13 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInvento
 class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonDecisionHistoryComparisonDecisionBundleInventoryComparisonTests(
     GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonDecisionHistoryComparisonDecisionBundleInventoryTests
 ):
-    def _inventory_fixture(self, suffixes):
+    def _phase96_inventory_fixture(self, suffixes):
         bundles = [self._portable_decision_bundle_fixture("compare-" + suffix) for suffix in suffixes]
         return build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_history_comparison_decision_bundle_inventory(bundles)
 
     def test_decision_review_inventory_comparison_classifies_membership_and_replays(self):
-        left = self._inventory_fixture(["shared", "left-only"])
-        right = self._inventory_fixture(["shared", "right-only"])
+        left = self._phase96_inventory_fixture(["shared", "left-only"])
+        right = self._phase96_inventory_fixture(["shared", "right-only"])
         comparison = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_decision_record_comparison(left, right)
         verified = verify_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_decision_record_comparison(comparison)
         self.assertTrue(verified["verified"])
