@@ -256,10 +256,8 @@ class SQLiteGovernanceDecisionReconciliationLifecycleStore:
                     conn.execute("ROLLBACK")
                 raise
 
-    def verify_event_history(self, reconciliation_digest: str) -> bool:
-        record = self.get(reconciliation_digest)
-        if record is None:
-            return False
+    def _verify_event_history_record(self, record) -> bool:
+        """Verify the event chain against one already-verified lifecycle record."""
         with closing(self._connect()) as conn:
             rows = conn.execute("""SELECT sequence,previous_event_digest,event_json,event_digest
                 FROM governance_decision_reconciliation_events
@@ -282,7 +280,7 @@ class SQLiteGovernanceDecisionReconciliationLifecycleStore:
                     or row["sequence"] != index
                     or event["previous_event_digest"] != previous
                     or row["previous_event_digest"] != previous
-                    or event["reconciliation_digest"] != reconciliation_digest
+                    or event["reconciliation_digest"] != record["reconciliation_digest"]
                     or not _valid_time(event["occurred_at"])
                     or _digest(event) != row["event_digest"]):
                     return False
@@ -312,12 +310,16 @@ class SQLiteGovernanceDecisionReconciliationLifecycleStore:
             and final["decision"] == record["decision"] and final["note"] == record["note"]
         )
 
+    def verify_event_history(self, reconciliation_digest: str) -> bool:
+        record = self.get(reconciliation_digest)
+        return record is not None and self._verify_event_history_record(record)
+
     def read_history(self, reconciliation_digest: str):
-        if not self.verify_event_history(reconciliation_digest):
+        record = self.get(reconciliation_digest)
+        if record is None or not self._verify_event_history_record(record):
             raise GovernanceDecisionReconciliationLifecycleError(
                 "decision reconciliation event history invalid"
             )
-        record = self.get(reconciliation_digest)
         with closing(self._connect()) as conn:
             rows = conn.execute("""SELECT event_json,event_digest
                 FROM governance_decision_reconciliation_events
@@ -328,7 +330,7 @@ class SQLiteGovernanceDecisionReconciliationLifecycleStore:
 
     def audit(self, reconciliation_digest: str):
         record = self.get(reconciliation_digest)
-        valid = record is not None and self.verify_event_history(reconciliation_digest)
+        valid = record is not None and self._verify_event_history_record(record)
         return {
             "reconciliation_digest": reconciliation_digest, "exists": record is not None,
             "history_valid": valid,

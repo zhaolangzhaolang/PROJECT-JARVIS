@@ -92,10 +92,11 @@ def _projection(left_history: bytes, right_history: bytes, review_record=None) -
         left_history, right_history
     )
     plan = build_governance_policy_lifecycle_audit_conflict_plan(reconciliation)
-    reconciliation_result = verify_governance_policy_lifecycle_audit_reconciliation(
-        reconciliation
-    )
-    plan_result = verify_governance_policy_lifecycle_audit_conflict_plan(plan)
+    # Both builders validate their inputs. The conflict-plan builder also
+    # replays the reconciliation, so parse their freshly built canonical
+    # outputs here instead of repeating the same expensive nested verification.
+    reconciliation_result = json.loads(reconciliation.decode("utf-8"))
+    plan_result = json.loads(plan.decode("utf-8"))
     review = _validate_review(review_record)
     workflow_state = "PENDING_HUMAN_REVIEW" if review is None else "HUMAN_REVIEW_RECORDED"
     body = {
