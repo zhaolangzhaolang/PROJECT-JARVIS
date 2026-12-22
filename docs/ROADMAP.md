@@ -2,6 +2,12 @@
 
 This document defines **engineering phases P0–P9 only**. They are not product milestones. The only product milestones are M1–M6 in [PRODUCT_STRATEGY.md](PRODUCT_STRATEGY.md).
 
+## Highest-priority direction — Build JARVIS First, Let JARVIS Grow
+
+Build a useful JARVIS first, beginning with M1 conversation, personality and session context. Then progressively let JARVIS assist with code analysis, patch proposals and isolated testing under owner-controlled release gates.
+
+The complex nested governance decision-reconciliation/lifecycle-audit/history/comparison evidence chain is **DEFERRED**. It is not a prerequisite for M1 or the active MVP. Do not add features to it or spend the next product cycle optimizing its nested evidence format. Before deleting any code, complete a dependency and safety audit covering imports, runtime callers, tests, schemas/migrations, stored-data compatibility and which permission/approval/audit controls it currently supplies. Keep or replace essential security behavior; do not remove Core policy, approvals, fail-closed checks or minimal audit.
+
 ## P0 — bounded stabilization (maximum two focused engineering days)
 
 Only three deliverables:

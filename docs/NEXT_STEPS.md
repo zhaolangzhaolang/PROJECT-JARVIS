@@ -1,40 +1,45 @@
 # PROJECT JARVIS — Next Steps
 
-## Priority 1: repair main
+## Highest priority: Build JARVIS First, Let JARVIS Grow
 
-Main is the first repair target. Latest confirmed main CI run `50775438454` is FAILED.
+The complex nested Governance Decision Reconciliation / Lifecycle Audit / History / Comparison evidence chain is **DEFERRED** and is not required for the MVP. Do not expand or optimize it as the next workstream.
 
-1. Fetch the failed main test job logs and identify the first reproducible failure(s).
-2. Run the smallest relevant tests and distinguish assertion failures, evidence-size failures, Windows-specific failures and runner/runtime faults.
-3. Fix the root cause in a focused main-bound repair.
-4. Keep changes minimal; do not add governance evidence formats or broaden architecture.
-5. Re-run main CI and report exact job conclusions. Cancelled or timed-out jobs are not passes.
+## Priority 1: dependency and safety audit before any deletion
 
-Governance PR run `50940981958` also failed. Do not make further feature work on that PR the next priority. Revisit only if a specific fix is required to unblock main or close a concrete security defect.
+Create a precise inventory of the deferred module and its boundaries:
+1. Map all imports and runtime call sites, including indirect/dynamic references.
+2. Map tests and distinguish module-specific behavior from shared Core safety guarantees.
+3. Identify schemas, migrations, persisted records, compatibility obligations and any public APIs.
+4. Trace whether it implements any required permission, approval, fail-closed, task-integrity or security-relevant audit behavior.
+5. Classify each component as removable, replaceable by a minimal control, or retained.
+6. Record a deletion plan and focused regression tests. **Do not delete code until this audit is complete.**
 
-## Priority 2: close P0 within its timebox
+Preserve Core policy/permissions, explicit approvals, fail-closed behavior, task-state integrity, minimal security audit, isolation and rollback. Deferring the complex evidence chain does not mean weakening these controls.
 
-Maximum two focused engineering days; only:
-- main CI is diagnosable and its concrete failure is being repaired;
-- authoritative docs agree on product direction and actual status;
-- no new governance evidence layers are added.
+## Priority 2: stabilize main with bounded changes
 
-Do not turn documentation into a prolonged project. The binding strategy is `docs/PRODUCT_STRATEGY.md`.
+Use the current main CI evidence to identify concrete failures. Do not treat cancelled, timed-out or partial runs as passes. Keep fixes focused and do not revive the deferred architecture merely to satisfy its current implementation shape.
 
-## Priority 3: prepare P1 after main is stable
+## Priority 3: deliver M1 — a usable conversational JARVIS
 
-Before paid inference, compare at least two providers on quality, privacy/retention/training, cost, latency, rate limits and portability. Ask the owner to select one and approve a per-task/monthly cap. Document exactly what context leaves the device; keep credentials out of Git, logs, prompts and ordinary database records.
+After the bounded safety inventory and CI work, prioritize:
+- provider-neutral model adapter boundary and mock-backed tests;
+- real model provider comparison and explicit owner approval of provider and spend cap before any paid call;
+- text conversation with coherent session context;
+- configurable JARVIS personality and transparent provider/error state;
+- privacy disclosure and no direct model access to Core storage or tools.
 
-Then implement only P1: one model adapter, text/session context, configurable personality, transparent provider status and privacy controls. Do not implement durable memory or skills in P1.
+M1 acceptance remains ten coherent turns, visible provider failures, no unapproved paid calls, and Core-owned control boundaries.
 
-## Frozen
+## Deferred
 
+- Complex nested governance decision/history/comparison/audit evidence chain and its replay/bundle machinery; revisit only when a concrete product consumer exists, preferably as part of future controlled self-upgrade.
 - New governance Inventory/Comparison/Decision/Bundle layers.
-- Broad test-runner/diagnostic abstractions unless needed to diagnose a concrete main failure.
+- Broad test-runner/diagnostic abstractions unless required to diagnose a concrete main failure.
 - General skill marketplace, shell or unrestricted file access.
 - Voice wake word, HUD, mobile remote control and always-on sensors.
-- Automatic Core source modification.
+- Automatic production Core source modification.
 
 ## Definition of done
 
-Every change states which M1–M6 it advances or which main blocker it removes, its P-phase, focused tests, actual CI result and known limitations.
+Every change states which M1–M6 it advances or which concrete main blocker/security requirement it addresses, its P-phase, focused tests, actual CI result and known limitations.

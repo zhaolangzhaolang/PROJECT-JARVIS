@@ -2,16 +2,23 @@
 
 Last aligned: 2026-12-22
 
+## Highest-priority direction
+
+**Build JARVIS First, Let JARVIS Grow.** Deliver a useful conversational JARVIS before expanding elaborate internal governance machinery. The complex nested Governance Decision Reconciliation / Lifecycle Audit / History / Comparison evidence chain is **DEFERRED** and is not an MVP prerequisite.
+
+No code in that module is to be deleted until a dependency and safety audit maps imports, runtime callers, tests, schemas/migrations, persisted-data compatibility and its security responsibilities. Core permissions, policy, explicit approvals, fail-closed behavior, task-state integrity, minimal security audit, isolation and rollback must remain intact.
+
 ## Current truth
 
 - **Product direction:** private, owner-controlled intelligent agent; text is an initial surface, not the destination. See `docs/PRODUCT_STRATEGY.md`.
 - **Engineering phase:** P0 bounded stabilization.
 - **Main branch CI:** **FAILED** — latest confirmed run `50775438454` on main commit `74a4f49be64e127c4ff1405a4a3551c1848d0c94`.
-- **Immediate priority:** repair main first. Do not continue extending the governance PR as the next workstream.
+- **Immediate priority:** bounded dependency/safety inventory of the deferred complex governance module, then focused main CI stabilization and M1 conversational JARVIS. Do not continue extending the governance PR as the next workstream.
 - **Governance PR run:** `50940981958` also failed; it is not evidence that main is healthy.
 - **Model provider:** not selected. No paid production call until explicit owner selection and spend-cap approval.
 - **Product milestones:** M1–M6 only, defined in `docs/PRODUCT_STRATEGY.md`.
 - **Engineering phases:** P0–P9 only, defined in `docs/ROADMAP.md`.
+- **Deferred capability:** complex nested governance decision/history/comparison/audit evidence chain; no code deletion before dependency and safety review.
 
 ## Main CI evidence
 

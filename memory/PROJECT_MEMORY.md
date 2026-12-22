@@ -1,5 +1,11 @@
 # PROJECT JARVIS — Project Memory
 
+## Highest product and delivery principle — Build JARVIS First, Let JARVIS Grow
+
+Build a genuinely useful JARVIS first, starting with conversation, personality and session context. Then progressively let JARVIS help analyze code, propose patches and run isolated tests under owner-controlled approval, backup and rollback. Do not let elaborate internal governance machinery displace delivery of the actual product.
+
+The complex nested Governance Decision Reconciliation / Lifecycle Audit / History / Comparison evidence chain is **DEFERRED**, not an MVP prerequisite. Before deleting any of its code, complete a dependency and safety audit covering imports, runtime callers, tests, schemas/migrations, persisted-data compatibility and security responsibilities. Preserve Core policy/permissions, explicit approvals, fail-closed behavior, task integrity, minimal security audit, isolation and rollback. Deferral is not permission to weaken security.
+
 ## Highest product principle
 
 Build a private, owner-controlled intelligent agent that communicates naturally, accompanies its owner, understands relevant context, solves problems, coordinates replaceable models/tools and grows safely. It is not merely a text assistant. Text is an initial testable interface, not the final product.

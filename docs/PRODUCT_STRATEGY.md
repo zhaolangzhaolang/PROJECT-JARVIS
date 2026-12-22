@@ -2,6 +2,18 @@
 
 Version: 1.0 | Adopted direction | 2026-12-22
 
+## Highest-priority direction — Build JARVIS First, Let JARVIS Grow
+
+This is the project's highest-priority product and delivery principle and overrides lower-level sequencing when they conflict:
+
+**Build a genuinely usable JARVIS first; then progressively let JARVIS help analyze, develop, test and safely upgrade itself.** Do not spend the early product cycles perfecting elaborate internal governance/evidence machinery while the owner still has no useful JARVIS to talk to. The first visible product is a capable conversational JARVIS (M1), followed by real task capability and controlled growth—not another governance framework.
+
+The immediate sequence is: (1) preserve the minimum security foundation; (2) complete a dependency and safety-boundary audit of the deferred complex governance module; (3) remove it from the active MVP/product path and defer it; (4) stabilize main CI with focused, evidence-based changes; (5) prioritize M1 conversation, personality and session context; (6) later let JARVIS propose code changes and run isolated tests, with owner approval, backup and rollback before release.
+
+**Deferred capability:** the complex nested Governance Decision Reconciliation / Lifecycle Audit / History / Comparison evidence chain, including its multi-layer payload bundles, repeated full-history embedding, comparison/audit/decision/history nesting and associated replay machinery, is not an MVP or P0–P4 deliverable. It is deferred for possible redesign as a future capability-evolution/self-upgrade feature. Do not expand, optimize, or keep repairing it merely to preserve its current architecture.
+
+**Safety is not deferred:** Core-owned permissions and policy enforcement, explicit approvals for consequential actions, fail-closed behavior, task state integrity, minimal security-relevant audit, secret handling, isolation boundaries, independent tests, and backup/rollback remain required. The complex evidence module must not be deleted until its imports, callers, tests, schema/migrations, persisted-data compatibility and security responsibilities have been mapped. Remove only what is proven unnecessary; retain or replace every essential safety control with a smaller, testable implementation.
+
 ## Product north star
 
 Build a private, owner-controlled intelligent agent that communicates naturally, accompanies its owner over time, understands relevant context, solves real problems, coordinates replaceable models and tools, and grows safely. Text is an initial interaction surface, not the product boundary. The long-term product includes voice, visual interaction, bounded proactive assistance, tool orchestration and controlled capability evolution.

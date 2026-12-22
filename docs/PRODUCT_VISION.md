@@ -1,5 +1,9 @@
 # Product Vision
 
+## Highest-priority delivery direction
+
+**Build JARVIS First, Let JARVIS Grow.** Deliver a useful conversational JARVIS before investing further in elaborate internal governance evidence machinery. The complex nested governance decision/history/comparison evidence chain is deferred, not an MVP prerequisite. Before any code is deleted, map imports, runtime callers, tests, schema/migration use, persisted-data compatibility and essential security responsibilities. Preserve Core permissions, approvals, fail-closed policy, minimal audit and rollback safeguards.
+
 ## North star
 
 PROJECT JARVIS is a private, owner-controlled intelligent agent intended to communicate naturally, accompany its owner over time, understand relevant context, solve real problems, coordinate replaceable models and tools, and grow safely.

@@ -6,9 +6,13 @@ An open-source, modular AI assistant and intelligent control center for Windows.
 
 A private, owner-controlled intelligent agent that can communicate naturally, accompany its owner, understand context, solve problems, coordinate replaceable models and tools, and grow safely. Text is the initial interaction surface, not the final product. See [Product Strategy](docs/PRODUCT_STRATEGY.md).
 
+## Highest-priority direction
+
+**Build JARVIS First, Let JARVIS Grow.** Make a useful conversational JARVIS before expanding complex internal governance machinery. The nested governance decision/history/comparison/audit evidence chain is deferred. Do not delete its code before mapping dependencies, tests, schemas/migrations, persisted-data compatibility and essential security responsibilities. Core permissions, approvals, fail-closed policy and minimal audit remain mandatory.
+
 ## Current phase
 
-**P0 — bounded stabilization.** Main CI is currently **FAILED** (run 50775438454). Repair main first, align authoritative documents, and stop adding governance evidence layers. P0 is time-boxed to two focused engineering days. See [Current Status](docs/CURRENT_STATUS.md) and [Next Steps](docs/NEXT_STEPS.md).
+**P0 — bounded stabilization.** Main CI is currently **FAILED** (run 50775438454). Complete a bounded dependency/safety inventory of the deferred module, stabilize main with focused fixes, and prioritize M1 conversational JARVIS. Do not add governance evidence layers. P0 is time-boxed to two focused engineering days. See [Current Status](docs/CURRENT_STATUS.md) and [Next Steps](docs/NEXT_STEPS.md).
 
 ## Principles
 
