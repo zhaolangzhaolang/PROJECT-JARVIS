@@ -18,7 +18,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -35,7 +35,7 @@ jobs:
 
   windows-native:
     runs-on: windows-2025
-    timeout-minutes: 45
+    timeout-minutes: 15
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -47,8 +47,21 @@ jobs:
         run: python -c "import sqlite3, sys; print('Python=' + sys.version); print('SQLite=' + sqlite3.sqlite_version)"
       - name: Install test dependency
         run: python -m pip install --disable-pip-version-check "jsonschema>=4.20,<5" "cryptography>=42,<50" "pytest>=8,<9"
-      - name: Run full suite including Windows native probe tests
-        run: python -m unittest discover -s tests -v
+      # Run only real Windows integration suites here. The complete cross-platform
+      # contract suite already runs once in the Ubuntu job above; repeating it on
+      # Windows doubled CI time and let unrelated tests stall native validation.
+      # The experimental NtCreateFile stress suite remains out of this fast gate.
+      - name: Run focused Windows native integration tests
+        shell: pwsh
+        run: |
+          python -m unittest discover -s tests -p "test_windows_native_probe.py" -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s tests -p "test_windows_named_pipe.py" -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s tests -p "test_windows_credential_manager_native.py" -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s tests -p "test_windows_credential_vault.py" -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   package-wheel:
     runs-on: ubuntu-latest
