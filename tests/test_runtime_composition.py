@@ -870,7 +870,7 @@ class RuntimeCompositionTests(unittest.TestCase):
         self.assertEqual(runtime.conversation_session("chat-a").revision, 2)
         self.assertEqual(runtime.conversation_session("chat-a").message_count, 4)
 
-        with self.assertRaisesRegex(RuntimeCompositionError, "PROVIDER_ADAPTER_UNAVAILABLE"):
+        with self.assertRaisesRegex(RuntimeCompositionError, "RUNTIME_INFERENCE_FAILED"):
             runtime.run_conversation_turn(
                 session_id="chat-a", user_message="This must not be retained",
                 adapters={}, route_request=route,
