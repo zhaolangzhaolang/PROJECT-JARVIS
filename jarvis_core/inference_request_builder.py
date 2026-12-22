@@ -13,7 +13,7 @@ import json
 import re
 import secrets
 
-from .provider_inference import InferenceRequest, _parse_timestamp
+from .provider_inference import InferenceMessage, InferenceRequest, _parse_timestamp
 from .provider_registry import ProviderRegistry
 from .provider_routing import (
     DataClassification, ModelRouteRequest, RouteDecision, select_provider,
@@ -67,6 +67,10 @@ class InferenceEnvelopeAuthority:
                 "model_id": request.model_id,
                 "deadline": request.deadline,
                 "max_output_bytes": request.max_output_bytes,
+                "messages": [
+                    {"source": item.source, "content": item.content}
+                    for item in request.messages
+                ],
             },
             "route": {
                 "provider_id": route.provider_id,
@@ -180,6 +184,10 @@ def build_inference_envelope(
         model_id=route.model_id,
         deadline=deadline,
         max_output_bytes=max_output_bytes,
+        messages=tuple(
+            InferenceMessage(source=item.source, content=item.content)
+            for item in messages
+        ),
     )
     unsigned = CoreInferenceEnvelope(
         request=request,

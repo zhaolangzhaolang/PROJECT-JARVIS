@@ -62,6 +62,15 @@ class ProviderInferenceTests(unittest.TestCase):
         with self.assertRaisesRegex(ProviderResponseError, "TIME_ORDER"):
             validate_response(self.request, reversed_times, received_at="2026-12-20T09:59:40Z")
 
+    def test_inference_message_sources_and_content_are_validated(self):
+        from jarvis_core.provider_inference import InferenceMessage
+        for source in ("system", [], None):
+            with self.subTest(source=source):
+                with self.assertRaises(ValueError):
+                    InferenceMessage(source, "content")
+        with self.assertRaisesRegex(ValueError, "must be text"):
+            InferenceMessage("user", object())
+
     def test_request_limits_are_validated(self):
         with self.assertRaises(ValueError):
             InferenceRequest("req", "provider", "model", "2026-12-20T10:00:00Z", 0)

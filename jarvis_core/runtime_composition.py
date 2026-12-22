@@ -35,6 +35,9 @@ from jarvis_core.supervisor import CoreSupervisor, SupervisorResult
 from jarvis_core.supervisor_session import CoreSessionSupervisor
 from jarvis_core.trusted_launch import LaunchState, TrustedLaunchCoordinator
 from jarvis_core.trusted_process_session import TrustedProcessSession
+from jarvis_core.conversation_session import (
+    ConversationSession, ConversationSessionError, ConversationSnapshot,
+)
 from jarvis_core.provider_registry import ProviderRegistry
 from jarvis_core.provider_config_store import (
     PersistedProviderSnapshot, SQLiteProviderConfigStore,
@@ -114,6 +117,7 @@ class CoreRuntimeComposition:
         self._task_repository: SQLiteTaskRepository | None = None
         self._dispatcher: CoreDispatcher | None = None
         self._provider_registry = ProviderRegistry()
+        self._conversation_sessions: dict[str, ConversationSession] = {}
         self._inference_audit = InferenceAuditLedger()
         self._inference_envelope_authority = InferenceEnvelopeAuthority()
         self._provider_config_store: SQLiteProviderConfigStore | None = None
@@ -685,6 +689,89 @@ class CoreRuntimeComposition:
                 self._provider_registry.register(provider)
             except Exception as exc:
                 raise RuntimeCompositionError("RUNTIME_PROVIDER_REGISTRATION_FAILED") from exc
+
+    def create_conversation_session(self, session_id: str) -> ConversationSnapshot:
+        """Create one bounded in-memory conversation after Core readiness."""
+        with self._lock:
+            if self._readiness.snapshot.state is not CoreState.READY:
+                raise RuntimeCompositionError("RUNTIME_CORE_NOT_READY")
+            if not isinstance(session_id, str) or not session_id or len(session_id) > 128:
+                raise RuntimeCompositionError("RUNTIME_CONVERSATION_SESSION_ID_INVALID")
+            if session_id in self._conversation_sessions:
+                raise RuntimeCompositionError("RUNTIME_CONVERSATION_SESSION_EXISTS")
+            try:
+                session = ConversationSession(
+                    session_id, max_messages=64, max_input_bytes=32_768
+                )
+            except (TypeError, ValueError):
+                raise RuntimeCompositionError("RUNTIME_CONVERSATION_SESSION_INVALID") from None
+            self._conversation_sessions[session_id] = session
+            return session.snapshot
+
+    def conversation_session(self, session_id: str) -> ConversationSnapshot:
+        """Return an immutable snapshot without exposing mutable session state."""
+        if not isinstance(session_id, str):
+            raise RuntimeCompositionError("RUNTIME_CONVERSATION_SESSION_ID_INVALID")
+        with self._lock:
+            if self._readiness.snapshot.state is not CoreState.READY:
+                raise RuntimeCompositionError("RUNTIME_CORE_NOT_READY")
+            session = self._conversation_sessions.get(session_id)
+            if session is None:
+                raise RuntimeCompositionError("RUNTIME_CONVERSATION_SESSION_NOT_FOUND")
+            return session.snapshot
+
+    def run_conversation_turn(
+        self,
+        *,
+        session_id: str,
+        user_message: str,
+        adapters: Mapping[str, ProviderAdapter],
+        route_request: ModelRouteRequest,
+        request_id: str,
+        deadline: str,
+        max_output_bytes: int,
+        schema: StructuredResponseSchema,
+    ) -> CoreInferenceResult:
+        """Run one Core-owned conversation turn; commit only a validated answer.
+
+        The response schema must contain a string field named answer.
+        Failed inference or response extraction aborts the staged user turn.
+        """
+        if not isinstance(session_id, str):
+            raise RuntimeCompositionError("RUNTIME_CONVERSATION_SESSION_ID_INVALID")
+        with self._lock:
+            if self._readiness.snapshot.state is not CoreState.READY:
+                raise RuntimeCompositionError("RUNTIME_CORE_NOT_READY")
+            session = self._conversation_sessions.get(session_id)
+        if session is None:
+            raise RuntimeCompositionError("RUNTIME_CONVERSATION_SESSION_NOT_FOUND")
+        try:
+            turn = session.begin_turn(user_message)
+        except ConversationSessionError as exc:
+            raise RuntimeCompositionError(exc.args[0]) from None
+        try:
+            result = self.run_inference(
+                adapters=adapters,
+                route_request=route_request,
+                request_id=request_id,
+                deadline=deadline,
+                max_output_bytes=max_output_bytes,
+                schema=schema,
+                messages=turn.messages,
+                max_input_bytes=32_768,
+                max_messages=64,
+            )
+            answer = result.validated_response.data.get("answer")
+            if not isinstance(answer, str) or not answer.strip():
+                raise RuntimeCompositionError("RUNTIME_CONVERSATION_ANSWER_INVALID")
+            session.commit_turn(turn.turn_id, answer)
+            return result
+        except Exception:
+            try:
+                session.abort_turn(turn.turn_id)
+            except ConversationSessionError:
+                pass
+            raise
 
     def run_inference(
         self,

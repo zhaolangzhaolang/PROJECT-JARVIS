@@ -67,6 +67,9 @@ class FakeInferencePipelineTests(unittest.TestCase):
         )
 
         self.assertEqual(adapter.calls, 1)
+        self.assertEqual(adapter.last_request.messages, envelope.request.messages)
+        self.assertEqual(adapter.last_request.messages[0].source, "user")
+        self.assertEqual(adapter.last_request.messages[0].content, "Please say hello.")
         self.assertEqual(validated.request_id, "pipeline-001")
         self.assertEqual(validated.provider_id, "fake-local")
         self.assertEqual(validated.data["answer"], "Hello from the fake provider.")
