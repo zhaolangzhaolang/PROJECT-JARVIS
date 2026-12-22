@@ -1834,17 +1834,16 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionTests(
         reconciliation = build_governance_audit_resolution_decision_reconciliation(
             [source_left, source_right]
         )
-        audit_one = self._audit_for_shared_reconciliation(
-            reconciliation, f"decision-record-audit-one-{suffix}"
-        )
-        audit_two = self._audit_for_shared_reconciliation(
-            reconciliation, f"decision-record-audit-two-{suffix}", left_review=True
+        # This wrapper test needs one complete audit generation, not two.
+        # Multi-generation progression is covered by the dedicated history tests.
+        audit = self._audit_for_shared_reconciliation(
+            reconciliation, f"decision-record-audit-{suffix}"
         )
         left = self._history_for_governance_audit(
-            f"decision-record-device-left-{suffix}", [audit_one, audit_two], "left"
+            f"decision-record-device-left-{suffix}", [audit], "left"
         )
         right = self._history_for_governance_audit(
-            f"decision-record-device-right-{suffix}", [audit_one, audit_two], "right"
+            f"decision-record-device-right-{suffix}", [audit], "right"
         )
         comparison = build_governance_decision_reconciliation_lifecycle_audit_history_comparison(
             left, right
@@ -3611,6 +3610,20 @@ class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInvento
 class GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonDecisionRecordTests(
     GovernanceDecisionReconciliationLifecycleAuditHistoryDecisionReviewInventoryReviewRecordBundleInventoryComparisonTests
 ):
+    def _phase94_record_bundle(self, suffix):
+        comparison = self._comparison_fixture("bundle-" + suffix)
+        record = build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_record(
+            comparison, decision="RETAIN_BOTH_INVENTORIES",
+            reviewer_label="reviewer-phase94",
+            decided_at="2026-12-21T17:00:00+08:00",
+            rationale="Preserve both submitted inventories pending independent trust review.",
+        )
+        return export_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory_comparison_decision_record_bundle(record)
+
+    def _inventory_fixture(self, suffixes):
+        bundles = [self._phase94_record_bundle(suffix) for suffix in suffixes]
+        return build_governance_decision_reconciliation_lifecycle_audit_history_decision_review_inventory_review_record_bundle_inventory(bundles)
+
     def _comparison_fixture(self, suffix):
         left = self._inventory_fixture(["decision-shared-" + suffix, "decision-left-" + suffix])
         right = self._inventory_fixture(["decision-shared-" + suffix, "decision-right-" + suffix])
