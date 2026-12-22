@@ -118,9 +118,11 @@ class FakeProviderAdapter:
             raise TypeError("response must be an InferenceResponse")
         self._response = response
         self.calls = 0
+        self.last_request: InferenceRequest | None = None
 
     def invoke(self, request: InferenceRequest) -> InferenceResponse:
         if not isinstance(request, InferenceRequest):
             raise TypeError("request must be an InferenceRequest")
         self.calls += 1
+        self.last_request = request
         return self._response
