@@ -1,36 +1,30 @@
-# 产品愿景与范围
+# Product Vision
 
-## 产品定位
-PROJECT JARVIS 是用户的私人 AI 智能中枢：以语音和文字为入口，理解目标、制定计划、调用工具、跟踪任务，并在授权范围内管理电脑与数字工作。
+## North star
 
-它不是单一聊天机器人，也不是某个模型的包装界面。JARVIS 自己掌握任务状态、长期记忆、权限策略和审计记录；外部模型、Agent、桌面应用均为可替换能力。
+PROJECT JARVIS is a private, owner-controlled intelligent agent intended to communicate naturally, accompany its owner over time, understand relevant context, solve real problems, coordinate replaceable models and tools, and grow safely.
 
-## 核心体验
-- 语音优先，同时支持文字交互。
-- 工作时冷静、专业；日常交流自然、亲切。
-- 支持多种声音和三种可切换界面：系统面板、全息指挥中心、简洁对话模式。
-- Windows 开机后可轻量待命，复杂能力按需启动；未来考虑手机远程入口。
-- 主动发现授权范围内的问题并汇报，但发现问题不代表可以擅自修改。
+Text is the first testable interaction surface, not the final product. The long-term vision includes voice, visual interaction, bounded proactive assistance, tool orchestration and controlled capability evolution.
 
-## 八大中心
-1. 大脑中心：理解意图、规划、模型选择、结果验证。
-2. 语音中心：唤醒、识别、对话、播报、打断与隐私控制。
-3. 记忆中心：用户偏好、项目、任务、知识与操作记录。
-4. 任务中心：即时、多步骤、后台、定时和监控任务。
-5. 技能中心：Windows、浏览器、GitHub、开发工具、办公和 AI 服务连接。
-6. 安全中心：身份边界、最小权限、审批、审计和恢复。
-7. 主动监控中心：按授权检查状态、发现异常、提醒和建议。
-8. 系统面板：状态、任务、技能、记忆、设备和真实能力成长展示。
+The binding product principles, personality/privacy boundary, provider-cost gate, P-phase boundaries and only product milestones M1–M6 are defined in [PRODUCT_STRATEGY.md](PRODUCT_STRATEGY.md).
 
-## 设计原则
-- 先规划再执行，执行后验证。
-- 重要能力必须可观察、可关闭、可替换。
-- “成长等级/解锁”必须对应已实现并通过验收的真实功能，不得虚构智能等级。
-- 用户可查看、修改、导出和删除自己的记忆。
-- 不以漂亮界面代替可靠执行。
+## Experience principles
 
-## 暂不纳入第一版
-- 完全自主、无限制的电脑控制。
-- 未经确认的永久删除、对外发送敏感信息或更改安全设置。
-- 在当前硬件上常驻运行大型本地模型。
-- 未经测试即承诺跨设备、移动端或所有第三方应用兼容。
+- Calm, capable, respectful and context-aware; professional at work and natural in daily conversation.
+- Configurable tone and verbosity; transparent that JARVIS is AI, not a conscious human.
+- Companionship must not manipulate dependency, claim exclusive attachment or replace human relationships and professional support.
+- The owner controls identity, memory, permissions, task state and audit; models are replaceable reasoning services.
+- Proactive assistance is opt-in, visible, scoped and revocable. No default microphone, camera, screen or ambient monitoring.
+- Plan before acting; verify outcomes after acting.
+- Never present proposed, simulated or unverified actions as completed.
+- Growth mechanisms (learning, capability upgrades, Core source changes) have separate controls.
+
+## Long-term capabilities
+
+Natural conversation and continuity; owner-controlled memory; research, reasoning, planning and task completion; replaceable model/tool orchestration; voice and visual interaction; bounded proactive assistance; safe capability evolution.
+
+## Not initial scope
+
+Unrestricted computer control; hidden/always-on monitoring; automatic ingestion of all personal data; unreviewed skill installation or production self-modification; always-resident large local models; elaborate HUD or mobile remote control before core flows work.
+
+M1–M6 are the only product milestones. P0–P9 are engineering phases only.

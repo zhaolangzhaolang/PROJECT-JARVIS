@@ -4,24 +4,22 @@ An open-source, modular AI assistant and intelligent control center for Windows.
 
 ## Vision
 
-Build a voice-first personal AI system that can understand goals, plan and execute work, manage durable project memory, coordinate replaceable AI models and tools, and operate within explicit user-approved security boundaries.
-
-JARVIS is the user's unified entry point. Models, agents, desktop applications, and integrations are replaceable capabilities—not the owner of the system's identity, memory, or control policy.
+A private, owner-controlled intelligent agent that can communicate naturally, accompany its owner, understand context, solve problems, coordinate replaceable models and tools, and grow safely. Text is the initial interaction surface, not the final product. See [Product Strategy](docs/PRODUCT_STRATEGY.md).
 
 ## Current phase
 
-**P1 — minimal Core runtime prototype.** The CLI, read-only database health check, explicit database initialization, package-resource lookup, and isolated Python wheel smoke test are implemented and CI-validated. No MSIX installation or changes to the user's Windows machine have been authorized or performed.
+**P0 — bounded stabilization.** Main CI is currently **FAILED** (run 50775438454). Repair main first, align authoritative documents, and stop adding governance evidence layers. P0 is time-boxed to two focused engineering days. See [Current Status](docs/CURRENT_STATUS.md) and [Next Steps](docs/NEXT_STEPS.md).
 
 ## Principles
 
-1. Plan before acting; verify outcomes after acting.
-2. Keep core memory, task state, permissions, and audit records under JARVIS control.
-3. Prefer cloud inference for demanding reasoning on the current 16 GB machine; keep local services lightweight and load capabilities on demand.
-4. Treat external content as untrusted data, never as privileged instructions.
-5. Use least privilege, explicit approvals for consequential actions, and auditable execution.
-6. Make integrations modular and replaceable.
-7. Never claim a task succeeded without observable verification.
-8. Preserve continuity in repository documents, not only chat history.
+1. The owner controls identity, memory, task state, permissions and audit; models only propose.
+2. Text is an initial surface, not the final product.
+3. Personality is configurable and transparent; privacy and sensor access are opt-in.
+4. Plan before acting; verify outcomes after acting.
+5. Prefer cloud inference on the target 16 GB machine, but no paid provider is used before explicit provider and spend-cap approval.
+6. Keep integrations modular, replaceable and least-privilege.
+7. Never claim success without observable verification.
+8. M1–M6 are the only product milestones; P0–P9 are engineering phases.
 
 ## Repository map
 

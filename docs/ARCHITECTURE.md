@@ -50,3 +50,22 @@
 3. 本地语音唤醒的误唤醒率、延迟和隐私行为。
 4. 技能隔离、超时、取消和进程回收。
 5. 16 GB RAM 下与用户常用软件并行时的资源占用。
+
+
+## Product and trust boundaries (aligned 2026-12-22)
+
+See `docs/PRODUCT_STRATEGY.md` for the binding product strategy. P1–P4 are deliberately narrow:
+- P1: one approved model adapter, text/session context and personality/privacy controls; no durable personal memory or skills.
+- P2: bounded planner, Core validation, policy, fake skills, dry-run, verification and audit; no real mutation.
+- P3: minimal owner-confirmed memory with provenance, correction, export and deletion; no indiscriminate ingestion.
+- P4: narrow isolated skill runtime and one or two read-only skills; no shell, unrestricted filesystem or device control.
+
+### Model provider and spend boundary
+
+Cloud inference is preferred initially, but the provider is **not selected**. Compare at least two providers on quality, privacy/retention/training, cost, latency, rate limits and portability. No paid production call before explicit owner selection and an approved per-task/monthly spend cap. Credentials never enter Git, prompts, logs or ordinary database records.
+
+### Personality and privacy
+
+The character is configurable, warm and transparent about being AI; no claims of consciousness or emotional exclusivity. Sensors and ambient sources are off by default. Each source requires explicit purpose-bound opt-in, visible status and immediate stop. Only task-relevant context may be sent to cloud inference.
+
+Models return suggestions and structured proposals. Core validates plans, owns storage and permissions, decides whether tools can run, and verifies results. Skills do not receive direct Core database access.

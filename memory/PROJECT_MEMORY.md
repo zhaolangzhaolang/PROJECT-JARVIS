@@ -1,29 +1,55 @@
-# PROJECT JARVIS 项目记忆
+# PROJECT JARVIS — Project Memory
 
-## 产品目标
-用户希望拥有电影式私人 AI 助手：回家后可语音交流，让 AI 协助工作、管理电脑与数字事务。JARVIS 是统一入口和总指挥，可按任务调用 ChatGPT、Codex、Cursor、豆包及未来工具；如果 JARVIS 的综合体验足够好，用户希望逐步减少独立使用多个工具。
+## Highest product principle
 
-## 交互与人格
-- 语音优先，同时支持文字。
-- 工作时冷静专业，日常自然亲切。
-- 声音可切换，偏好科幻助手风格。
-- 三种可切换视觉模式：系统面板、全息指挥中心、FRIDAY 简洁模式。
-- Windows 开机常驻、轻量待命、按需启动；未来考虑手机远程连接。
+Build a private, owner-controlled intelligent agent that communicates naturally, accompanies its owner, understands relevant context, solves problems, coordinates replaceable models/tools and grows safely. It is not merely a text assistant. Text is an initial testable interface, not the final product.
 
-## 自主性与安全
-- 希望高度自主，能在授权范围内观察、分析、建议、执行和汇报。
-- 重要删除、敏感发送、系统安全设置等高影响动作必须确认。
-- 用户可查看、修改、导出和删除长期记忆。
-- 主动发现不等于擅自修改。
+The vision defines the destination; a runnable MVP and verifiable CI determine whether current work is real progress.
 
-## 八大中心
-大脑、语音、记忆、任务、技能、安全、主动监控、系统面板。
+## Owner control and safety
 
-## 资源与设备约束
-目标设备：Windows 11；i7-10700F；16 GB DDR4 2666；GTX 1060 6 GB。日常同时运行 ChatGPT、Cursor、豆包、Edge、微信等，曾观察到内存占用约 82–86%。因此优先云端推理、本地轻量服务、按需加载和资源保护；不应在未测试前要求购买硬件。未来若需升级内存，先核对主板与内存规格。
+- Core owns identity, task state, memory policy, permissions, approvals and audit.
+- Models propose; Core validates, authorizes, dispatches and verifies.
+- Proactive observation is purpose-bound, explicitly enabled, visible and revocable. No hidden monitoring or default microphone/camera/screen capture.
+- Consequential actions require appropriate approval; failure defaults to deny.
+- Never claim unverified execution or capabilities.
 
-## 项目协作偏好
-- 先共同完善需求、做技术审查，再决定路线；不急着安装。
-- 希望助手主动推进、分阶段引导，不要反复要求用户重述已知背景。
-- 重要设计应写入 GitHub 项目文档，避免聊天上下文上限影响连续性。
-- 以真实验收为准，不虚构能力或测试结果。
+## Personality and privacy
+
+- Calm, capable, respectful and context-aware; professional at work and natural/warm in daily conversation.
+- Configurable tone and verbosity; transparent that JARVIS is AI, not a conscious human.
+- No manipulative emotional dependency or claims of exclusive attachment.
+- Minimize data sent to cloud models; disclose provider-bound data and retention terms.
+- No paid production model calls until provider selection and spend cap are explicitly approved.
+- Never put credentials, private keys or bearer secrets in Git, prompts, logs or ordinary SQLite records.
+
+## Three distinct growth mechanisms
+
+1. Preference/knowledge learning: owner-controlled memory with provenance, correction and deletion.
+2. Capability upgrades: isolated model/skill/workflow changes with tests, comparison, approval, backup and rollback.
+3. Core source modification: remote/highest-risk; isolated patch proposal only until release controls mature and owner approves.
+
+## Delivery contract
+
+- M1–M6 are the only product milestones.
+- P0–P9 are engineering phases only.
+- P1: conversation/session context; no durable memory or skills.
+- P2: task planning, policy, fake skills, dry-run, verification and audit; no real mutation.
+- P3: minimal owner-confirmed memory; no indiscriminate ingestion.
+- P4: narrow isolated runtime with one or two read-only skills.
+- P0 is limited to two focused engineering days: diagnose/repair main CI, align authoritative docs, stop adding governance layers.
+
+See `docs/PRODUCT_STRATEGY.md` for the binding plan.
+
+## Current engineering baseline (2026-12-22)
+
+- Main latest confirmed CI run `50775438454`: FAILED. Main is first repair target.
+- Governance PR run `50940981958`: FAILED; do not keep expanding that PR as the next workstream.
+- Model provider: not selected; compare options and obtain explicit owner approval for provider and spend cap.
+- Target hardware: Windows 11, Intel Core i7-10700F, 16 GB RAM, GTX 1060 6 GB. Prefer cloud inference and lightweight on-device Core services; measure resource use.
+
+## Collaboration
+
+- Continue proactively within safe, bounded scope; do not ask the owner to repeat established context.
+- Record meaningful project decisions and actual test evidence in GitHub.
+- Never treat commit count, module count, phase count or document volume as product progress.

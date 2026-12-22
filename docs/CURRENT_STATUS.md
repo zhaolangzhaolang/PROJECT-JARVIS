@@ -1,3 +1,42 @@
+# PROJECT JARVIS — Current Status
+
+Last aligned: 2026-12-22
+
+## Current truth
+
+- **Product direction:** private, owner-controlled intelligent agent; text is an initial surface, not the destination. See `docs/PRODUCT_STRATEGY.md`.
+- **Engineering phase:** P0 bounded stabilization.
+- **Main branch CI:** **FAILED** — latest confirmed run `50775438454` on main commit `74a4f49be64e127c4ff1405a4a3551c1848d0c94`.
+- **Immediate priority:** repair main first. Do not continue extending the governance PR as the next workstream.
+- **Governance PR run:** `50940981958` also failed; it is not evidence that main is healthy.
+- **Model provider:** not selected. No paid production call until explicit owner selection and spend-cap approval.
+- **Product milestones:** M1–M6 only, defined in `docs/PRODUCT_STRATEGY.md`.
+- **Engineering phases:** P0–P9 only, defined in `docs/ROADMAP.md`.
+
+## Main CI evidence
+
+Run `50775438454`: MSIX manifest success; package wheel success; Windows package smoke success; main test job failure; Windows-native job cancelled. This is not a green baseline. The previous full test run recorded 74 errors, including governance evidence size-limit failures. Fetch and inspect the exact failed-job logs for run 50775438454 before changing code.
+
+## Governance PR evidence (not the main baseline)
+
+Run `50940981958`: packaging, Windows package smoke, MSIX and shard plan succeeded; Linux test shards 0 and 3 failed; Windows-native shard 2 failed; remaining shards were cancelled after failures. Observed errors include decision-record/comparison evidence size limits. A Windows stack ended in nested governance verification/canonical JSON hashing and an access violation. This indicates expensive nested verification and a platform failure; it does not prove an infinite loop or one unique root cause.
+
+## P0 scope and stop conditions
+
+P0 is limited to two focused engineering days and three deliverables: diagnose/repair main CI; align authoritative documents; stop adding governance evidence layers. No new Inventory/Comparison/Decision/Bundle phase is in scope.
+
+## Confirmed product gaps
+
+No real model adapter; no production conversational entry point; no durable owner-controlled memory product flow; no verified real read-only skill end-to-end; no voice interface or desktop shell; no production self-upgrade system. Prototypes, contracts, mock skills and design documents are not delivered product capabilities.
+
+## Safety boundary
+
+No real Worker/Shell/IPC/system-level execution, unrestricted network execution, privileged Windows changes or production Core self-modification is authorized.
+
+## Historical implementation archive
+
+The detailed historical notes below are retained for traceability, not as a statement that every item is current, production-ready or validated by the latest CI. The current truth is the summary above.
+
 # PROJECT JARVIS — 当前项目状态
 
 最后更新：2026-12-20

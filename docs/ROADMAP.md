@@ -1,44 +1,66 @@
-# 开发路线图
+# Engineering Roadmap
 
-## P0：技术验证（当前阶段）
-目标：在不改变用户 Windows 环境的前提下，确定可行架构。
-- 审查 Personal Jarvis、OpenClaw 及其他候选的代码、许可证、维护状态和 Windows 路径。
-- 比较复用现有桌面/Agent 能力与自研核心的成本。
-- 验证 Tauri/Python 或替代方案的启动、后台、打包和资源占用。
-- 定义权限模型、技能接口、记忆数据模型。
-验收：形成有证据的技术决策记录、风险清单和可执行原型计划。
+This document defines **engineering phases P0–P9 only**. They are not product milestones. The only product milestones are M1–M6 in [PRODUCT_STRATEGY.md](PRODUCT_STRATEGY.md).
 
-## P1：最小核心
-- 文字聊天与模型适配器。
-- 任务状态机、基础任务记录。
-- 统一技能接口（先接只读/低风险技能）。
-- 本地配置与审计。
-验收：能够完成一个多步骤只读任务，保存过程并验证结果。
+## P0 — bounded stabilization (maximum two focused engineering days)
 
-## P2：记忆系统
-- 用户可管理的结构化记忆。
-- 项目/任务记忆和来源追踪。
-- 搜索、修改、导出、删除与备份恢复。
-验收：新会话能准确恢复项目上下文，并展示记忆来源。
+Only three deliverables:
+1. Make main CI diagnosable and identify/fix the next concrete failure.
+2. Align authoritative project/status documents.
+3. Stop adding governance evidence layers; make only necessary fixes to unblock main.
 
-## P3：受控电脑能力
-- 文件、浏览器和窗口技能。
-- 目录白名单、动作审批、预览、回滚。
-验收：在测试目录完成创建/修改/移动等操作；越权动作被拒绝。
+Current baseline (2026-12-22): main's latest confirmed CI run **50775438454 is FAILED**. Packaging and MSIX jobs passed; the main test job failed; Windows-native was cancelled. Main is the first repair target. Do not continue spending the next cycle on the governance PR branch. P0 is time-boxed; unresolved failures become bounded, evidence-backed repair items, not an excuse for more architecture work.
 
-## P4：语音交互
-- STT/TTS、唤醒词、打断、静音和隐私模式。
-验收：在实际环境测量唤醒准确率、延迟、误唤醒和资源占用。
+## P1 — conversational foundation
 
-## P5：主动管家
-- 用户配置的定时检查和异常通知。
-- 先只读发现，执行修改仍受权限规则约束。
-验收：可解释的告警、可暂停计划、无未经授权的写入。
+One real model adapter after explicit provider and spend approval; text interaction; session context; configurable personality; privacy disclosure and honest failure handling.
 
-## P6：系统 HUD 与扩展
-- 系统面板、全息指挥中心、简洁模式。
-- 技能中心、设备中心和真实能力成长展示。
-验收：界面数据来自真实运行状态；模块可独立启停。
+Not included: durable personal memory, skills, background observation, voice wake word or desktop control.
 
-## 发布门槛
-每个阶段均需：测试记录、已知限制、回滚方案、资源数据、安全检查和用户确认。
+Acceptance: ten coherent turns; provider failure is visible; no unapproved paid calls; model cannot access Core storage or tools directly.
+
+## P2 — task planning and dry-run
+
+Bounded request/plan model, Core validation, policy evaluation, fake skills, dry-run, result verification and audit/replay.
+
+Not included: general skill marketplace, personal-memory system or real device mutation.
+
+Acceptance: one reproducible request-to-plan-to-policy-to-dry-run-to-verified-result-to-audit flow.
+
+## P3 — minimal owner-controlled memory
+
+Only confirmed preferences, durable project facts and owner-confirmed goals. Include provenance, correction, inspection, export and deletion. Do not ingest all conversations/files automatically.
+
+Acceptance: a new session retrieves a confirmed fact with provenance; correction and deletion work as specified.
+
+## P4 — narrow skill runtime
+
+Minimal versioned skill contract, isolation, scope enforcement, timeout, cancellation, bounded I/O and result verification. Start with one or two read-only skills.
+
+Not included: shell, unrestricted filesystem, mouse/keyboard, automatic skill installation or multi-agent execution.
+
+Acceptance: one real read-only task completes with verified output; unauthorized scope is rejected.
+
+## P5 — voice interaction
+
+Voice input/output, interruption, mute and explicit microphone privacy controls. No always-on microphone by default.
+
+## P6 — bounded proactive assistance
+
+Owner-configured reminders and scheduled read-only checks. No hidden monitoring; discovered issues do not authorize modifications.
+
+## P7 — desktop and visual interaction
+
+Minimal desktop surface first; permissioned visual/screen understanding later. UI cannot bypass Core.
+
+## P8 — capability evolution
+
+Quarantined model/skill/workflow upgrades, source/version validation, isolated tests, before/after comparison, owner approval, backup and rollback.
+
+## P9 — Core self-improvement research
+
+Remote/highest-risk track. Initially generate isolated patch proposals only. No automatic production Core modification or publication.
+
+## Delivery rule
+
+Each phase requires reproducible tests, known limitations, resource measurements where relevant, security review and a rollback path. Do not use phase labels or module counts as evidence of product completion.
