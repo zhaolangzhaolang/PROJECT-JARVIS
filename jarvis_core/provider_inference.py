@@ -18,7 +18,7 @@ class InferenceMessage:
     content: str
 
     def __post_init__(self) -> None:
-        if self.source not in {"user", "assistant_history", "retrieved_context"}:
+        if not isinstance(self.source, str) or self.source not in {"user", "assistant_history", "retrieved_context"}:
             raise ValueError("invalid inference message source")
         if not isinstance(self.content, str):
             raise ValueError("inference message content must be text")
