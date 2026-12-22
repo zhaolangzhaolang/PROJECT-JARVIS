@@ -793,5 +793,97 @@ class RuntimeCompositionTests(unittest.TestCase):
         connection.close()
 
 
+
+    def test_runtime_conversation_turns_commit_validated_history_and_isolate_sessions(self):
+        from jarvis_core.provider_inference import FakeProviderAdapter, InferenceResponse
+        from jarvis_core.provider_routing import (
+            DataClassification, ModelProvider, ModelRouteRequest, ProviderEndpointClass,
+        )
+        from jarvis_core.structured_response_validator import (
+            ResponseField, StructuredResponseSchema,
+        )
+
+        runtime = CoreRuntimeComposition(
+            {"database": lambda: True}, _core_clock=_stable_core_clock()
+        )
+        with self.assertRaisesRegex(RuntimeCompositionError, "RUNTIME_CORE_NOT_READY"):
+            runtime.create_conversation_session("chat-a")
+        provider = ModelProvider(
+            "fake-local", ProviderEndpointClass.TEST, ("fake-model",),
+            frozenset({"structured_output"}), frozenset({"text"}),
+        )
+        runtime.register_model_provider(provider)
+        runtime.start(correlation_id="runtime_conversation_001")
+        created = runtime.create_conversation_session("chat-a")
+        self.assertEqual(created.message_count, 0)
+        with self.assertRaisesRegex(RuntimeCompositionError, "SESSION_EXISTS"):
+            runtime.create_conversation_session("chat-a")
+        runtime.create_conversation_session("chat-b")
+
+        route = ModelRouteRequest(
+            "fake-model", "text", frozenset({"structured_output"}),
+            DataClassification.PUBLIC,
+        )
+        schema = StructuredResponseSchema(
+            "jarvis.reply.v1", (ResponseField("answer", "string"),)
+        )
+        adapter1 = FakeProviderAdapter(InferenceResponse(
+            "conversation-turn-001", "fake-local", "fake-model",
+            '{"answer":"Hello. I am JARVIS."}', "stop",
+            "2026-12-20T11:59:01Z", "2026-12-20T11:59:02Z",
+        ))
+        result1 = runtime.run_conversation_turn(
+            session_id="chat-a", user_message="Hello",
+            adapters={"fake-local": adapter1}, route_request=route,
+            request_id="conversation-turn-001",
+            deadline="2026-12-20T12:00:00Z", max_output_bytes=1024,
+            schema=schema,
+        )
+        self.assertEqual(result1.validated_response.data["answer"], "Hello. I am JARVIS.")
+        self.assertEqual(
+            [(m.source, m.content) for m in adapter1.last_request.messages],
+            [("user", "Hello")],
+        )
+        self.assertEqual(runtime.conversation_session("chat-a").message_count, 2)
+        self.assertEqual(runtime.conversation_session("chat-b").message_count, 0)
+
+        adapter2 = FakeProviderAdapter(InferenceResponse(
+            "conversation-turn-002", "fake-local", "fake-model",
+            '{"answer":"I remember your greeting."}', "stop",
+            "2026-12-20T11:59:03Z", "2026-12-20T11:59:04Z",
+        ))
+        runtime.run_conversation_turn(
+            session_id="chat-a", user_message="What did I say?",
+            adapters={"fake-local": adapter2}, route_request=route,
+            request_id="conversation-turn-002",
+            deadline="2026-12-20T12:00:00Z", max_output_bytes=1024,
+            schema=schema,
+        )
+        self.assertEqual(
+            [(m.source, m.content) for m in adapter2.last_request.messages],
+            [
+                ("user", "Hello"),
+                ("assistant_history", "Hello. I am JARVIS."),
+                ("user", "What did I say?"),
+            ],
+        )
+        self.assertEqual(runtime.conversation_session("chat-a").revision, 2)
+        self.assertEqual(runtime.conversation_session("chat-a").message_count, 4)
+
+        with self.assertRaisesRegex(RuntimeCompositionError, "PROVIDER_ADAPTER_UNAVAILABLE"):
+            runtime.run_conversation_turn(
+                session_id="chat-a", user_message="This must not be retained",
+                adapters={}, route_request=route,
+                request_id="conversation-turn-003",
+                deadline="2026-12-20T12:00:00Z", max_output_bytes=1024,
+                schema=schema,
+            )
+        snapshot = runtime.conversation_session("chat-a")
+        self.assertEqual(snapshot.revision, 2)
+        self.assertEqual(snapshot.message_count, 4)
+        self.assertFalse(snapshot.pending_turn)
+        runtime.stop()
+
+
 if __name__ == "__main__":
     unittest.main()
