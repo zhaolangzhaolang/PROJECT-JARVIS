@@ -190,6 +190,9 @@ def verify_governance_decision_reconciliation_lifecycle_audit_history_decision_r
         "bundle_count": value["bundle_count"],
         "any_human_review_required": value["any_human_review_required"],
         "inventory_digest": value["inventory_digest"],
+        # Expose only after every nested bundle has been replayed and the
+        # canonical manifest has been reconstructed byte-for-byte.
+        "bundle_inventory": value["bundle_inventory"],
         "all_bundles_offline_verified": True,
         "authoritative_inventory_selected": False,
         "bundles_merged": False,
